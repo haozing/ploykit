@@ -1,24 +1,25 @@
+# ---- 构建产物 ----
 node_modules/
 dist/
 *.exe
-.env
-*.log
 *.exe~
-example/cmd/app/frontend/*
-!example/cmd/app/frontend/.placeholder
-g*.txt
-example/ck*.txt
-example/renderx-cache/
-example/.vite/
-example/web/ck*.txt
-example/web/cookies.txt
-# 例外：test-docs 报告引用的运行证据 log（*.log 全局规则会误伤，见 00-测试总览与各阶段报告）
-!test-docs/**/*.log
-.zcode/
-packages/ui/.vitest/
+*.tsbuildinfo
+cmd/app/frontend/*
+!cmd/app/frontend/.placeholder
+renderx-cache/
 
-# 一次性探针/审计产物（2026-11-08：曾误入迁移检查点提交，撤出）
-tmp/
-tmp-audit/
-probe-out/
+# ---- 运行时状态（data/sticker 由服务端生成/播种，uploads 用户上传）----
+data/
+uploads/
+
+# ---- 密钥/证书 ----
+.env
+
+# ---- 日志与一次性产物 ----
+*.log
 *.pid
+ck*.txt
+web/ck*.txt
+web/cookies.txt
+.vite/
+.zcode/

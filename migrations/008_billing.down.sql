@@ -1,2 +1,0 @@
-DROP TABLE IF EXISTS payment_event;
-DROP TABLE IF EXISTS "order";

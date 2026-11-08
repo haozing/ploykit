@@ -1,138 +1,69 @@
-<p align="center">
-  <img src="docs/brand/banner.png" alt="ploykit — the open-source full-stack framework for multi-tenant SaaS" width="100%" />
-</p>
+# 叠景贴纸工具站（tool-site）
 
-<p align="center">
-  <a href="https://github.com/haozing/ploykit/actions/workflows/ci.yml"><img src="https://github.com/haozing/ploykit/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="#-license"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
-  <img src="https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white" alt="Go 1.26+" />
-  <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19" />
-  <img src="https://img.shields.io/badge/PostgreSQL-16+-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 16+" />
-</p>
+AI 贴纸生成工具站：营销面（SSR 预渲染）+ 生成管线（Go，按类 5 图纸 × 6 件 = 30 件）+ Canvas2D 编辑器（CSR），单二进制交付。基于 ploykit 框架（`github.com/haozing/ploykit`，版本依赖，见 go.mod）。
 
----
+> 【2026-11-08 仓库模式迁移】自 ploykit fork 克隆（产品住 `example/`）迁为**独立产品仓库**（shuijing 同款模式）：产品在根（`cmd/` + `internal/` + `web/`），框架走 go.mod 版本依赖 v0.24.1，npm 侧 `@ploykit/*` 全走 registry、`web/` 自带 lockfile。框架文档留存于 `docs/ploykit/`（含 rendering.md——`/editor` CSR 深链豁免的 §4.5 规则出处）。module 名暂为 `myproduct`（历史名），要改产品名改 go.mod module + internal import 前缀即可。
 
-**ploykit** is a full-stack framework for building multi-tenant SaaS products: eleven production-grade business domains, a cross-cutting authorization layer, a strong-profile authorization engine, 18 platform packages, and a React 19 client/UI layer — wired end-to-end in a runnable example app.
+前置条件：Go 1.26、Node.js（前端构建）、Docker（Postgres 16）。
 
-Dependencies are strictly one-way: **product → framework**. Your repository consumes ploykit; ploykit never knows your product. That rule (and every other boundary) is enforced by architecture tests, not by convention.
-
-## Why ploykit
-
-- **Months of table-stakes work, already built.** Auth (password + OAuth + federated SSO), workspaces & membership, billing with Stripe and manual channels, quotas with reservations, notifications, audit trail, analytics, webhooks with retry and key rotation, scheduling, site settings — domain code you would otherwise write before writing *your* product.
-- **Security is a gate, not a guideline.** Tenant isolation, CSRF, impersonation-safe sessions, egress SSRF protection, secret sealing, CSV-injection-safe exports — invariants pinned by architecture tests that fail the build when a boundary is crossed.
-- **Production posture out of the box.** Prerendered SSR with versioned caching, River-backed transactional events, partitioned audit and analytics tables with retention workers, health and readiness probes, Prometheus metrics, structured logging with secret redaction.
-- **A real app, not a toy.** The `example/` product exercises every domain — pages, API, migrations, and tests — and is the reference for how a product consumes the framework.
-
-## What's inside
-
-| Layer | What you get |
-|---|---|
-| **Business domains** (11) | identity · workspace · billing · quota · admin · notify · audit · analytics · webhooks · schedule · settings |
-| **Cross-cutting** | `authz` (simple RBAC) · `authorization` (strong profile: YAML operation catalog, staged evaluator, allow / deny / **challenge**) |
-| **Platform packages** (18) | `renderx` (SSR + prerender + QuickJS sandbox) · `pg` (tenant-scoped pools) · `pgmigrate` · `pgpart` · `events` (River) · `webx` · `wsx` (WebSocket rooms) · `egressx` (SSRF-safe egress) · `sealx` (secret sealing) · `storagex` · `redactx` · `logx` · `metrics` · `workers` · `cronx` · `redisx` · `relayx` · `ids` |
-| **Frontend** | `@ploykit/ui` (Base UI component system, 40+ pages) · `@ploykit/client` (typed API + CSRF + realtime) · `@ploykit/runtime` (hydration and prerender bridge) |
-
-## Screenshots
-
-| Workspace billing — plans & manual channel |
-|---|
-| ![Billing](docs/screenshots/billing.png) |
-
-## Extend it in minutes
-
-Every domain exposes hooks. React to anything your product cares about in a
-few lines — inside your own transaction boundary:
-
-```go
-import "github.com/haozing/ploykit/platform/events"
-
-// react to a domain event emitted by the framework
-events.Subscribe("task.created", func(ctx context.Context, ev events.Event) error {
-    slog.Info("task created", "workspace", ev.WorkspaceID)
-    return nil // return an error to fail the emitting transaction
-})
-```
-
-That is the whole idea: the framework owns the machinery (tenancy, auth,
-billing, quotas, events, rendering); your repository owns the product —
-pages, product migrations (`1001+`), and the reactions that make it yours.
-The [`example/`](example/) app is a complete, working demonstration.
-
-## Architecture at a glance
-
-```mermaid
-graph LR
-    subgraph Product["Your product repository"]
-        APP["Your application code"]
-        WEB["@ploykit/ui · client · runtime"]
-    end
-    subgraph Framework["ploykit framework"]
-        DOMAINS["11 business domains<br/>identity · workspace · billing · quota · …"]
-        CORE["authz · authorization"]
-        PLATFORM["18 platform packages<br/>renderx · pg · events · webx · sealx · …"]
-    end
-    DB[("PostgreSQL")]
-
-    APP --> WEB
-    APP --> DOMAINS
-    WEB --> DOMAINS
-    DOMAINS --> CORE
-    DOMAINS --> PLATFORM
-    PLATFORM --> DB
-```
-
-Every arrow above is one-directional and enforced: the architecture tests fail the build if a domain imports another domain, if `platform/*` reaches into business code, or if a product page shadows a framework page.
-
-## Quickstart
+## 开发模式（前端热更新）
 
 ```bash
-# 1. database (Docker)
-make -C example db-up
-
-# 2. backend (:8030, runs migrations, wires every domain)
-make -C example backend
-
-# 3. frontend dev server (:5173, proxies to :8030)
-make -C example frontend
+make db-up        # Postgres 16（:5439，容器名 ploykit-pg）
+make backend      # Go 后端（默认 ADDR :8030）
+make frontend     # vite :5173，/api /ws /uploads 等代理到 :8030（BACKEND 环境变量可改）
 ```
 
-Open **http://localhost:5173**, register with the dev verification code `000000`, and the whole stack is yours. Prefer a single production-style binary? `make -C example build` prerenders the frontend and embeds it into one Go executable.
+打开 http://localhost:5173 开发。Windows 快捷方式：`dev.bat`（杀旧 app.exe → 设环境变量 → 跑 app.exe）。
 
-> No `make` on your machine (Windows/Git Bash)? Every target has a native equivalent in [docs/dev-environment.md](docs/dev-environment.md). Building example/web for production requires the root `npm run build` first (dev mode consumes package sources directly, prod consumes `dist/`) — details in the same doc.
->
-> Integrating against the HTTP API? Read [docs/api-conventions.md](docs/api-conventions.md) first — CSRF token rotation on session establishment is the #1 integration pitfall.
+编辑器单独调（不启营销站）：`cd web && npx vite --port 5199 --host 127.0.0.1` → http://127.0.0.1:5199/editor
 
-Full-stack verification:
+## 生产模式（单二进制）
 
 ```bash
-go test ./...                             # unit gates (architecture boundaries included)
-make -C example db-up && make test-db     # integration tests against PostgreSQL
-make verify-ui                            # frontend component tests
-python tools/check_api.py                 # OpenAPI ↔ route contract check
+make build    # vite build → prerender（--warm 首页/模板/gallery）→ precompress → embed → go build → app.exe
+./app.exe     # 打开 http://localhost:8080（ADDR 可改）
 ```
 
-## Documentation
+## 测试
 
-| Doc | Contents |
+```bash
+make test         # Go 全量（-p 1）
+make test-fast    # 日常道（-short）
+make test-db      # 带 Postgres 的全量（先 make db-up）
+cd web && npm test        # 编辑器 + 引擎单测（355 绿）
+node web/scripts/print-walkthrough.mjs    # 导出坞黑盒走查
+```
+
+## 目录地图
+
+| 路径 | 职责 |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | Layering, domain map, hook model, boundary enforcement |
-| [docs/api-index.md](docs/api-index.md) | Every domain extension point (25 hooks) with semantics |
-| [docs/platform-api-index.md](docs/platform-api-index.md) | The full `platform/*` API surface |
-| [docs/rendering.md](docs/rendering.md) | SSR, prerender, hydration, caching, sandboxing, SEO companions |
-| [docs/visitor-analytics.md](docs/visitor-analytics.md) | Visitor-statistics boundary + third-party analytics integration recipe |
-| [docs/pages.md](docs/pages.md) | Frontend page inventory and ownership rules |
-| [docs/dev-environment.md](docs/dev-environment.md) | Toolchain, database, sealing keys, RLS playground |
-| [docs/adr/](docs/adr/) | Architecture decision records |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Trigger-based roadmap — what lands next and why not yet |
+| `cmd/app/` | 组合根：全部域挂载、迁移（`cmd/app/migrations/` 1008+）、启动；`frontend/` 为 go:embed 构建产物（勿手改） |
+| `cmd/render/` | SSR 预渲染器（build 链第二步；@ploykit 别名指向 `web/node_modules`） |
+| `cmd/ogtool/` | 模板 OG 图生成 CLI |
+| `internal/sticker/` | 生成管线核心域（任务/图纸/贴纸/ProjectDoc） |
+| `internal/task/` | 任务 CRUD 域范本 |
+| `assets/templates/` | 背景模板资产包（shell.png + template.json + project.template.json + og.jpg） |
+| `web/src/` | 前端：SSR 双入口 + 路由 + 页面（营销站） |
+| `web/src/editor/` | Canvas2D 编辑器本体（vanilla TS；2026-11-08 自 layerscape 迁入并冻结上游——本目录即唯一真相源；引擎 vendored 于 `editor/constraints/`） |
+| `web/tests/` | 编辑器 + 引擎单测（vitest） |
+| `web/scripts/print-walkthrough.mjs` | 导出坞黑盒走查（playwright-core + 本机 Chromium，5199 自起 vite） |
+| `docs/ploykit/` | ploykit 框架文档留存（rendering.md / testing-strategy.md / openapi.yaml 等） |
 
-## Contributing
+## 关键环境变量
 
-Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md)
-for the full setup and the architecture contract. The short version: the
-architecture tests are the contract; if your change crosses a boundary on
-purpose, update the ADR and the allowlist in the same PR. Security issues go
-through [SECURITY.md](SECURITY.md), never public issues.
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| DATABASE_URL | postgres://pk:pk@localhost:5439/pk | PostgreSQL |
+| AUTH_SECRET | dev-pepper | 验证码 HMAC |
+| DEV_CODE | 000000 | 开发万能码（生产留空） |
+| ADDR | :8030 | 监听地址 |
+| PUBLIC_BASE_URL | 空 | 公开站点绝对源（prerender og 绝对化必需；未设置时 /sitemap.xml 不挂载） |
+| WEBHOOK_ALLOW_PRIVATE_TARGET | 关 | 仅 dev：放行私网/环回 webhook 目标（生产务必关闭，防 SSRF） |
 
-## License
+HIAPI（AI 生图通道）key 从仓库根 `.env` 读（loadDotEnv）；fake 模式启动须显式 `HIAPI_API_KEY=`；生产缺 key fail-fast。
 
-MIT — see [LICENSE](LICENSE).
+## 开发计划文档（唯一事实源）
+
+产品需求、API 契约（§6）、存储布局（§5.8）与里程碑定义在 layerscape 仓库（已冻结为存档）：**`D:\code\layerscape\docs\09-tool-site-dev-plan.md`**（docs/12 为页面规划与架构答疑）。契约改动以那边为准，本 README 只做指引。编辑器源码已随迁移落入本仓（`web/src/editor/`），layerscape 只作历史参考。
