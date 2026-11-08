@@ -19,14 +19,15 @@ export interface StyleCard {
   swatch: [string, string];
 }
 
-/** 首批 6 张预设卡（docs/10 §4：海洋/森林/糖果/圣诞/太空/复古厨房）。 */
+/** 首批 6 张预设卡（docs/10 §4：海洋/森林/糖果/圣诞/太空/复古厨房——
+ *  2026-11-08 语言裁决后 label 呈现英文；id 与后端契约冻结不变）。 */
 export const STYLE_CARDS: StyleCard[] = [
-  { id: 'ocean', label: '海洋', emoji: '🌊', swatch: ['#8fd3e8', '#2b7fa8'] },
-  { id: 'forest', label: '森林', emoji: '🌲', swatch: ['#b0cf9a', '#4a6b3d'] },
-  { id: 'candy', label: '糖果', emoji: '🍬', swatch: ['#f9c5d5', '#e58fb1'] },
-  { id: 'christmas', label: '圣诞', emoji: '🎄', swatch: ['#b8d8be', '#9c2b2b'] },
-  { id: 'space', label: '太空', emoji: '🚀', swatch: ['#9aa7d8', '#2d3561'] },
-  { id: 'retro_kitchen', label: '复古厨房', emoji: '🍳', swatch: ['#f2d291', '#c94f3d'] },
+  { id: 'ocean', label: 'Ocean', emoji: '🌊', swatch: ['#8fd3e8', '#2b7fa8'] },
+  { id: 'forest', label: 'Forest', emoji: '🌲', swatch: ['#b0cf9a', '#4a6b3d'] },
+  { id: 'candy', label: 'Candy', emoji: '🍬', swatch: ['#f9c5d5', '#e58fb1'] },
+  { id: 'christmas', label: 'Christmas', emoji: '🎄', swatch: ['#b8d8be', '#9c2b2b'] },
+  { id: 'space', label: 'Space', emoji: '🚀', swatch: ['#9aa7d8', '#2d3561'] },
+  { id: 'retro_kitchen', label: 'Retro Kitchen', emoji: '🍳', swatch: ['#f2d291', '#c94f3d'] },
 ];
 
 /** 自定义风格的 styleId 语义值（后端契约：styleId="custom" 时 styleBrief 必填）。 */

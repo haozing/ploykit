@@ -1,9 +1,10 @@
 /**
- * 营销页（英文面）站点级常量：品牌名与导航/footer 配置（docs/12 §1/§2）。
+ * 营销页站点级常量：品牌名与导航/footer 配置（docs/12 §1/§2）。
  *
- * 与中文面（TemplatePickPage/TemplateLandingPage 的 '叠景贴纸'）分开：英文
- * 营销面是 SEO 主战场，品牌位 = title 逐字定稿里的 "Sticker Scene Maker"
- * （docs/12 §1 路由表 '/' 行）。导航挂 Templates/Gallery/Pricing，About/
+ * 2026-11-08 语言裁决（SEO 审计）：全站统一英文面——原「模板页中文面
+ * （叠景贴纸）」分工废除（与选词文档 §6.3「/templates/{id} = 英文长尾词
+ * 承接页」正面冲突）。英文营销面是 SEO 主战场，品牌位 = title 逐字定稿
+ * 里的 "Sticker Scene Maker"。导航挂 Templates/Gallery/Pricing，About/
  * Docs 留 footer（任务 G）。
  */
 

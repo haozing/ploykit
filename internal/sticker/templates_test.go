@@ -27,7 +27,7 @@ func TestTemplateRegistryScan(t *testing.T) {
 	}
 	tpl, ok := byID["room_shell_B"]
 	require.True(t, ok)
-	assert.Equal(t, "暖色小屋", tpl.Name)
+	assert.Equal(t, "Warm Cabin Sticker Scene", tpl.Name)
 	assert.Equal(t, "/templates/room_shell_B/preview.png", tpl.PreviewURL)
 	assert.Equal(t, "/templates/room_shell_B/project.json", tpl.ProjectDocBase)
 	for _, face := range FaceNames {

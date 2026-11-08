@@ -4,7 +4,8 @@ import { apiFetch, isApiError } from '@ploykit/client';
 import { apiErrorMessage } from '@ploykit/ui';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
-import { MOCK_TEMPLATES, templateDescription, type TemplateInfo } from '../lib/templates';
+import { MOCK_TEMPLATES, templateDescription, templateMetaDescription, type TemplateInfo } from '../lib/templates';
+import { SITE_NAME_EN } from '../lib/site';
 import {
   BRIEF_TEXT_LIMIT,
   CUSTOM_STYLE_ID,
@@ -13,26 +14,71 @@ import {
 } from '../lib/style-cards';
 
 /**
- * 模板落地页（docs/09 §4.1：大图预览 + 风格描述 + 「立即创作」CTA）。
+ * 模板落地页（docs/09 §4.1：大图预览 + 风格描述 + CTA）。
  *
  * render: 'static'——SSR 禁区（rendering.md §4.3）：模板数据走 Go Loader
  * props（集成阶段注册 '/templates/:id' 的 Paths+Loader，返回 { template }，
  * 未知 id 返回 renderx.ErrPageNotFound → 诚实 404）。Loader 未接线时回落
  * mock（room_shell_B），预渲染/集成后走真实数据，组件零改动。
  *
+ * 2026-11-08 SEO 审计落地（语言裁决=全英文）：
+ * - 词位：title 公式 `${name} — Free Printable Template`，name 即英文长尾词
+ *   载体（§6.3：每模板 = 一条英文长尾词 landing page）。
+ * - 内容加厚（审计 C 项）：How-to 三步 + 打印/导出段（§8.7 refill 入口 +
+ *   §8.5 P3 效用文案）+ FAQ 四问（吃 PAA）+ FAQPage JSON-LD——薄页 → 支撑内容。
+ * - CTA 双轨（审计 B 项，§9 MVP「预生成 + 匿名即玩」）：主 CTA = 真链接直开
+ *   编辑器（/editor?project= 模板 URL，boot.ts 直开协议，零等待零登录）；
+ *   生成流程降为次级（自定义风格需 1–2 分钟 + 首次使用需账号，诚实标注）。
+ *
  * 选择风格（docs/10 v2 §4）：大图与 CTA 之间的风格区块——经典风格（默认，
  * 免费）+ 6 张预设卡（STYLE_CARDS，与 style_cards.json 的 id 对齐）+ 自定义
  * 输入（styleId="custom" 时 styleBrief 必填）+ 可折叠主题描述（brief）。
- * CTA 是水合后的客户端增强（BlogPost 同款模式）：POST /api/v1/generations
+ * 生成按钮是水合后的客户端增强（BlogPost 同款模式）：POST /api/v1/generations
  * 拿 taskId → 跳 /editor?task={taskId}；请求体按 docs/10 v2 §6 透传
  * styleId/styleBrief/brief（空值不传）。SSR 阶段按钮只渲染不执行；
  * 401 时跳 /login（state.from 由 loginRedirectTarget 守卫回跳）。
  *
  * SEO（docs/09 §7）：useSEO 全套（og:image 用 1200×630 的 og.jpg）+
- * body 内联 JSON-LD ImageObject。
+ * body 内联 JSON-LD（ImageObject + FAQPage）。
  */
 
-const SITE_NAME = '叠景贴纸';
+/** 落地页支撑内容（审计 C 项加厚；通用结构，per-template 情绪导语走文案表）。 */
+const HOW_TO_STEPS = [
+  {
+    n: '1',
+    title: 'Open the template',
+    desc: 'The room is drawn for you — two walls and a floor at a fixed isometric angle. No setup, no drawing skills.',
+  },
+  {
+    n: '2',
+    title: 'Place your stickers',
+    desc: 'The 30 included stickers fill your sidebar. Drag furniture onto the walls, rugs onto the floor — every piece snaps into perspective.',
+  },
+  {
+    n: '3',
+    title: 'Print or share',
+    desc: 'Export print-ready pages with crop lines, a die-cut-ready asset ZIP, or share the finished scene as an image.',
+  },
+] as const;
+
+const LANDING_FAQ = [
+  {
+    q: 'Is this template really free?',
+    a: 'Yes — the template, its 30 stickers, and the editor are free with no sign-up. Your scene is saved in your own browser.',
+  },
+  {
+    q: 'Can I print my scene?',
+    a: 'Yes. Exports include print-ready pages with crop lines for A4 and A3 paper, plus a die-cut-ready asset ZIP.',
+  },
+  {
+    q: 'What is 2.5D isometric?',
+    a: 'A room drawn from a fixed isometric angle — it reads as three-dimensional while staying a flat, printable image. All stickers are pre-drawn at the same angle, so they snap into the scene.',
+  },
+  {
+    q: 'Can I restyle the room?',
+    a: 'Yes — pick one of the preset art styles or describe your own before generating. Custom styles take 1–2 minutes to generate.',
+  },
+] as const;
 
 export function TemplateLandingPage({ template }: { template?: TemplateInfo | null }) {
   const navigate = useNavigate();
@@ -54,13 +100,15 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
   const ogImage = t ? `/templates/${t.id}/og.jpg` : '/templates/room_shell_B/og.jpg';
 
   useSEO({
-    title: t ? `${t.name} · 2.5D 贴纸模板 — ${SITE_NAME}` : `模板不存在 · ${SITE_NAME}`,
-    description: t ? description : '该模板不存在或已下架，请从模板列表重新选择。',
+    title: t ? `${t.name} — Free Printable Template · ${SITE_NAME_EN}` : `Template not found · ${SITE_NAME_EN}`,
+    description: t
+      ? templateMetaDescription(t)
+      : 'This template does not exist or has been taken down — pick another from the template list.',
     canonical: t ? `/templates/${t.id}` : '/templates',
-    ogSiteName: SITE_NAME,
-    ogLocale: 'zh_CN',
+    ogSiteName: SITE_NAME_EN,
+    ogLocale: 'en_US',
     ogImage,
-    ogImageAlt: t ? `${t.name}模板预览图` : `${SITE_NAME} 模板预览图`,
+    ogImageAlt: t ? `${t.name} — 2.5D sticker scene template preview` : `${SITE_NAME_EN} template preview`,
     ogImageWidth: 1200,
     ogImageHeight: 630,
   });
@@ -73,12 +121,12 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
         <main className="mx-auto max-w-4xl px-6 py-16">
           <p className="text-sm text-muted-foreground">
             <a href="/templates" className="hover:text-foreground hover:underline">
-              ← 全部模板
+              ← All templates
             </a>
           </p>
-          <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">模板不存在</h1>
+          <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">Template not found</h1>
           <p className="mt-4 text-lg text-muted-foreground">
-            该模板可能已下架，请从模板列表重新选择。
+            This template may have been taken down — pick another from the list.
           </p>
         </main>
         <SiteFooter />
@@ -90,7 +138,7 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
     // 自定义风格的前端预检：styleId="custom" 时 styleBrief 必填（docs/10 v2 §4），
     // 空文本直接拦下，不发无效请求。
     if (styleId === CUSTOM_STYLE_ID && styleBrief.trim() === '') {
-      setError('已选「自定义风格」，请先填写风格描述（1–200 字）。');
+      setError('Custom style needs a description (1–200 characters).');
       return;
     }
     setStarting(true);
@@ -120,15 +168,19 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
       await navigate({ to: '/editor', search: { task: res.taskId } });
     } catch (err: unknown) {
       if (isApiError(err, 'E_UNAUTHENTICATED')) {
-        // 与全站 from 约定一致：登录后回到本页，用户再点一次「立即创作」。
+        // 与全站 from 约定一致：登录后回到本页，用户再点一次生成按钮。
         await navigate({ to: '/login', state: { from: pathname } as never });
         return;
       }
-      setError(apiErrorMessage(err, '任务创建失败，请稍后重试'));
+      setError(apiErrorMessage(err, 'Could not start the task — please try again.'));
     } finally {
       setStarting(false);
     }
   };
+
+  // 直开编辑器（主 CTA）：?project= 模板 URL（boot.ts 直开协议），预生成模板
+  // 零等待零登录——SEO 审计 B 项对齐 §9「匿名即玩」。
+  const editorUrl = `/editor?project=${encodeURIComponent(`/templates/${t.id}/project.template.json`)}`;
 
   return (
     <div>
@@ -136,7 +188,7 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
       <main className="mx-auto max-w-4xl px-6 py-16">
       <p className="text-sm text-muted-foreground">
         <a href="/templates" className="hover:text-foreground hover:underline">
-          ← 全部模板
+          ← All templates
         </a>
       </p>
       <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">{t.name}</h1>
@@ -145,27 +197,96 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
       <figure className="mt-8 overflow-hidden rounded-2xl border border-border">
         <img
           src={t.previewUrl}
-          alt={`${t.name}模板的 2.5D 等距房间大图：左墙、右墙与地板三面透视场景`}
+          alt={`${t.name} — 2.5D isometric room with left wall, right wall and floor in perspective`}
           width={1152}
           height={864}
           className="w-full object-cover"
         />
         <figcaption className="border-t border-border px-4 py-2 text-sm text-muted-foreground">
-          按类 5 张图纸 × 6 件，共 30 个贴纸槽位（靠立家具 / 墙面装饰 / 通用摆件 /
-          地毯平铺），几何七点已实测标定。
+          Two walls and a floor in fixed isometric perspective. The template ships
+          with 30 ready-made stickers across five themed sheets — furniture for
+          the walls, rugs for the floor.
         </figcaption>
       </figure>
 
-      {/* 选择风格（docs/10 v2 §4）：radiogroup 单选卡片，默认经典风格。 */}
-      <section className="mt-10" aria-label="选择风格">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">选择风格</h2>
+      {/* 主 CTA（真链接）：预生成模板直开编辑器——零等待、零登录。 */}
+      <div className="mt-8">
+        <a
+          href={editorUrl}
+          className="inline-flex items-center rounded-xl bg-primary px-8 py-3 text-base font-semibold text-primary-foreground shadow transition hover:opacity-90"
+        >
+          Open in the editor — Free
+        </a>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Instant, no sign-up, no waiting — the template loads as-is.
+        </p>
+      </div>
+
+      {/* ---- 加厚：How to use（三步） ---- */}
+      <section className="mt-12" aria-labelledby="how-to">
+        <h2 id="how-to" className="text-2xl font-bold tracking-tight text-foreground">
+          From template to printable scene
+        </h2>
+        <ol className="mt-6 grid gap-5 sm:grid-cols-3">
+          {HOW_TO_STEPS.map((s) => (
+            <li key={s.n} className="rounded-xl border border-border p-5">
+              <div
+                aria-hidden="true"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-lg font-semibold text-primary-foreground"
+                style={{ background: 'var(--mk-blue, #2563eb)' }}
+              >
+                {s.n}
+              </div>
+              <h3 className="mt-3 text-lg font-semibold text-foreground">{s.title}</h3>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">{s.desc}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* ---- 加厚：打印/导出段（§8.7 refill 入口 + §8.5 P3 效用） ---- */}
+      <section className="mt-10" aria-labelledby="printing">
+        <h2 id="printing" className="text-2xl font-bold tracking-tight text-foreground">
+          Print at home, or send to a shop
+        </h2>
+        <p className="mt-3 text-base leading-7 text-muted-foreground">
+          Every scene exports as print-ready pages with crop lines — ordinary
+          scissors are enough. Already own a paper sticker scene book? Refill it
+          from your own printer when the stickers run out. Creators: the same
+          export hands you die-cut-ready files that professional shops accept
+          as-is.
+        </p>
+      </section>
+
+      {/* ---- 加厚：FAQ（吃 PAA；JSON-LD FAQPage 与此同源） ---- */}
+      <section className="mt-10" aria-labelledby="template-faq">
+        <h2 id="template-faq" className="text-2xl font-bold tracking-tight text-foreground">
+          Frequently asked questions
+        </h2>
+        <div className="mt-4 space-y-3">
+          {LANDING_FAQ.map((f) => (
+            <details key={f.q} className="rounded-xl border border-border px-4 py-3">
+              <summary className="cursor-pointer select-none text-sm font-medium text-foreground">
+                {f.q}
+              </summary>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      {/* 选择风格（docs/10 v2 §4）：radiogroup 单选卡片，默认经典风格。
+          次级转化：自定义画风需走生成管线（1–2 分钟）。 */}
+      <section className="mt-12" aria-label="Choose an art style">
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">Choose an art style</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          不选即经典模板风格（免费，零额外开销）；预设卡同样免费。风格决定背景与
-          30 件贴纸的画风——背景与贴纸同一次任务生成，天生同族。
+          The classic template style opens instantly in the editor. Want a
+          different look? Preset styles are free too — they restyle the room and
+          its 30 stickers in one generated pass.
         </p>
         <div
           role="radiogroup"
-          aria-label="风格卡"
+          aria-label="Style cards"
           className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4"
         >
           {/* 经典风格卡（默认选中）：免费徽标明示。 */}
@@ -189,9 +310,9 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
               className="h-9 w-full rounded-md border border-dashed border-border bg-muted"
             />
             <span className="flex w-full items-center justify-between gap-2">
-              <span className="text-sm font-medium text-foreground">🏠 经典风格</span>
+              <span className="text-sm font-medium text-foreground">🏠 Classic</span>
               <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
-                免费
+                Free
               </span>
             </span>
           </button>
@@ -247,7 +368,7 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
             >
               ✏️
             </span>
-            <span className="text-sm font-medium text-foreground">自定义风格</span>
+            <span className="text-sm font-medium text-foreground">Custom style</span>
           </button>
         </div>
 
@@ -258,7 +379,7 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
               htmlFor="style-brief"
               className="text-sm font-medium text-foreground"
             >
-              风格描述（必填）
+              Style description (required)
             </label>
             <textarea
               id="style-brief"
@@ -269,11 +390,11 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
                 setError(null);
               }}
               rows={3}
-              placeholder="例：薄荷绿奶油色墙面、原木地板，手绘绘本质感，干净可爱…"
+              placeholder="e.g. mint-and-cream walls, light wood floor, storybook watercolor…"
               className="mt-1.5 block w-full resize-y rounded-lg border border-input bg-transparent px-3 py-2 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
             <p className="mt-1 text-xs text-muted-foreground">
-              {styleBrief.length}/{STYLE_TEXT_LIMIT} · 描述越具体，画风越贴近预期；每次任务都会按它生成
+              {styleBrief.length}/{STYLE_TEXT_LIMIT} · The more specific, the closer the match — every generation follows it
             </p>
           </div>
         )}
@@ -281,31 +402,32 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
         {/* 主题描述（brief）：可选折叠输入，留空 = 经典物品清单。 */}
         <details className="mt-5 rounded-xl border border-border px-4 py-3">
           <summary className="cursor-pointer select-none text-sm font-medium text-foreground">
-            主题描述（可选）
+            Theme description (optional)
           </summary>
           <textarea
             value={brief}
             maxLength={BRIEF_TEXT_LIMIT}
             onChange={(e) => setBrief(e.target.value)}
             rows={3}
-            aria-label="主题描述"
-            placeholder="例：太空主题儿童房，想要火箭、星球和小宇航员…"
+            aria-label="Theme description"
+            placeholder="e.g. a space-themed kids room with rockets, planets and a little astronaut…"
             className="mt-3 block w-full resize-y rounded-lg border border-input bg-transparent px-3 py-2 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           />
           <p className="mt-1 text-xs text-muted-foreground">
-            {brief.length}/{BRIEF_TEXT_LIMIT} · 留空 = 经典物品清单；填写后 AI 将围绕主题规划 30 件物品
+            {brief.length}/{BRIEF_TEXT_LIMIT} · Leave empty for the classic item list; describe a theme and AI plans 30 items around it
           </p>
         </details>
       </section>
 
+      {/* 次级 CTA：生成（自定义画风走管线，1–2 分钟 + 首次需账号）。 */}
       <div className="mt-8 flex flex-col items-start gap-3">
         <button
           type="button"
           onClick={() => void start()}
           disabled={starting}
-          className="inline-flex items-center rounded-xl bg-primary px-8 py-3 text-base font-semibold text-primary-foreground shadow transition hover:opacity-90 disabled:opacity-60"
+          className="inline-flex items-center rounded-xl border border-primary px-6 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary/5 disabled:opacity-60"
         >
-          {starting ? '任务创建中…' : '立即创作'}
+          {starting ? 'Starting…' : 'Generate with a custom style'}
         </button>
         {error && (
           <p role="alert" className="text-sm text-destructive">
@@ -313,25 +435,38 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
           </p>
         )}
         <p className="text-sm text-muted-foreground">
-          点击后开始 AI 生成（约 1–2 分钟），完成后自动进入编辑器。
+          Restyles the room and its 30 stickers in one pass — takes 1–2 minutes,
+          and needs a free account on first use.
         </p>
       </div>
 
-      {/* JSON-LD（§7.3）：head 栅栏禁 script，落地页 ImageObject 放 body 输出 */}
+      {/* JSON-LD（§7.3）：head 栅栏禁 script，落地页结构化数据放 body 输出。 */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify({
             '@context': 'https://schema.org',
-            '@type': 'ImageObject',
-            name: `${t.name} · ${SITE_NAME} 2.5D 贴纸模板`,
-            description,
-            contentUrl: t.previewUrl,
-            thumbnailUrl: ogImage,
-            width: 1152,
-            height: 864,
-            encodingFormat: 'image/png',
-            inLanguage: 'zh-CN',
+            '@graph': [
+              {
+                '@type': 'ImageObject',
+                name: `${t.name} — ${SITE_NAME_EN} 2.5D sticker scene template`,
+                description,
+                contentUrl: t.previewUrl,
+                thumbnailUrl: ogImage,
+                width: 1152,
+                height: 864,
+                encodingFormat: 'image/png',
+                inLanguage: 'en',
+              },
+              {
+                '@type': 'FAQPage',
+                mainEntity: LANDING_FAQ.map((f) => ({
+                  '@type': 'Question',
+                  name: f.q,
+                  acceptedAnswer: { '@type': 'Answer', text: f.a },
+                })),
+              },
+            ],
           }),
         }}
       />
