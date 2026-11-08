@@ -1,0 +1,309 @@
+{
+  "name": "20 物品满场景序列化",
+  "input": {
+    "itemCount": 20,
+    "note": "构造细节见 golden.test.ts makeFullScene20",
+    "sceneId": "sc_golden_full"
+  },
+  "expect": {
+    "scene": {
+      "geometry": {
+        "points": {
+          "pInnerBottom": {
+            "x": 640,
+            "y": 260
+          },
+          "pInnerTop": {
+            "x": 640,
+            "y": 60
+          },
+          "pNearCenter": {
+            "x": 640,
+            "y": 640
+          },
+          "pOuterLeftBottom": {
+            "x": 120,
+            "y": 330
+          },
+          "pOuterLeftTop": {
+            "x": 80,
+            "y": 90
+          },
+          "pOuterRightBottom": {
+            "x": 1160,
+            "y": 330
+          },
+          "pOuterRightTop": {
+            "x": 1200,
+            "y": 90
+          }
+        }
+      },
+      "id": "sc_golden_full",
+      "items": [
+        {
+          "assetId": "asset_x",
+          "faceId": "A",
+          "h": 0.18,
+          "id": "pa_painting1",
+          "mountType": "wall",
+          "rotationDeg": 0,
+          "tags": [
+            "wall-mount-layer"
+          ],
+          "u": 0.15,
+          "v": 0.35,
+          "w": 0.25
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "A",
+          "h": 0.15,
+          "id": "pa_painting2",
+          "mountType": "wall",
+          "rotationDeg": 0,
+          "tags": [
+            "wall-mount-layer"
+          ],
+          "u": 0.55,
+          "v": 0.4,
+          "w": 0.2,
+          "zBias": 1
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "A",
+          "h": 0.45,
+          "id": "pa_window",
+          "mountType": "any",
+          "rotationDeg": 0,
+          "u": 0.78,
+          "v": 0.25,
+          "w": 0.15
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "A",
+          "h": 0.8,
+          "id": "pa_cabinet",
+          "mountType": "any",
+          "rotationDeg": 0,
+          "u": 0.02,
+          "v": 0,
+          "w": 0.12
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "A",
+          "h": 0.1,
+          "id": "pa_lamp",
+          "mountType": "wall",
+          "rotationDeg": 0,
+          "tags": [
+            "wall-mount-layer"
+          ],
+          "u": 0.4,
+          "v": 0.7,
+          "w": 0.08
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "A",
+          "h": 0.06,
+          "id": "pa_shelf",
+          "mountType": "any",
+          "rotationDeg": 0,
+          "u": 0.3,
+          "v": 0.15,
+          "w": 0.45,
+          "zBias": -1
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "A",
+          "h": 0.12,
+          "id": "pa_frame",
+          "mountType": "wall",
+          "rotationDeg": 0,
+          "tags": [
+            "wall-mount-layer"
+          ],
+          "u": 0.86,
+          "v": 0.62,
+          "w": 0.09
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "B",
+          "h": 0.16,
+          "id": "pb_painting",
+          "mountType": "wall",
+          "rotationDeg": 0,
+          "tags": [
+            "wall-mount-layer"
+          ],
+          "u": 0.3,
+          "v": 0.45,
+          "w": 0.22
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "B",
+          "h": 0.75,
+          "id": "pb_wardrobe",
+          "mountType": "any",
+          "rotationDeg": 0,
+          "u": 0.75,
+          "v": 0,
+          "w": 0.18
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "B",
+          "h": 0.35,
+          "id": "pb_mirror",
+          "mountType": "any",
+          "rotationDeg": 0,
+          "u": 0.1,
+          "v": 0.3,
+          "w": 0.15
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "B",
+          "h": 0.1,
+          "id": "pb_clock",
+          "mountType": "wall",
+          "rotationDeg": 0,
+          "tags": [
+            "wall-mount-layer"
+          ],
+          "u": 0.5,
+          "v": 0.68,
+          "w": 0.1
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "B",
+          "h": 0.08,
+          "id": "pb_rack",
+          "mountType": "any",
+          "rotationDeg": 0,
+          "u": 0.05,
+          "v": 0.12,
+          "w": 0.8
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "C",
+          "h": 0.3,
+          "id": "desk",
+          "mountType": "any",
+          "rotationDeg": 0,
+          "u": 0.3,
+          "v": 0.35,
+          "w": 0.4
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "C",
+          "h": 0.06,
+          "id": "cup1",
+          "mountType": "any",
+          "rotationDeg": 0,
+          "u": 0.72,
+          "v": 0.62,
+          "w": 0.06
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "C",
+          "h": 0.05,
+          "id": "cup2",
+          "mountType": "any",
+          "rotationDeg": 0,
+          "u": 0.66,
+          "v": 0.55,
+          "w": 0.05
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "C",
+          "h": 0.25,
+          "id": "sofa",
+          "mountType": "floor",
+          "rotationDeg": 0,
+          "u": 0.1,
+          "v": 0.75,
+          "w": 0.35
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "C",
+          "h": 0.3,
+          "id": "rug",
+          "mountType": "floor",
+          "rotationDeg": 0,
+          "u": 0.2,
+          "v": 0.2,
+          "w": 0.55
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "C",
+          "h": 0.12,
+          "id": "plant",
+          "mountType": "any",
+          "rotationDeg": 0,
+          "u": 0.85,
+          "v": 0.7,
+          "w": 0.1
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "C",
+          "h": 0.1,
+          "id": "box",
+          "mountType": "any",
+          "rotationDeg": 0,
+          "u": 0.55,
+          "v": 0.8,
+          "w": 0.12
+        },
+        {
+          "assetId": "asset_x",
+          "faceId": "C",
+          "h": 0.08,
+          "id": "lamp_floor",
+          "mountType": "any",
+          "rotationDeg": 0,
+          "u": 0.02,
+          "v": 0.05,
+          "w": 0.08
+        }
+      ],
+      "projectionMode": "perspective",
+      "recycleBin": {
+        "entries": [
+          {
+            "deletedAtSeq": 3,
+            "item": {
+              "assetId": "asset_x",
+              "faceId": "C",
+              "h": 0.12,
+              "id": "old_plant",
+              "mountType": "any",
+              "rotationDeg": 0,
+              "u": 0.4,
+              "v": 0.1,
+              "w": 0.1
+            },
+            "itemId": "old_plant",
+            "reason": "user-delete"
+          }
+        ]
+      }
+    },
+    "schemaVersion": 3
+  }
+}

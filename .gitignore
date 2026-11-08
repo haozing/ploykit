@@ -16,3 +16,9 @@ example/web/cookies.txt
 !test-docs/**/*.log
 .zcode/
 packages/ui/.vitest/
+
+# 一次性探针/审计产物（2026-11-08：曾误入迁移检查点提交，撤出）
+tmp/
+tmp-audit/
+probe-out/
+*.pid

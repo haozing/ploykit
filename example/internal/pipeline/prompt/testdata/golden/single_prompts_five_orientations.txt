@@ -1,0 +1,15 @@
+## wall_left
+Create a single small wooden stool sticker element, Viewed from the front-right, showing its right side face and top face, with isometric 30 degree edge angles., cozy hand-drawn storybook illustration style matching the reference image, warm brown and cream palette, thick dark outlines, flat isometric 3/4 view from above at 45 degrees, single object centered, no background, no shadow, no text.
+
+## wall_right
+Create a single small wooden stool sticker element, Viewed from the front-left, showing its left side face and top face, with isometric 30 degree edge angles., cozy hand-drawn storybook illustration style matching the reference image, warm brown and cream palette, thick dark outlines, flat isometric 3/4 view from above at 45 degrees, single object centered, no background, no shadow, no text.
+
+## wall_back
+Create a single small wooden stool sticker element, Viewed straight on from the front, its front face parallel to the picture plane with vertical sides kept vertical, and the top face slightly visible above., cozy hand-drawn storybook illustration style matching the reference image, warm brown and cream palette, thick dark outlines, flat isometric 3/4 view from above at 45 degrees, single object centered, no background, no shadow, no text.
+
+## center
+Create a single small wooden stool sticker element, Viewed in a balanced three-quarter isometric view from above, showing its front face, one side face and the top face in equal measure, with isometric 30 degree edge angles., cozy hand-drawn storybook illustration style matching the reference image, warm brown and cream palette, thick dark outlines, flat isometric 3/4 view from above at 45 degrees, single object centered, no background, no shadow, no text.
+
+## flat_top
+Create a single small wooden stool sticker element, Seen from directly above as a flat diamond shape lying flat on the ground, its outline following the isometric 30 degree floor grid., cozy hand-drawn storybook illustration style matching the reference image, warm brown and cream palette, thick dark outlines, flat isometric 3/4 view from above at 45 degrees, single object centered, no background, no shadow, no text.
+

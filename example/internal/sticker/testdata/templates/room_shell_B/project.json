@@ -1,0 +1,31 @@
+{
+  "background": {
+    "src": "/templates/room_shell_B/shell.png",
+    "x": 0,
+    "y": 0,
+    "w": 1280,
+    "h": 720,
+    "crop": [93.6, 24, 951.6, 805]
+  },
+  "assets": [],
+  "scene": {
+    "schemaVersion": 3,
+    "scene": {
+      "id": "sc_tpl_room_shell_B",
+      "projectionMode": "perspective",
+      "geometry": {
+        "points": {
+          "pInnerTop": { "x": 537.5, "y": -8.6 },
+          "pInnerBottom": { "x": 539.6, "y": 238.3 },
+          "pOuterLeftTop": { "x": 219.8, "y": 161.0 },
+          "pOuterLeftBottom": { "x": 220.9, "y": 475.5 },
+          "pOuterRightTop": { "x": 1060.2, "y": 147.0 },
+          "pOuterRightBottom": { "x": 1060.2, "y": 445.4 },
+          "pNearCenter": { "x": 703.9, "y": 711.6 }
+        }
+      },
+      "items": [],
+      "recycleBin": { "entries": [] }
+    }
+  }
+}

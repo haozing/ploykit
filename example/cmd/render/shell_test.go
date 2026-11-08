@@ -1,7 +1,6 @@
 package main
 
 import (
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,22 +13,31 @@ import (
 )
 
 func TestPrerenderBaseURL(t *testing.T) {
-	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	// P1-8（2026-11-07）：未设置/非法值从「静默 no-op」改为返回错误（main 据此
+	// exit 1 大声失败，--allow-relative-og 逃生阀放行）——分享卡全废必须构建期拦。
 	cases := []struct {
 		in   string
 		want string
+		err  bool
 		note string
 	}{
-		{"", "", "未设置 = no-op"},
-		{"   ", "", "空白 = no-op"},
-		{"https://example.test", "https://example.test", "正例"},
-		{"https://example.test/", "https://example.test", "尾斜杠剥除"},
-		{" http://127.0.0.1:8030 ", "http://127.0.0.1:8030", "trim + 端口"},
-		{"example.test", "", "漏 scheme = no-op（带告警）"},
-		{"/foo", "", "相对路径 = no-op"},
+		{"", "", true, "未设置 = 硬失败"},
+		{"   ", "", true, "空白 = 硬失败"},
+		{"https://example.test", "https://example.test", false, "正例"},
+		{"https://example.test/", "https://example.test", false, "尾斜杠剥除"},
+		{" http://127.0.0.1:8030 ", "http://127.0.0.1:8030", false, "trim + 端口"},
+		{"example.test", "", true, "漏 scheme = 硬失败"},
+		{"/foo", "", true, "相对路径 = 硬失败"},
 	}
 	for _, c := range cases {
-		assert.Equal(t, c.want, prerenderBaseURL(c.in, log), c.note)
+		got, err := prerenderBaseURL(c.in)
+		if c.err {
+			assert.Error(t, err, c.note)
+			assert.Equal(t, "", got, c.note)
+		} else {
+			require.NoError(t, err, c.note)
+			assert.Equal(t, c.want, got, c.note)
+		}
 	}
 }
 

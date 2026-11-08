@@ -1,0 +1,178 @@
+/* ============================================================
+   编辑器页样式（/editor，CSR）
+   ------------------------------------------------------------
+   来源：layerscape apps/editor/index.html 内嵌 <style> 的移植——
+   原样式以 body/:root 为作用域（独立页假设），并入 React 应用后
+   改挂在 .ls-editor 包裹元素上（编辑器页固定铺满视口，语义等价）：
+     :root 设计变量 → .ls-editor（var() 经继承解析，#panel 等
+     sticker-ui.css / export-dock.css 的既有选择器零改动可用）
+     body 布局 → .ls-editor（position:fixed inset:0 铺满视口）
+   编辑器核心 TS 零改码；本文件只做样式作用域搬家 + 进度卡新样式。
+   ============================================================ */
+
+/* ===== 设计语言：Kids & family（Duolingo 式）× 暖木房间 =====
+   【2026-11-08 白净主题同步】工具层全白（AI 奶油味的根因=奶油 UI 叠奶油房间，
+   全画面同一暖色没层次）；暖色只留在内容层（房间壳+贴纸产品）。与 layerscape
+   index.html 内联样式的 11-08 定稿逐值对齐。 */
+.ls-editor {
+  /* 原 :root 设计变量（sticker-ui.css / export-dock.css 复用） */
+  --paper: #ffffff;        /* 工具底：纯白 */
+  --card: #FFFFFF;         /* 卡片白 */
+  --line: #E8E8E8;         /* 描边/分隔线（中性浅灰） */
+  --ink: #333333;          /* 正文墨色（中性炭灰，白底更利落） */
+  --ink-soft: #9B9B9B;     /* 次级文字 */
+  --accent: #FF9838;       /* 主橙（品牌点缀，白底上更跳） */
+  --accent-deep: #D97B1C;  /* 主橙厚底 */
+  --accent-soft: #FFF1DD;  /* 橙浅底 */
+  --blue: #4CB8B3;         /* 辅助薄荷蓝绿 */
+  --blue-deep: #379A95;
+  --radius: 16px;
+
+  /* 原 body 布局：编辑器独占视口（CSR 路由，盖过应用壳留白） */
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Baloo 2', 'Nunito', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+/* 状态栏：白底圆角工具条 + 立体圆按钮 */
+.ls-editor #statusbar {
+  height: 52px; flex: none; display: flex; align-items: center; gap: 10px;
+  padding: 0 18px; background: var(--paper);
+  border-bottom: 2px solid var(--line);
+}
+.ls-editor .round-btn {
+  width: 38px; height: 38px; border-radius: 12px;
+  background: var(--card); color: var(--accent);
+  border: 2px solid var(--line); border-bottom-width: 4px;
+  cursor: pointer; font-size: 17px; font-family: inherit;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform .08s, border-bottom-width .08s;
+}
+.ls-editor .round-btn:hover { transform: translateY(-2px); }
+.ls-editor .round-btn:active { transform: translateY(1px); border-bottom-width: 2px; }
+
+.ls-editor #main { flex: 1; display: flex; min-height: 0; }
+
+/* 左侧面板：奶油纸 + 白卡片 */
+.ls-editor #panel {
+  width: 256px; flex: none; background: var(--paper); border-right: 2px solid var(--line);
+  display: flex; flex-direction: column; padding: 14px; gap: 14px; overflow-y: auto;
+  font-size: 13px;
+}
+.ls-editor #panel h3 {
+  font-size: 15px; color: var(--ink); font-weight: 800;
+  display: flex; align-items: center; gap: 6px;
+}
+/* 物品库：一排三个的白卡缩略图（2px 描边 + 厚底） */
+.ls-editor #asset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.ls-editor .asset-card {
+  background: var(--card); border: 2px solid var(--line); border-bottom-width: 4px;
+  border-radius: var(--radius); padding: 6px 4px 5px; cursor: pointer; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  transition: transform .1s, border-color .1s, border-bottom-width .1s;
+}
+.ls-editor .asset-card:hover { transform: translateY(-3px); border-color: var(--accent); }
+.ls-editor .asset-card:active { transform: translateY(2px); border-bottom-width: 2px; }
+.ls-editor .asset-card img { width: 100%; height: 54px; object-fit: contain; }
+.ls-editor .asset-card span { font-size: 11px; color: var(--ink-soft); font-weight: 700; }
+
+.ls-editor .panel-action {
+  background: var(--card); color: var(--ink-soft); border: 2px solid var(--line);
+  border-bottom-width: 4px; border-radius: 14px; padding: 8px 10px;
+  font-size: 13px; font-weight: 800; cursor: pointer; text-align: center; font-family: inherit;
+  transition: transform .08s, border-bottom-width .08s, border-color .1s;
+}
+.ls-editor .panel-action:hover { border-color: var(--accent); color: var(--ink); transform: translateY(-2px); }
+.ls-editor .panel-action:active { transform: translateY(1px); border-bottom-width: 2px; }
+.ls-editor .io-row { display: flex; gap: 8px; }
+.ls-editor .io-row .panel-action { flex: 1; }
+/* 层级主按钮：橙色立体（置顶）/薄荷立体（置底） */
+.ls-editor #btn-layer-top {
+  background: var(--accent); color: #fff; border-color: var(--accent); border-bottom-color: var(--accent-deep);
+}
+.ls-editor #btn-layer-top:hover { color: #fff; border-color: var(--accent); }
+.ls-editor #btn-layer-bottom {
+  background: var(--blue); color: #fff; border-color: var(--blue); border-bottom-color: var(--blue-deep);
+}
+.ls-editor #btn-layer-bottom:hover { color: #fff; border-color: var(--blue); }
+
+/* 画布几何：canvas 改 grid 居中 + JS 显式定尺寸（main.ts resize()：元素尺寸
+ * 恒 = 设计画布 1280×720 × 等比 scale）。描边用 outline（不占布局），指针
+ * 换算原点与 getBoundingClientRect 精确对齐。 */
+.ls-editor #stage { flex: 1; position: relative; min-width: 0; padding: 12px 16px 16px 0; display: grid; place-items: center; }
+.ls-editor #stage canvas {
+  display: block; cursor: pointer; border-radius: 20px; outline: 2px solid var(--line); outline-offset: -2px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .07);
+}
+.ls-editor #stage canvas.grabbing { cursor: grabbing; }
+.ls-editor #stage canvas.denied { cursor: not-allowed; }
+
+/* 编辑器属主骨架的宿主（innerHTML 注入 #main/#export-dock-root）：
+ * 占满状态栏以下空间，#main 在其内 flex:1 —— 与原 body 布局等价。 */
+.ls-editor-host {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ===== 编辑器内错误/加载卡（boot 失败提示；原 boot.ts 内联样式移植） ===== */
+.ls-editor .editor-error-card {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  z-index: 5; width: max-content; max-width: 560px;
+  padding: 20px 24px; background: #FFFFFF;
+  border: 2px solid #E8E8E8; border-radius: 16px; color: #333333;
+  font: 700 14px/1.7 'Baloo 2', 'Nunito', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+/* ===== 任务进度卡（TaskProgressCard，编辑器顶部条内滚动展示） =====
+ * 挂在状态栏右侧：不改 #statusbar 高度，窄屏折行收纳在面板之下 */
+.task-card {
+  margin-left: auto;
+  min-width: 0;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-family: inherit;
+}
+.task-card-head {
+  display: flex; align-items: baseline; gap: 10px; min-width: 0;
+}
+.task-card-title {
+  flex: none; font-size: 13px; font-weight: 800; color: var(--ink);
+}
+.task-card-hint {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11px; font-weight: 700; color: var(--ink-soft);
+}
+.task-card-sheets {
+  display: flex; gap: 14px; list-style: none; margin: 0; padding: 0;
+}
+.task-sheet {
+  display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700;
+  color: var(--ink-soft);
+}
+.task-sheet-name { color: var(--ink); }
+.task-sheet-bar {
+  width: 56px; height: 8px; border-radius: 999px; background: var(--accent-soft);
+  border: 1px solid var(--line); overflow: hidden;
+}
+.task-sheet-bar i {
+  display: block; height: 100%; width: 0;
+  background: var(--accent); border-radius: 999px;
+  transition: width .4s ease;
+}
+.task-sheet[data-state='done'] .task-sheet-bar i { background: var(--blue); }
+.task-card-err {
+  margin: 0; font-size: 11px; font-weight: 700; color: #c04848;
+}
+@media (max-width: 900px) {
+  .task-card-sheets { display: none; }
+}

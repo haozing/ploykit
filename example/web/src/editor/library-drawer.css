@@ -1,0 +1,506 @@
+/* ============================================================
+   「我的场景」抽屉（Library Drawer）样式
+   ------------------------------------------------------------
+   设计语言 100% 复用 index.html :root 变量：奶油纸底（--paper）、
+   2px 描边（--line）、厚底立体按钮（border-bottom-width + 按压位移）、
+   大圆角（--radius）、主橙（--accent / --accent-deep）、暖棕墨色
+   （--ink / --ink-soft）、薄荷蓝绿（--blue）。
+   选择器策略与 export-dock.css / sticker-ui.css 同款：带
+   #library-drawer-root（或 #doc-label / #btn-library）前缀提高特异性，
+   不依赖样式注入顺序也能覆盖同名规则。
+
+   E2E 钩子（与 libraryDrawer.ts 头注释一致）：
+     - 入口钮    id="btn-library"（io-row 第 5 钮，独占一整行）
+     - 文档名药丸 id="doc-label"（未入库草稿态附加 .is-draft）
+     - 根        id="library-drawer-root"  data-open="true|false"
+     - 面板      id="library-drawer-panel"（同 data-open；role=dialog）
+     - 消息行    id="library-drawer-msg"（淡出中附加 .ls-lib-msg-out）
+     - 卡片      .ls-lib-card[data-doc-id]（当前文档附加 .is-current）
+     - 卡片操作  .ls-lib-btn-open / .ls-lib-btn-copy / .ls-lib-btn-export
+                 / .ls-lib-btn-rename / .ls-lib-btn-del（后四者 30px 方形
+                 图标钮 .ls-lib-icon-btn；波 2 起重命名/删除也为图标钮）
+     - 头部导入  .ls-lib-import（内含隐藏 file input .ls-lib-import-input）
+     - 脚注重置  .ls-lib-reset（仅当前档 template 来源且 origin.url 存在时渲染）
+     - 重命名框  .ls-lib-rename
+
+   z-index（注释留痕）：export-dock.css 的拉手/面板同为 40——本抽屉是
+   带遮罩的模态形态，必须整体盖过导出坞，取 60（遮罩）/ 61（面板），
+   压一档以上留余量，避免导出坞内部将来加 z-index 顶穿。
+
+   过渡：240ms ease（规格）。不照抄导出坞的 320ms 弹性曲线——模态抽屉
+   有"开关都干脆"的心智，直线 ease 更贴合。
+   ============================================================ */
+
+/* ---------- 0. 挂点样式（不在抽屉根容器内，直接按 id 前缀） ---------- */
+
+/* 状态栏「当前场景」药丸：小药丸 + 墨色 + 虚线底边（"可点开"暗示，规格）。
+   display:inline-block 而非 flex——text-overflow:ellipsis 只在块级盒生效 */
+#doc-label {
+  display: inline-block;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-bottom-style: dashed;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  font-family: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color .12s, color .12s, transform .08s;
+}
+#doc-label:hover {
+  border-color: var(--accent);
+  color: var(--accent-deep);
+  transform: translateY(-1px);
+}
+#doc-label:active { transform: translateY(1px); }
+/* 未入库草稿（.is-draft，JS 切）：次级色弱化——"这份还没入库"的暗号 */
+#doc-label.is-draft { color: var(--ink-soft); }
+
+/* 入口钮独占一整行：sticker-ui.css 把 io-row 改成了 2×2 网格，第 5 钮按
+   自动布局会孤零零占半行——文档级入口与四个物品级操作在视觉上分层，
+   通栏更清晰（id 特异性盖过 .io-row 网格的自动排布） */
+#btn-library { grid-column: 1 / -1; }
+
+/* ---------- 1. 根与遮罩 ---------- */
+
+#library-drawer-root {
+  /* 面板宽（规格 min(380px, 92vw)）：比常开的导出坞（320px）宽——模态态
+     不用给画布让位，卡片"缩略图 + 标题 + 操作行"需要横向余量 */
+  --ls-lib-w: min(380px, 92vw);
+}
+
+#library-drawer-root .ls-lib-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, .28); /* 中性半透：压暗背景但不黑场 */
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .24s ease, visibility 0s linear .24s;
+}
+#library-drawer-root[data-open='true'] .ls-lib-mask {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto; /* 点遮罩即关（libraryDrawer 绑 click） */
+  transition: opacity .24s ease;
+}
+
+/* ---------- 2. 滑入面板（奶油纸底 + 左描边 + 柔投影，圆角左侧） ---------- */
+
+#library-drawer-root .ls-lib-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--ls-lib-w);
+  max-width: 100vw;
+  z-index: 61;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 14px 12px;
+  background: var(--paper);
+  border-left: 2px solid var(--line);
+  border-radius: 22px 0 0 22px;
+  box-shadow: -12px 0 28px rgba(0, 0, 0, .14);
+  transform: translateX(110%); /* 关：整体推出右屏 */
+  visibility: hidden;
+  transition: transform .24s ease, visibility 0s linear .24s;
+}
+#library-drawer-root[data-open='true'] .ls-lib-panel {
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform .24s ease; /* visibility 立即生效（出场不拖尾） */
+}
+
+/* ---------- 2a. 头部：标题 + 导入 + ×（exdock-head 同构） ---------- */
+
+#library-drawer-root .ls-lib-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#library-drawer-root .ls-lib-head-title {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink);
+}
+/* 波 2「⬆ 导入」：与 .ls-lib-close 同族的厚底小钮（宽随字，30px 高对齐 ×）；
+   在途锁时 disabled 灰化（importDoc resolve 前 input 不可重开，见 TS 侧） */
+#library-drawer-root .ls-lib-import {
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink-soft);
+  border: 2px solid var(--line);
+  border-bottom-width: 4px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform .08s, border-bottom-width .08s, color .12s, border-color .12s;
+}
+#library-drawer-root .ls-lib-import:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+#library-drawer-root .ls-lib-import:active {
+  transform: translateY(1px);
+  border-bottom-width: 2px;
+}
+#library-drawer-root .ls-lib-import:disabled {
+  opacity: .5;
+  cursor: wait;
+  transform: none;
+}
+#library-drawer-root .ls-lib-close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink-soft);
+  border: 2px solid var(--line);
+  border-bottom-width: 4px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform .08s, border-bottom-width .08s, color .12s, border-color .12s;
+}
+#library-drawer-root .ls-lib-close:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+#library-drawer-root .ls-lib-close:active {
+  transform: translateY(1px);
+  border-bottom-width: 2px;
+}
+
+/* ---------- 2b. 可滚列表区 ---------- */
+
+#library-drawer-root .ls-lib-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 2px;
+}
+
+/* 加载中 / 空态 / 加载失败：居中提示块（loading 呼吸，失败翻警示红） */
+#library-drawer-root .ls-lib-hint {
+  padding: 36px 12px;
+  text-align: center;
+  color: var(--ink-soft);
+  font-weight: 700;
+  font-size: 13px;
+}
+#library-drawer-root .ls-lib-empty-icon {
+  font-size: 34px;
+  margin-bottom: 8px;
+}
+#library-drawer-root .ls-lib-empty-text {
+  max-width: 240px;
+  margin: 0 auto;
+  line-height: 1.7;
+}
+#library-drawer-root .ls-lib-loading {
+  animation: ls-lib-breathe 1.2s ease-in-out infinite;
+}
+@keyframes ls-lib-breathe {
+  50% { opacity: .55; }
+}
+#library-drawer-root .ls-lib-load-error { color: #c04848; }
+
+/* ---------- 2c. 场景卡片（白卡 + 厚底描边 + 当前高亮光圈） ---------- */
+
+#library-drawer-root .ls-lib-card {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-bottom-width: 4px;
+  border-radius: var(--radius);
+  padding: 9px;
+  transition: border-color .12s, box-shadow .12s;
+}
+#library-drawer-root .ls-lib-card:hover { border-color: var(--accent); }
+/* 当前编辑中的文档：橙描边 + 浅橙光圈（规格"高亮描边"——用户必须一眼
+   分清"列表里哪份是我正在改的"） */
+#library-drawer-root .ls-lib-card.is-current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+#library-drawer-root .ls-lib-top {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+/* 缩略图位（规格 56~64px，取 56）：有 thumb 显图（cover 裁齐方格），无则
+   橙浅底占位块显 title 前 2 字（波次 1 记录可缺省 thumb） */
+#library-drawer-root .ls-lib-thumb {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  overflow: hidden;
+}
+#library-drawer-root .ls-lib-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  -webkit-user-drag: none; /* 禁原生图片拖拽（panel.ts 同款纪律，防误拖出幽灵） */
+  user-select: none;
+}
+#library-drawer-root .ls-lib-thumb-ph {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  letter-spacing: 2px;
+  padding-left: 2px; /* letter-spacing 尾巴补偿，两字视觉居中 */
+}
+
+/* 主信息列：标题（超长省略）+ 徽标行 + 相对时间 */
+#library-drawer-root .ls-lib-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+#library-drawer-root .ls-lib-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+#library-drawer-root .ls-lib-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+}
+/* 来源小徽标（如「demo」）：薄荷底白字，与「当前」橙牌形成双色系 */
+#library-drawer-root .ls-lib-origin {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+/* 「当前」小牌：主橙底白字 */
+#library-drawer-root .ls-lib-current-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+#library-drawer-root .ls-lib-time {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+/* 行内重命名输入框：替换标题位置（橙描边 + 聚焦光圈，与卡片当前态同语言） */
+#library-drawer-root .ls-lib-rename {
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--accent);
+  border-radius: 9px;
+  padding: 1px 8px;
+  outline: none;
+}
+#library-drawer-root .ls-lib-rename:focus {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* ---------- 2d. 卡片操作行：打开（主钮）+ 复制/导出/重命名/删除图标钮 ---------- */
+
+#library-drawer-root .ls-lib-ops {
+  display: flex;
+  gap: 6px;
+}
+#library-drawer-root .ls-lib-btn {
+  flex: 1;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  background: var(--paper);
+  border: 2px solid var(--line);
+  border-bottom-width: 3px;
+  border-radius: 9px;
+  padding: 3px 4px;
+  cursor: pointer;
+  text-align: center;
+  transition: transform .08s, border-bottom-width .08s, border-color .12s, color .12s, background .12s;
+}
+#library-drawer-root .ls-lib-btn:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+#library-drawer-root .ls-lib-btn:active {
+  transform: translateY(1px);
+  border-bottom-width: 2px;
+}
+/* 在途锁钮（runCardOp）：wait 光标 + 灰化，不响应位移 */
+#library-drawer-root .ls-lib-btn:disabled {
+  opacity: .5;
+  cursor: wait;
+  transform: none;
+}
+/* 波 2 方形图标钮（复制⧉/导出⬇/重命名✎/删除🗑）：30px 见方（规格 28~32，
+   与头部 × 钮同高），不参与 flex:1 抢宽——主钮「打开」吃掉剩余宽度，四个
+   图标钮固定方阵靠右。压掉基类的弹性与文字内边距，字号放大到字形可读 */
+#library-drawer-root .ls-lib-icon-btn {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* 打开 = 卡片主操作：橙色厚底（#btn-layer-top 同语言） */
+#library-drawer-root .ls-lib-btn-open {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+  border-bottom-color: var(--accent-deep);
+}
+#library-drawer-root .ls-lib-btn-open:hover {
+  color: #fff;
+  filter: brightness(1.05);
+}
+/* 删除 = 危险操作：hover 才翻警示红（sticker-ui.css #btn-delete 同款红系） */
+#library-drawer-root .ls-lib-btn-del:hover {
+  color: #e05656;
+  border-color: #e05656;
+  background: #fdecec;
+}
+
+/* ---------- 2e. 脚注「↺ 重置为模板」（波 2，幽灵钮；仅 template 来源渲染） ---------- */
+
+/* 宿主行：常驻 DOM、JS 切 hidden（display:none 不占父级 flex gap），
+   只在当前档可重置时出现——位置贴消息行上方，"列表讲完讲例外"的收尾语 */
+#library-drawer-root .ls-lib-foot {
+  flex: none;
+}
+
+/* 幽灵钮：透明底 + 虚线描边——与实心厚底主钮拉开层级（次要/破坏性偏谨慎
+   的动作），hover 才给橙系反馈。字号比卡片钮大一号：脚注只有这一个钮，
+   不挤。宽随 .ls-lib-btn 的 flex:1 通栏（foot 内唯一子元素） */
+#library-drawer-root .ls-lib-reset {
+  background: transparent;
+  border-style: dashed;
+  color: var(--ink-soft);
+  font-size: 12px;
+  padding: 5px 4px;
+}
+#library-drawer-root .ls-lib-reset:hover {
+  color: var(--accent-deep);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* ---------- 2f. 底部消息行（回调失败展示，默认 hidden） ---------- */
+
+#library-drawer-root .ls-lib-msg {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #fdecec;
+  border: 2px solid #f3bcbc;
+  color: #c04848;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  opacity: 1;
+  transition: opacity .4s ease; /* 3s 后 JS 加 .ls-lib-msg-out 走淡出 */
+}
+#library-drawer-root .ls-lib-msg.ls-lib-msg-out { opacity: 0; }
+
+/* ---------- 3. 杂项：hidden 兜底 / 滚动条 / 焦点 / 动效降级 ---------- */
+
+/* 作者样式会盖过 UA 的 [hidden]（title span、消息行都靠 hidden 切换）——
+   显式兜底（export-dock.css 同款纪律） */
+#library-drawer-root [hidden] { display: none !important; }
+
+#library-drawer-root .ls-lib-body::-webkit-scrollbar { width: 8px; }
+#library-drawer-root .ls-lib-body::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 999px;
+}
+
+#library-drawer-root .ls-lib-close:focus-visible,
+#library-drawer-root .ls-lib-import:focus-visible,
+#library-drawer-root .ls-lib-btn:focus-visible,
+#library-drawer-root .ls-lib-rename:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #library-drawer-root .ls-lib-mask,
+  #library-drawer-root .ls-lib-panel,
+  #library-drawer-root .ls-lib-msg {
+    transition: none;
+  }
+  #library-drawer-root .ls-lib-loading {
+    animation: none;
+  }
+}

@@ -1,0 +1,111 @@
+{
+ "background": {
+  "src": "/sprites/room_shell_B.png",
+  "x": 0,
+  "y": 0,
+  "w": 1280,
+  "h": 720,
+  "crop": [
+   93.6,
+   24,
+   951.6,
+   805
+  ]
+ },
+ "scene": {
+  "schemaVersion": 2,
+  "scene": {
+   "id": "sc_room_a",
+   "projectionMode": "perspective",
+   "geometry": {
+    "points": {
+     "pInnerBottom": {
+      "x": 539.6,
+      "y": 238.3
+     },
+     "pInnerTop": {
+      "x": 537.5,
+      "y": -8.6
+     },
+     "pOuterLeftTop": {
+      "x": 219.8,
+      "y": 161.0
+     },
+     "pOuterLeftBottom": {
+      "x": 220.9,
+      "y": 475.5
+     },
+     "pOuterRightBottom": {
+      "x": 1060.2,
+      "y": 445.4
+     },
+     "pOuterRightTop": {
+      "x": 1060.2,
+      "y": 147.0
+     },
+     "pNearCenter": {
+      "x": 703.9,
+      "y": 711.6
+     }
+    }
+   },
+   "items": [
+    {
+     "id": "it_furn_side_1",
+     "assetId": "asset_furn_sideboard",
+     "mountType": "floor",
+     "faceId": "C",
+     "u": 0.02,
+     "v": 0.3,
+     "w": 0.18,
+     "h": 0.1,
+     "rotationDeg": 0,
+     "renderMode": "billboard",
+     "aspectPx": 0.79304
+    },
+    {
+     "id": "it_furn_book_1",
+     "assetId": "asset_furn_bookshelf",
+     "mountType": "floor",
+     "faceId": "C",
+     "u": 0.24,
+     "v": 0.2,
+     "w": 0.13,
+     "h": 0.11,
+     "rotationDeg": 0,
+     "renderMode": "billboard",
+     "aspectPx": 0.887059
+    },
+    {
+     "id": "it_furn_plant_1",
+     "assetId": "asset_furn_plant",
+     "mountType": "floor",
+     "faceId": "C",
+     "u": 0.4,
+     "v": 0.24,
+     "w": 0.08,
+     "h": 0.08,
+     "rotationDeg": 0,
+     "renderMode": "billboard",
+     "aspectPx": 0.963325
+    },
+    {
+     "id": "it_furn_chair_1",
+     "assetId": "asset_furn_armchair",
+     "mountType": "floor",
+     "faceId": "C",
+     "u": 0.52,
+     "v": 0.28,
+     "w": 0.16,
+     "h": 0.11,
+     "rotationDeg": 0,
+     "renderMode": "billboard",
+     "aspectPx": 0.901235
+    }
+   ],
+   "recycleBin": {
+    "entries": []
+   }
+  }
+ }
+}

@@ -1,0 +1,128 @@
+{
+  "generatedAt": "2026-11-08T08:24:12.360Z",
+  "scale": 2,
+  "canvas": {
+    "designWidth": 1280,
+    "designHeight": 720,
+    "outWidth": 2560,
+    "outHeight": 1440
+  },
+  "whiteBorderDesignPx": 8,
+  "stickers": [
+    {
+      "file": "stickers/1_花纹圆地毯_gen_fs_4.png",
+      "assetId": "gen_fs_4",
+      "label": "花纹圆地毯",
+      "designWidthPx": 230,
+      "designHeightPx": 230,
+      "placedPose": {
+        "x": 600,
+        "y": 705,
+        "rotationDeg": 0,
+        "flipX": false
+      },
+      "fractionOfCanvasWidth": 0.1797,
+      "mmWhenCanvasWidthMm": {
+        "300": 53.9,
+        "420": 75.5,
+        "500": 89.8,
+        "600": 107.8
+      }
+    },
+    {
+      "file": "stickers/2_豆袋沙发_gen_ff_2.png",
+      "assetId": "gen_ff_2",
+      "label": "豆袋沙发",
+      "designWidthPx": 165,
+      "designHeightPx": 137.5,
+      "placedPose": {
+        "x": 360,
+        "y": 648,
+        "rotationDeg": 0,
+        "flipX": false
+      },
+      "fractionOfCanvasWidth": 0.1289,
+      "mmWhenCanvasWidthMm": {
+        "300": 38.7,
+        "420": 54.1,
+        "500": 64.5,
+        "600": 77.3
+      }
+    },
+    {
+      "file": "stickers/3_玩具箱积木_gen_fs_1.png",
+      "assetId": "gen_fs_1",
+      "label": "玩具箱积木",
+      "designWidthPx": 140,
+      "designHeightPx": 127.27,
+      "placedPose": {
+        "x": 590,
+        "y": 662,
+        "rotationDeg": 0,
+        "flipX": false
+      },
+      "fractionOfCanvasWidth": 0.1094,
+      "mmWhenCanvasWidthMm": {
+        "300": 32.8,
+        "420": 45.9,
+        "500": 54.7,
+        "600": 65.6
+      }
+    },
+    {
+      "file": "stickers/4_木马摇摇_gen_fs_2.png",
+      "assetId": "gen_fs_2",
+      "label": "木马摇摇",
+      "designWidthPx": 130,
+      "designHeightPx": 130,
+      "placedPose": {
+        "x": 810,
+        "y": 658,
+        "rotationDeg": 0,
+        "flipX": false
+      },
+      "fractionOfCanvasWidth": 0.1016,
+      "mmWhenCanvasWidthMm": {
+        "300": 30.5,
+        "420": 42.7,
+        "500": 50.8,
+        "600": 60.9
+      }
+    },
+    {
+      "file": "stickers/5_黄抱枕_gen_ff_6.png",
+      "assetId": "gen_ff_6",
+      "label": "黄抱枕",
+      "designWidthPx": 85,
+      "designHeightPx": 85,
+      "placedPose": {
+        "x": 700,
+        "y": 695,
+        "rotationDeg": 0,
+        "flipX": false
+      },
+      "fractionOfCanvasWidth": 0.0664,
+      "mmWhenCanvasWidthMm": {
+        "300": 19.9,
+        "420": 27.9,
+        "500": 33.2,
+        "600": 39.8
+      }
+    }
+  ],
+  "stickerSheet": {
+    "file": "sticker_sheet.png",
+    "stickerCount": 5,
+    "layoutNote": "网格对齐、尺寸保真（真实相对大小），与 stickers/ 一一对应"
+  },
+  "backgroundNote": "透明底：房间轮廓外烘焙米黄底已抠除（alpha=0），可直接叠印在任何底色上",
+  "backgroundOnlyItems": [
+    "挂画/地毯等贴面物随背景图印刷，非独立贴纸"
+  ],
+  "printNotes": [
+    "300DPI 建议",
+    "奶油色边≈3mm@500mm 背景（边色 #FAEFD2）",
+    "PNG 为 RGB，工厂印刷时会转 CMYK 略有色差",
+    "轮廓切割：工厂沿贴纸外轮廓自动刀模，奶油边即留白边界"
+  ]
+}

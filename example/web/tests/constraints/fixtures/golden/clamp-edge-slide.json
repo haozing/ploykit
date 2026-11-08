@@ -1,0 +1,240 @@
+{
+  "name": "钳制边界行为(沿边滑动/半平面/拒绝)",
+  "input": {
+    "cases": [
+      {
+        "name": "仅 u 下越界(负)",
+        "pose": {
+          "h": 0.2,
+          "u": -0.3,
+          "v": 0.4,
+          "w": 0.2
+        }
+      },
+      {
+        "name": "仅 u 上越界",
+        "pose": {
+          "h": 0.2,
+          "u": 0.95,
+          "v": 0.4,
+          "w": 0.2
+        }
+      },
+      {
+        "name": "仅 v 下越界",
+        "pose": {
+          "h": 0.2,
+          "u": 0.3,
+          "v": -0.5,
+          "w": 0.2
+        }
+      },
+      {
+        "name": "仅 v 上越界",
+        "pose": {
+          "h": 0.2,
+          "u": 0.3,
+          "v": 0.9,
+          "w": 0.2
+        }
+      },
+      {
+        "name": "双轴越界(滑向角点)",
+        "pose": {
+          "h": 0.2,
+          "u": -0.2,
+          "v": -0.1,
+          "w": 0.2
+        }
+      },
+      {
+        "name": "贴边位姿(不动)",
+        "pose": {
+          "h": 0.2,
+          "u": 0.8,
+          "v": 0,
+          "w": 0.2
+        }
+      },
+      {
+        "extra": [
+          {
+            "anchor": "ll",
+            "c": -0.05,
+            "level": "required",
+            "n": {
+              "x": 0,
+              "y": 1
+            }
+          }
+        ],
+        "name": "半平面 v≥0.05:区间合法但线越",
+        "pose": {
+          "h": 0.2,
+          "u": 0.2,
+          "v": 0,
+          "w": 0.2
+        }
+      },
+      {
+        "extra": [
+          {
+            "anchor": "ll",
+            "c": -0.05,
+            "level": "required",
+            "n": {
+              "x": 0,
+              "y": 1
+            }
+          }
+        ],
+        "name": "半平面 v≥0.05:已满足",
+        "pose": {
+          "h": 0.2,
+          "u": 0.2,
+          "v": 0.3,
+          "w": 0.2
+        }
+      },
+      {
+        "extra": [
+          {
+            "anchor": "ll",
+            "c": -0.05,
+            "level": "required",
+            "n": {
+              "x": 0,
+              "y": 1
+            }
+          }
+        ],
+        "name": "半平面+区间联合",
+        "pose": {
+          "h": 0.2,
+          "u": -0.4,
+          "v": -0.2,
+          "w": 0.2
+        }
+      },
+      {
+        "name": "超尺寸(w>1)拒绝",
+        "pose": {
+          "h": 0.2,
+          "u": 0.2,
+          "v": 0.2,
+          "w": 1.2
+        }
+      },
+      {
+        "name": "非正尺寸拒绝",
+        "pose": {
+          "h": 0.2,
+          "u": 0.2,
+          "v": 0.2,
+          "w": 0
+        }
+      },
+      {
+        "name": "NaN 防御拒绝",
+        "pose": {
+          "h": 0.2,
+          "u": "<NaN>",
+          "v": 0.2,
+          "w": 0.2
+        }
+      }
+    ],
+    "faceId": "A"
+  },
+  "expect": {
+    "results": [
+      {
+        "name": "仅 u 下越界(负)",
+        "out": {
+          "u": 0,
+          "v": 0.4
+        },
+        "vUnchangedWhenOnlyUOver": true
+      },
+      {
+        "name": "仅 u 上越界",
+        "out": {
+          "u": 0.8,
+          "v": 0.4
+        },
+        "vUnchangedWhenOnlyUOver": true
+      },
+      {
+        "name": "仅 v 下越界",
+        "out": {
+          "u": 0.3,
+          "v": 0
+        },
+        "vUnchangedWhenOnlyUOver": null
+      },
+      {
+        "name": "仅 v 上越界",
+        "out": {
+          "u": 0.3,
+          "v": 0.8
+        },
+        "vUnchangedWhenOnlyUOver": null
+      },
+      {
+        "name": "双轴越界(滑向角点)",
+        "out": {
+          "u": 0,
+          "v": 0
+        },
+        "vUnchangedWhenOnlyUOver": null
+      },
+      {
+        "name": "贴边位姿(不动)",
+        "out": {
+          "u": 0.8,
+          "v": 0
+        },
+        "vUnchangedWhenOnlyUOver": true
+      },
+      {
+        "name": "半平面 v≥0.05:区间合法但线越",
+        "out": {
+          "u": 0.2,
+          "v": 0.05
+        },
+        "vUnchangedWhenOnlyUOver": null
+      },
+      {
+        "name": "半平面 v≥0.05:已满足",
+        "out": {
+          "u": 0.2,
+          "v": 0.3
+        },
+        "vUnchangedWhenOnlyUOver": null
+      },
+      {
+        "name": "半平面+区间联合",
+        "out": {
+          "u": 0,
+          "v": 0.05
+        },
+        "vUnchangedWhenOnlyUOver": null
+      },
+      {
+        "name": "超尺寸(w>1)拒绝",
+        "out": null,
+        "vUnchangedWhenOnlyUOver": false
+      },
+      {
+        "name": "非正尺寸拒绝",
+        "out": null,
+        "vUnchangedWhenOnlyUOver": false
+      },
+      {
+        "name": "NaN 防御拒绝",
+        "out": null,
+        "vUnchangedWhenOnlyUOver": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "template": "room_shell_B.png",
+  "source": "vision grid annotation 2026-11-02（百分比坐标，图 1152x864）",
+  "windows": [
+    { "id": "win_left", "bbox": [16.0, 25.0, 25.0, 47.0], "type": "矩形四格窗" },
+    { "id": "win_arch", "bbox": [50.0, 13.0, 64.0, 40.0], "type": "拱顶四格窗" }
+  ],
+  "blank_walls": [
+    { "id": "wall_left_lower", "bbox": [11.0, 28.0, 39.0, 63.0], "note": "左墙窗下大片" },
+    { "id": "wall_back_strip", "bbox": [41.0, 5.0, 49.0, 38.0], "note": "后墙窄条（小幅挂画）" },
+    { "id": "wall_right_large", "bbox": [66.0, 20.0, 88.0, 60.0], "note": "右墙拱窗外大片" }
+  ],
+  "ceiling": { "point": [47.0, 30.0] },
+  "wall_base_lines": {
+    "left":  [[11.0, 63.0], [46.0, 37.5]],
+    "back_vertical_corner": [[46.0, 3.0], [46.0, 37.5]],
+    "right": [[46.0, 37.5], [87.0, 62.0]]
+  },
+  "mounts": {
+    "curtain":      { "surface": "wall", "anchor": [57.0, 14.0], "width_pct": 13, "note": "挂拱窗上沿" },
+    "wallart":      { "surface": "wall", "anchor": [77.0, 38.0], "width_pct": 9,  "note": "右墙空白区中心" },
+    "pendant":      { "surface": "hanging", "anchor": [47.0, 15.0], "width_pct": 14, "note": "天花板中心吊点" },
+    "hangingplant": { "surface": "hanging", "anchor": [24.0, 9.0],  "width_pct": 10, "note": "左墙角上方" }
+  }
+}

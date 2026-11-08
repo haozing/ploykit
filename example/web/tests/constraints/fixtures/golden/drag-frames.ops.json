@@ -1,0 +1,219 @@
+{
+  "description": "固定拖拽脚本:拖动桌上的杯沿画布折线 9 帧(含 1 帧 Ctrl 禁 snap)+ 1 帧静止",
+  "dragItemId": "cup",
+  "frames": [
+    {
+      "modifiers": {
+        "alt": false,
+        "ctrl": false,
+        "shift": false
+      },
+      "pointer": {
+        "x": 700,
+        "y": 560
+      }
+    },
+    {
+      "modifiers": {
+        "alt": false,
+        "ctrl": false,
+        "shift": false
+      },
+      "pointer": {
+        "x": 730,
+        "y": 530
+      }
+    },
+    {
+      "modifiers": {
+        "alt": false,
+        "ctrl": false,
+        "shift": false
+      },
+      "pointer": {
+        "x": 770,
+        "y": 495
+      }
+    },
+    {
+      "modifiers": {
+        "alt": false,
+        "ctrl": false,
+        "shift": false
+      },
+      "pointer": {
+        "x": 815,
+        "y": 450
+      }
+    },
+    {
+      "modifiers": {
+        "alt": false,
+        "ctrl": false,
+        "shift": false
+      },
+      "pointer": {
+        "x": 860,
+        "y": 410
+      }
+    },
+    {
+      "modifiers": {
+        "alt": false,
+        "ctrl": false,
+        "shift": false
+      },
+      "pointer": {
+        "x": 640,
+        "y": 520
+      }
+    },
+    {
+      "modifiers": {
+        "alt": false,
+        "ctrl": true,
+        "shift": false
+      },
+      "pointer": {
+        "x": 560,
+        "y": 560
+      }
+    },
+    {
+      "modifiers": {
+        "alt": false,
+        "ctrl": false,
+        "shift": false
+      },
+      "pointer": {
+        "x": 500,
+        "y": 590
+      }
+    },
+    {
+      "modifiers": {
+        "alt": false,
+        "ctrl": false,
+        "shift": false
+      },
+      "pointer": {
+        "x": 430,
+        "y": 610
+      }
+    },
+    {
+      "idle": true
+    }
+  ],
+  "name": "drag-frames",
+  "scene": {
+    "geometry": {
+      "points": {
+        "pInnerBottom": {
+          "x": 640,
+          "y": 260
+        },
+        "pInnerTop": {
+          "x": 640,
+          "y": 60
+        },
+        "pNearCenter": {
+          "x": 640,
+          "y": 640
+        },
+        "pOuterLeftBottom": {
+          "x": 120,
+          "y": 330
+        },
+        "pOuterLeftTop": {
+          "x": 80,
+          "y": 90
+        },
+        "pOuterRightBottom": {
+          "x": 1160,
+          "y": 330
+        },
+        "pOuterRightTop": {
+          "x": 1200,
+          "y": 90
+        }
+      }
+    },
+    "id": "sc_replay",
+    "items": [
+      {
+        "assetId": "asset_x",
+        "faceId": "C",
+        "h": 0.3,
+        "id": "desk",
+        "mountType": "any",
+        "rotationDeg": 0,
+        "u": 0.3,
+        "v": 0.35,
+        "w": 0.4
+      },
+      {
+        "assetId": "asset_x",
+        "faceId": "C",
+        "h": 0.06,
+        "id": "cup",
+        "mountType": "any",
+        "rotationDeg": 0,
+        "u": 0.72,
+        "v": 0.62,
+        "w": 0.06
+      },
+      {
+        "assetId": "asset_x",
+        "faceId": "C",
+        "h": 0.25,
+        "id": "sofa",
+        "mountType": "floor",
+        "rotationDeg": 0,
+        "u": 0.1,
+        "v": 0.75,
+        "w": 0.35
+      },
+      {
+        "assetId": "asset_x",
+        "faceId": "C",
+        "h": 0.12,
+        "id": "plant",
+        "mountType": "any",
+        "rotationDeg": 0,
+        "u": 0.85,
+        "v": 0.7,
+        "w": 0.1
+      },
+      {
+        "assetId": "asset_x",
+        "faceId": "A",
+        "h": 0.18,
+        "id": "painting",
+        "mountType": "wall",
+        "rotationDeg": 0,
+        "tags": [
+          "wall-mount-layer"
+        ],
+        "u": 0.15,
+        "v": 0.35,
+        "w": 0.25
+      },
+      {
+        "assetId": "asset_x",
+        "faceId": "A",
+        "h": 0.8,
+        "id": "cabinet",
+        "mountType": "any",
+        "rotationDeg": 0,
+        "u": 0.02,
+        "v": 0,
+        "w": 0.12
+      }
+    ],
+    "projectionMode": "perspective",
+    "recycleBin": {
+      "entries": []
+    }
+  }
+}

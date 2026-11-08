@@ -1,0 +1,251 @@
+/* ============================================================
+   营销页设计 tokens 与组件类（docs/12 §4 风格基线）。
+
+   来源：编辑器白净主题 :root（apps/editor/index.html）。**只增不改**——
+   本文件不触碰 index.css 里任何 ploykit 既有变量与既有页面样式；所有
+   token 与类名都加 `mk-`（marketing）前缀防冲突（token 亦然：:root 已有
+   ploykit 的 --accent（oklch 中性色），营销橙必须另起 --mk-accent）。
+
+   规则（docs/12 §4）：禁止新色相 / 直角卡片 / 系统字体——首页是编辑器的
+   门厅，不是另一个产品。字体 1:1 沿用编辑器的 Baloo 2 + Nunito（Google
+   Fonts，与编辑器同一 css2 链接；隐私页第三方处理器清单如实收录）。
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@700;800;900&display=swap');
+
+:root {
+  --mk-accent: #ff9838;      /* 主橙（CTA 厚底） */
+  --mk-accent-deep: #d97b1c; /* 主橙厚底 */
+  --mk-accent-soft: #fff1dd; /* 内容层奶油底（精选区 / gallery 墙 / hero 展示区） */
+  --mk-line: #e8e8e8;        /* 2px 描边 / 分隔线 */
+  --mk-ink: #333333;         /* 正文墨色 */
+  --mk-ink-soft: #9b9b9b;    /* 次级文字 */
+  --mk-blue: #4cb8b3;        /* 次级 CTA / 标签 */
+  --mk-blue-deep: #379a95;
+  --mk-font-fun: 'Baloo 2', 'Nunito', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+/* ---- 药丸角标（Free 徽标 / tags chip；复用编辑器 asset-count 的圆语言） ---- */
+.mk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  border: 2px solid var(--mk-line);
+  background: #fff;
+  font-family: var(--mk-font-fun);
+  font-weight: 700;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--mk-ink-soft);
+  white-space: nowrap;
+}
+.mk-pill-free {
+  border-color: var(--mk-accent);
+  background: var(--mk-accent-soft);
+  color: var(--mk-accent-deep);
+}
+.mk-pill-blue {
+  border-color: var(--mk-blue);
+  background: #fff;
+  color: var(--mk-blue-deep);
+}
+
+/* ---- 厚底按钮（编辑器按钮语言 1:1 放大 padding）：
+        2px 描边 + 4px border-bottom 厚底 + hover 上浮 + active 压平回弹 ---- */
+.mk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: var(--mk-font-fun);
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1.2;
+  padding: 0.75rem 1.75rem;
+  border-radius: 16px;
+  border: 2px solid var(--mk-line);
+  border-bottom-width: 4px;
+  background: #fff;
+  color: var(--mk-ink);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform 0.1s ease,
+    border-bottom-width 0.08s ease,
+    border-color 0.1s ease,
+    filter 0.1s ease;
+}
+.mk-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.03);
+}
+.mk-btn:active {
+  transform: translateY(1px);
+  border-bottom-width: 2px;
+}
+.mk-btn:disabled,
+.mk-btn[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+.mk-btn-primary {
+  background: var(--mk-accent);
+  border-color: var(--mk-accent);
+  border-bottom-color: var(--mk-accent-deep);
+  color: #fff;
+}
+.mk-btn-blue {
+  background: var(--mk-blue);
+  border-color: var(--mk-blue);
+  border-bottom-color: var(--mk-blue-deep);
+  color: #fff;
+}
+.mk-btn-ghost {
+  background: #fff;
+  border-color: var(--mk-line);
+  border-bottom-color: var(--mk-ink-soft);
+  color: var(--mk-ink);
+}
+.mk-btn-ghost:hover {
+  border-color: var(--mk-accent);
+}
+.mk-btn-sm {
+  padding: 0.375rem 1rem;
+  font-size: 0.875rem;
+  border-radius: 12px;
+}
+
+/* ---- 奶油底内容层（精选区 / 作品墙 / hero 展示区） ---- */
+.mk-soft {
+  background: var(--mk-accent-soft);
+}
+
+/* ---- 卡片（统一 2px 描边 + 厚底 + hover 上浮描边变橙；圆角 16px 基） ---- */
+.mk-card {
+  background: #fff;
+  border: 2px solid var(--mk-line);
+  border-bottom-width: 4px;
+  border-radius: 16px;
+  overflow: hidden;
+  transition:
+    transform 0.1s ease,
+    border-color 0.1s ease,
+    border-bottom-width 0.08s ease;
+}
+a.mk-card:hover,
+a.mk-card:focus-visible {
+  transform: translateY(-3px);
+  border-color: var(--mk-accent);
+}
+a.mk-card:active {
+  transform: translateY(1px);
+  border-bottom-width: 2px;
+}
+
+/* ---- 卡片 hover 浮现层（gallery 卡的「Edit this style」） ---- */
+.mk-hover-reveal {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+a.mk-card:hover .mk-hover-reveal,
+a.mk-card:focus-visible .mk-hover-reveal {
+  opacity: 1;
+}
+
+/* ---- 贴纸轻晃（模板卡 hover，wiggle ±3.5deg 一次性 0.5s） ---- */
+@keyframes mk-wiggle {
+  0% { transform: rotate(0deg); }
+  25% { transform: rotate(3.5deg); }
+  55% { transform: rotate(-3.5deg); }
+  80% { transform: rotate(1.5deg); }
+  100% { transform: rotate(0deg); }
+}
+.mk-wiggle-hover:hover .mk-wiggle {
+  animation: mk-wiggle 0.5s ease-in-out 1;
+}
+
+/* ---- 营销页标题字体（Baloo 2 优先，Nunito 兜底） ---- */
+.mk-heading {
+  font-family: var(--mk-font-fun);
+  font-weight: 800;
+  color: var(--mk-ink);
+  letter-spacing: -0.01em;
+}
+
+/* ---- FAQ 折叠条（原生 details，零 JS） ---- */
+.mk-faq {
+  border: 2px solid var(--mk-line);
+  border-radius: 16px;
+  background: #fff;
+  padding: 0;
+}
+.mk-faq summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 0.875rem 1.25rem;
+  font-family: var(--mk-font-fun);
+  font-weight: 700;
+  color: var(--mk-ink);
+}
+.mk-faq summary::-webkit-details-marker {
+  display: none;
+}
+.mk-faq summary::before {
+  content: '+';
+  float: right;
+  font-weight: 800;
+  color: var(--mk-accent);
+}
+.mk-faq[open] summary::before {
+  content: '–';
+}
+.mk-faq > div {
+  padding: 0 1.25rem 1rem;
+  color: var(--mk-ink);
+  line-height: 1.7;
+}
+
+/* ---- 法务/文档页正文排版（privacy/terms；平实语气，无花活） ---- */
+.mk-prose h2 {
+  font-family: var(--mk-font-fun);
+  font-weight: 800;
+  color: var(--mk-ink);
+  margin-top: 2.5rem;
+  margin-bottom: 0.75rem;
+  font-size: 1.25rem;
+}
+.mk-prose p,
+.mk-prose li {
+  color: var(--mk-ink);
+  line-height: 1.75;
+  margin-bottom: 0.6rem;
+}
+.mk-prose ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.mk-prose a {
+  color: var(--mk-blue-deep);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.mk-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.875rem;
+}
+.mk-prose th,
+.mk-prose td {
+  border: 2px solid var(--mk-line);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+.mk-prose th {
+  background: var(--mk-accent-soft);
+  font-family: var(--mk-font-fun);
+}

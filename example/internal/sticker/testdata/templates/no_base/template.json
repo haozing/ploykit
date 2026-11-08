@@ -1,0 +1,10 @@
+{
+  "id": "no_base",
+  "name": "缺 ProjectDocBase 模板",
+  "previewUrl": "/templates/no_base/preview.png",
+  "faces": {
+    "left": { "slots": 18 },
+    "right": { "slots": 18 },
+    "floor": { "slots": 18 }
+  }
+}

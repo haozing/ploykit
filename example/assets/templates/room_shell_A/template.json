@@ -1,0 +1,14 @@
+{
+  "id": "room_shell_A",
+  "name": "小屋 A",
+  "status": "draft",
+  "missing": ["sevenPoints"],
+  "previewUrl": "/templates/room_shell_A/shell.png",
+  "projectDocBase": null,
+  "geometry": null,
+  "faces": {
+    "left": { "slots": 18 },
+    "right": { "slots": 18 },
+    "floor": { "slots": 18 }
+  }
+}

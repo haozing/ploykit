@@ -1,0 +1,295 @@
+/* ============================================================
+   贴纸货架样式（与导出贴纸 die-cut 白边同语义）
+   ------------------------------------------------------------
+   【2026-11-07 白边契约定版：运行时烘焙】白边+柔影由 textures.ts
+   的 getThumbUrl 运行时烘进 dataURL（dieCutWrap 轮廓盖印，与导出
+   贴纸同一算法——货架缩略图与导出贴纸由同一段代码产出同一种边，
+   屏上 ~2px 与导出 3mm 白边同语义）。CSS 零 filter（早先的 8 向
+   drop-shadow 滤镜链是 44 卡滚动卡顿病根，已随两轮改版退役；
+   烘焙图自带柔影，再挂滤镜会双重投影）。换项目零脚本、零人工
+   加工步骤（docs/08 计划 §1 裁决）。
+   hover 为一次性晃动动效（rotate 独立属性驱动，不与 transform
+   上浮打架）。卡片本身弱化为货架格子（去描边/厚底/白底），贴纸
+   是主角；label 小字保留。所有变量复用 index.html 的 :root 设计
+   语言，本文件只做加法，不改 <style> 既有规则；选择器带 #panel
+   前缀以提高特异性，不依赖样式注入顺序也能覆盖同名规则。
+   ============================================================ */
+
+/* ---------- A. 物品库：贴纸货架 ---------- */
+
+/* 货架格子：仍 3 列网格；贴纸带白边后间距微调给白边留呼吸 */
+#panel #asset-grid {
+  gap: 14px 10px;
+}
+
+/* ---------- A0. 面板置底布局（2026-11-06 用户验收：下方四钮钉底、货架独占滚动）
+   ---------- 原状：#panel 整体 overflow-y:auto，摆放钮跟着货架一起滚走。
+   现状：面板自身锁高不滚；asset-grid flex:1 独占滚动区；h3+io-row 钉底。
+   content-visibility 让视口外卡片跳过渲染（44 张卡的滚动更顺）。 */
+#panel { overflow: hidden; }
+#panel #asset-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+#panel h3,
+#panel .io-row { flex: none; }
+#panel .asset-card { content-visibility: auto; contain-intrinsic-size: auto 96px; }
+
+/* 货架卡片：弱化为格子——去白底、去 2px 描边、去 4px 厚底
+   （border 保留 2px 透明占位，格内几何不跳） */
+#panel .asset-card {
+  background: transparent;
+  border: 2px solid transparent;
+  border-bottom-width: 2px;
+  border-radius: var(--radius);
+  padding: 4px 2px 3px;
+  cursor: pointer;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: background .12s;
+}
+/* hover：格子浮一层极浅橙雾提示可点（贴纸本体另动，见下） */
+#panel .asset-card:hover {
+  background: var(--accent-soft);
+  border-color: transparent;
+  transform: none;
+}
+#panel .asset-card:active { transform: none; }
+
+/* 贴纸本体（缩略图 = 运行时 dieCutWrap 烘焙 dataURL，die-cut 白边 + 暖棕柔影
+   都已烘在图里，屏上白边 ~2px）：CSS 不再挂任何 filter（烘焙图已含柔影，
+   再挂会双重投影）——运行时零逐像素滤镜，滚动零负担。显示高 58px。 */
+#panel .asset-card img {
+  width: 100%;
+  height: 58px;
+  object-fit: contain;
+  transition: transform .14s ease;
+}
+/* hover：贴纸上浮 + 一次性晃动（"晃一下"；rotate 走独立属性，
+   keyframes 只动 rotate 不碰 transform，上浮/缩放交给 transition）；
+   偶数格反向晃，更像随手贴的贴纸。动效播完停在 0deg 静置。 */
+#panel .asset-card:hover img {
+  transform: translateY(-3px) scale(1.03);
+  animation: asset-wiggle .5s ease-in-out 1;
+}
+#panel .asset-card:nth-child(even):hover img {
+  animation-name: asset-wiggle-rev;
+}
+@keyframes asset-wiggle {
+  0%   { rotate: 0deg; }
+  25%  { rotate: -3.5deg; }
+  50%  { rotate: 2.5deg; }
+  75%  { rotate: -1.2deg; }
+  100% { rotate: 0deg; }
+}
+@keyframes asset-wiggle-rev {
+  0%   { rotate: 0deg; }
+  25%  { rotate: 3.5deg; }
+  50%  { rotate: -2.5deg; }
+  75%  { rotate: 1.2deg; }
+  100% { rotate: 0deg; }
+}
+/* active：按压（贴纸被按回货架） */
+#panel .asset-card:active img {
+  transform: translateY(2px) scale(.97);
+  animation: none;
+  transition-duration: .06s;
+}
+
+/* label 小字保留（货架价签） */
+#panel .asset-card span {
+  font-size: 11px;
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+/* ---------- D. 摆放操作区：两排四钮（2×2 网格） ---------- */
+
+/* 现有 3 钮 + 新删除钮排成 2×2：📌置顶（橙）｜📉置底（薄荷）
+   ⇋翻转（白）｜🗑删除（白→hover 红）——四钮等宽 */
+#panel .io-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+#panel .io-row .panel-action { flex: none; } /* 网格等宽，flex 语义作废 */
+
+/* 删除钮：白底/中性描边的普通货架钮；hover 变警示红调
+   （#e05656 系）但仍走 .panel-action 的厚底可爱风骨架 */
+#btn-delete {
+  background: var(--card);
+  color: var(--ink-soft);
+  border-color: var(--line);
+  border-bottom-color: var(--line);
+}
+#btn-delete:hover {
+  background: #fdecec;
+  color: #e05656;
+  border-color: #e05656;
+  border-bottom-color: #c04848;
+}
+
+/* ---------- E. 物品库拖放 + 用量角标（2026-11-06） ---------- */
+
+/* 卡片升级为定位锚（角标 absolute 挂右上角）+ 触屏拖放铺路：
+   touch-action:none 禁掉卡片上的浏览器手势（滚动/长按菜单），
+   否则触摸拖拽会被系统接管收不到 pointermove */
+#panel .asset-card {
+  position: relative;
+  touch-action: none;
+}
+/* 缩略图禁原生拖拽/选中（draggable=false 的 CSS 兜底；Safari 需 -webkit-user-drag）
+   ——原生图片拖拽会接管手势打断 Pointer 会话（panel.ts wireAssetCard 同因注释） */
+#panel .asset-card img {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+/* 用量角标：橙底白字小圆挂卡片右上角（2px 白描边=贴纸价签既视感）；
+   默认 display:none（0 张不显示），panel.ts 收到广播点亮 .on */
+#panel .asset-count {
+  position: absolute;
+  top: -2px;
+  right: 4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  border: 2px solid #fff;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 16px; /* 20px 高 - 上下 2px 白描边，单行垂直居中 */
+  text-align: center;
+  box-sizing: border-box;
+  display: none;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .16);
+  pointer-events: none; /* 角标不拦指针，卡片的点击/拖拽判定不受影响 */
+  z-index: 1;
+}
+#panel .asset-count.on { display: block; }
+
+/* 拖出中的卡片：半透明表示"手里那张是副本，货架原件还在" */
+#panel .asset-card.dragging-out { opacity: .35; }
+
+/* 幽灵预览：fixed 定位跟随指针（panel.ts 写 left/top=clientX/Y），
+   transform 居中微抬=贴纸"捏在指尖"；pointer-events:none 不拦任何事件。
+   挂在 body 上（不在 #panel 内），故不带 #panel 前缀 */
+.asset-drag-ghost {
+  position: fixed;
+  z-index: 999;
+  transform: translate(-50%, -60%);
+  pointer-events: none;
+  opacity: .85;
+}
+/* 幽灵缩略图：烘焙 dataURL（白边+柔影在图里），CSS 零 filter，拖的是"同一张贴纸" */
+.asset-drag-ghost img {
+  width: 84px;
+  height: 64px;
+  object-fit: contain;
+}
+
+/* 拖拽中：body 级 grabbing 光标（!important 压过卡片 pointer/画布 grab） */
+body.asset-dragging,
+body.asset-dragging * { cursor: grabbing !important; }
+
+/* ============================================================
+   四角按钮 DOM 覆盖层（2026-11-08 无框交互 v3：canvas→DOM）
+   ------------------------------------------------------------
+   按钮搬出 canvas 的原因：真 SVG 浏览器原生渲染（设备像素锐利，
+   canvas 是设计域 0.78 倍缩放渲染、线条细 27% 且发糊）+ CSS 动效
+   （腿部晃动/入场弹跳/按下回缩——小样"可爱"的一半来自动效）。
+   定位=设计坐标×view.scale（overlay-buttons.ts update 摆位），
+   钮径恒 36px CSS 不随 letterbox 缩放。pointer-events 语义：容器
+   none、按钮 auto；手势/拖拽中壳加 .is-passive 全关让路给画布。
+   ============================================================ */
+
+#stage .ob-layer {
+  position: absolute; inset: 0; z-index: 30;
+  pointer-events: none;
+}
+#stage .ob-layer.is-passive .ob { pointer-events: none; }
+
+#stage .ob {
+  position: absolute; width: 36px; height: 36px; padding: 0; margin: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: #ffffff; border: 2px solid; cursor: pointer;
+  box-shadow: 0 2px 5px rgba(120, 80, 30, .22);
+  transform: translate(-50%, -50%);
+  pointer-events: auto; touch-action: none;
+  user-select: none; -webkit-user-select: none;
+}
+#stage .ob .ob-inner {
+  display: flex; width: 58%; height: 58%;
+  animation: ob-pop .18s ease-out;
+}
+#stage .ob svg { width: 100%; height: 100%; display: block; }
+#stage .ob:active .ob-inner svg { transform: scale(.85); }
+#stage .ob:focus-visible { outline: 2px solid #3f7fd6; outline-offset: 2px; }
+
+/* 腿：蛋形轮廓（organic border-radius 错落）+ 左右交替轻晃——小样同款生命感 */
+#stage .ob-scale {
+  border-color: #ff9db8; color: #e2567e;
+  border-radius: 48% 52% 55% 45% / 60% 60% 45% 42%;
+  animation: ob-wiggle-l 1.5s ease-in-out infinite;
+}
+#stage .ob-scale[data-kind='scale-r'] {
+  animation-name: ob-wiggle-r; animation-delay: .75s;
+}
+
+/* 旋钮：正圆，hover 微亮 */
+#stage .ob-rot {
+  border-color: #a7c9f2; color: #3f7fd6; border-radius: 50%;
+}
+#stage .ob-rot:hover { filter: brightness(1.05); }
+
+@keyframes ob-wiggle-l {
+  0%, 100% { transform: translate(-50%, -50%) rotate(-12deg); }
+  50% { transform: translate(-50%, -50%) rotate(-3deg) translateX(-3px); }
+}
+@keyframes ob-wiggle-r {
+  0%, 100% { transform: translate(-50%, -50%) rotate(12deg); }
+  50% { transform: translate(-50%, -50%) rotate(3deg) translateX(3px); }
+}
+@keyframes ob-pop {
+  0% { opacity: 0; transform: scale(.6); }
+  60% { transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #stage .ob, #stage .ob .ob-inner { animation: none !important; }
+}
+
+/* ============================================================
+   可爱图标库接线（2026-11-08：emoji/细线图标 → cute-icons 胖填充风）
+   ------------------------------------------------------------
+   图标本体在 cute-icons.ts（fill+currentColor，白高光硬编码）；
+   本文件只管尺寸与配色。设计语言：粗胖圆角 + 白高光点，与厚底
+   按钮同族（Duolingo 式）。legacy 细线/Lucide 观感全部退役。
+   ============================================================ */
+
+/* 摆放区：图标 17px、垂直居中（按钮骨架 flex 已有，补对齐与间距） */
+#panel .panel-action.has-icon {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+#panel .panel-action .pa-ic {
+  width: 17px; height: 17px; flex: none; display: block;
+}
+/* 语义配色：实底钮图标走白，白底钮图标走各自的主题深色 */
+#panel #btn-layer-top .pa-ic,
+#panel #btn-layer-bottom .pa-ic { color: #fff; }
+#panel #btn-flip .pa-ic { color: #E85D8A; }
+#panel #btn-delete .pa-ic { color: #E05B5B; }
+#panel #btn-library .pa-ic { color: #379A95; }
+
+/* 画布四钮：旋钮从外来的蓝换成主题薄荷绿（与 --blue 同族） */
+#stage .ob-rot { border-color: #A9DDD8; color: #2E9189; }
+/* 胖填充图标占比略大于细线图标（笔画自带留白） */
+#stage .ob .ob-inner { width: 60%; height: 60%; }

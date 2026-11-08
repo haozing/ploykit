@@ -1,0 +1,321 @@
+import { useState } from 'react';
+import { useSEO } from '@ploykit/hooks';
+import { SiteFooter, SiteHeader } from '../components/SiteChrome';
+import { SITE_NAME_EN } from '../lib/site';
+import { paperPrintLabel, type WorkDetail } from '../lib/works';
+
+/**
+ * 作品详情页 /gallery/:id（docs/12 §5.1 样板间位 + §5.3 内容清单）。
+ *
+ * render: 'static' + Go Loader（Paths 枚举 slug 进 sitemap/预渲染；未知
+ * slug → renderx.ErrPageNotFound → 诚实 404，UnknownPathNotFound 兜底）。
+ * 组件 props 缺省/显式 null（Loader 未接线或查无此行）→ 「场景不存在」
+ * 空态（TemplateLandingPage 同款软 404 防线；本模块无 mock 作品，undefined
+ * 与 null 同样处理）。
+ *
+ * remix 链路（docs/12 §5.4 匿名分叉）：主 CTA「🎨 Edit this style」→
+ * `/editor?project=<projectDocUrl>`——编辑器 ?project= 直开链路现成可用，
+ * 编辑器侧零改码；谱系（origin 记录）由编辑器自动保留。
+ *
+ * SEO（docs/12 §3）：body 内联 JSON-LD ImageObject + BreadcrumbList（head
+ * 栅栏禁 script，TemplateLandingPage 同款做法）。
+ */
+
+const BOARD_WIDTHS_DEFAULT = [300, 420, 500, 600];
+
+/** 详情 JSON-LD：ImageObject（成品）+ BreadcrumbList（首页→列表→本页）。 */
+function WorkJsonLd({ work }: { work: WorkDetail }) {
+  const data = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'ImageObject',
+        name: `${work.title} · ${SITE_NAME_EN} sticker scene`,
+        description: `A finished 2.5D sticker room scene by ${work.author}, openable and editable in the free ${SITE_NAME_EN} editor.`,
+        contentUrl: work.fullImage,
+        thumbnailUrl: work.productImage ?? work.fullImage,
+        width: 1280,
+        height: 720,
+        encodingFormat: 'image/png',
+        inLanguage: 'en',
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: '/' },
+          { '@type': 'ListItem', position: 2, name: 'Gallery', item: '/gallery' },
+          { '@type': 'ListItem', position: 3, name: work.title, item: `/gallery/${work.slug}` },
+        ],
+      },
+    ],
+  };
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }}
+    />
+  );
+}
+
+export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
+  // 成品/套图视图切换（水合后的客户端增强；SSR 渲染默认成品视图）。
+  const [view, setView] = useState<'scene' | 'sheet'>('scene');
+
+  const seoReady = !!work;
+  useSEO({
+    title: seoReady
+      ? `${work.title} — Printable Sticker Scene by ${work.author} · ${SITE_NAME_EN}`
+      : `Scene not found · ${SITE_NAME_EN}`,
+    description: seoReady
+      ? `${work.title}: a finished miniature sticker scene by ${work.author}. Open it in the free editor and edit this style with one click — no sign-up.`
+      : 'This sticker scene does not exist or is no longer published.',
+    canonical: seoReady ? `/gallery/${work.slug}` : '/gallery',
+    ogSiteName: SITE_NAME_EN,
+    ogLocale: 'en_US',
+    ogImage: seoReady ? work.fullImage : '/templates/room_shell_B/og.jpg',
+    ogImageAlt: seoReady ? `${work.title} — finished sticker scene` : `${SITE_NAME_EN} gallery`,
+    ogImageWidth: 1200,
+    ogImageHeight: 630,
+  });
+
+  // 空态：Loader 显式 null（下架/查无此行）或未接线。早退必须在全部 hooks
+  // 之后（rules of hooks）。
+  if (!work) {
+    return (
+      <div>
+        <SiteHeader />
+        <main className="mx-auto max-w-3xl px-6 py-16">
+          <h1 className="mk-heading text-3xl">Scene not found</h1>
+          <p className="mt-4 text-lg" style={{ color: 'var(--mk-ink-soft)' }}>
+            This sticker scene does not exist or is no longer published. Browse
+            the gallery for scenes you can edit.
+          </p>
+          <a href="/gallery" className="mk-btn mk-btn-ghost mt-6">
+            ← Back to gallery
+          </a>
+        </main>
+        <SiteFooter />
+      </div>
+    );
+  }
+
+  const decals = work.stickers.filter((s) => s.renderMode === 'decal');
+  const solids = work.stickers.filter((s) => s.renderMode !== 'decal');
+  const boardWidths = work.print?.boardWidthsMm?.length
+    ? work.print.boardWidthsMm
+    : BOARD_WIDTHS_DEFAULT;
+  const sheetImage = work.productImage;
+
+  return (
+    <div>
+      <SiteHeader />
+      <main className="mx-auto max-w-5xl px-6 py-10">
+        <p className="text-sm">
+          <a
+            href="/gallery"
+            className="no-underline hover:underline"
+            style={{ color: 'var(--mk-ink-soft)' }}
+          >
+            ← All scenes
+          </a>
+        </p>
+
+        {/* 标题 + 署名行 + 谱系行（§5.3：署名/谱系） */}
+        <h1 className="mk-heading mt-2 text-3xl sm:text-4xl">{work.title}</h1>
+        <p className="mt-2 text-sm" style={{ color: 'var(--mk-ink-soft)' }}>
+          Scene by <strong style={{ color: 'var(--mk-ink)' }}>{work.author}</strong>
+          {' · '}
+          {work.remixCount} remixes
+          {work.derivedFrom ? (
+            <>
+              {' · '}
+              {/* remix 谱系（Scratch 惯例：Remixed from 反链 + 署名） */}
+              <a href={`/gallery/${work.derivedFrom}`} className="hover:underline">
+                Remixed from an earlier scene
+              </a>
+            </>
+          ) : (
+            ' · Original scene'
+          )}
+        </p>
+        {work.tags.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {work.tags.map((tag) => (
+              <span key={tag} className="mk-pill">
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* 主/次 CTA（remix 链路：?project= 直开，编辑器零改码） */}
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <a href={`/editor?project=${work.projectDocUrl}`} className="mk-btn mk-btn-primary">
+            🎨 Edit this style
+          </a>
+          {/* 下载素材包：占位（发布/打包管线 V1.1 开放前不可下载，如实标注） */}
+          <span
+            className="mk-btn mk-btn-ghost"
+            aria-disabled="true"
+            title="Asset-pack downloads open together with public publishing"
+          >
+            ⬇ Download asset pack — coming soon
+          </span>
+        </div>
+        <p className="mt-2 text-xs" style={{ color: 'var(--mk-ink-soft)' }}>
+          “Edit this style” opens this exact arrangement in the editor — every
+          sticker, wall and rug already placed. Make it yours and export your own
+          print pack.
+        </p>
+
+        {/* 成品大图 + 成品/套图视图切换（有 productImage 才出现切换） */}
+        <figure className="mk-soft mt-8 rounded-3xl p-4">
+          <img
+            src={view === 'sheet' && sheetImage ? sheetImage : work.fullImage}
+            alt={
+              view === 'sheet' && sheetImage
+                ? `${work.title} — die-cut sticker sheet view`
+                : `${work.title} — finished sticker scene, full view`
+            }
+            width={1280}
+            height={720}
+            loading="eager"
+            className="w-full rounded-2xl border-2 border-white object-cover"
+          />
+          {sheetImage && (
+            <div
+              className="mt-3 flex items-center justify-center gap-2"
+              role="group"
+              aria-label="Scene view"
+            >
+              <button
+                type="button"
+                aria-pressed={view === 'scene'}
+                onClick={() => setView('scene')}
+                className={
+                  'mk-btn mk-btn-sm ' + (view === 'scene' ? 'mk-btn-primary' : 'mk-btn-ghost')
+                }
+              >
+                Finished scene
+              </button>
+              <button
+                type="button"
+                aria-pressed={view === 'sheet'}
+                onClick={() => setView('sheet')}
+                className={
+                  'mk-btn mk-btn-sm ' + (view === 'sheet' ? 'mk-btn-primary' : 'mk-btn-ghost')
+                }
+              >
+                Die-cut sheet
+              </button>
+            </div>
+          )}
+          <figcaption className="mt-2 text-center text-xs" style={{ color: 'var(--mk-ink-soft)' }}>
+            Full scene render (1280×720) — what you get on paper, at 16:9 fixed ratio.
+          </figcaption>
+        </figure>
+
+        {/* 尺寸与打印信息卡（读 manifest：板宽四档表 / 打印路线语义 / 白边档 / 工厂 PDF） */}
+        <section className="mk-card mt-8 p-5" aria-label="Sizes and printing">
+          <h2 className="mk-heading text-lg">Sizes &amp; printing</h2>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr>
+                  {boardWidths.map((mm) => (
+                    <th
+                      key={mm}
+                      className="border-2 px-3 py-1.5 text-left"
+                      style={{ borderColor: 'var(--mk-line)', background: 'var(--mk-accent-soft)' }}
+                    >
+                      {mm} mm board
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  {boardWidths.map((mm) => (
+                    <td
+                      key={mm}
+                      className="border-2 px-3 py-1.5 align-top"
+                      style={{ borderColor: 'var(--mk-line)' }}
+                    >
+                      Full scene print width; sticker sheets scale with it.
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <ul className="mt-3 space-y-1 text-sm" style={{ color: 'var(--mk-ink)' }}>
+            <li>
+              <strong>Print route:</strong> {paperPrintLabel(work.print?.paperPrintRoute)}
+            </li>
+            <li>
+              <strong>Die-cut white edge:</strong>{' '}
+              {work.print?.whiteEdgeMm != null ? `${work.print.whiteEdgeMm} mm` : 'standard baked-in white edge'}
+            </li>
+            <li>
+              <strong>Factory die-cut PDF:</strong>{' '}
+              {work.print?.factoryPdf
+                ? 'included in the asset pack (CutContour spot color)'
+                : 'not included for this scene'}
+            </li>
+          </ul>
+        </section>
+
+        {/* 素材墙（manifest.stickers[] 逐件 thumbs；decal 件单列说明） */}
+        {work.stickers.length > 0 && (
+          <section className="mt-8" aria-label="Stickers in this scene">
+            <h2 className="mk-heading text-lg">
+              Stickers in this scene ({work.stickers.length})
+            </h2>
+            <ul className="mt-4 grid grid-cols-3 gap-4 sm:grid-cols-5 lg:grid-cols-6">
+              {solids.map((s) => (
+                <li key={s.index} className="mk-card flex flex-col items-center p-3">
+                  <img
+                    src={s.thumb}
+                    alt={s.label ?? `Sticker ${s.index}`}
+                    width={256}
+                    height={256}
+                    loading="lazy"
+                    className="h-20 w-20 object-contain"
+                  />
+                  <span
+                    className="mt-2 text-center text-xs leading-4"
+                    style={{ color: 'var(--mk-ink)' }}
+                  >
+                    {s.label ?? `#${s.index}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {decals.length > 0 && (
+              <p className="mt-3 text-sm" style={{ color: 'var(--mk-ink-soft)' }}>
+                Plus {decals.length} flat rug/backdrop piece
+                {decals.length > 1 ? 's' : ''} ({decals.map((d) => d.label ?? `#${d.index}`).join(', ')})
+                — printed with the backdrop, not cut out separately.
+              </p>
+            )}
+          </section>
+        )}
+
+        {/* 公开声明 + 举报占位（§5.5 社区自律；公开上传开放前如实占位） */}
+        <section className="mk-card mt-8 p-5 text-sm" aria-label="About this scene">
+          <h2 className="mk-heading text-lg">About publishing</h2>
+          <p className="mt-2" style={{ color: 'var(--mk-ink)' }}>
+            This scene was arranged by the credited author with the free editor;
+            sticker artwork is AI-designed by {SITE_NAME_EN}. Scenes are shared
+            for personal, non-commercial play. Public publishing (with review)
+            and reporting open in a future update — until then every scene here
+            is hand-picked by the team.
+          </p>
+        </section>
+
+        <WorkJsonLd work={work} />
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}

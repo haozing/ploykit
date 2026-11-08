@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -111,7 +112,12 @@ import (
 	"myproduct/internal/blog"
 	"myproduct/internal/devtools"
 	"myproduct/internal/eventsdemo"
+	"myproduct/internal/pipeline"
+	"myproduct/internal/providers/hiapi"
+	"myproduct/internal/providers/llm"
+	"myproduct/internal/sticker"
 	"myproduct/internal/task"
+	"myproduct/internal/works"
 )
 
 //go:embed migrations/*.sql
@@ -153,6 +159,78 @@ func env(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// loadDotEnv 极简 .env 装载：仅当目标环境变量尚未设置时，从首个命中的
+// .env（当前目录 → 上两级）读入。只用于本地开发便利，绝不覆盖真实环境
+// 变量；解析仅支持 KEY=VALUE 与 # 注释行。
+//
+// 判存在性用 os.LookupEnv（审计 P0-3）：环境变量已存在（含显式置空
+// HIAPI_API_KEY=）绝不回填——「显式置空」是操作者禁用 fake/真通道的表达，
+// 静默回填会推翻它。
+func loadDotEnv(keys ...string) {
+	for _, dir := range []string{".", "..", "../.."} {
+		data, err := os.ReadFile(filepath.Join(dir, ".env"))
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			k, v, ok := strings.Cut(line, "=")
+			if !ok {
+				continue
+			}
+			k = strings.TrimSpace(k)
+			v = strings.Trim(strings.TrimSpace(v), `"'`)
+			for _, want := range keys {
+				if k != want {
+					continue
+				}
+				if _, exists := os.LookupEnv(k); exists {
+					continue // 已设置（含显式置空）优先，绝不回填
+				}
+				_ = os.Setenv(k, v)
+			}
+		}
+		return
+	}
+}
+
+// stickerRealGate 报告本次启动是否强制真生成通道（P0-3 生产门槛）：
+// PUBLIC_BASE_URL 已配置（对外服务）或 STICKER_REQUIRE_REAL=1（显式要求）时，
+// HIAPI_API_KEY 缺失/空白必须拒绝启动——生产杜绝静默 fake；dev（两个条件都
+// 不满足）保持告警 + fake 降级。
+func stickerRealGate(getenv func(string) string) bool {
+	if strings.TrimSpace(getenv("PUBLIC_BASE_URL")) != "" {
+		return true
+	}
+	return getenv("STICKER_REQUIRE_REAL") == "1"
+}
+
+// resolveStickerChannel 装配贴纸生成三端口（P0-3）：HIAPI_API_KEY 就绪 →
+// internal/providers/hiapi + internal/pipeline 真实现（宫格主链 12 次/任务，
+// 熔断 18 次）；缺失 → fake 占位。生产门槛（stickerRealGate）下 key 缺失/空白
+// 返回错误——调用方必须拒绝启动；dev 保持告警 + fake 降级。
+func resolveStickerChannel(workDir string, getenv func(string) string, log *slog.Logger) (sticker.SheetGenerator, sticker.StickerCutter, sticker.ProjectDocBuilder, error) {
+	var gen sticker.SheetGenerator = &sticker.FakeSheetGenerator{}
+	var cutter sticker.StickerCutter = &sticker.FakeStickerCutter{}
+	var docs sticker.ProjectDocBuilder = sticker.FakeProjectDocBuilder{}
+	hiClient, err := hiapi.NewFromEnv(filepath.Join(workDir, "hiapi_tasks.json"))
+	if err == nil {
+		sheets := pipeline.NewSheetService(hiClient)
+		sheets.WorkDir = workDir
+		adapters := pipelineAdapters{sheets: *sheets}
+		log.Info("贴纸生成：hiapi 真管线已接线", "workDir", workDir, "callCap", sticker.TotalCallCap)
+		return adapters, adapters, adapters, nil
+	}
+	if stickerRealGate(getenv) {
+		return gen, cutter, docs, fmt.Errorf("HIAPI_API_KEY missing/blank while the real-channel gate is active (PUBLIC_BASE_URL set or STICKER_REQUIRE_REAL=1): %w", err)
+	}
+	log.Warn("HIAPI_API_KEY 未配置：贴纸生成使用 fake 占位实现（仅限开发）", "err", err.Error())
+	return gen, cutter, docs, nil
 }
 
 func envInt(key string, def int) int {
@@ -297,6 +375,9 @@ func redactAttr(_ []string, a slog.Attr) slog.Attr {
 }
 
 func main() {
+
+	// 本地开发便利：从 .env 装载缺失的环境变量（已设置的环境变量优先）。
+	loadDotEnv("HIAPI_API_KEY", "HIAPI_FORCE_CURL", "DEEPSEEK_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "STICKER_TEMPLATES_DIR", "STICKER_WORKS_DIR", "STICKER_WORK_DIR", "PUBLIC_BASE_URL")
 
 	// Agent "eyes" (ADR 0014): capture stdout records into an in-memory ring
 	// indexed by request id, so a dev agent can fetch the logs behind one
@@ -486,10 +567,17 @@ func main() {
 
 	authzCatalog := authz.NewCatalog(authz.DefaultPerms()...)
 	authzCatalog.Register("tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage")
+	// 贴纸生成域（docs/09 §6）：创建生成任务 / 查询任务与产物。
+	authzCatalog.Register(sticker.PermGenerationsRead, sticker.PermGenerationsCreate)
+	// 用户作品域（docs/12 §5.3）：创建/编辑/remix/like 写面。
+	authzCatalog.Register(works.PermWorksWrite)
 	roles := authz.DefaultRoles().Clone()
-	roles.Grant(authz.RoleOwner, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage")
-	roles.Grant(authz.RoleAdmin, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage")
-	roles.Grant(authz.RoleMember, "tasks:read", "tasks:write")
+	roles.Grant(authz.RoleOwner, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage",
+		sticker.PermGenerationsRead, sticker.PermGenerationsCreate, works.PermWorksWrite)
+	roles.Grant(authz.RoleAdmin, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage",
+		sticker.PermGenerationsRead, sticker.PermGenerationsCreate, works.PermWorksWrite)
+	roles.Grant(authz.RoleMember, "tasks:read", "tasks:write",
+		sticker.PermGenerationsRead, sticker.PermGenerationsCreate, works.PermWorksWrite)
 	authorizer := authz.New(authzCatalog, roles, authz.WithProvider(authzpg.New(pool)))
 
 	workspaces := workspaceapp.NewWorkspaceService(wsRepo, authorizer, mailer, auditor, workspaceapp.WorkspaceConfig{MaxPerUser: 5}, now)
@@ -587,8 +675,12 @@ func main() {
 			Pool:       pool,
 			Workspaces: wsRepo,
 			Quota:      quotaSvc,
-			Credits:    []provisioning.Credit{{Key: "tasks_monthly", Amount: 5}},
-			Log:        log,
+			Credits: []provisioning.Credit{
+				{Key: "tasks_monthly", Amount: 5},
+				// 贴纸生成配额（§5.7）：dev 租户每月 5 次；正式套餐限额走 plan.limits。
+				{Key: sticker.QuotaKeyGenerations, Amount: 5},
+			},
+			Log: log,
 		}),
 		legalMod.Hooks(),
 	))
@@ -1124,7 +1216,6 @@ func main() {
 		log.Error("uploads store", "err", err)
 		os.Exit(1)
 	}
-	mux.Handle("GET /uploads/", http.StripPrefix("", storagex.ServeUploads(uploadsStore)))
 	mux.HandleFunc("POST /api/uploads/avatar", webx.P(func(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
 		up, err := storagex.ParseUpload(r, 4<<20)
 		if err != nil {
@@ -1147,6 +1238,94 @@ func main() {
 		}
 		webx.WriteJSON(w, http.StatusOK, map[string]any{"key": obj.Key, "url": uploadsStore.URL(obj.Key), "size": obj.Size})
 	}))
+
+	// ===== 贴纸生成域（docs/09-tool-site-dev-plan.md §5）=====
+	// 产物走同一个 uploadsStore（§5.8 key 布局 gen/{taskId}/...）。
+	// 端口装配（P0-3）：HIAPI_API_KEY 就绪 → internal/providers/hiapi +
+	// internal/pipeline 真实现（宫格主链 12 次/任务，熔断 18 次）；未配置 →
+	// fake 占位并大声告警（仅限本地开发/演示）。生产门槛：PUBLIC_BASE_URL
+	// 已配置或 STICKER_REQUIRE_REAL=1 时 key 缺失/空白 → 拒绝启动（生产杜绝
+	// 静默 fake）；loadDotEnv 用 os.LookupEnv 判存在性——显式置空绝不回填 .env。
+	workDir := env("STICKER_WORK_DIR", "data/sticker")
+	if err := os.MkdirAll(workDir, 0o755); err != nil {
+		log.Warn("sticker work dir 不可创建，断点续跑 manifest 退化为当前目录", "dir", workDir, "err", err)
+		workDir = "."
+	}
+	stkGen, stkCutter, stkDocs, err := resolveStickerChannel(workDir, os.Getenv, log)
+	if err != nil {
+		log.Error("贴纸生成真通道门槛生效（PUBLIC_BASE_URL 已配置或 STICKER_REQUIRE_REAL=1），拒绝以 fake 启动", "err", err.Error())
+		os.Exit(1)
+	}
+
+	// worker 身份（P1-4 认领租约）：持久化 uuid——进程重启凭同 id 立即续跑
+	// 自己的崩溃租约；他例任务不受影响（多实例各持身份，租约互斥）。
+	workerID, err := ensureWorkerID(filepath.Join(workDir, "worker_id"))
+	if err != nil {
+		log.Warn("sticker worker id 不可持久化，退化为进程内随机 id（重启续跑退化为等租约过期）", "err", err)
+	}
+	claimLease := sticker.DefaultClaimLease
+	if v := env("STICKER_CLAIM_LEASE", ""); v != "" {
+		if d, perr := time.ParseDuration(v); perr == nil && d > time.Minute {
+			claimLease = d
+		} else {
+			log.Warn("STICKER_CLAIM_LEASE 非法（需 >1m 的时长，如 15m），用缺省 15m", "value", v)
+		}
+	}
+
+	// 风格化流水线（docs/10 v2）：LLM（DeepSeek 文本/视觉）+ 风格壳/样本生图 +
+	// 风格卡注册表。LLM/StyleGen 任一未就绪 → 相关阶段自动跳过（nil = 默认
+	// 路径：经典模板风格 + 静态清单，行为与 v2 之前完全一致）。
+	styleCards := sticker.NewStyleCards(env("STICKER_TEMPLATES_DIR", "assets/templates"), log)
+	var llmClient sticker.ChatJSONClient
+	if llmC, lerr := llm.NewFromEnv(); lerr != nil {
+		log.Warn("DEEPSEEK_API_KEY 未配置：动态规划/识图命名停用（风格化阶段退化）", "err", lerr.Error())
+	} else {
+		llmClient = llmC
+		log.Info("LLM 通道就绪（DeepSeek）", "model", env("LLM_MODEL", "deepseek-flash"))
+	}
+	var styleGen sticker.StyleImageGen
+	if styleC, serr := hiapi.NewFromEnv(filepath.Join(workDir, "hiapi_style_tasks.json")); serr != nil {
+		log.Warn("hiapi key 未配置：风格壳/样本生成停用", "err", serr.Error())
+	} else {
+		styleGen = pipeline.StyleService{Client: styleC, WorkDir: workDir}
+	}
+	stkDeps := &sticker.Deps{
+		Pool:       pool,
+		Authz:      authorizer,
+		Quota:      quotaSvc,
+		Hub:        hub,
+		Store:      uploadsStore,
+		Templates:  sticker.NewTemplateRegistry(env("STICKER_TEMPLATES_DIR", "assets/templates"), log),
+		Gen:        stkGen,
+		Cutter:     stkCutter,
+		Docs:       stkDocs,
+		StyleGen:   styleGen,
+		LLM:        llmClient,
+		StyleCards: styleCards,
+		Log:        log,
+		WorkerID:   workerID,
+		ClaimLease: claimLease,
+	}
+
+	// P1-1：/uploads/gen/ 前缀挂会话 + workspace 拥有校验——贴纸/manifest/
+	// project_doc 已收敛为域内鉴权路由（流式返回），这里封死匿名直连存储 key
+	// 的读取面（历史 manifest 落过的 /uploads/gen/ URL 也一并兜住）。
+	mux.Handle("GET /uploads/", http.StripPrefix("", stkDeps.ProtectUploads(storagex.ServeUploads(uploadsStore))))
+
+	sticker.Mount(mux, stkDeps, wsMW)
+	// 决策 D6：生成任务用 workers 常驻 goroutine 池自管，**不进 River 队列**。
+	wk.Add(stkDeps.Worker())
+
+	// ===== 用户作品域（docs/12 §5.2 表结构 / §5.3 端点，迁移 1014）=====
+	// 产物与 gen/ 共用 uploadsStore（works/{id}/ key 布局）；域内公开面
+	// （gallery/公开作品/举报）不走 wsMW，写面走 wsMW + works:write。
+	worksDeps := &works.Deps{
+		Pool:  pool,
+		Authz: authorizer,
+		Store: uploadsStore,
+		Log:   log,
+	}
+	works.Mount(mux, worksDeps, wsMW)
 
 	mux.HandleFunc("GET /config", webx.ConfigHandler(webx.ConfigDeps{
 		OAuthProviders:  func() []string { return oauthNames },
@@ -1246,13 +1425,20 @@ func main() {
 		log.Error("renderx init", "err", err)
 		os.Exit(1)
 	}
+	csrShell := trafficMW(spaCsp(webx.Gzip(frontendHandler())))
 	if renderOK {
 		defer engPool.Close()
+		// P1-10：CSR 应用壳页深链豁免。renderx 的 UnknownPathNotFound 会把
+		// 未匹配路径的壳文档降为诚实 404（SEO 防软 404），但 /editor 是纯 CSR
+		// 应用页（web routes-table '/editor' csr lazy），深链必须 200。
+		// docs/rendering.md §4.5：需要 200 的 CSR 路由挂 renderx 之前——在
+		// 路由表注册 ModeCSR 不构成服务豁免（ModeCSR 只是投影元数据）。
+		mux.Handle("GET /editor", csrShell)
 		mux.Handle("/", trafficMW(spaCsp(webx.Gzip(renderH))))
 		log.Info("renderx enabled", "cache_dir", env("RENDERX_CACHE_DIR", "renderx-cache"))
 	} else {
 		log.Warn("renderx 未启用：embed 缺 ssr-bundle.js（构建链：cd web && npx vite build && go run ./cmd/render prerender）")
-		mux.Handle("/", trafficMW(spaCsp(webx.Gzip(frontendHandler()))))
+		mux.Handle("/", csrShell)
 	}
 
 	var limiter webx.Limiter = webx.FailOpenLimiter{}
@@ -1418,6 +1604,21 @@ func main() {
 // (the doctor's river schema probe) without dragging pgx into devx.
 func stdlibDB(pool *pgxpool.Pool) *sql.DB {
 	return stdlib.OpenDB(*pool.Config().ConnConfig)
+}
+
+// ensureWorkerID 读取/创建持久化的 worker 身份（P1-4 认领租约的断点续跑面）：
+// 进程重启凭同 id 认领自己的未过期租约（崩溃任务即时续跑），他例任务不受影响。
+func ensureWorkerID(path string) (string, error) {
+	if b, err := os.ReadFile(path); err == nil {
+		if id := strings.TrimSpace(string(b)); id != "" {
+			return id, nil
+		}
+	}
+	id := ids.NewV7().String()
+	if err := os.WriteFile(path, []byte(id+"\n"), 0o644); err != nil {
+		return id, err
+	}
+	return id, nil
 }
 
 type attemptsCleanupWorker struct {

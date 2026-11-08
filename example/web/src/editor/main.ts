@@ -1,0 +1,2691 @@
+/**
+ * 编辑器壳（docs/07 §2.1 宿主适配层 / §5.7 拖拽状态机）。
+ *
+ * 【2026-11-06 波次2 工厂化（计划 08 §3 步骤 5）】旧版是 1849 行模块级单例：
+ * import 时即抓 DOM/建 store/绑事件/跑启动链——"传入参数即可启动"做不成（没有
+ * 接口可传），换项目只能刷新页面。现在全部启动逻辑收进
+ * `createEditor(resolved: ResolvedProject): EditorApi`：模块级单例（store/DOM
+ * 句柄/事件绑定/调试钩子）全部变工厂局部，闭包函数（手势/指针/历史）原样内移
+ * ——行为零变化；单实例即可（用户裁决：多项目用 iframe 各带 ?project=）。
+ * 项目文档来源与解析在 boot.ts（?project= → fetchProjectDoc → createEditor），
+ * 启动与运行时热切换共用 applyProject（换一份 ResolvedProject 即换一个编辑器）。
+ *
+ * 架构纪律（铁律 2）：壳持有 Scene + lastValid 快照，每帧把指针事件组装
+ * PipelineContext 调 runPipeline，拿 RenderPacket 交给渲染器——壳侧绝不
+ * 自行计算物品位姿（docs/07 §7 风险表"渲染层回写位姿"禁令）。undo 的命令
+ * 栈是"宿主 UI 状态"（§5.5 undo 选型=命令模式归壳），存 scene 快照序列
+ * （history.ts），不算位姿计算。
+ *
+ * 状态机（§5.7 简化落地）：
+ *   Idle ─pointerdown 命中物品+白名单过→ Dragging ─指针离开本面且命中他面→
+ *   （2026-11-05 即时换面：锚点进哪面当场 rebind，无 pending/回弹。）
+ *   pointerup（面内）= 提交（引擎管线每帧已产合法 Snapshot，松手无需再算）。
+ *
+ * D2 四项升级（任务书 A–E）：
+ *   A 参考线：renderFrame 直接把 lastRender.guides 交渲染器（旧"snap 十字
+ *     示意"删除；引擎 §4.4 两遍法产物原样画）；
+ *   B 碰撞红染（【精简 2026-11-05·刀2】已删）：collision 高亮变体随引擎碰撞阶段
+ *     移除；
+ *   C 多选：Shift+点击累积多选（selectedIds）（组操作已随刀3 Connector 组删除
+ *     退役；Alt 原承担"仅盛放禁用"语义，随盛放拆除后 modifiers 仅透传）；
+ *   D undo/redo：提交型操作前 pushHistory（history.ts，栈深 50）；Ctrl+Z/Y。
+ *
+ * 【2026-11-08 无框交互重做】（用户定稿：四角对齐小样）选中白框/8 resize 手柄/
+ * 旋转拖拽柄整机退役：单选目标物改挂四角圆钮（renderer.overlayButtonsOf 两端
+ * 同源）——拖动=点中物品直接拖（零提示物）；缩放=抓下方箭头腿水平外拉/内推
+ * （绕中心等比，billboard 脚底生根/decal 视觉中心不动）；旋转=上方 ↶↷ 步进
+ * ±15°、按住连转（一次按住合并一条 undo 命令）。rotate 拖拽手势与 uv 增量/
+ * 向量法 resize 会话随之删除（updateScaleGesture 一种手势走天下）。
+ *
+ * 【2026-11-08 多文档场景库·壳层集成】画布之上补齐"文档"语义（存储/抽屉 UI
+ * 分别在 persistence.ts / libraryDrawer.ts，本文件只做语义编排）：
+ *  - 草稿门：打开模板/新建不入库——画布是未保存草稿；第一次提交型操作
+ *    （pushHistory）才经 ensureDocRecord 建记录入库；
+ *  - 自动保活：入库后每次提交/撤销 500ms debounce 落库（putDoc 整条覆盖），
+ *    pagehide/visibilitychange 兜底 flush（best-effort）；
+ *  - 抽屉接线：「我的场景」的打开/改名/删除全部回调进本文件裁决，恢复走
+ *    normalizeProject → applyProject（与 ?project= 启动完全同链路）。
+ * 存储与抽屉都是 best-effort 增强，绝不阻断编辑：IDB 不可用 → storageDisabled
+ * 置位降级为仅内存；抽屉挂载失败 → no-op handle（exportPanel 同款守卫）。
+ */
+import {
+  applyH,
+  applyResizeLimits,
+  centeredRotationAnchor,
+  clampToFace,
+  computeDrawOrder,
+  deriveFaces,
+  hitTestFace,
+  hitTestItem,
+  isMountAllowed,
+  loadScene,
+  rebindFace,
+  removeSubtree,
+  rotateItemAroundCenter,
+  runPipeline,
+  screenToUvGuarded,
+  serializeScene,
+  validateRequired,
+  type BillboardItem,
+  type DecalItem,
+  type Face,
+  type FaceId,
+  type PipelineContext,
+  type PipelineResult,
+  type PointerFrame,
+  type RecycleBinEntry,
+  type RenderPacket,
+  type Scene,
+  type SceneItem,
+  type Snapshot,
+  type Vec2,
+} from './constraints';
+import { CANVAS, makeInitialScene } from './preset';
+import {
+  billboardRotatedCorners,
+  computeView,
+  drawFrame,
+  overlayButtonsOf,
+  overlayLayoutOf,
+  setCatalog,
+  setRoomShell,
+  type OverlayButton,
+  type RenderExtras,
+  type ViewTransform,
+} from './renderer';
+import { buildStickerExportBundle, downloadBytes, renderProductSheetPreview, type CatalogLookup } from './export';
+import { createExportDock, type ExportDockHandle } from './exportPanel';
+import { eventToDesign, makeFrame, readModifiers, type Modifiers } from './input';
+import { createOverlayButtons } from './overlay-buttons';
+import { createPanel, type PanelAsset, type PanelHandle } from './panel';
+import { getSpriteAspect, initSprites, texturesReady } from './textures';
+import {
+  loadProjectDoc,
+  normalizeProject,
+  type ProjectBackground,
+  type ResolvedAsset,
+  type ResolvedProject,
+} from './project';
+import {
+  canRedo,
+  canUndo,
+  emptyHistory,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+  type History,
+} from './history';
+/* 多文档场景库（2026-11-08）：存储收口 + 抽屉 UI。main 只消费契约面
+ * （PersistenceApi / LibraryDrawerHandle），失败分诊走 PersistenceError.code。 */
+import {
+  META_LAST_DOC_ID,
+  openPersistence,
+  PersistenceError,
+  type SceneDocOrigin,
+  type SceneDocRecord,
+} from './persistence';
+import {
+  createLibraryDrawer,
+  type LibraryDrawerCallbacks,
+  type LibraryDrawerHandle,
+} from './libraryDrawer';
+
+/* ==================== 壳状态类型（纯类型，无运行时单例） ==================== */
+
+type ShellState = 'Idle' | 'Dragging'; // CrossFacePending 已拆（2026-11-05 即时换面）
+
+interface ShellStore {
+  /** 引擎真源场景（每次变更 immutable 替换） */
+  scene: Scene;
+  /** 上一合法快照（required 断言回滚基准；引擎管线维护语义，壳只持有） */
+  lastValid: Snapshot;
+  /** 派生面缓存（7 点几何/投影模式变更时重建；quadVersion 管理归壳，§3.5） */
+  faces: Record<FaceId, Face>;
+  /** 最近一次管线输出（渲染只读它，不触碰 scene 计算位姿） */
+  lastRender: RenderPacket;
+  /** 拖拽会话（pointerdown 建立、pointerup 清空）；null=非拖拽 */
+  drag: {
+    itemId: string;
+    /** 拖前位姿（跨面否决回弹基准，§5.2"恢复原 faceId+原位姿"） */
+    before: SceneItem;
+    /** pointerdown 时的屏幕尺寸意图（rebindFace 重定标入参，§4.2/§5.2） */
+    anchorPx: { w: number; h: number };
+    /** 抓取偏移（屏幕 px）：物品中心 − 指针。拖拽帧喂给引擎的指针 = 实际
+     *  指针 + 此偏移（引擎语义"中心跟随指针"不变），实现"抓哪拖哪不跳中心"；
+     *  pointerdown 不跑帧 → 纯点击零位移、不入 undo 栈（dragChangedScene 自然 false）。
+     *  【2026-11-05 修复用户报告"点击后物品自动变位置"】 */
+    grabOffsetPx: { x: number; y: number };
+  } | null;
+  state: ShellState;
+  /** 跨面 pending 目标面（null=非 pending） */
+  pendingFaceId: FaceId | null;
+  /** pending 是否被 mountType 白名单否决（灰高亮，§5.2） */
+  pendingDenied: boolean;
+  /** 多选集（§5.4 多选模式：Shift+点击累积；Delete/组合/拆组的作用对象） */
+  selectedIds: ReadonlySet<string>;
+  /** 选中/新增用的最近指针位置（设计坐标） */
+  lastPointer: Vec2;
+  /** 修饰键快照 */
+  modifiers: Modifiers;
+  /** 最近一帧管线耗时 ms（状态栏显示） */
+  frameMs: number;
+  /** 回收站序号（删除时递增，作 deletedAtSeq） */
+  binSeq: number;
+  /** undo/redo 命令栈（§5.5 宿主持栈；快照序列） */
+  history: History;
+  /**
+   * 开启时每帧 drag 帧注入 { gridUv }，解算全在引擎 solveGridSnap（铁律 2）。
+   */
+  /**
+   * 缩放手势会话（【2026-11-08 无框交互】腿拉伸，§5.6 拒绝式变体）：手势期间壳持
+   * pendingSize/pendingBB **本地预览**（不写 scene），松手才走引擎
+   * clampToFace 拒绝式校验落位——null=无手势。
+   */
+  gesture: GestureSession | null;
+}
+
+/** 手势类型（【2026-11-08 无框交互 v5】rotate 拖拽手势回归——用户裁决 ↶↷
+ *  改回"按住拖动自由旋转"（步进只作为纯点击未拖时的快捷回退）） */
+type GestureKind = 'resize' | 'rotate';
+
+/**
+ * 缩放/旋转手势会话：
+ *  - resize（腿拉伸，【2026-11-08 无框交互】）：抓任一条箭头腿水平外拉/内推 =
+ *    绕"映射原点"等比缩放（billboard=着地点不动脚底生根；decal=UV 视觉中心
+ *    不动），映射常量在建立会话时冻结（cx0/d0/side/start*），指针只消费水平
+ *    分量——与可玩小样同一手感（s = |p.x−cx0|·side / d0）；
+ *  - rotate（【2026-11-08 v5】按住 ↶↷ 拖动=自由旋转，与旧旋转柄同语义）：
+ *    billboard=绕着地点屏幕测角（指针角−起始角）；decal=secant 解算 θ 使抓取
+ *    UV 点的投影落在指针方向上（透视面精确跟手）；**纯点击未拖**（pending ==
+ *    start）时松手按 rotDir 步进 ±15°（快捷微调回退）。
+ *  落位仍走 §5.6 拒绝式（pending 只做本地预览，松手引擎裁决）。
+ */
+interface GestureSession {
+  kind: GestureKind;
+  itemId: string;
+  /** 手势前位姿快照（拒绝回弹/undo diff 基准；immutable 数据，直接引用安全） */
+  before: SceneItem;
+  /** 腿拉伸映射常量（手势期冻结；见 beginCenterScaleGesture） */
+  centerScale?: {
+    /** 起始 AABB 中心 x（屏幕设计域；renderer.overlayButtonsOf 同源） */
+    cx0: number;
+    /** 起始被抓腿中心到 cx0 的水平距离（≥8 下限防贴边抖动） */
+    d0: number;
+    /** 腿在中心 −1 左 / +1 右（外拉方向） */
+    side: -1 | 1;
+    /** 起始宽/高（billboard=wPx/wPx；decal=UV w/h） */
+    startW: number;
+    startH: number;
+    /** billboard 着地点（缩放中不动——脚底生根） */
+    startX: number;
+    startY: number;
+    /** decal 起始角度与 UV 视觉中心（center(θ0)=锚点+R(θ0)·(w/2,h/2)，不动） */
+    rotDeg: number;
+    centerUv: Vec2;
+  };
+  // rotate 专用（v5 拖拽旋转回归）
+  /** billboard：旋转枢轴（着地点 (x, y−liftPx) 屏幕坐标）；decal 不消费 */
+  anchorScreen?: Vec2;
+  /** billboard：起始指针绕枢轴角（度，屏幕系顺时针为正） */
+  startPointerDeg?: number;
+  /** decal：UV 域视觉中心 + 抓取点 UV 偏移 + 中心投影屏幕坐标（secant 测角） */
+  centerUv?: Vec2;
+  grabOffsetUv?: Vec2;
+  centerScreen?: Vec2;
+  /** decal：上一帧 secant 解（弧度域 θ；初值 0 跨帧连续防跳变） */
+  lastSolveRad?: number;
+  startRotation?: number;
+  /** 旋转预览角度（度；未经引擎裁决） */
+  pendingRotation?: number;
+  /** 按钮方向（纯点击未拖时的步进方向：↶=−1 ↷=+1） */
+  rotDir?: -1 | 1;
+  /** billboard 缩放预览意图（wPx 缩放 + 着地点；未经裁决） */
+  pendingBB?: { wPx: number; x: number; y: number };
+  /** decal 缩放预览意图（等比 w/h + 居中反解锚点 u/v；未经 clampToFace 裁决） */
+  pendingSize?: { w: number; h: number; u: number; v: number };
+}
+
+/* 手势界限常量（纯常量，非单例状态）：
+ *  - MIN_SIZE_UV：缩放手势最小尺寸下限（任务书 A：min 尺寸 0.02 UV）；
+ *  - MIN_WPX/MAX_WPX：billboard 缩放显示宽上下限（设计 px；MIN 与旧
+ *    0.02 UV × kU≈430 ≈ 8.6px 同量级，MAX=画布宽——与引擎 billboard wPx 域一致）；
+ *  - ROTATE_STEP_DEG：↶↷ **纯点击未拖**时的快捷步进（【2026-11-08 v5】按住
+ *    拖动=自由旋转回归，步进退为微调回退）。 */
+const MIN_SIZE_UV = 0.02;
+const MIN_WPX = 8;
+const MAX_WPX = 1280;
+const ROTATE_STEP_DEG = 15;
+
+/* 调试口类型补充（2026-11-05）：__lsScene() 读场景真源（排障/验证用，零副作用） */
+declare global { interface Window { __lsScene?: () => unknown } }
+
+/* ==================== 工厂 API（计划 08 §3 步骤 5） ==================== */
+
+/**
+ * 文档会话补丁（2026-11-08 多文档库）：createEditor / applyProject 的可选第二参
+ * ——告诉壳"这次载入的内容归属哪条库记录"。缺省（不传）= 未入库草稿
+ * （docId:null），旧调用方（手势 E2E 等）零破坏；boot 恢复 ?doc= 与抽屉
+ * openDoc 传全套。字段与 SceneDocRecord 对齐，缺 title/createdAt 时壳侧补缺省。
+ */
+export interface EditorSessionPatch {
+  /** 库记录 id；null = 未入库草稿（草稿门：首次提交型操作才建档） */
+  docId: string | null;
+  /** 文档原始 JSON（模板/恢复来源）；null = 无原始文档（兜底走投影，见 snapshotDoc） */
+  rawDoc: unknown;
+  /** 来源档案（列表徽标 + 将来「重置为模板」用） */
+  origin: SceneDocOrigin;
+  /** 文档标题（缺省「未命名场景」） */
+  title?: string;
+  /** 建档时间（恢复已有记录时透传；缺省 null——建档时由存储层生成） */
+  createdAt?: number | null;
+  /** 缩略图 dataURL（波 2）：随记录透传（openRecord/rec.thumb），保活 putDoc
+   *  原样带回；缺省 undefined = 暂无（列表显占位色块，下次保活重采） */
+  thumb?: string;
+}
+
+/** 当前文档运行时态（工厂局部；docState 是快照/落库/抽屉标签的唯一真源） */
+interface DocState {
+  id: string | null;
+  rawDoc: unknown;
+  origin: SceneDocOrigin;
+  title: string;
+  createdAt: number | null;
+  /** 缩略图 dataURL（波 2）：建档必采、保活按节流重采，随 putDoc/createDoc
+   *  一起落库；undefined = 暂无（列表显占位色块）。归属切换（applyProject
+   *  session/openRecord）时随记录整体替换，防旧档缩略图串到新档。 */
+  thumb?: string;
+}
+
+/** 编辑器实例句柄：启动（boot 调 createEditor）与运行时热切换共用的入口。
+ *  单实例即可（用户裁决）——多项目用 iframe 各带 ?project=，不做一页多实例。 */
+export interface EditorApi {
+  /**
+   * 应用一份规范化项目文档（启动与热切换共用）：场景走正式载入链
+   * （loadScene → deriveFaces → validateRequired → runPipeline），随后整体换
+   * 背景壳 / 货架目录 / 货架卡片 / 贴图批（initSprites 可重入，热切换重载）。
+   * session（2026-11-08 多文档库）提供时同步文档归属态（docState/抽屉标题/
+   * lastDocId）——抽屉 openDoc 用它换档；不传 = 归属不变（启动首调/旧调用方）。
+   * 失败路径：抛错前保持旧场景可用（校验全过才开始改壳状态）+ notify 提示，
+   * 错误原样上抛给调用方（boot 启动期接住显示错误页）。
+   */
+  applyProject(resolved: ResolvedProject, session?: EditorSessionPatch): void;
+  /**
+   * 立即落盘当前文档（2026-11-08 多文档库）：绕过 500ms debounce 的保活直通；
+   * 未脏/存储已降级时 no-op。切换场景前（抽屉 openDoc）与关页兜底都走它。
+   */
+  flushNow(): Promise<void>;
+}
+
+/**
+ * 场景文档入库/恢复前深检（2026-11-08 P1-3 修复，importDocFromLibrary 与
+ * boot.tryOpenStoredDoc 共用）：与 applyProject 的正式载入链全对齐
+ * （loadScene 形状校验+迁移 → deriveFaces 构造性校验 → validateRequired 必选
+ * 断言），违例抛含首条 message 的 Error（报错风格与 applyProject 逐字一致）。
+ * 为什么不止 normalizeProject+loadScene 双闸：那两闸会放过「形状合法但
+ * required 违例」的档（如 decal footprint 越面）——入库成功却永远打不开的
+ * 僵尸档。深检后 applyProject 仍会再跑一次全链：loadScene/deriveFaces 纯函数
+ * 幂等、耗时 ms 级，用这点重复换「入库即必可开」的不变式，是合算的取舍。
+ */
+export function precheckSceneDoc(resolved: ResolvedProject): void {
+  const scene = loadScene(resolved.scene);
+  const faces = deriveFaces(scene.geometry, scene.projectionMode);
+  const violations = validateRequired(scene, faces);
+  if (violations.length > 0) {
+    throw new Error(`required 违例 ${violations.length} 条（首条：${violations[0]!.message}）`);
+  }
+}
+
+/**
+ * 编辑器工厂：把一份规范化项目文档变成可交互的编辑器实例。DOM 抓取、store、
+ * 面板/导出坞、全局键盘/指针事件、ResizeObserver、调试钩子全部收拢在此——
+ * 模块加载本身零副作用（不再 import 即执行一切），入口时序归 boot.ts。
+ * session（2026-11-08 多文档库）缺省 = 未入库草稿（docId:null）——打开模板/
+ * 新建不入库（草稿门）；boot 恢复 ?doc= 时传全套建档态。
+ */
+export function createEditor(resolved: ResolvedProject, session?: EditorSessionPatch): EditorApi {
+  /* ---- 全局错误探针（E2E 依赖 __mainErrors；工厂最前注册，initStore 等启动
+   *  期抛错也能被捕获留痕） ---- */
+  (window as any).__mainErrors = (window as any).__mainErrors || [];
+  window.addEventListener('error', (e) => { (window as any).__mainErrors.push(String((e.error && e.error.stack) || e.message).slice(0, 500)); });
+  window.addEventListener('unhandledrejection', (e) => { (window as any).__mainErrors.push('rejection: ' + String(e.reason)); });
+
+  /* ==================== DOM 句柄 ==================== */
+
+  const canvas = document.getElementById('cv') as HTMLCanvasElement;
+  const stage = document.getElementById('stage') as HTMLElement;
+  const ctx2d = canvas.getContext('2d') as CanvasRenderingContext2D;
+  /* 四角按钮 DOM 覆盖层（【2026-11-08 无框交互 v3】canvas→DOM：真 SVG+CSS 动效）。
+   * 事件语义：按钮 pointerdown 只发意图（腿缩放/步进旋转），move/up 仍走 canvas
+   * 事件流——手势中经 setPassive 关本层 pointer-events 让路。 */
+  const overlayButtons = createOverlayButtons(stage, onOverlayAction);
+
+  /* ==================== 壳状态（工厂局部单例，§5.7 状态机） ==================== */
+
+  const store: ShellStore = initStore();
+  // 调试口（2026-11-05）：控制台 __lsScene() 读场景真源（排障/验证用，零副作用）
+  window.__lsScene = () => store.scene;
+
+  /* ---- 项目文档运行时态（applyProject 更新；"换一份 JSON 就换一个编辑器"
+   *  的落点）----
+   *  catalog：货架目录（assetId → 规范化条目），applyProject 时整体重建；
+   *  随机 spawn（addRandomItemAt）/落件（addItemAt）/导出 label 全从它取——
+   *  preset.ASSET_LIBRARY 写死清单已删。
+   *  projectBackground：当前项目背景（keyout.tolerance 由导出坞按需读取）。 */
+  let catalog: Map<string, ResolvedAsset> = new Map();
+  let projectBackground: ProjectBackground | null = null;
+  /** 最近一次成功应用的规范化项目（applyProject 成功路径更新）。快照的投影
+   *  兜底（projectDocFromResolved）消费它而非 createEditor 入参——热切换后
+   *  入参那份已过期，"当前生效的项目"才是投影的正确基底。 */
+  let appliedProject: ResolvedProject = resolved;
+  /** 货架目录查找器（注入 renderer.setCatalog 与导出坞；闭包读 let 变量——
+   *  catalog 整体替换后自动跟手，无需重新注入） */
+  const catalogLookup: CatalogLookup = (assetId) => catalog.get(assetId);
+
+  /* ==================== 视图/渲染运行时态 ==================== */
+
+  let view: ViewTransform = computeView(1, 1);
+  /** 设备像素比（drawFrame 前乘进变换；resize 时更新） */
+  let dprScale = 1;
+  /** 画布 CSS 矩形缓存（eventToDesign 消费；resize() 刷新——布局读取一次而非
+   *  每个指针事件一次，见 input.eventToDesign 头注） */
+  let canvasRect: DOMRect | null = null;
+  /** 导出倍率（设计画布 1280×720 → 输出 ×N；真源在壳，exportPanel 经
+   *  onChangeScale 回调推送更新——【波次2】取代 ls-export-scale 事件广播） */
+  let exportScale = 2;
+  /* 【2026-11-08 print-pack 波次2】纸张/白边档/板宽真源（docs/11 §3.8，与
+   * exportScale 同款回调协议：exportPanel 挂载即推默认值，切换时再推——面板
+   * 不持真源，生成时透传给 buildStickerExportBundle）。 */
+  /** 导出纸张：'' = 工厂素材包模式（不选纸张，现行为零回归）；
+   *  'a4'|'a3'|'letter'|'tabloid' = 纸张载体模式（id 与 paper.ts PAPER_SIZES 对齐） */
+  let exportPaper = '';
+  /** 导出白边档：'factory'=现役 8 设计 px（默认，零回归）；'home'=家用剪刀档
+   *  4mm 白边+浅灰裁剪线（docs/11 §3.4） */
+  let exportTier: 'home' | 'factory' = 'factory';
+  /** 导出板宽档（mm）：纸张模式的 fit 路由与家用白边毫米换算唯一基准（docs/11 §3.1） */
+  /* 【2026-11-08 v2】板宽由纸张自动推导（横放可印区宽，任意正 mm）——四档白名单退役 */
+  let exportBoardMm: number = 300;
+
+  /* ==================== rAF 渲染调度运行时态（2026-11-06 拖拽灵敏度专项） ==================== */
+
+  let rafPending = false;
+  let pendingMove: { p: Vec2; m: Modifiers } | null = null;
+
+  /* ==================== 贴纸计数签名（【波次2】直调推送的去重键） ==================== */
+
+  let lastStickerSig: string | null = null; // null=首发必广播（空场景签名 '' 也发）
+
+  /* ==================== 实例 id 序列 ==================== */
+
+  let idSeq = 100;
+
+  /* ---- renderer 目录注入（工厂期一次；catalog 热替换后闭包自动跟手） ---- */
+  setCatalog(catalogLookup);
+
+  /* ==================== 左侧面板 ==================== */
+
+  /** ResolvedAsset → 面板货架条目投影（面板不认识 AssetPreset 全貌，只消费
+   *  id/label/src 三项——见 panel.PanelAsset；启动 opts.assets 与热切换
+   *  api.setAssets 共用本投影） */
+  function toPanelAssets(assets: readonly ResolvedAsset[]): PanelAsset[] {
+    return assets.map((a) => ({ assetId: a.assetId, label: a.label, src: a.src }));
+  }
+
+  const panel: PanelHandle = createPanel({
+    onAddAsset: addAssetFromLibrary,
+    // 面板拖入画布落件（2026-11-06）：落手点 design 坐标直接给 addItemAt——
+    // billboard clamp 画布内 / decal hitTestFace 定面+clamp 都在里面，
+    // 且走管线提交（undo 可撤销），面板拖放不进画布手势状态机
+    onAddAssetAt: addItemAt,
+    onLayerRequest: onSetZBias,
+    onFlipRequest: onFlip,
+    onDelete: () => onDelete(),
+  }, {
+    // 初始货架（计划 §3 步骤 4：opts.assets 注入；热切换经 applyProject →
+    // panel.setAssets 重建——同一条卡片生成路径，无第二种分支）
+    assets: toPanelAssets(resolved.assets),
+  });
+
+  /* ==================== 导出素材包坞（2026-11-05 贴纸项目导出） ====================
+   * 右侧边栏（exportPanel）→ 导出引擎（export.ts buildStickerExportBundle）。
+   * 倍率真源在壳：exportPanel 切换倍率时经 onChangeScale 回调推送（挂载时先推
+   * 默认 2），壳持 exportScale 并在生成时传给引擎——面板不 import 引擎、
+   * 不持参数真源（与 panel 同款"只发意图"纪律）。
+   * 【波次2】贴纸数推送：渲染帧检测分件签名变化后直调 dockHandle.updateCounts
+   * （取代 ls-sticker-count 事件桥）；背景抠底容差按当前项目 keyout 传入。
+   * 【2026-11-08 print-pack 波次2】纸张/白边档/板宽真源同倍率（onChangePaper/
+   * onChangeBorderTier/onChangeBoardWidth，挂载即推默认 ''/'factory'/300）。 */
+
+  let dockHandle: ExportDockHandle | null = null;
+  const dockRoot = document.getElementById('export-dock-root');
+  if (dockRoot !== null) {
+    dockHandle = createExportDock(dockRoot, {
+      getStickerCount: () => store.scene.items.filter((it) => it.renderMode === 'billboard').length,
+      // 生成素材包并下载 ZIP（单文件下载；文件清单回传给坞展示）
+      generateAndDownload: async () => {
+        const bundle = await buildStickerExportBundle(
+          store.scene,
+          store.faces,
+          {
+            scale: exportScale,
+            // 背景抠底容差来自项目文档 background.keyout.tolerance（【波次2】
+            // 参数化；未配置/坏值由导出侧回落缺省 16）
+            backdropTolerance: projectBackground?.keyout?.tolerance,
+            // 【2026-11-08 print-pack 波次2】纸张/白边档/板宽真源透传（export.ts
+            // 侧均为可选字段：paper '' = 现行为零回归；boardWidthMm 恒传——工厂
+            // 模式下仅作 manifest 毫米表锚点，纸张模式才是 fit/白边换算基准）
+            paper: exportPaper,
+            boardWidthMm: exportBoardMm,
+            borderTier: exportTier,
+            // 【2026-11-08 场景库往返】ZIP 附 scene.json（当前场景的信封化文档，
+            // 与抽屉导出单档同一信封形状）——解包后可拖进抽屉「⬆ 导入」还原现场
+            sceneJson: buildSceneEnvelopeText(docState.title, snapshotDoc()),
+          },
+          catalogLookup,
+        );
+        downloadBytes(bundle.zipName, bundle.zipBytes, 'application/zip');
+        return {
+          zipName: bundle.zipName,
+          files: [
+            { name: bundle.zipName, bytes: bundle.zipBytes.length },
+            ...bundle.files.map((f) => ({ name: f.name, bytes: f.bytes.length })),
+          ],
+        };
+      },
+      // 成品套图预览（单张排版图：上成品/中尺寸/下贴纸切割；面板与 ZIP product.png 同源）
+      renderProductSheet: () => renderProductSheetPreview(
+        store.scene,
+        store.faces,
+        catalogLookup,
+        projectBackground?.keyout?.tolerance,
+      ),
+      notify: (msg) => panel.notify(msg),
+      // 【波次2】倍率回调（取代 'ls-export-scale' dispatch）
+      onChangeScale: (scale) => { exportScale = scale; },
+      // 【2026-11-08 print-pack 波次2】纸张/白边档/板宽回调（同倍率回调协议：
+      // 面板挂载即推默认值，此后每次单选切换再推；板宽收窄到合法四档防脏值入真源）
+      onChangePaper: (paperId) => { exportPaper = paperId; },
+      onChangeBorderTier: (tier) => { exportTier = tier; },
+      onChangeBoardWidth: (mm) => {
+        if (Number.isFinite(mm) && mm > 0) exportBoardMm = mm;
+      },
+    });
+  }
+
+  /* ==================== 多文档场景库（2026-11-08 壳层集成） ====================
+   * 草稿门 + 自动保活 + 「我的场景」抽屉接线。存储（persistence.ts）与抽屉 UI
+   * （libraryDrawer.ts）只提供契约面，语义编排全在本文件：
+   *  - 草稿门：session 缺省 = 未入库草稿，画布随便玩不落库；第一次提交型操作
+   *    （pushHistory → onCommittedForPersist）才建档——用户"真的在做东西"之前
+   *    不制造空记录，列表里永远是有内容的场景；
+   *  - 自动保活：入库后每次提交/撤销 500ms debounce putDoc 整条覆盖（连续小步
+   *    操作合并成一次 IDB 写）；pagehide/visibilitychange 兜底 flush；
+   *  - 容错：存储是 best-effort 增强绝不阻断编辑（handleStorageFailure 统一分
+   *    诊）；抽屉挂载失败降级 no-op handle（exportPanel dockRoot 同款守卫）。 */
+
+  /** 保活 debounce：提交后 500ms 再落库——步进旋转/连续拖拽这类小步提交
+   *  合并为一次 IDB 写，别让存储跟手速赛跑 */
+  const FLUSH_DEBOUNCE_MS = 500;
+
+  /** 存储收口（命名避开壳状态 store）：openPersistence 零副作用（惰性开库），
+   *  unavailable 要到首个操作时才暴露——由 handleStorageFailure 统一分诊 */
+  const db = openPersistence();
+  /** 不可恢复降级标志：unavailable（隐私模式/被禁）只 warn 一次、后续写全部
+   *  跳过——破库不会自愈，逐次重试只会刷控制台 */
+  let storageDisabled = false;
+
+  /** 当前文档态（session 初始化；boot 恢复 ?doc= 时传全套，模板/新建=草稿态） */
+  const docState: DocState = {
+    id: session?.docId ?? null,
+    rawDoc: session?.rawDoc ?? null,
+    origin: session?.origin ?? { kind: 'blank' },
+    title: session?.title ?? '未命名场景',
+    createdAt: session?.createdAt ?? null,
+    thumb: session?.thumb,
+  };
+
+  /* 保活运行时态：脏标记 + debounce 定时器 + 串行链。串行链（promise 队列）
+   * 防重入：debounce 触发与 pagehide 兜底可能同时要求落库，链保证任一时刻
+   * 至多一个 putDoc 在途，后到者看到清掉的脏标记自然 no-op。 */
+  let docDirty = false;
+  let flushTimer: number | null = null;
+  let flushChain: Promise<void> = Promise.resolve();
+  /** 最近一次缩略图成功采集时刻（波 2 节流基准；0 = 本会话还没采过——首个
+   *  保活/建档必落一次采集）。只由 captureThumb 成功路径推进。 */
+  let lastThumbAt = 0;
+
+  /**
+   * 存储失败分诊（多文档库设计 §六容错契约；所有 db 调用的 catch 都汇到这里）：
+   *  - unavailable（隐私模式/被禁）：置位降级 + warn 一次——本会话继续编辑
+   *    （仅内存），后续写全部跳过；
+   *  - quota：用户可操作（导出/清理腾空间），notify 引导而非静默；
+   *  - unknown / 非 PersistenceError：best-effort 吞掉（warn 落痕可排查）。
+   */
+  function handleStorageFailure(e: unknown): void {
+    const code = e instanceof PersistenceError ? e.code : 'unknown';
+    if (code === 'unavailable') {
+      if (!storageDisabled) {
+        storageDisabled = true;
+        console.warn('[main] IndexedDB 不可用（隐私模式/被禁用），场景库降级为仅内存——本会话可继续编辑，刷新后不保留', e);
+      }
+      return;
+    }
+    if (code === 'quota') {
+      panel.notify('本地存储已满，请导出素材包或删除旧场景');
+      return;
+    }
+    console.warn('[main] 场景库操作失败（best-effort 跳过）', e);
+  }
+
+  /** setMeta 的容错薄包装：`void db.setMeta(...)` 式调用点（applyProject 的
+   *  lastDocId 跟手）失败会变成 unhandled rejection——统一经这里分诊后吞掉。 */
+  function dbSetMetaSafe(key: string, value: unknown): void {
+    db.setMeta(key, value).catch(handleStorageFailure);
+  }
+
+  /**
+   * 当前文档快照（ProjectDoc JSON）：草稿门建档与每次保活共用的"存什么"。
+   * 直通方案：docState.rawDoc 是普通对象 → 原样展开（作者 JSON 里的可选字段
+   * crop/keyout 原样保留——投影是有损的，不能当基底），仅 scene 字段换成本刻
+   * serializeScene 产物（引擎 SceneDocument JSON，schemaVersion 自带；恢复时
+   * normalizeProject → loadScene 与 ?project= 完全同链路吃掉）。
+   * rawDoc 为 null（无原始文档的草稿，仅理论可达）→ projectDocFromResolved 投影兜底。
+   */
+  function snapshotDoc(): unknown {
+    const raw = docState.rawDoc;
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+      return { ...(raw as Record<string, unknown>), scene: serializeScene(store.scene) };
+    }
+    return projectDocFromResolved();
+  }
+
+  /**
+   * ResolvedProject → ProjectDoc JSON 投影（snapshotDoc 的 rawDoc 缺失兜底）。
+   * 有损兜底、仅理论上可达（session 缺省且从未有原始文档）：规范化时派生的
+   * 字段（label 缺省=id、src 拼接终值）在此显式化——round-trip 语义不变，只是
+   * "缺省"变"显式"；tag/color 属渲染运行时字段、aspectPx 属实测回写字段，投影
+   * 一律不带（normalizeProject/loadScene 侧会重新派生或实测）。src 已是拼接
+   * 终值，无需回写 assetsBase。
+   */
+  function projectDocFromResolved(): unknown {
+    return {
+      background: { ...appliedProject.background },
+      assets: appliedProject.assets.map((a) => ({
+        id: a.assetId,
+        label: a.label,
+        src: a.src,
+        renderMode: a.renderMode,
+        ...(a.defaultWPx !== undefined ? { wpx: a.defaultWPx } : {}),
+        ...(a.anchorX !== undefined ? { anchorX: a.anchorX } : {}),
+        ...(a.anchorY !== undefined ? { anchorY: a.anchorY } : {}),
+        ...(a.w !== undefined ? { w: a.w } : {}),
+        ...(a.h !== undefined ? { h: a.h } : {}),
+        ...(a.mountType !== undefined ? { mountType: a.mountType } : {}),
+      })),
+      scene: serializeScene(store.scene),
+    };
+  }
+
+  /**
+   * 草稿门：返回当前文档的库 id，未入库才建档。所有提交型操作的入库入口——
+   * 已入库直接回现有 id（零 IDB 流量）；未入库 createDoc（快照随建档一次落库，
+   * 本次提交不必再写）。失败走 handleStorageFailure 返回 null，调用方各自降级
+   * （提交钩子当无事发生、flush 保持脏等下次重试）。
+   */
+  /** 在途建档 promise（2026-11-08 P1-1 并发去重）：同一草稿的并发
+   *  ensureDocRecord（连点风暴——同帧多次提交钩子——是实证场景）复用同一次
+   *  createDoc，绝不一人一档。落到 null（存储失败）或成功回填 docState.id 后
+   *  在 finally 清空，后续调用走常规路径重新尝试。 */
+  let createInFlight: Promise<{ id: string; created: boolean } | null> | null = null;
+
+  async function ensureDocRecord(): Promise<{ id: string; created: boolean } | null> {
+    if (docState.id !== null) return { id: docState.id, created: false };
+    createInFlight ??= (async (): Promise<{ id: string; created: boolean } | null> => {
+      try {
+        // 建档即首存：此刻的画布就是"第一次提交"的成果，快照随之落库。
+        // 缩略图必采（波 2：首图不节流——一档只建一次档，没有"上一次"可比）。
+        const thumb = captureThumb();
+        if (thumb !== undefined) docState.thumb = thumb;
+        const rec = await db.createDoc({
+          title: docState.title,
+          origin: docState.origin,
+          doc: snapshotDoc(),
+          ...(docState.thumb !== undefined ? { thumb: docState.thumb } : {}),
+        });
+        docState.id = rec.id;
+        docState.createdAt = rec.createdAt;
+        // lastDocId 跟手：无参启动恢复的是"最近在编的文档"，建档这个动作就是
+        // "开始编它"（后续 putDoc 不再重复写 meta——归属没变过）
+        await db.setMeta(META_LAST_DOC_ID, rec.id);
+        // 状态栏文档名随建档点亮（草稿期间显示「未命名场景」占位）
+        drawerHandle.setDocTitle(docState.title);
+        // 与 openRecord 行为对齐（P2 修复）：?project= 会话下建档即"开始编
+        // 当前档"，抹掉显式路由参数——否则 F5 按显式参数优先语义弹回模板草稿
+        stripDocParamsFromUrl();
+        return { id: rec.id, created: true };
+      } catch (e) {
+        handleStorageFailure(e);
+        return null;
+      } finally {
+        createInFlight = null;
+      }
+    })();
+    return createInFlight;
+  }
+
+  /** 提交点挂钩（6 处 pushHistory 成功之后各一行 `void onCommittedForPersist()`）：
+   *  首次走草稿门建档（快照已随 createDoc 落库，不必再写）；已入库则标脏交给
+   *  debounce 保活。 */
+  function onCommittedForPersist(): void {
+    void ensureDocRecord().then((r) => {
+      if (r !== null && !r.created) markDirty();
+    });
+  }
+
+  /** 标脏 + 起 debounce（计时器已在途则沿用——连续提交合并成一次写） */
+  function markDirty(): void {
+    docDirty = true;
+    if (flushTimer !== null) return;
+    flushTimer = window.setTimeout(() => {
+      flushTimer = null;
+      void flushNow();
+    }, FLUSH_DEBOUNCE_MS);
+  }
+
+  /** 取消在途 debounce（文档归属切换/删除时用：脏标记归属"当前文档"，归属
+   *  要换了，迟到的 flush 不能再按旧归属落库） */
+  function cancelPendingFlush(): void {
+    if (flushTimer !== null) {
+      window.clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+  }
+
+  /**
+   * 立即落盘（绕过 debounce 的直通口）：存储已降级/未脏 no-op；否则挂上串行链
+   * 防重入。抽屉 openDoc（切换前先保住当前文档）与关页兜底都走这里。
+   * captureThumbNow（波 2）：false = 纯写已有 thumb 不重采——关页兜底路径用
+   * （pagehide 里跑几十 ms 的 WebP 编码纯浪费，画布可能马上就没了）；省缺 =
+   * 采（受 5s 节流约束，见 doFlush）。
+   */
+  function flushNow(captureThumbNow = true): Promise<void> {
+    if (storageDisabled || !docDirty) return Promise.resolve();
+    const run = flushChain.then(() => doFlush(captureThumbNow));
+    // 链自身吞错（doFlush 内部已分诊到 handleStorageFailure）：失败不能毒化
+    // 排在后面的下一次 flush
+    flushChain = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  /** 串行链上的单次落库：草稿门（必要时建档）→ 缩略图节流采集 → putDoc
+   *  整条覆盖 → 清脏 */
+  async function doFlush(captureThumbNow: boolean): Promise<void> {
+    if (storageDisabled || !docDirty) return; // 排队期间被降级/已被别的 flush 清脏：no-op
+    const r = await ensureDocRecord();
+    if (r === null) return; // 存储失败：保持脏（unavailable 已关闸；quota/unknown 等下次重试）
+    // 缩略图节流（波 2 设计定稿）：WebP 编码几十 ms 不该每次保活都跑——距
+    // 上次成功采集超过 5s 才重采。建档路径（ensureDocRecord 内）刚必采过，
+    // lastThumbAt 刚推进，这里的节流自然挡住同帧重复采集。
+    if (captureThumbNow && Date.now() - lastThumbAt > THUMB_MIN_INTERVAL_MS) {
+      const thumb = captureThumb();
+      if (thumb !== undefined) docState.thumb = thumb;
+    }
+    try {
+      await db.putDoc({
+        id: r.id,
+        title: docState.title,
+        // createdAt 正常在建档时已回填（?? 兜底 session 手传 null 的边角）
+        createdAt: docState.createdAt ?? Date.now(),
+        updatedAt: Date.now(),
+        origin: docState.origin,
+        doc: snapshotDoc(),
+        // 缩略图原样带回（captureThumb 失败/未到节流点时保持旧图——绝不因
+        // 缩略图缺席把记录上已有的图抹掉）
+        ...(docState.thumb !== undefined ? { thumb: docState.thumb } : {}),
+        envelopeVersion: 1,
+      });
+    } catch (e) {
+      handleStorageFailure(e);
+      return; // 保持脏：下次提交/切页重试
+    }
+    docDirty = false;
+  }
+
+  /* ---- 「我的场景」抽屉接线（exportPanel 同款模式） ----
+   * no-op handle 先行 + try/catch 包 createLibraryDrawer：抽屉挂载失败（DOM
+   * 异常/样式注入炸了）降级为无抽屉，绝不杀死编辑器。回调失败协议：listDocs
+   * 的 PersistenceError 直接透传给抽屉层展示（抽屉 catch 后行内提示+落痕）；
+   * 其余回调体内的 db 调用 try/catch → handleStorageFailure 分诊后 resolve 返回
+   * ——错误已各就各位（warn/quota notify），不必再让抽屉二次报错。波 2 起增补
+   * 复制/导出/导入/重置四回调（实现见下方「波 2」区段）：库层失败同上分诊，
+   * 业务性失败 reject 中文原因交抽屉行内展示。 */
+  let drawerHandle: LibraryDrawerHandle = { open() {}, close() {}, refresh() {}, setDocTitle() {} };
+  try {
+    const drawerCallbacks: LibraryDrawerCallbacks = {
+      listDocs: () => db.listDocs(),
+      openDoc: (id) => openDocFromLibrary(id),
+      renameDoc: (id, title) => renameDocInLibrary(id, title),
+      deleteDoc: (id) => deleteDocFromLibrary(id),
+      copyDoc: (id) => copyDocInLibrary(id),
+      exportDoc: (id) => exportDocFromLibrary(id),
+      importDoc: (file) => importDocFromLibrary(file),
+      resetToTemplate: () => resetToTemplateInLibrary(),
+      getCurrentDocId: () => docState.id,
+    };
+    drawerHandle = createLibraryDrawer(drawerCallbacks);
+  } catch (e) {
+    console.warn('[main] 场景库抽屉挂载失败（降级为无抽屉）', e);
+  }
+  // 初始标签：已入库（boot 恢复 ?doc=）显标题；未入库草稿显占位「未命名场景」
+  drawerHandle.setDocTitle(docState.id !== null ? docState.title : null);
+
+  /** 抽屉「打开」：先 flush 保住当前文档 → 读记录 → openRecord 打开。绝不丢
+   *  当前场景：normalize/applyProject 抛错只 notify——applyProject 校验全过才
+   *  改壳状态，失败路径当前画布原封不动。readDoc 之后的全部打开动作收在
+   *  openRecord（波 2 起 importDoc 复用同一条打开链，行为逐字一致）。 */
+  async function openDocFromLibrary(id: string): Promise<void> {
+    await flushNow(); // 当前文档的在途改动先落库（草稿门：未入库草稿此刻建档）
+    let rec: SceneDocRecord | null;
+    try {
+      rec = await db.readDoc(id);
+    } catch (e) {
+      handleStorageFailure(e);
+      // 失败要 reject 交抽屉 reportFail 行内展示（P2 修复）：静默 resolve 会让
+      // 抽屉当成功关抽屉，用户零反馈。库层分诊（降级 warn/quota notify）已在
+      // handleStorageFailure 各就各位，这里补面向用户的中文原因
+      throw new Error(`读取场景记录失败：${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (rec === null) {
+      // 列表快照与库脱节（记录在别处被删）：刷新列表纠正，不装成功
+      panel.notify('该场景已不存在');
+      drawerHandle.refresh();
+      return;
+    }
+    try {
+      await openRecord(rec);
+    } catch (e) {
+      panel.notify(`打开失败（保留当前场景）：${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+  }
+
+  /** 抽屉「改名」：整条覆盖（putDoc 契约：createdAt/origin/doc 原样保留，只动
+   *  title/updatedAt）；改的是当前文档则同步状态栏标题 */
+  async function renameDocInLibrary(id: string, title: string): Promise<void> {
+    const trimmed = title.trim();
+    if (trimmed === '') return; // 空标题无操作（不报错也不刷新）
+    let rec: SceneDocRecord | null;
+    try {
+      rec = await db.readDoc(id);
+    } catch (e) {
+      handleStorageFailure(e);
+      return;
+    }
+    if (rec === null) return; // 记录已消失（并发删除）：无操作
+    try {
+      await db.putDoc({ ...rec, title: trimmed, updatedAt: Date.now() });
+    } catch (e) {
+      handleStorageFailure(e);
+      return;
+    }
+    if (docState.id === id) {
+      docState.title = trimmed;
+      drawerHandle.setDocTitle(trimmed);
+    }
+    drawerHandle.refresh();
+  }
+
+  /** 抽屉「删除」：删的是当前文档 → 画布内容转回未入库草稿（不清画布！用户
+   *  删的是"存档"不是"画布"），下次提交型操作经草稿门重新建档 */
+  async function deleteDocFromLibrary(id: string): Promise<void> {
+    try {
+      await db.deleteDoc(id); // 幂等（persistence 契约）：删不存在的 id 不报错
+    } catch (e) {
+      handleStorageFailure(e);
+      return;
+    }
+    if (docState.id === id) {
+      docState.id = null;
+      docState.createdAt = null;
+      docState.origin = { kind: 'blank' };
+      docState.title = '未命名场景';
+      // 缩略图随归属作废（P2 修复）：留着它，下次草稿门建档/保活会把已删档的
+      // 旧缩略图写进新档（docState 是落库唯一真源，归属切换必须整体替换）
+      docState.thumb = undefined;
+      drawerHandle.setDocTitle(null);
+      // 脏标记随归属作废：留着它，pagehide 兜底 flush 会经草稿门"复活"一条
+      // 未命名记录——用户刚删完，不该无操作再生一条
+      cancelPendingFlush();
+      docDirty = false;
+      panel.notify('已删除当前场景，画布内容转为未保存草稿');
+    }
+    drawerHandle.refresh();
+  }
+
+  /* ---- 波 2：复制 / 导出 / 导入 / 重置为模板（LibraryDrawerCallbacks 增补） ----
+   * 失败协议沿用上面的既有模式：库层失败（PersistenceError 系）→ try/catch →
+   * handleStorageFailure 分诊后 resolve（warn/quota notify 已各就各位，不让抽屉
+   * 二次报错）；业务性失败（记录消失 / 文件非法 / 来源不符）→ reject 中文原因，
+   * 由抽屉行内消息展示。缩略图（波 2 数据项）三处落库点：建档必采
+   * （ensureDocRecord）、保活按 5s 节流重采（doFlush）、重置为模板时清除。 */
+
+  /** 缩略图节流间隔（波 2 设计定稿）：WebP 编码几十 ms，不值得每次保活都跑 */
+  const THUMB_MIN_INTERVAL_MS = 5000;
+  /** 缩略图宽（px）；高按 16:9 等比取整（320×180） */
+  const THUMB_WIDTH = 320;
+
+  /**
+   * 从 #cv 采集当前画布缩略图（波 2）：画到固定尺寸离屏 canvas，WebP 0.8 编码
+   * 成 dataURL。浏览器不支持 toDataURL('image/webp') 时会静默回退 PNG——结果
+   * 不以 data:image/webp 开头也照用（能进 <img> 的 dataURL 就是合法缩略图）。
+   * canvas 被 taint（画过跨域图）时 toDataURL 抛错 → catch 静默跳过：缩略图是
+   * best-effort 增强，失败绝不影响保存主链路（与 handleStorageFailure 同基调）。
+   * 成功路径推进 lastThumbAt（节流基准）。
+   */
+  function captureThumb(): string | undefined {
+    try {
+      const off = document.createElement('canvas');
+      off.width = THUMB_WIDTH;
+      off.height = Math.round((THUMB_WIDTH * 9) / 16);
+      const octx = off.getContext('2d');
+      if (octx === null) return undefined;
+      octx.drawImage(canvas, 0, 0, off.width, off.height);
+      const data = off.toDataURL('image/webp', 0.8);
+      lastThumbAt = Date.now();
+      return data;
+    } catch {
+      return undefined; // taint / 编码失败：本轮没有缩略图，保存链路照常
+    }
+  }
+
+  /** 导出文件名净化：Windows 非法字符与控制字符 → '_'；Windows 保留设备名
+   *  （con/prn/aux/nul/com1-9/lpt1-9，含「名.扩展」形态——「con.txt」在
+   *  Win32 命名空间同样是设备名）前缀 '_' 避开；首尾空白/点去除；超 100 字符
+   *  截断（NTFS 单组件上限远大于此，留余量防路径超长；截断可能再露出尾点/
+   *  尾空格，复trim一次）；剥完为空回落「场景」（产出纯文件名主干，扩展名
+   *  .scene.json 另拼） */
+  function sanitizeFileName(name: string): string {
+    let cleaned = name
+      .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '_')
+      .replace(/^[.\s]+|[.\s]+$/g, '');
+    if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(cleaned)) {
+      cleaned = `_${cleaned}`;
+    }
+    if (cleaned.length > 100) {
+      cleaned = cleaned.slice(0, 100).replace(/[.\s]+$/g, '');
+    }
+    return cleaned === '' ? '场景' : cleaned;
+  }
+
+  /**
+   * 抹掉 URL 里的文档路由参数（波 2 遗留裁决项，用户已批继续）：?project= /
+   * ?shell= / ?doc= 三个显式参数的优先级高于 lastDocId 恢复（boot.ts 恢复语义
+   * ——显式给参时跳过恢复）。不在打开文档后抹掉它们，F5 永远弹回参数指向的
+   * 旧档；抹掉后无参启动走 lastDocId，恰好落在刚打开的这一档。实现：重建
+   * URLSearchParams 逐项拷贝、跳过三键——其余无关 query 参数原样保留（含重复
+   * 键序）；hash 原样保留；三个键都不在时不动 URL（避免无谓的 history 替换）。
+   */
+  function stripDocParamsFromUrl(): void {
+    const kept = new URLSearchParams();
+    let changed = false;
+    for (const [key, value] of new URLSearchParams(window.location.search)) {
+      if (key === 'project' || key === 'shell' || key === 'doc') {
+        changed = true;
+        continue;
+      }
+      kept.append(key, value);
+    }
+    if (!changed) return;
+    const query = kept.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${query !== '' ? `?${query}` : ''}${window.location.hash}`,
+    );
+  }
+
+  /**
+   * 打开一条库记录（openDoc 与 importDoc 共用的「readDoc 之后」全部动作，波 2
+   * 重构收口）：normalizeProject → applyProject（session 全套，缩略图归属随行）
+   * → lastDocId meta 幂等兜底 → 抹 URL 参数 → 刷新抽屉「当前」高亮。
+   * normalizeProject/applyProject 抛错原样上抛——失败路径不碰 docState
+   * （applyProject 保证校验全过才改壳状态），提示方式归调用方：openDoc notify
+   * 保留当前场景；importDoc 整体 reject。
+   */
+  async function openRecord(rec: SceneDocRecord): Promise<void> {
+    // 恢复与 ?project= 完全同链路：normalizeProject → applyProject；session
+    // 全套透传（归属/标题/建档时间/缩略图跟着记录走）
+    const next = normalizeProject(rec.doc);
+    applyProject(next, {
+      docId: rec.id,
+      rawDoc: rec.doc,
+      origin: rec.origin,
+      title: rec.title,
+      createdAt: rec.createdAt,
+      ...(rec.thumb !== undefined ? { thumb: rec.thumb } : {}),
+    });
+    // lastDocId 跟手（applyProject(session) 已写过一次，此处幂等兜底——同值
+    // meta 双写无害，"打开=最近"语义不依赖 applyProject 内部分支顺序）
+    try {
+      await db.setMeta(META_LAST_DOC_ID, rec.id);
+    } catch (e) {
+      handleStorageFailure(e); // meta 失败不阻断：文档已打开，只影响下次无参恢复
+    }
+    // 打开成功即抹显式路由参数：此后 lastDocId 是唯一的"最近文档"指针（见
+    // stripDocParamsFromUrl 头注——显式参数优先级高于恢复，不抹 F5 弹回旧档）
+    stripDocParamsFromUrl();
+    drawerHandle.refresh(); // 「当前」高亮随 getCurrentDocId 走到新当前档
+  }
+
+  /** 抽屉「复制副本」（波 2）：flush 当前（副本=所见）→ 读源记录 → 新建记录
+   *  （title + ' 副本'，doc/origin/thumb 原样继承）→ 刷新列表。不切换场景——
+   *  复制完用户仍编辑原文档。 */
+  async function copyDocInLibrary(id: string): Promise<void> {
+    await flushNow(); // 复制当前档前先落库：副本内容=此刻所见
+    let rec: SceneDocRecord | null;
+    try {
+      rec = await db.readDoc(id);
+    } catch (e) {
+      handleStorageFailure(e);
+      return;
+    }
+    if (rec === null) {
+      // 列表快照与库脱节（记录在别处被删）：拒绝并先刷新列表纠正
+      drawerHandle.refresh();
+      throw new Error('该场景已不存在，无法复制');
+    }
+    try {
+      await db.createDoc({
+        title: `${rec.title} 副本`,
+        origin: rec.origin,
+        doc: rec.doc,
+        ...(rec.thumb !== undefined ? { thumb: rec.thumb } : {}),
+      });
+    } catch (e) {
+      handleStorageFailure(e);
+      return;
+    }
+    drawerHandle.refresh();
+  }
+
+  /**
+   * 信封化场景文档 JSON 文本（【2026-11-08 场景库往返】共用小助手）：抽屉
+   * 「导出单档」与导出坞 ZIP 的 scene.json 共用同一信封形状
+   * { kind:'layerscape-scene-export', envelopeVersion:1, title, exportedAt, doc }
+   * ——抽屉导入 importDocFromLibrary 的信封识别分支正好吃它（素材包用户解包
+   * 后可把 scene.json 直接拖进「⬆ 导入」还原编辑现场）。title/doc 由调用方
+   * 注入（单档导出=库记录 rec.title/rec.doc；ZIP=当前 docState.title +
+   * snapshotDoc()），exportedAt 统一取此刻。
+   */
+  function buildSceneEnvelopeText(title: string, doc: unknown): string {
+    return JSON.stringify(
+      { kind: 'layerscape-scene-export', envelopeVersion: 1, title, exportedAt: Date.now(), doc },
+      null,
+      2,
+    );
+  }
+
+  /** 抽屉「导出单档」（波 2）：当前档先 flush（导出=所见）→ 读记录 → 组信封
+   *  → Blob + a[download] 触发浏览器下载。下载助手就地实现（单档 JSON 信封
+   *  ≠ export.ts 的素材包/打印管线产物，职责不同；且那边是并行活跃区）。
+   *  revoke 延后回收（export.downloadBytes 同款手法：立即 revoke 在部分浏览器
+   *  会打断下载）。 */
+  async function exportDocFromLibrary(id: string): Promise<void> {
+    if (id === docState.id) await flushNow(); // 导出当前档：先落库，导出=所见
+    let rec: SceneDocRecord | null;
+    try {
+      rec = await db.readDoc(id);
+    } catch (e) {
+      handleStorageFailure(e);
+      return;
+    }
+    if (rec === null) {
+      drawerHandle.refresh();
+      throw new Error('该场景已不存在，无法导出');
+    }
+    const blob = new Blob([buildSceneEnvelopeText(rec.title, rec.doc)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    try {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${sanitizeFileName(rec.title)}.scene.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } finally {
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+
+  /** 抽屉「导入 JSON」（波 2）：文件名 .json 闸（大小写不敏感）→ 解析（语法
+   *  错拒）→ 信封/裸 ProjectDoc 双形状识别 → normalizeProject + precheckSceneDoc
+   *  深检（打不开的文档绝不入库，P1-3 起与 applyProject 全链对齐）→ flush 当前
+   *  （导入要换场景，先保住）→ createDoc（origin.kind='import'，title 取信封
+   *  title/文件名去 .json/缺省兜底）→ openRecord 打开 → 抽屉刷新（openRecord
+   *  尾部）。解析/试载失败 reject（message 原样带上可诊断）；库层失败走
+   *  handleStorageFailure。 */
+  async function importDocFromLibrary(file: File): Promise<void> {
+    if (!file.name.toLowerCase().endsWith('.json')) {
+      throw new Error('只支持 .json 文件');
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch {
+      throw new Error('不是有效 JSON 文件');
+    }
+    // 信封识别：{ kind:'layerscape-scene-export', doc, ... } → 取 doc/title；
+    // 其余形状（含缺 doc 键的信封）整包视作裸 ProjectDoc——normalizeProject
+    // 会对残缺形状大声报错，报错即导入失败，不猜
+    let doc: unknown = parsed;
+    let title: string | undefined;
+    if (
+      typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) &&
+      (parsed as Record<string, unknown>).kind === 'layerscape-scene-export' &&
+      'doc' in parsed
+    ) {
+      const envelope = parsed as Record<string, unknown>;
+      doc = envelope.doc;
+      title = typeof envelope.title === 'string' && envelope.title !== '' ? envelope.title : undefined;
+    }
+    // 试载闸（与 boot.tryOpenStoredDoc 同款预检，P1-3 起升级为深检）：
+    // normalizeProject 拦结构损坏 + precheckSceneDoc 跑 applyProject 同款全链
+    // （loadScene→deriveFaces→validateRequired）——「打不开的文档绝不入库」
+    // 才真正成立（旧双闸会放过 required 违例的僵尸档）。报错 message 带字段
+    // 路径/原因，原样上抛即可定位；applyProject 稍后再跑一次全链是幂等重复，
+    // 取舍见 precheckSceneDoc 头注
+    const resolved = normalizeProject(doc);
+    precheckSceneDoc(resolved);
+    await flushNow(); // 导入会换场景：当前文档的在途改动先落库（草稿门建档）
+    const baseName = file.name.replace(/\.json$/i, '');
+    let rec: SceneDocRecord;
+    try {
+      rec = await db.createDoc({
+        // 标题三级兜底（P2 修复）：信封 title（识别分支已滤空串）→ 文件名去
+        // .json → 缺省「未命名场景」——裸档名为空串（如「.json」文件）时不产空标题
+        title: title || baseName || '未命名场景',
+        origin: { kind: 'import', label: file.name },
+        doc,
+      });
+    } catch (e) {
+      handleStorageFailure(e);
+      return;
+    }
+    try {
+      await openRecord(rec);
+    } catch (e) {
+      // 理论边角：试载双闸已过，applyProject 的 deriveFaces/required 失败面极
+      // 小；万一中招——记录已入库、画布保留当前场景，如实提示不装成功
+      panel.notify(`导入的场景已入库但打开失败（保留当前场景）：${e instanceof Error ? e.message : String(e)}`);
+      drawerHandle.refresh();
+      return;
+    }
+  }
+
+  /** 抽屉「重置为模板」（波 2）：仅当前档 origin.kind==='template' 且 url 存在
+   *  时有意义（不满足即 reject——confirm 警示由抽屉层负责，这里只管执行）。
+   *  流程：flushNow 排空在途链（P1-2）→ loadProjectDoc 拉模板 → 试载闸 →
+   *  就地覆盖当前记录（挂 flushChain 同队列；id 保留，title/origin/doc 全换
+   *  模板新值，thumb 不带=清除——旧缩略图画的是被覆盖掉的场景，留着就是错图）
+   *  → applyProject 换场景 → 标题/meta/列表跟手。 */
+  async function resetToTemplateInLibrary(): Promise<void> {
+    // 先排空在途落库链（2026-11-08 P1-2 修复）：脏窗口里点重置时，可能有一笔
+    // 旧场景的 flush 已挂/将挂上串行链——不排空，模板覆盖写可能插队到它前面，
+    // 迟到的旧场景 flush 随后把记录写回旧场景（画布已重置、IDB 还是旧档）。
+    await flushNow();
+    const origin = docState.origin;
+    if (origin.kind !== 'template' || typeof origin.url !== 'string' || origin.url === '') {
+      throw new Error('当前场景不来自模板，无法重置');
+    }
+    const templateUrl = origin.url;
+    // label 缺省兜底：boot 模板会话必有 label，防御非规范来源
+    const templateLabel = typeof origin.label === 'string' && origin.label !== '' ? origin.label : '模板场景';
+    // loadProjectDoc = fetch + normalizeProject（错误 message 含 HTTP 状态/url，
+    // 原样上抛给抽屉展示即可定位）
+    const { raw, resolved } = await loadProjectDoc(templateUrl);
+    // 试载闸（importDoc 同款）：把"记录已覆盖、画布却打不开"的半途态拦在
+    // putDoc 之前——模板文档再坏也不能把当前档覆盖成打不开的形状
+    loadScene(resolved.scene);
+    // 未入库草稿（模板刚打开还没提交过任何操作）：库里没有记录可覆盖，拉到
+    // 新模板直接换场景即可，归属仍是草稿（下次提交照走草稿门建档）
+    if (docState.id === null) {
+      applyProject(resolved, {
+        docId: null,
+        rawDoc: raw,
+        origin: { kind: 'template', url: templateUrl, label: templateLabel },
+        title: templateLabel,
+        createdAt: null,
+      });
+      return;
+    }
+    const docId = docState.id;
+    // 模板覆盖写挂串行链（P1-2 修复的另一半）：与既有 flush 同队列——开头的
+    // flushNow 排空后，覆盖写前的排队期间又到期的 debounce flush 会先于本写
+    // 落库，本写永远排在它们后面（链的次序保证）；成功后 cancelPendingFlush
+    // + 清脏使后续 flush no-op，旧场景不可能再回写模板档。链吞错不让本写
+    // 失败毒化后续 flush。
+    const putRun = flushChain.then(async () => {
+      await db.putDoc({
+        id: docId,
+        title: templateLabel,
+        // createdAt 正常已回填（?? 兜底 session 手传 null 的边角，与 doFlush 同款）
+        createdAt: docState.createdAt ?? Date.now(),
+        updatedAt: Date.now(),
+        origin: { kind: 'template', url: templateUrl, label: templateLabel },
+        doc: raw,
+        // thumb 不带 = 清除（putDoc 整条覆盖）：旧缩略图描述的是被覆盖前的场景
+        envelopeVersion: 1,
+      });
+    });
+    flushChain = putRun.then(() => undefined, () => undefined);
+    try {
+      await putRun;
+    } catch (e) {
+      handleStorageFailure(e);
+      return;
+    }
+    // 记录已被模板覆盖：旧场景的在途脏改动（含旧 thumb）就此作废——这里先清
+    // 一次是防 applyProject 万一抛错后，pagehide 兜底 flush 把旧场景写回模板
+    // 记录（applyProject 成功路径本就会清，重复清是幂等的）
+    cancelPendingFlush();
+    docDirty = false;
+    docState.thumb = undefined;
+    // applyProject 自带清撤销栈 = 新时间线：这是"重置"语义的一部分——重置后
+    // undo 回不到重置前的场景，与抽屉层 confirm 的「覆盖不可撤销」一致。
+    // session 全套透传换归属（rawDoc=模板原始 JSON，快照直通方案的新基底）。
+    applyProject(resolved, {
+      docId,
+      rawDoc: raw,
+      origin: { kind: 'template', url: templateUrl, label: templateLabel },
+      title: templateLabel,
+      createdAt: docState.createdAt,
+    });
+    drawerHandle.setDocTitle(templateLabel); // 幂等兜底（applyProject(session) 已刷过）
+    dbSetMetaSafe(META_LAST_DOC_ID, docId); // 重置后仍是"最近在编"（meta 失败不阻断）
+    drawerHandle.refresh(); // 列表里该档的标题/来源徽标已变，重拉纠正
+  }
+
+  /* ---- 关页兜底（best-effort）：pagehide/切后台时把脏改动立刻 flush。IDB 写
+   *  在 pagehide 里通常能完成（浏览器给页面收尾窗口），但不作保证——正常路径
+   *  靠 debounce 保活，这里只是把"最后 500ms 内的提交"随页面丢失的概率压到
+   *  最小。flushNow(false)：纯写已有 thumb 不重采（波 2）——收尾窗口里跑
+   *  几十 ms 的 WebP 编码纯浪费，画布马上就要没了。 */
+  window.addEventListener('pagehide', () => { void flushNow(false); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) void flushNow(false); // 同 pagehide 兜底语义
+  });
+
+  /* ==================== 初始化（store 构造） ==================== */
+
+  function initStore(): ShellStore {
+    // 占位初始场景（【波次2】makeInitialScene 参数化后不再携带写死数据）：
+    // 零物品 + 项目场景的七点几何（loadScene 纯函数预解析一次）。真实场景/
+    // 面缓存/渲染包全部由 applyProject 的正式载入链重建——占位态在同一同步帧
+    // 内被整体替换（用户永远看不到），作用仅是让面板/坞/事件绑定在正式载入前
+    // 持有合法可画的空态（零 items 对任意项目数据都管线安全）。
+    const scene = makeInitialScene(loadScene(resolved.scene).geometry.points);
+    const faces = deriveFaces(scene.geometry, scene.projectionMode); // 构造性校验（§4.1）
+    const result = runPipeline(
+      { scene, faces, drag: null, options: { snapEnabled: true } },
+      { seq: 0, scene },
+    );
+    return {
+      scene: result.scene,
+      lastValid: result.lastValid,
+      faces,
+      lastRender: result.render,
+      drag: null,
+      state: 'Idle',
+      pendingFaceId: null,
+      pendingDenied: false,
+      selectedIds: new Set<string>(),
+      lastPointer: { x: 640, y: 400 },
+      modifiers: { alt: false, shift: false, ctrl: false },
+      frameMs: 0,
+      binSeq: 0,
+      history: emptyHistory(),
+      gesture: null,
+    };
+  }
+
+  /* ==================== 每帧渲染 ==================== */
+
+  function resize(): void {
+    const dpr = window.devicePixelRatio || 1;
+    // 【2026-11-06 画布变形修复】可用区 = #stage 内容盒（clientWidth 含 padding，
+    // 减实际 padding 得画布可占区域——读 computed style 不硬编码，CSS 改了自动跟随）
+    const cs = getComputedStyle(stage);
+    const availW = Math.max(0, stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+    const availH = Math.max(0, stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
+    // 画布元素尺寸 = 设计画布 × 等比 scale（单一因子，恒 1280:720，绝不变形）；
+    // 居中交给 #stage 的 grid place-items:center（index.html）。旧实现元素被
+    // CSS calc 拉伸到非 16:9、位图再被元素二次拉伸 → 导出坞开合时画布变形。
+    const scale = Math.max(0, Math.min(availW / CANVAS.x, availH / CANVAS.y));
+    canvas.style.width = `${CANVAS.x * scale}px`;
+    canvas.style.height = `${CANVAS.y * scale}px`;
+    const cw = canvas.clientWidth;
+    const ch = canvas.clientHeight;
+    canvas.width = Math.round(cw * dpr);
+    canvas.height = Math.round(ch * dpr);
+    view = computeView(cw, ch);
+    dprScale = dpr;
+    // 【2026-11-06 拖拽灵敏度】事件坐标换算用的 rect 缓存在此刷新（指针事件期
+    // 不再逐次 getBoundingClientRect 强制布局）
+    canvasRect = canvas.getBoundingClientRect();
+    // 【2026-11-08 无框交互 v3】四角按钮 DOM 层的视图映射：画布左上角在 #stage
+    // 内的偏移 + letterbox + scale（按钮 = 设计坐标 × scale 定位，尺寸恒 36px CSS）
+    const stageRect = stage.getBoundingClientRect();
+    overlayButtons.setView({
+      offX: canvasRect.left - stageRect.left + view.offsetX,
+      offY: canvasRect.top - stageRect.top + view.offsetY,
+      scale: view.scale,
+    });
+    renderFrame();
+  }
+
+  function schedulePointerMove(): void {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      const evt = pendingMove;
+      pendingMove = null;
+      if (evt !== null) onPointerMove(evt.p, evt.m);
+    });
+  }
+
+  function renderFrame(): void {
+    (window as any).__lsRenderCount = ((window as any).__lsRenderCount ?? 0) + 1; // 排障/性能探针
+    const target = handleTargetId();
+    /* A：手势本地预览（§5.6 拒绝式变体：手势中渲染 pending 值，scene 不动）。
+     * 【2026-11-08 无框交互 v5】双手势：resize（腿拉伸）预览 wPx/等比 w/h+u/v；
+     * rotate（拖拽旋转回归）预览 pendingRotation——billboard 透传渲染器变换路径
+     * （预览即松手终态），decal 预览锚点 = 居中换算锚点（与落位同式零跳变）。 */
+    const g = store.gesture;
+    let gesturePreview: RenderExtras['gesturePreview'] = null;
+    if (g !== null) {
+      if (g.before.renderMode === 'billboard') {
+        gesturePreview = {
+          kind: 'billboard',
+          itemId: g.itemId,
+          wPx: g.pendingBB?.wPx ?? (g.before.renderMode === 'billboard' ? g.before.wPx : 0),
+          ...(g.pendingBB !== undefined ? { x: g.pendingBB.x, y: g.pendingBB.y } : {}),
+          ...(g.kind === 'rotate'
+            ? { rotationDeg: g.pendingRotation ?? g.before.rotationDeg ?? 0 }
+            : {}),
+        };
+      } else {
+        const rotDeg =
+          g.kind === 'rotate' ? (g.pendingRotation ?? g.before.rotationDeg) : g.before.rotationDeg;
+        const anchorRot =
+          g.kind === 'rotate' ? centeredRotationAnchor(g.before, rotDeg) : null;
+        gesturePreview = {
+          kind: 'decal',
+          itemId: g.itemId,
+          w: g.pendingSize?.w ?? g.before.w,
+          h: g.pendingSize?.h ?? g.before.h,
+          u: anchorRot !== null ? anchorRot.u : (g.pendingSize?.u ?? g.before.u),
+          v: anchorRot !== null ? anchorRot.v : (g.pendingSize?.v ?? g.before.v),
+          rotationDeg: rotDeg,
+        };
+      }
+    }
+    const extras: RenderExtras = {
+      pendingFaceId: store.pendingFaceId,
+      pendingDenied: store.pendingDenied,
+      // A：单选单件才出四角按钮（【2026-11-08 无框交互】）
+      handleTargetId: target,
+      gesturePreview,
+    };
+    // A：guides 直接取引擎 RenderPacket.guides（§4.4 两遍法第二遍产物透传），
+    // 壳不再画"十字示意"——渲染器按 align/gap/static/grid 四式分画。
+    drawFrame(ctx2d, store.lastRender, store.faces, store.scene, extras, view, dprScale);
+    // 【2026-11-08 无框交互 v3】四角按钮 DOM 层摆位（跟手：手势预览四角透传）；
+    // 手势/拖拽期间整层 pointer-events 让路给画布（按钮不截流 move 流）。
+    overlayButtons.update(overlayLayoutOf(store.lastRender, store.scene, store.faces, extras));
+    overlayButtons.setPassive(store.gesture !== null || store.state !== 'Idle');
+    updateStatusbar();
+    notifyStickerCountChanged();
+  }
+
+  /* ---- 贴纸数变化推送（2026-11-06 导出坞常开配套）：
+   * 【波次2】事件总线改直接调用（消除 window 全局副作用）：不再 dispatch
+   * 'ls-sticker-count'，改 panelApi.updateCounts(counts)（货架角标）+
+   * dockHandle.updateCounts(count)（导出坞主按钮禁用态）点对点直推。
+   * 【2026-11-06 分件计数】面板物品库要给每张卡画"用量角标"，counts
+   * （Record<assetId,count>，billboard+decal 全量给，非货架件也在内）。检测从
+   * "billboard 总数"改为"分件签名"（排序后 assetId:count join）——签名变化才
+   * 推送，decal 增删/撤销归位都自然覆盖。 */
+  function notifyStickerCountChanged(): void {
+    const counts: Record<string, number> = {};
+    let billboardCount = 0;
+    for (const it of store.scene.items) {
+      if (it.renderMode === 'billboard') billboardCount += 1;
+      counts[it.assetId] = (counts[it.assetId] ?? 0) + 1;
+    }
+    const sig = Object.keys(counts).sort().map((k) => `${k}:${String(counts[k]!)}`).join(',');
+    if (sig !== lastStickerSig) {
+      lastStickerSig = sig;
+      panel.updateCounts(counts);
+      dockHandle?.updateCounts(billboardCount);
+    }
+  }
+
+  /**
+   * 手柄目标（任务书 A）：恰好选中一件时出手柄。
+   * 【精简 2026-11-05·刀3】组员不出手柄的守卫已随 Connector 组删除移除——
+   * 单选即出手柄。
+   */
+  function handleTargetId(): string | null {
+    if (store.selectedIds.size !== 1) return null;
+    const id = [...store.selectedIds][0]!;
+    const item = store.scene.items.find((it) => it.id === id);
+    if (item === undefined) return null;
+    if (store.gesture !== null && store.gesture.itemId === id) return id; // 手势中保持
+    return id;
+  }
+
+  function updateStatusbar(): void {
+    // 【2026-11-05 可爱风改版】撤销/重做计数显示元素已删（按钮化）
+    // 【2026-11-06 用户裁决】物品计数 chip 已删——数量看左侧贴纸卡 ×N 角标，
+    // 本函数只剩画布光标态（denied/grabbing）同步；值变化才写 DOM（拖拽灵敏度
+    // 注释沿用：每帧无条件写 className 会反复标脏触发样式/布局）
+    const cls = store.pendingDenied ? 'denied' : store.state === 'Idle' ? '' : 'grabbing';
+    if (canvas.className !== cls) canvas.className = cls;
+  }
+
+  /* ==================== 管线调用（每帧唯一写入通道） ==================== */
+
+  /** 组装 ctx 跑一帧管线；计时写状态栏；渲染缓存更新后重绘 */
+  function runFrame(drag: { itemId: string; frame: PointerFrame } | null): void {
+    const ctx: PipelineContext = {
+      scene: store.scene,
+      faces: store.faces,
+      drag,
+      options: { snapEnabled: true },
+    };
+    const t0 = performance.now();
+    let result: PipelineResult;
+    try {
+      result = runPipeline(ctx, store.lastValid);
+    } catch (e) {
+      // 引擎对脏几何抛 FaceGeometryError 等：壳保持上一合法帧并提示（不崩溃）
+      console.error('runPipeline 异常', e);
+      return;
+    }
+    store.frameMs = performance.now() - t0;
+    store.scene = result.scene;
+    store.lastValid = result.lastValid;
+    store.lastRender = result.render;
+    renderFrame();
+  }
+
+  /** 静止帧提交（非拖拽的 scene 替换统一走这里）：required 断言过才采用 */
+  function commitStatic(sceneNew: Scene): boolean {
+    const result = runPipeline(
+      { scene: sceneNew, faces: store.faces, drag: null, options: { snapEnabled: true } },
+      store.lastValid,
+    );
+    if (result.lastValid.scene !== sceneNew) return false; // required 拒绝：引擎已回滚渲染
+    store.scene = result.scene;
+    store.lastValid = result.lastValid;
+    store.lastRender = result.render;
+    renderFrame();
+    return true;
+  }
+
+  /* ==================== 拖拽状态机（§5.7） ==================== */
+
+  /** pointerdown：命中四角按钮 → 腿缩放手势 / ↶↷ 步进旋转；命中物品 → Dragging；
+   *  Shift 按住走多选累积（§5.4）。四角按钮已是 DOM 层
+   *  （【2026-11-08 无框交互 v3】）：按钮的 pointerdown 到不了 canvas
+   *  （overlay 截流），本函数只见真正的画布点击。 */
+  function onPointerDown(p: Vec2, m: Modifiers): void {
+    store.modifiers = m;
+    store.lastPointer = p;
+    if (store.state !== 'Idle') return;
+
+    const drawOrder = computeDrawOrder(store.scene, store.faces);
+    const hitId = hitTestItem(p, store.scene, drawOrder, store.faces);
+    if (hitId === null) {
+      if (!m.shift) store.selectedIds = new Set<string>(); // 点空白清选（Shift 保选）
+      renderFrame();
+      return;
+    }
+    // Shift+点击：多选累积/再点移除（§5.4 多选；不进入拖拽——多选是选择语义）
+    if (m.shift) {
+      const next = new Set(store.selectedIds);
+      if (next.has(hitId)) next.delete(hitId);
+      else next.add(hitId);
+      store.selectedIds = next;
+      renderFrame();
+      return;
+    }
+    const item = store.scene.items.find((it) => it.id === hitId)!;
+    /* 【自由贴纸模式 2026-11-05】billboard 分支：抓取偏移 = 着地点(x,y) − 指针
+     * （拖拽帧喂 p+offset 给引擎，引擎 target=pointer=着地点合成位——抓哪拖哪，
+     * 着地点=松手位置）。无面概念：跳过 mountType 白名单与 UV 中心投影。 */
+    if (item.renderMode === 'billboard') {
+      store.selectedIds = new Set<string>([hitId]);
+      store.drag = {
+        itemId: item.id,
+        before: item,
+        anchorPx: { w: item.wPx, h: item.wPx }, // billboard 无面：rebindFace 不消费，占位
+        grabOffsetPx: { x: item.x - p.x, y: item.y - p.y },
+      };
+      store.state = 'Dragging';
+      store.pendingFaceId = null;
+      store.pendingDenied = false;
+      return;
+    }
+    const face = store.faces[item.faceId]!;
+    // §5.1 阶段 1 白名单在引擎 dragFrame 内也有一票否决；壳侧提前跳过可少走一帧
+    if (!isMountAllowed(item.mountType, face.kind)) {
+      store.selectedIds = new Set<string>();
+      renderFrame();
+      return;
+    }
+    // 普通点击：单选（多选集折叠为该件——拖拽语义对单件生效）
+    store.selectedIds = new Set<string>([hitId]);
+    // 抓取偏移 = 物品中心屏幕坐标 − 指针（拖拽帧喂 p+offset 给引擎，抓哪拖哪）
+    const c = applyH(face.h, item.u + item.w / 2, item.v + item.h / 2);
+    store.drag = {
+      itemId: item.id,
+      before: item,
+      anchorPx: anchorPxOf(item, face),
+      grabOffsetPx: { x: c.x - p.x, y: c.y - p.y },
+    };
+    store.state = 'Dragging';
+    store.pendingFaceId = null;
+    store.pendingDenied = false;
+    // 【2026-11-05 修复】pointerdown 不再立即跑帧——原实现在此处跑一帧拖拽
+    // 管线（引擎语义"中心跟随指针"），纯点击也会把物品中心吸到点击点并作为
+    // 一次合法拖拽提交（用户报告的"点击后物品自动变位置"）。现在零移动=
+    // 零帧=零位移，dragChangedScene 返回 false，松手不入 undo 栈。
+  }
+
+  /** 点到线段最近点（屏幕域） */
+  function closestOnSeg(p: Vec2, a: Vec2, b: Vec2): Vec2 {
+    const abx = b.x - a.x, aby = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / (abx * abx + aby * aby || 1)));
+    return { x: a.x + t * abx, y: a.y + t * aby };
+  }
+
+  /** 点在凸四边形内（同侧法） */
+  function pointInQuad(p: Vec2, quad: readonly Vec2[]): boolean {
+    let sign = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = quad[i]!, b = quad[(i + 1) % 4]!;
+      const cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+      const sgn = Math.sign(cross);
+      if (sgn === 0) continue;
+      if (sign === 0) sign = sgn;
+      else if (sgn !== sign) return false;
+    }
+    return true;
+  }
+
+  /** 喂点钳制【2026-11-05 地面前缘贴边修复】：把拖拽喂入点钳到当前面 quad 的
+   *  最近边界点。根因：真单应对 v=0 前缘存在"折叠"——指针越界后反解 UV 折回
+   *  面内（越推越缩），物品永远贴不到边；钳到边界后物品顺边滑动、可贴任意边。
+   *  在面内原样返回（零影响）；跨面判定（hitTestFace/即时换面）仍用原始锚点。 */
+  function clampFeedToQuad(p: Vec2, quad: readonly Vec2[]): Vec2 {
+    if (pointInQuad(p, quad)) return p;
+    let best: Vec2 = p;
+    let bestD = Infinity;
+    for (let i = 0; i < 4; i++) {
+      const c = closestOnSeg(p, quad[i]!, quad[(i + 1) % 4]!);
+      const d = Math.hypot(c.x - p.x, c.y - p.y);
+      if (d < bestD) { bestD = d; best = c; }
+    }
+    return best;
+  }
+
+  /** 屏幕尺寸意图（§4.2：w·kU / h·kV，即物品中心处局部比例尺 × UV 尺寸）。
+   *  decal 专用（billboard 自由贴纸无面，pointerdown 分支不调用本函数）。 */
+  function anchorPxOf(item: DecalItem, face: Face): { w: number; h: number } {
+    // 用引擎 applyH 投影四角取屏幕距离（与 perspectiveScale 语义一致；位姿仍在引擎）
+    const u1 = item.u + item.w;
+    const v1 = item.v + item.h;
+    const p = (u: number, v: number): Vec2 => {
+      const r = applyH(face.h, u, v);
+      return { x: r.x, y: r.y };
+    };
+    const a = p(item.u, item.v);
+    const b = p(u1, item.v);
+    const c = p(u1, v1);
+    return { w: Math.hypot(b.x - a.x, b.y - a.y), h: Math.hypot(c.x - b.x, c.y - b.y) };
+  }
+
+  /** pointermove：resize/rotate 手势更新；Dragging→组帧调管线；跨面检测（§5.2/§5.7） */
+  function onPointerMove(p: Vec2, m: Modifiers): void {
+    store.modifiers = m;
+    store.lastPointer = p;
+    // 手势帧（【2026-11-08 无框交互 v5】：腿拉伸缩放 + 拖拽旋转回归）：只更新
+    // pending 预览值并重绘——不动 scene、不走管线（§5.6 拒绝式：落位才引擎裁决）。
+    if (store.gesture !== null) {
+      if (store.gesture.kind === 'resize') updateScaleGesture(store.gesture, p, m);
+      else updateRotateGesture(store.gesture, p, m);
+      renderFrame();
+      return;
+    }
+    if (store.state === 'Idle' || store.drag === null) {
+      // 【2026-11-06 拖拽灵敏度】空闲移动不再全量重绘（视图/状态变化都经
+      // resize()/shell onload 触发 renderFrame，指针空闲移动本身零变化）
+      return;
+    }
+    const item = store.scene.items.find((it) => it.id === store.drag!.itemId);
+    if (item === undefined) {
+      cancelDrag();
+      return;
+    }
+    /* 【自由贴纸模式 2026-11-05】billboard 跳过跨面 hitTestFace/rebindFace 整段
+     * （无面概念：无跨面检测、无 mountType 白名单、无 quad 喂点钳制、无重定标/
+     * 收缩兜底）——直接 runFrame，引擎 billboard 分支处理 target=pointer 与画布
+     * 域钳制（吸附 V1 无屏幕空间吸附，引擎内跳过并留痕）。 */
+    if (item.renderMode === 'billboard') {
+      const grabBb = store.drag.grabOffsetPx;
+      runFrame({
+        itemId: item.id,
+        frame: makeFrame({ x: p.x + grabBb.x, y: p.y + grabBb.y }, m),
+      });
+      return;
+    }
+    // 跨面处理【2026-11-05 二次重写·用户裁决"去掉限制，只留吸附"】：拆掉整套
+    // CrossFacePending 状态机（pending 高亮/松手才换面/回弹），改为**即时换面**——
+    // 锚点（指针+抓取偏移，与位姿同源）进入哪个面就当场 rebind 到哪个面：
+    // - 物品全程跟手，无"卡死在最后合法位"（旧：反解出 quad 被 w 守卫拒）；
+    // - 墙地交线两侧自由穿梭（墙上拖下来→落地；地面拖上墙→贴墙）；
+    // - 尺寸经 anchorPx 屏幕连续重定标（视觉不突跳）；放不下就等比收缩到最大可放；
+    // - 吸附（网格/对齐）照常由引擎在每帧拖拽管线里生效。
+    // 中途换面写中间态场景（不入 undo——undo 基准仍是拖前 session.before，松手一条命令）。
+    const grab = store.drag.grabOffsetPx;
+    const anchorP = { x: p.x + grab.x, y: p.y + grab.y };
+    const hitFace = hitTestFace(anchorP, store.faces);
+    let dragItemId = item.id;
+    if (hitFace !== null && hitFace !== item.faceId
+        && isMountAllowed(item.mountType, store.faces[hitFace]!.kind)) {
+      // 【2026-11-05 用户裁决·修正】挂载白名单恢复执法：floor 家具拖向墙面**不再
+      // 翻 'any' 误挂上墙**——留在地面贴边滑动（正是"贴墙根"效果）。花瓶置顶失效
+      // 的根因即误挂墙层后 zBias 被层间隙压死；类别匹配才换面（挂画上墙/下墙照常）。
+      const targetFace = store.faces[hitFace]!;
+      const from = store.faces[item.faceId];
+      const rebound = rebindFace(item, targetFace, anchorP, store.drag.anchorPx, from);
+      // clamp 就近落位；放不下（重定标后超面）→ 等比收缩到最大可放再钳
+      let landed: SceneItem | null = null;
+      const clamped = clampToFace(rebound, targetFace);
+      if (clamped !== null) {
+        landed = { ...rebound, u: clamped.u, v: clamped.v };
+      } else {
+        const CAP = 1 - 1e-4;
+        const scale = Math.min(CAP / rebound.w, CAP / rebound.h, 1);
+        const shrunk: SceneItem = { ...rebound, w: rebound.w * scale, h: rebound.h * scale };
+        const reclamped = clampToFace(shrunk, targetFace);
+        if (reclamped !== null) landed = { ...shrunk, u: reclamped.u, v: reclamped.v };
+      }
+      if (landed !== null) {
+        store.scene = {
+          ...store.scene,
+          items: store.scene.items.map((it) => (it.id === landed.id ? landed : it)),
+        };
+        dragItemId = landed.id;
+        store.state = 'Dragging';
+        store.pendingFaceId = null;
+        store.pendingDenied = false;
+        store.drag = { ...store.drag, before: store.drag.before }; // before 不变（undo 基准=拖前）
+      }
+      // landed===null（极端几何）：保持现面继续拖——引擎 clamp 兜底，不阻断手势
+    }
+    // Alt/Shift/Ctrl 透传：makeFrame 原样带 modifiers（【精简 2026-11-05·盛放拆除】
+    // Alt 原"禁用盛放"语义已随盛放拆除消失——modifiers 仅 Ctrl（禁吸附）有引擎
+    // 消费方，Alt/Shift 原样透传不分支）
+    // 抓取偏移合成：引擎语义"中心跟随指针"不变，喂"指针+偏移"= 中心跟随
+    // "指针+偏移"= 抓取时的物品中心随指针平移（跟手不跳）。
+    // 注意：跨面检测/面命中用原始 p（上一段 hitTestFace），偏移只进位姿帧。
+    // 喂点钳制：物品贴当前面边界滑动（修复前缘折叠——越推越缩贴不到边）
+    const dragItem = store.scene.items.find((it) => it.id === dragItemId);
+    const feedP = dragItem !== undefined && dragItem.renderMode !== 'billboard'
+      ? clampFeedToQuad(anchorP, store.faces[dragItem.faceId]!.quad)
+      : anchorP;
+    runFrame({
+      itemId: dragItemId,
+      frame: makeFrame(feedP, m),
+    });
+  }
+
+  /**
+   * pointerup（§5.2/§5.5/OQ-5）：
+   *  - resize/rotate 手势 → commitGesture（引擎拒绝式裁决，成功=一条命令入栈）；
+   *  - 跨面 pending 合法 → rebindFace 换面落位；否决=回弹；
+   *  - 面内拖拽松手=提交（引擎快照即真源），有位移才 pushHistory 一次。
+   *  【精简 2026-11-05·盛放拆除】原"盛放绑定/解绑事务"段（bindToSlot/unbindFromSlot
+   *  + Alt=禁盛放语义）已删——人工放置不需要盛放（用户裁决）：松手即提交快照，
+   *  不再写任何物品间关系。 */
+  function onPointerUp(p: Vec2, m: Modifiers): void {
+    store.modifiers = m;
+    // 手势松手（§5.6 拒绝式）：引擎校验 → 合法才 immutable 提交 + history 入栈；
+    // null 回弹原位姿（不 push）。
+    if (store.gesture !== null) {
+      // 【2026-11-08 v5】松手帧补喂最终指针位：快速甩动时中间 move 可能被 rAF
+      // 合帧丢弃（程序化输入整批同帧派发同理）——用 up 事件自带坐标补一帧，
+      // 保证落位 = 松手处（旋转/缩放都受益，纯点击补帧是 no-op 不触发步进误判：
+      // pendingRotation 仍 == start，click-step 分支照常接管）。
+      if (store.gesture.kind === 'resize') updateScaleGesture(store.gesture, p, m);
+      else updateRotateGesture(store.gesture, p, m);
+      commitGesture(store.gesture);
+      return;
+    }
+    if (store.state === 'Idle' || store.drag === null) {
+      cancelDrag();
+      return;
+    }
+    const session = store.drag;
+    // 面内松手：管线每帧已维护 lastValid，快照即真源（§5.1"松手提交"）。
+    // 有位移才入 undo 栈：位姿与拖前一致 → 视作点击，不 push。
+    const landed = dragChangedScene(session);
+    if (landed) {
+      store.history = pushHistory(store.history, store.scene);
+      void onCommittedForPersist(); // 【多文档库】提交点挂钩：草稿门建档/debounce 保活
+    }
+    finishDrag();
+  }
+
+  /** 拖拽是否实际变更了场景（OQ-5：无位移点击不产生命令）。
+   *  【自由贴纸模式】双形态：billboard 比 x/y（画布域位姿），decal 比 faceId/u/v。 */
+  function dragChangedScene(session: NonNullable<ShellStore['drag']>): boolean {
+    const item = store.scene.items.find((it) => it.id === session.itemId);
+    if (item === undefined) return true; // 被删（异常路径）：保守算一条
+    const b = session.before;
+    if (item.renderMode === 'billboard' || b.renderMode === 'billboard') {
+      if (item.renderMode !== 'billboard' || b.renderMode !== 'billboard') return true; // 形态漂移（异常）：保守算一条
+      return item.x !== b.x || item.y !== b.y;
+    }
+    return item.faceId !== b.faceId || item.u !== b.u || item.v !== b.v;
+  }
+
+
+  /** 跨面否决/换绑失败回弹：恢复拖前面 id+位姿（§5.2），经静止帧管线校验后生效 */
+  function rollbackToBefore(session: NonNullable<ShellStore['drag']>): void {
+    const sceneNew: Scene = {
+      ...store.scene,
+      items: store.scene.items.map((it) => (it.id === session.itemId ? session.before : it)),
+    };
+    const result = runPipeline(
+      { scene: sceneNew, faces: store.faces, drag: null, options: { snapEnabled: true } },
+      store.lastValid,
+    );
+    store.scene = result.scene;
+    store.lastValid = result.lastValid;
+    store.lastRender = result.render;
+  }
+
+  function finishDrag(): void {
+    store.drag = null;
+    store.state = 'Idle';
+    store.pendingFaceId = null;
+    store.pendingDenied = false;
+    renderFrame();
+  }
+
+  function cancelDrag(): void {
+    store.drag = null;
+    store.state = 'Idle';
+    store.pendingFaceId = null;
+    store.pendingDenied = false;
+    renderFrame();
+  }
+
+  /* ==================== 四角按钮交互（【2026-11-08 无框交互 v3：DOM 层】，§5.6 拒绝式变体） ====================
+   * 按钮已搬进 DOM 覆盖层（overlay-buttons.ts）——命中由 DOM 天然完成
+   * （canvas 的按钮命中半径判定整机删除），壳只剩"意图→手势"的接线：
+   *  - 腿（scale-l/r）→ beginCenterScaleGesture（腿拉伸缩放手势）；
+   *  - ↶↷（rot-ccw/cw）→ beginRotateDragGesture（按住拖动自由旋转
+   *    【v5 用户裁决】；纯点击未拖 = ±15° 步进，见 commitGesture rotate 分支）。 */
+
+  /** DOM 按钮 pointerdown 意图回调（overlay-buttons.ts onAction）： */
+  function onOverlayAction(kind: OverlayButton['kind']): void {
+    if (store.state !== 'Idle' || store.gesture !== null) return;
+    if (store.modifiers.shift) return; // Shift=多选累积语义，按钮不参与（§5.4）
+    const id = handleTargetId();
+    if (id === null) return;
+    const item = store.scene.items.find((it) => it.id === id);
+    if (item === undefined) return;
+    if (kind === 'scale-l' || kind === 'scale-r') {
+      beginCenterScaleGesture(item, kind);
+    } else {
+      beginRotateDragGesture(item, kind === 'rot-cw' ? 1 : -1);
+    }
+  }
+
+  /** 目标物当前四角屏幕坐标（渲染几何直读）：billboard=旋转后显示矩形四角
+   *  （billboardRotatedCorners 与渲染同源），decal=引擎投影 cornersScreen。 */
+  function overlayCornersOf(item: SceneItem): readonly [Vec2, Vec2, Vec2, Vec2] {
+    if (item.renderMode === 'billboard') return billboardRotatedCorners(item);
+    return itemCornersScreen(item, store.faces[item.faceId]);
+  }
+
+  /**
+   * 建立腿拉伸缩放手势：抓腿瞬间冻结映射常量（cx0=AABB 中心 x、d0=腿到中心的
+   * 水平距离、side=腿的左右侧），后续指针只按 |p.x−cx0|·side/d0 换算等比系数 s
+   * （与可玩小样同一手感）。**不写 scene**——pending 本地预览，松手 commitGesture
+   * 才引擎裁决。billboard=着地点不动（脚底生根），decal=UV 视觉中心不动。
+   */
+  function beginCenterScaleGesture(item: SceneItem, kind: 'scale-l' | 'scale-r'): void {
+    const layout = overlayButtonsOf(overlayCornersOf(item));
+    const leg = layout.buttons.find((b) => b.kind === kind)!;
+    const side: -1 | 1 = leg.c.x >= layout.bbCenterX ? 1 : -1;
+    const d0 = Math.max(Math.abs(leg.c.x - layout.bbCenterX), 8); // 贴边 clamp 后的下限防抖
+    if (item.renderMode === 'billboard') {
+      store.gesture = {
+        kind: 'resize',
+        itemId: item.id,
+        before: item,
+        centerScale: {
+          cx0: layout.bbCenterX,
+          d0,
+          side,
+          startW: item.wPx,
+          startH: item.wPx,
+          startX: item.x,
+          startY: item.y,
+          rotDeg: item.rotationDeg ?? 0,
+          centerUv: { x: 0, y: 0 }, // billboard 无 UV 域，不消费
+        },
+        pendingBB: { wPx: item.wPx, x: item.x, y: item.y },
+      };
+    } else {
+      const rad = (item.rotationDeg * Math.PI) / 180;
+      const c = Math.cos(rad);
+      const s = Math.sin(rad);
+      store.gesture = {
+        kind: 'resize',
+        itemId: item.id,
+        before: item,
+        centerScale: {
+          cx0: layout.bbCenterX,
+          d0,
+          side,
+          startW: item.w,
+          startH: item.h,
+          startX: 0, // decal 不消费着地点
+          startY: 0,
+          rotDeg: item.rotationDeg,
+          // UV 视觉中心（center(θ0)=锚点+R(θ0)·(w/2,h/2)，与引擎 centeredRotationAnchor 同约定）
+          centerUv: { x: item.u + item.w / 2 * c + item.h / 2 * s, y: item.v - item.w / 2 * s + item.h / 2 * c },
+        },
+        pendingSize: { w: item.w, h: item.h, u: item.u, v: item.v },
+      };
+    }
+    store.selectedIds = new Set<string>([item.id]);
+    renderFrame();
+  }
+
+  /**
+   * 缩放手势帧更新（【2026-11-08 无框交互】腿拉伸）：s = |p.x−cx0|·side/d0
+   * （只取水平分量——等比缩放仅 1 自由度，竖向不分支）。
+   *  - billboard：wPx = startW·s（钳 [MIN,MAX]），着地点保持 (startX,startY)；
+   *  - decal：等比 w/h = start·s（下限 MIN_SIZE_UV、上限单边 ≤1），锚点按
+   *    "视觉中心 centerUv 不动"反解（R(θ)·(w/2,h/2) 的逆式）；
+   *  - 结果只写 pending（本地预览），不碰 scene。
+   */
+  function updateScaleGesture(g: GestureSession, p: Vec2, m: Modifiers): void {
+    void m; // 腿拉伸恒等比（比例由按钮形态承载，修饰键不再分支）
+    const item = store.scene.items.find((it) => it.id === g.itemId);
+    const cs = g.centerScale;
+    if (item === undefined || cs === undefined) {
+      store.gesture = null; // 物品被删等异常：终止手势
+      return;
+    }
+    const raw = ((p.x - cs.cx0) * cs.side) / Math.max(cs.d0, 4);
+    if (item.renderMode === 'billboard') {
+      const s = Math.min(MAX_WPX / cs.startW, Math.max(MIN_WPX / cs.startW, raw));
+      g.pendingBB = { wPx: cs.startW * s, x: cs.startX, y: cs.startY };
+      return;
+    }
+    const s = Math.min(
+      1 / Math.max(cs.startW, cs.startH),
+      Math.max(MIN_SIZE_UV / Math.min(cs.startW, cs.startH), raw),
+    );
+    const w = cs.startW * s;
+    const h = cs.startH * s;
+    const rad = (cs.rotDeg * Math.PI) / 180;
+    const c = Math.cos(rad);
+    const sn = Math.sin(rad);
+    g.pendingSize = {
+      w,
+      h,
+      u: cs.centerUv.x - (w / 2 * c + h / 2 * sn),
+      v: cs.centerUv.y - (-w / 2 * sn + h / 2 * c),
+    };
+  }
+
+  /* ---- ↶↷ 拖拽旋转（【2026-11-08 v5 用户裁决：改回"按住拖动自由旋转"】）----
+   *  按下任一旋钮 = 建立旋转手势（billboard 绕着地点屏幕测角；decal 绕视觉中心
+   *  secant 解算）——指针拖到哪转到哪，与旧旋转柄同语义；**纯点击未拖**（松手时
+   *  pending == start）按按钮方向步进 ±15°（快捷微调回退，一条命令）。 */
+
+  function beginRotateDragGesture(item: SceneItem, dir: -1 | 1): void {
+    // 抓取点 = 被按旋钮的中心（设计域）——"抓哪转哪"与旧旋转柄一致
+    const layout = overlayButtonsOf(overlayCornersOf(item));
+    const rotBtn = layout.buttons.find((b) => b.kind === (dir === -1 ? 'rot-ccw' : 'rot-cw'))!;
+    const p = rotBtn.c;
+    if (item.renderMode === 'billboard') {
+      const pivot = { x: item.x, y: item.y - (item.liftPx ?? 0) };
+      store.gesture = {
+        kind: 'rotate',
+        itemId: item.id,
+        before: item,
+        anchorScreen: pivot,
+        startPointerDeg: (Math.atan2(p.y - pivot.y, p.x - pivot.x) * 180) / Math.PI,
+        startRotation: item.rotationDeg ?? 0,
+        pendingRotation: item.rotationDeg ?? 0,
+        rotDir: dir,
+      };
+    } else {
+      const face = store.faces[item.faceId]!;
+      const rad = (item.rotationDeg * Math.PI) / 180;
+      const c = Math.cos(rad);
+      const s = Math.sin(rad);
+      const hw = item.w / 2;
+      const hh = item.h / 2;
+      const centerUv = { x: item.u + hw * c + hh * s, y: item.v - hw * s + hh * c };
+      const cs = applyH(face.h, centerUv.x, centerUv.y);
+      const uv = screenToUvGuarded(face, p) ?? centerUv;
+      store.gesture = {
+        kind: 'rotate',
+        itemId: item.id,
+        before: item,
+        centerUv,
+        grabOffsetUv: { x: uv.x - centerUv.x, y: uv.y - centerUv.y },
+        centerScreen: { x: cs.x, y: cs.y },
+        lastSolveRad: 0,
+        startRotation: item.rotationDeg,
+        pendingRotation: item.rotationDeg,
+        rotDir: dir,
+      };
+    }
+    store.selectedIds = new Set<string>([item.id]);
+    renderFrame();
+  }
+
+  /**
+   * rotate 手势帧更新（拖拽自由旋转）：billboard=当前指针绕枢轴角 − 起始角
+   * （屏幕域纯旋转，枢轴测角即精确跟手）；decal=secant 解算 θ 使"抓取 UV 点的
+   * 投影"落在指针方向上（透视菱形面/斜墙自动收敛，g(θ) 单调正向单应保定向，
+   * 上一帧解为初值 4~5 步收敛）。只写 pendingRotation（本地预览）。
+   */
+  function updateRotateGesture(g: GestureSession, p: Vec2, m: Modifiers): void {
+    void m;
+    const item = store.scene.items.find((it) => it.id === g.itemId);
+    if (item === undefined) {
+      store.gesture = null;
+      return;
+    }
+    let next: number;
+    if (item.renderMode === 'billboard') {
+      if (
+        g.anchorScreen === undefined ||
+        g.startPointerDeg === undefined ||
+        g.startRotation === undefined
+      ) {
+        store.gesture = null;
+        return;
+      }
+      const curDeg = (Math.atan2(p.y - g.anchorScreen.y, p.x - g.anchorScreen.x) * 180) / Math.PI;
+      next = g.startRotation + (curDeg - g.startPointerDeg);
+    } else {
+      if (
+        g.centerUv === undefined ||
+        g.grabOffsetUv === undefined ||
+        g.centerScreen === undefined ||
+        g.lastSolveRad === undefined ||
+        g.startRotation === undefined
+      ) {
+        store.gesture = null;
+        return;
+      }
+      const face = store.faces[item.faceId]!;
+      const c = g.centerScreen;
+      if (Math.hypot(p.x - c.x, p.y - c.y) < 1) return; // 指针贴中心：方向角未定义，保持
+      const target = Math.atan2(p.y - c.y, p.x - c.x);
+      // P(θ)（度域入参）：抓取 UV 点在 θ 下的前向投影（跨消失线无需守卫，全屏可解）
+      const projAt = (deg: number): Vec2 => {
+        const rr = (deg * Math.PI) / 180;
+        const cc = Math.cos(rr);
+        const ss = Math.sin(rr);
+        const d = g.grabOffsetUv!;
+        const r = applyH(face.h, g.centerUv!.x + d.x * cc + d.y * ss, g.centerUv!.y - d.x * ss + d.y * cc);
+        return { x: r.x, y: r.y };
+      };
+      const angAt = (deg: number): number => {
+        const q = projAt(deg);
+        return Math.atan2(q.y - c.y, q.x - c.x);
+      };
+      const wrap = (x: number): number => Math.atan2(Math.sin(x), Math.cos(x)); // (−π,π]
+      let t0 = g.lastSolveRad;
+      let f0 = wrap(angAt((t0 * 180) / Math.PI) - target);
+      let t1 = t0 + 0.05;
+      let f1 = wrap(angAt((t1 * 180) / Math.PI) - target);
+      for (let i = 0; i < 5; i++) {
+        if (Math.abs(f1 - f0) < 1e-12) break;
+        const step = Math.max(-0.6, Math.min(0.6, -f1 * ((t1 - t0) / (f1 - f0)))); // 步长限幅防拐飞
+        t0 = t1;
+        f0 = f1;
+        t1 = t1 + step;
+        f1 = wrap(angAt((t1 * 180) / Math.PI) - target);
+      }
+      g.lastSolveRad = t1;
+      next = g.startRotation + (t1 * 180) / Math.PI;
+    }
+    g.pendingRotation = next;
+  }
+
+  /**
+   * 物品当前四角屏幕坐标（渲染几何直读）：优先 lastRender 里引擎投影的
+   * cornersScreen（与引擎 buildRenderPacket 同约定，UV 角序 (0,0)(1,0)(1,1)(0,1)；
+   * billboard 自由贴纸=显示矩形四角，resize 手柄直接落立图边角）；
+   * 手势预览中的物品 quad 已是预览形状，不再二次取。渲染器 drawHandles 用同一
+   * 数据，两端命中/绘制点位严格一致。
+   * face 参数仅 decal 防御分支消费（billboard 画布域位姿无需面，传 undefined）。
+   */
+  function itemCornersScreen(item: SceneItem, face: Face | undefined): readonly [Vec2, Vec2, Vec2, Vec2] {
+    const rp = store.lastRender.items.find((r) => r.itemId === item.id);
+    if (rp !== undefined) return rp.cornersScreen;
+    // 防御分支：packet 漂移时按引擎同式重算（仍属渲染几何）——billboard=显示
+    // 矩形（着地点=(x, y−liftPx)、宽=wPx、高=宽/aspectPx，与 run.ts billboard
+    // 分支/hitTestItem 同式）；decal=四角单应投影。
+    if (item.renderMode === 'billboard') {
+      const widthPx = item.wPx;
+      const aspect = item.aspectPx ?? 1;
+      const heightPx = widthPx / (aspect > 0 ? aspect : 1);
+      const anx = Math.min(Math.max(item.anchorX ?? 0.5, 0), 1);
+      const any = Math.min(Math.max(item.anchorY ?? 1, 0), 1);
+      const axEff = item.flipX === true ? 1 - anx : anx; // 【K】翻转后着地像素语义（与引擎同式）
+      const gy = item.y - (item.liftPx ?? 0);
+      const tlx = item.x - axEff * widthPx;
+      const tly = gy - any * heightPx;
+      return [
+        { x: tlx, y: tly },
+        { x: tlx + widthPx, y: tly },
+        { x: tlx + widthPx, y: tly + heightPx },
+        { x: tlx, y: tly + heightPx },
+      ];
+    }
+    if (face === undefined) {
+      // 脏数据防御：decal 物品缺面（与 computeDrawOrder 剔除策略一致）
+      const z: Vec2 = { x: 0, y: 0 };
+      return [z, z, z, z];
+    }
+    const u1 = item.u + item.w;
+    const v1 = item.v + item.h;
+    const q = (u: number, v: number): Vec2 => {
+      const r = applyH(face.h, u, v);
+      return { x: r.x, y: r.y };
+    };
+    return [q(item.u, item.v), q(u1, item.v), q(u1, v1), q(item.u, v1)];
+  }
+
+  /**
+   * 手势落位（§5.6 拒绝式："四角全部合法才接受，否则保持原值"）：
+   *  1. billboard 腿拉伸：pendingBB（wPx+着地点）immutable 提交（无面概念，不走
+   *     clampToFace——画布域合法性与引擎 drag 同一钳制域）；
+   *  2. decal 腿拉伸：pendingSize 经引擎 applyResizeLimits（min/max 语义复核）→
+   *     clampToFace(it, face, undefined, rotationDeg) 拒绝式校验（rotationDeg 用
+   *     物品当前角度——E3 第 4 参契约：非 0 时钳制域取旋转 footprint AABB）；
+   *  3. 合法 → immutable 更新 + 静止帧 runPipeline 断言提交 + history 入栈一条
+   *     命令（铁律 3）；null/断言拒绝 → 回弹原位姿（不 push）。
+   *  4. rotate（【2026-11-08 v5 拖拽旋转回归】）：billboard 纯视觉姿态恒合法
+   *     直接 immutable 提交（归零剥键）；decal 走 commitRotation 拒绝式（绕
+   *     视觉中心）。**纯点击未拖**（pendingRotation == startRotation）→ 按
+   *     rotDir 步进 ±15° 提交（快捷微调回退）。
+   */
+  function commitGesture(g: GestureSession): void {
+    store.gesture = null; // 先清会话（无论成败，松手即手势结束）
+    const item = store.scene.items.find((it) => it.id === g.itemId);
+    if (item === undefined) {
+      renderFrame();
+      return;
+    }
+    // rotate 分支（billboard/decal 共用入口；拖拽=自由角度，点击=步进 ±15°）
+    if (g.kind === 'rotate') {
+      const start = g.startRotation ?? 0;
+      const dir = g.rotDir ?? 1;
+      let deg = g.pendingRotation ?? start;
+      // 点击判据用 1° 阈值而非严格相等：松手补帧后 pending 总带亚度级浮点尾差
+      // （指针 up 与 down 差 1px ≈ 0.1°）——严格相等会把纯点击误判成"已拖动"。
+      const normDelta = Math.abs(((deg - start + 180) % 360 + 360) % 360 - 180);
+      if (normDelta < 1) {
+        // 纯点击未拖：按按钮方向步进（归一 [0,360)：满圈回 0 自然剥键）
+        deg = (((start + dir * ROTATE_STEP_DEG) % 360) + 360) % 360;
+        if (deg === start) {
+          renderFrame(); // 步进后仍同角（理论不可达）：不产生命令
+          return;
+        }
+      }
+      if (item.renderMode === 'billboard') {
+        commitItemsUpdate(item.id, (it) => {
+          if (it.renderMode !== 'billboard') return it; // 形态漂移防御（不可达）
+          if (deg === 0) {
+            const { rotationDeg: _omit, ...rest } = it;
+            void _omit;
+            return rest as BillboardItem;
+          }
+          return { ...it, rotationDeg: deg };
+        });
+        return;
+      }
+      commitRotation(item as DecalItem, deg, store.faces[item.faceId]!);
+      return;
+    }
+    /* 【2026-11-08 无框交互】billboard 腿拉伸提交：wPx 缩放 + 着地点（x/y 保持
+     * 不动=脚底生根；等比由 aspectPx 承载；无面概念 → 不走 clampToFace——
+     * 画布域合法性与引擎 drag 同一钳制域）。 */
+    if (g.kind === 'resize' && item.renderMode === 'billboard') {
+      const bbNext = g.pendingBB;
+      if (bbNext === undefined) {
+        renderFrame(); // 无变化（点击腿未拖）：不产生命令
+        return;
+      }
+      if (bbNext.wPx === item.wPx && bbNext.x === item.x && bbNext.y === item.y) {
+        renderFrame(); // 无变化（点击腿未拖）：不产生命令
+        return;
+      }
+      commitItemsUpdate(item.id, (it) => {
+        if (it.renderMode !== 'billboard') return it; // 形态漂移防御（不可达）
+        return { ...it, wPx: bbNext.wPx, x: bbNext.x, y: bbNext.y };
+      });
+      return;
+    }
+    if (item.renderMode === 'billboard') {
+      renderFrame(); // billboard 无面手势（resize 已在上方提交）——防御
+      return;
+    }
+    const face = store.faces[item.faceId]!;
+
+    // decal 腿拉伸提交：等比 w/h + 居中反解锚点 → 引擎拒绝式校验
+    const pending = g.pendingSize ?? { w: item.w, h: item.h, u: item.u, v: item.v };
+    if (pending.w === item.w && pending.h === item.h) {
+      renderFrame(); // 无变化（点击腿未拖）：不产生命令
+      return;
+    }
+    // 尺寸界限复核（引擎导出 applyResizeLimits：min/max/非法输入拒绝式）。
+    // max 取 1（面域上限），真正"放不放得下"由 clampToFace 一票否决。
+    const limited = applyResizeLimits(pending.w, pending.h, {
+      minW: MIN_SIZE_UV,
+      maxW: 1,
+      minH: MIN_SIZE_UV,
+      maxH: 1,
+    });
+    if (limited === null) {
+      renderFrame(); // 拒绝式：非法意图直接回弹预览
+      return;
+    }
+    const clamped = clampToFace(
+      { u: pending.u, v: pending.v, w: limited.w, h: limited.h },
+      face,
+      undefined,
+      item.rotationDeg,
+    );
+    if (clamped === null) {
+      renderFrame(); // §5.6：不合法则保持原值
+      return;
+    }
+    commitItemsUpdate(
+      item.id,
+      (it) => ({
+        ...it,
+        w: limited.w,
+        h: limited.h,
+        u: clamped.u,
+        v: clamped.v,
+      }),
+    );
+  }
+
+  /**
+   * 旋转落位（【2026-11-05 旋转手感重做】：引擎 rotateItemAroundCenter 拒绝式，
+   * null 回弹原角度+原锚点）。
+   * 绕**视觉中心**旋转（手势建立/预览同语义）：引擎把锚点换算到"中心不动"的
+   * 等价位姿后走与 rotateItem 相同的 clampToFace 零修正裁决——旋转约定（R(θ)、
+   * 顺时针为正、UV 平面内）仍是引擎唯一权威，壳零自行旋转数学。
+   */
+  function commitRotation(item: DecalItem, deg: number, face: Face): void {
+    const accepted = rotateItemAroundCenter(item, face, deg);
+    if (accepted === null) {
+      renderFrame(); // 回弹原角度（§5.6 保持原值）
+      return;
+    }
+    commitItemsUpdate(item.id, () => accepted);
+  }
+
+  /**
+   * 物品 immutable 更新（不 push history）：map 更新该物品 → 静止帧 runPipeline
+   * 断言（required 一票否决则整体回弹并返回 false）。步进旋转（↶↷ 连转批处理）
+   * 步进旋转（↶↷ 纯点击回退）同样消费本函数落位。
+   */
+  function applyItemsUpdate(id: string, update: (it: SceneItem) => SceneItem): boolean {
+    const before = store.scene;
+    const sceneNew: Scene = {
+      ...before,
+      items: before.items.map((it) => (it.id === id ? update(it) : it)),
+    };
+    if (!commitStatic(sceneNew)) {
+      renderFrame(); // required 拒绝：commitStatic 已保持上一合法帧（回弹语义）
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * 手势/操作结果 immutable 提交：applyItemsUpdate + history 入栈一条命令
+   * （铁律 3：松手成功=一条命令）。
+   */
+  function commitItemsUpdate(id: string, update: (it: SceneItem) => SceneItem): void {
+    const before = store.scene;
+    if (applyItemsUpdate(id, update)) {
+      store.history = pushHistory(store.history, before);
+      void onCommittedForPersist(); // 【多文档库】提交点挂钩（缩放/翻转/角度归零共用入口）
+    }
+  }
+
+  /* ==================== 键盘（§5.6 修饰键总表） ==================== */
+
+  window.addEventListener('keydown', (e) => {
+    store.modifiers = readModifiers(e);
+    // Ctrl+Z / Ctrl+Y：undo / redo（§5.6；Cmd 合并进 ctrl 语义，input.readModifiers）
+    if (store.modifiers.ctrl && (e.key === 'z' || e.key === 'Z')) {
+      e.preventDefault();
+      onUndo();
+      return;
+    }
+    if (store.modifiers.ctrl && (e.key === 'y' || e.key === 'Y')) {
+      e.preventDefault();
+      onRedo();
+      return;
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      onDelete();
+    }
+    // 层级快捷键（2026-11-05 用户易用性）：]=置顶 [=置底（单选生效）
+    if (e.key === ']' && !store.modifiers.ctrl) {
+      e.preventDefault();
+      onSetZBias(false);
+    }
+    if (e.key === '[' && !store.modifiers.ctrl) {
+      e.preventDefault();
+      onSetZBias(true);
+    }
+    // F=翻转（【K 2026-11-05 镜像翻转】：单选 billboard flipX 取反，一条 undo 命令）
+    if ((e.key === 'f' || e.key === 'F') && !store.modifiers.ctrl) {
+      e.preventDefault();
+      onFlip();
+    }
+    // Ctrl（拖拽中按住）= 临时禁吸附：PointerFrame.modifiers 内透传（引擎
+    // solveSnap 消费，§5.6），拖拽中按住的下一帧自动生效，壳无需分支。
+    // 【精简 2026-11-05·盛放拆除】Alt 原"禁用盛放"语义已随盛放拆除消失。
+  });
+  window.addEventListener('keyup', (e) => {
+    store.modifiers = readModifiers(e);
+  });
+
+  /* ==================== undo / redo（§5.5 命令模式·宿主持栈） ==================== */
+
+  /** 恢复历史快照：静止帧断言提交 */
+  function restoreScene(scene: Scene): boolean {
+    const keepSeq = store.lastValid;
+    const result = runPipeline(
+      { scene, faces: store.faces, drag: null, options: { snapEnabled: true } },
+      { seq: keepSeq.seq, scene },
+    );
+    if (result.lastValid.scene !== scene) return false; // 快照被断言拒绝（理论不可达：入栈前均合法）
+    store.scene = result.scene;
+    store.lastValid = result.lastValid;
+    store.lastRender = result.render;
+    store.selectedIds = new Set<string>();
+    store.drag = null;
+    store.state = 'Idle';
+    store.pendingFaceId = null;
+    store.pendingDenied = false;
+    /* 【P0 修复 2026-11-06 审计发现】原此处残留 btn-undo/btn-redo 监听注册——
+     * 每次 undo/redo 恢复都会再追加一对监听（第 N 次恢复后一次点击触发 N+1 步
+     * 撤销）。已移至「事件绑定」区一次性注册。 */
+    renderFrame();
+    return true;
+  }
+
+  function onUndo(): void {
+    if (store.state !== 'Idle') return; // 拖拽中不撤销（会话未提交）
+    if (!canUndo(store.history)) return;
+    const r = undoHistory(store.history, store.scene);
+    if (r === null) return;
+    if (!restoreScene(r.restore)) return;
+    store.history = r.history;
+    // 【多文档库】撤销也改变了当前场景：同样标脏保活。不挂钩会出现"保存了 A
+    // 又撤销、刷新还原回未撤销态"的错档（库里的永远是最后一次提交的快照）。
+    markDirty();
+  }
+
+  function onRedo(): void {
+    if (store.state !== 'Idle') return;
+    if (!canRedo(store.history)) return;
+    const r = redoHistory(store.history, store.scene);
+    if (r === null) return;
+    if (!restoreScene(r.restore)) return;
+    store.history = r.history;
+    markDirty(); // 【多文档库】同 undo：恢复出来的场景也要保活
+  }
+
+  /* ==================== 删除 / 双击（§5.5） ==================== */
+
+  /* ==================== 层级一键置顶/置底（2026-11-05 用户易用性） ==================== */
+
+  /** 单选物品 zBias 一键置顶(+64)/置底(-64)：面内 1 档压制全部自动深度，
+   *  拖拽位置（v 深浅）不再影响它与同面它物的先后。一条 undo 命令。 */
+  function onSetZBias(back: boolean): void {
+    if (store.selectedIds.size !== 1) {
+      panel.notify('置顶/置底需要先选中一件（单击物品）');
+      return;
+    }
+    const id = [...store.selectedIds][0]!;
+    const item = store.scene.items.find((it) => it.id === id);
+    if (item === undefined) return;
+    const before = store.scene;
+    const sceneNew: Scene = {
+      ...before,
+      items: before.items.map((it) => (it.id === id ? { ...it, zBias: back ? -64 : 64 } : it)),
+    };
+    if (!commitStatic(sceneNew)) {
+      panel.notify('层级调整被 required 断言拒绝');
+      return;
+    }
+    store.history = pushHistory(store.history, before);
+    void onCommittedForPersist(); // 【多文档库】提交点挂钩
+    panel.notify(back ? '已置于底层' : '已置于顶层');
+  }
+
+  /** 「⇋ 翻转」（【K 2026-11-05 镜像翻转】：单选 billboard flipX 取反，一条 undo
+   *  命令经 commitItemsUpdate；取消翻转时剥键回归缺省形态。decal 无 flipX 域
+   *  （铁律 2 零改动）——非 billboard/多选时提示不生效。快捷键 F 同入口。 */
+  function onFlip(): void {
+    if (store.selectedIds.size !== 1) {
+      panel.notify('翻转需要先选中一件（单击物品）');
+      return;
+    }
+    const id = [...store.selectedIds][0]!;
+    const item = store.scene.items.find((it) => it.id === id);
+    if (item === undefined) return;
+    if (item.renderMode !== 'billboard') {
+      panel.notify('翻转仅支持自由贴纸物品（贴面物不支持镜像）');
+      return;
+    }
+    const flippingTo = item.flipX !== true; // false/缺省 → true；true → false（剥键）
+    commitItemsUpdate(item.id, (it) => {
+      if (it.renderMode !== 'billboard') return it; // 形态漂移防御（不可达）
+      if (!flippingTo) {
+        const { flipX: _omit, ...rest } = it;
+        void _omit;
+        return rest as BillboardItem;
+      }
+      return { ...it, flipX: true };
+    });
+    panel.notify(flippingTo ? '已水平镜像翻转' : '已取消镜像翻转');
+  }
+
+  /** Delete / 🗑 删除钮：删除多选集每件（removeSubtree 子树原子移除+入回收站，
+   *  §5.5。【2026-11-06】回收站 UI 已移除，数据域保留——撤销 Ctrl+Z 兜底恢复） */
+  function onDelete(): void {
+    if (store.selectedIds.size === 0) return;
+    const before = store.scene;
+    let scene = before;
+    const removedAll: SceneItem[] = [];
+    // 【精简 2026-11-05·盛放拆除】删除=单件删除（removeSubtree 无盛放后代闭包、
+    // 无槽连带清理）；原 H3 removedSlots 槽快照随条目入回收站的逻辑一并退役。
+    for (const id of store.selectedIds) {
+      if (!scene.items.some((it) => it.id === id)) continue; // 已被删除（防御）
+      const { scene: next, removed } = removeSubtree(scene, id);
+      scene = next;
+      removedAll.push(...removed);
+    }
+    const entries: RecycleBinEntry[] = removedAll.map((item) => ({
+      itemId: item.id,
+      reason: 'user-delete' as const,
+      item,
+      deletedAtSeq: ++store.binSeq,
+    }));
+    const withBin: Scene = { ...scene, recycleBin: { entries: [...scene.recycleBin.entries, ...entries] } };
+    if (!commitStatic(withBin)) {
+      panel.notify('删除被 required 断言拒绝');
+      return;
+    }
+    store.history = pushHistory(store.history, before); // 提交型操作（成功后入栈）
+    void onCommittedForPersist(); // 【多文档库】提交点挂钩
+    store.selectedIds = new Set<string>();
+  }
+
+  /** 双击空白：指针处新增随机物品；双击物品：角度归零（拒绝式，任务书 A） */
+  function onDoubleClick(p: Vec2): void {
+    const drawOrder = computeDrawOrder(store.scene, store.faces);
+    const hitId = hitTestItem(p, store.scene, drawOrder, store.faces);
+    if (hitId !== null) {
+      // 双击物品（§5.6 拒绝式）：0° 归零也要过引擎裁决——旋转 0° 后 footprint
+      // 需能放进面（通常恒成立，但超大物品旋转域外接矩形可能越界）；null 保持原角度。
+      // 【K 2026-11-05 billboard 旋转解禁】双击归零对 billboard 恢复意义：角度归零
+      // +取消翻转（纯视觉恒合法，一条 undo 命令）；decal 路径原样（铁律 2）。
+      // 【精简 2026-11-05·刀3】组员跳过守卫已随 Connector 组删除移除。
+      const item = store.scene.items.find((it) => it.id === hitId)!;
+      if (item.renderMode === 'billboard') {
+        if ((item.rotationDeg ?? 0) !== 0 || item.flipX === true) {
+          commitItemsUpdate(item.id, (it) => {
+            if (it.renderMode !== 'billboard') return it;
+            const { rotationDeg: _r, flipX: _f, ...rest } = it;
+            void _r;
+            void _f;
+            return rest as BillboardItem;
+          });
+        }
+        return;
+      }
+      if (item.rotationDeg !== 0) {
+        commitRotation(item, 0, store.faces[item.faceId]!);
+      }
+      return;
+    }
+    addRandomItemAt(p);
+  }
+
+  /* ==================== 物品库新增 ==================== */
+
+  /** 面板物品库点击：在最近指针位置（或面中心）新增该类物品 */
+  function addAssetFromLibrary(assetId: string): void {
+    addItemAt(assetId, store.lastPointer);
+  }
+
+  /** 双击空白：随机类型新增（【波次2】从当前项目货架 catalog 取——写死
+   *  ASSET_LIBRARY 已删；空货架（旧 shells/*.json）无可 spawn 件，静默返回） */
+  function addRandomItemAt(p: Vec2): void {
+    const entries = [...catalog.values()];
+    if (entries.length === 0) return;
+    const preset = entries[Math.floor(Math.random() * entries.length)]!;
+    addItemAt(preset.assetId, p);
+  }
+
+  /** 新增物品（自由贴纸模式 2026-11-05 双形态）：
+   *  billboard：x/y = 指针 design 坐标（clamp 画布内）、wPx = preset.defaultWPx；
+   *  decal：hitTestFace 定面→白名单不符换 C 面→中心跟随落点→clamp 落位→静止帧提交 */
+  function addItemAt(assetId: string, p: Vec2): void {
+    const preset = catalog.get(assetId); // 【波次2】目录来自项目文档（assetOf 写死查库已删）
+    if (preset === undefined) return;
+    const before = store.scene;
+    let next: SceneItem;
+    if (preset.renderMode === 'billboard') {
+      // 自由贴纸：着地点=指针（画布内钳制；无面概念），显示宽取库条目默认值。
+      // aspectPx 优先取 sprite 裁边实测值（getSpriteAspect）【2026-11-06 比例修复】：
+      // preset 手填值可能含图片隐形边——启动期校正只覆盖当时已在场景的物品，
+      // 之后新落件的物品若仍用手填值会以"全图比例"拉伸"裁边位图"→ 变形。
+      const measured = getSpriteAspect(assetId);
+      const aspectPx = measured ?? preset.aspectPx;
+      next = {
+        id: `it_${preset.tag}_${nextIdSeq()}`,
+        assetId: preset.assetId,
+        renderMode: 'billboard',
+        x: Math.min(1280, Math.max(0, p.x)),
+        y: Math.min(720, Math.max(0, p.y)),
+        wPx: preset.defaultWPx ?? 100,
+        ...(aspectPx !== undefined ? { aspectPx } : {}),
+        ...(preset.anchorX !== undefined ? { anchorX: preset.anchorX } : {}),
+        ...(preset.anchorY !== undefined ? { anchorY: preset.anchorY } : {}),
+      };
+    } else {
+      if (preset.mountType === undefined || preset.w === undefined || preset.h === undefined) return; // 库条目缺 decal 域字段（配置错误）
+      let faceId = hitTestFace(p, store.faces);
+      if (faceId === null) faceId = 'C';
+      if (!isMountAllowed(preset.mountType, store.faces[faceId]!.kind)) faceId = 'C'; // 库类落不进当前面→地面
+      const face = store.faces[faceId]!;
+      // 中心跟随落点（与拖拽同一锚定语义）：u = uv.x − w/2。
+      // 反解用引擎 screenToUvGuarded（含消失线 w 守卫）；指针在面外/跨消失线时回退面中心。
+      const resolved2 = screenToUvGuarded(face, p);
+      const uv = resolved2 ?? { x: 0.5, y: 0.5 };
+      const raw: SceneItem = {
+        id: `it_${preset.tag}_${nextIdSeq()}`,
+        assetId: preset.assetId,
+        mountType: preset.mountType,
+        faceId,
+        u: uv.x - preset.w / 2,
+        v: uv.y - preset.h / 2,
+        w: preset.w,
+        h: preset.h,
+        rotationDeg: 0,
+        // decal 资产 renderMode 缺省 undefined=现有行为，不写保持序列化精简
+        ...(preset.mountType === 'wall' ? { tags: ['wall-mount-layer'] as const } : {}),
+      };
+      const clamped = clampToFace(raw, face);
+      if (clamped === null) {
+        console.warn('新增物品放不进目标面');
+        return;
+      }
+      next = { ...raw, u: clamped.u, v: clamped.v };
+    }
+    // 【精简 2026-11-05·盛放拆除】原 slotsTemplate 槽生成段已删——物品库条目
+    // 不再携带槽模板，Scene.slots 契约退役。
+    const sceneNew: Scene = { ...before, items: [...before.items, next] };
+    // 【2026-11-08 无框交互 v3】先选后提交：commitStatic 内的 renderFrame 首帧
+    // 就按"已选中"出四角按钮（原顺序选中设在提交后，首帧按钮层拿不到目标）。
+    // 提交被拒时选中指向不存在物品——handleTargetId 查无此件自然回 null，安全。
+    store.selectedIds = new Set<string>([next.id]);
+    if (!commitStatic(sceneNew)) {
+      console.warn('新增物品被 required 断言拒绝');
+      store.selectedIds = new Set<string>();
+      return;
+    }
+    store.history = pushHistory(store.history, before); // 提交型操作（成功后入栈）
+    void onCommittedForPersist(); // 【多文档库】提交点挂钩
+  }
+
+  function nextIdSeq(): number {
+    return ++idSeq;
+  }
+
+  /* ==================== 序列化 ==================== */
+
+
+  /* ==================== 项目应用（启动与热切换共用，计划 08 §3 步骤 5） ====================
+   * 即原 loadShellParam 主体（?shell= 加载链）的泛化：项目文档替代壳包，
+   * 正式载入链之外再刷货架目录/卡片/贴图批。启动（createEditor 尾部）与运行时
+   * 热切换（EditorApi.applyProject）共用——贴图常换 = 再次 applyProject 即换。 */
+
+  /**
+   * 把一份规范化项目文档落到编辑器：场景走正式载入链（loadScene 形状校验+迁移
+   * → deriveFaces 构造性校验 → validateRequired 必选断言 → runPipeline 取首帧
+   * 渲染包），随后整体换背景壳 / 货架目录 / 货架卡片 / 贴图批（initSprites 可
+   * 重入，热切换重载新清单）。
+   * session（2026-11-08 多文档库）提供时同步文档归属态：docState 整体替换 +
+   * 抽屉标题 + lastDocId——抽屉 openDoc 经此换档；不传 = 归属不变（启动首调）。
+   *
+   * 失败路径：校验任一步抛错时 store 仍持旧场景（校验全过才开始改壳状态），
+   * notify 提示后原样上抛——boot 启动期接住显示错误页；热切换调用方可感知失败。
+   */
+  function applyProject(next: ResolvedProject, session?: EditorSessionPatch): void {
+    try {
+      // 场景侧全走正式载入链：loadScene 形状校验+迁移 → 构造性校验 → required 断言
+      const scene = loadScene(next.scene);
+      const faces = deriveFaces(scene.geometry, scene.projectionMode);
+      const violations = validateRequired(scene, faces);
+      if (violations.length > 0) {
+        throw new Error(`required 违例 ${violations.length} 条（首条：${violations[0]!.message}）`);
+      }
+      const result = runPipeline(
+        { scene, faces, drag: null, options: { snapEnabled: true } },
+        { seq: 0, scene },
+      );
+      /* —— 校验全过，从此处开始改壳状态（"抛错前保持旧场景可用"的保证）—— */
+      projectBackground = next.background;
+      setRoomShell(next.background); // 背景壳换图重载（applyProject 必在首帧前调用）
+      store.scene = result.scene;
+      store.lastValid = result.lastValid;
+      store.faces = faces;
+      store.lastRender = result.render;
+      store.drag = null;
+      store.gesture = null; // 场景整体替换：进行中的手势会话必然失效（防御性清空）
+      // 【多文档库】项目切换 = 新撤销时间线：无条件清空 undo/redo 栈。栈里的
+      // 快照属于上一个项目（faceId/资产引用都可能已失效，跨项目恢复无意义）；
+      // 启动首调时本就为空，无害。
+      // pushHistory 属于旧项目，这里一并作废。
+      store.history = emptyHistory();
+      // 【多文档库】脏标记随文档归属作废：归属不变（无 session）时旧文档的在
+      // 途改动也不该拿"新场景"当快照写回（换场景=快照基底已换）；归属要换
+      // （session）时旧改动应由 openDoc 的 flushNow 先行落库。不清则会把新
+      // 场景污染进旧记录。
+      cancelPendingFlush();
+      docDirty = false;
+      store.state = 'Idle';
+      store.pendingFaceId = null;
+      store.pendingDenied = false;
+      store.selectedIds = new Set<string>();
+      lastStickerSig = null; // 强制下一渲染帧重推计数（货架随项目整体替换）
+      // 货架目录整体重建（renderer/export 的查找经 catalogLookup 闭包自动跟手）
+      catalog = new Map(next.assets.map((a) => [a.assetId, a] as const));
+      appliedProject = next; // 快照投影兜底的基底跟随"当前生效的项目"
+      /* 【多文档库】session 提供时同步文档归属态（校验全过之后——失败路径不碰
+       * docState，"打开失败保留当前场景"才成立）：
+       *  - docState 整体替换：此后快照/保活写的是新档（rawDoc=库内原始 JSON，
+       *    保活直通展开，scene 每次现拍）；
+       *  - 抽屉标题：已入库（docId 非空）显标题；草稿归属显占位（与初始接线
+       *    的 `docState.id ? title : null` 语义一致）；
+       *  - lastDocId：打开即"最近"（docId 为 null 的草稿归属不写——没有 id
+       *    可指，也不该清掉用户上一次的有效指针）。 */
+      if (session !== undefined) {
+        docState.id = session.docId;
+        docState.rawDoc = session.rawDoc;
+        docState.origin = session.origin;
+        docState.title = session.title ?? docState.title;
+        docState.createdAt = session.createdAt ?? null;
+        docState.thumb = session.thumb; // 缩略图随归属走：旧档的 thumb 不能串到新档
+        drawerHandle.setDocTitle(session.docId !== null ? docState.title : null);
+        if (session.docId !== null) void dbSetMetaSafe(META_LAST_DOC_ID, session.docId);
+      }
+      /* A2 真实 sprite 渐进接入（原启动逻辑原样内移，随项目文档参数化）：
+       * 渐进策略（择一说明）：不阻塞首帧——首帧立即渲染（真实 sprite 未就绪时
+       * renderer.drawItem 自动回落 preset 色块，画面已完整可用）；texturesReady()
+       * 落定（成功/失败都算）后重渲一帧，命中 sprite 的物品被真实 PNG 自然替换。
+       * 相比 await 阻塞启动，此策略无白屏/黑屏期，失败时无需任何额外回滚逻辑。
+       * initSprites 可重入（textures.ts 契约）：热切换重调即清旧重载新清单。
+       * 【顺序约束】initSprites 必须先于 panel.setAssets——货架卡的缩略图烘焙
+       * 链是 texturesReady().then(getThumbUrl)，texturesReady 只认"最近一次
+       * initSprites 的在途批"（未喂清单时即就绪返回）：先喂清单再重建卡片，
+       * 卡片链才能挂上新批、烘好即换白边缩略图；顺序颠倒会让烘焙链空转 reject
+       * （卡片永远停在原图，白边常驻失效）。 */
+      (window as any).__texturesCall = Date.now();
+      void initSprites(next.assets.map((a) => ({ id: a.assetId, src: a.src })));
+      // 货架卡片热切换重建（panel.ts 契约：setAssets 全量替换卡组，与启动
+      // opts.assets 同一条卡片生成路径；缩略图烘焙链挂上上方 initSprites 新批）
+      panel.setAssets(toPanelAssets(next.assets));
+      /* 【裁边校正】textures.ts 加载期已把每张 sprite 裁到内容 bbox（用户反馈
+       * "图片边太大"），裁后实测宽高比存 getSpriteAspect——落定后对场景中
+       * billboard 物品做一次 aspectPx 校正（手填值→实测值），保证"内容不变形"。
+       * 仅校正内存态场景（不写 undo 栈：视觉校正不是用户命令）；用户此后拖拽
+       * 出的新物品在 addItemAt 处同样以实测值覆盖。 */
+      void texturesReady().then(() => {
+        let patched = 0;
+        store.scene = {
+          ...store.scene,
+          items: store.scene.items.map((it) => {
+            if (it.renderMode !== 'billboard') return it;
+            const measured = getSpriteAspect(it.assetId);
+            if (measured === null || Math.abs((it.aspectPx ?? 0) - measured) < 1e-3) return it;
+            patched++;
+            return { ...it, aspectPx: measured };
+          }),
+        };
+        if (patched > 0) {
+          // 静止帧断言通过才替换（校正后位姿不变，只改显示比例字段，required 无感）
+          const r = runPipeline(
+            {
+              scene: store.scene, faces: store.faces, drag: null,
+              options: { snapEnabled: true },
+            },
+            store.lastValid,
+          );
+          store.scene = r.scene;
+          store.lastValid = r.lastValid;
+        }
+        renderFrame();
+      });
+      renderFrame();
+    } catch (e) {
+      panel.notify(`项目加载失败（保留原场景）：${(e as Error).message}`);
+      throw e;
+    }
+  }
+
+  /* ==================== 事件绑定 ==================== */
+
+  /* 【2026-11-06 拖拽灵敏度】坐标换算用缓存 rect（resize()/启动期刷新）；
+   * pointermove 经 rAF 合帧（见 schedulePointerMove 头注），down/up/dblclick
+   * 保持同步处理（时序：同步 down 先于挂起 move 应用）。 */
+
+  /** 设计坐标换算（rect 缓存；cache 未就绪时兜底直读一次布局） */
+  function toDesign(e: MouseEvent): Vec2 {
+    return eventToDesign(e, canvasRect ?? canvas.getBoundingClientRect(), view);
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    pendingMove = null; // 丢弃挂起旧 move（位置≈down 点，先 down 后处理避免回退）
+    onPointerDown(toDesign(e), readModifiers(e));
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    pendingMove = { p: toDesign(e), m: readModifiers(e) };
+    schedulePointerMove();
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    pendingMove = null; // 松手即终态：挂起 move 作废
+    onPointerUp(toDesign(e), readModifiers(e));
+  });
+  canvas.addEventListener('pointerleave', () => {
+    // 指针离开画布：等同松手（避免悬挂拖拽/↶↷ 连转会话）
+    pendingMove = null;
+    if (store.state !== 'Idle') onPointerUp(store.lastPointer, store.modifiers);
+  });
+  canvas.addEventListener('dblclick', (e) => {
+    onDoubleClick(toDesign(e));
+  });
+  // ↩/↪ 立体圆钮（【P0 修复 2026-11-06 审计发现】原误挂在 restoreScene 内——
+  // 每次撤销/重做追加一对监听、一次点击触发 N+1 步；现一次性注册）
+  document.getElementById('btn-undo')?.addEventListener('click', () => onUndo());
+  document.getElementById('btn-redo')?.addEventListener('click', () => onRedo());
+  /* 【2026-11-06 画布变形修复】画布几何持续跟踪：#stage 尺寸变化（导出坞开合
+   * 让位、窗口缩放、面板布局调整）→ ResizeObserver 回调（浏览器每帧合并、
+   * 布局后派发）→ rAF 去重后跑 resize() 重算位图+视图。旧法只靠导出坞展开时
+   * 一次性 window resize 广播，广播后布局再变（CSS 过渡/异步布局）就读到过期
+   * clientWidth，位图被拉伸变形；持续跟踪顺带覆盖跨屏拖动的 dpr 变化等场景。 */
+  let resizePending = false;
+  function queueResize(): void {
+    if (resizePending) return;
+    resizePending = true;
+    requestAnimationFrame(() => {
+      resizePending = false;
+      resize();
+    });
+  }
+  const stageResizeObserver = new ResizeObserver(queueResize);
+  stageResizeObserver.observe(stage);
+  window.addEventListener('resize', queueResize);
+
+  /* ==================== 启动（createEditor 尾部） ====================
+   * 正式载入项目（含背景壳/货架/贴图批），再跑首帧 resize——applyProject 必在
+   * 首帧前 setRoomShell（renderer 背景缺省 null，无写死回落）。原 ensureRoomShell
+   * 独立调用已并入 setRoomShell 内部（壳图加载不依赖 sprite 批的修复语义保留）。 */
+  applyProject(resolved);
+  resize();
+
+  /* 调试口（2026-11-05）：__lsDebug() 读壳状态机快照（选中集/手势/状态）——
+   * 手势排障用（E2E 依赖；工厂内赋值，单例钩子随实例就绪） */
+  (window as any).__lsDebug = () => ({
+    selected: [...store.selectedIds],
+    state: store.state,
+    gesture: store.gesture === null ? null : { kind: store.gesture.kind, itemId: store.gesture.itemId, centerScale: store.gesture.centerScale ?? null, pendingBB: store.gesture.pendingBB ?? null, pendingSize: store.gesture.pendingSize, pendingRotation: store.gesture.pendingRotation ?? null, rotDir: store.gesture.rotDir ?? null },
+    historyLen: store.history.undoStack.length,
+  });
+
+  // 【多文档库】flushNow 一并暴露：宿主/调试可强制立即落盘（正常路径走 debounce）
+  return { applyProject, flushNow };
+}

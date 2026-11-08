@@ -16,7 +16,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/haozing/ploykit/platform/renderx"
+	"myproduct/cmd/internal/worksindex"
 	"myproduct/internal/blog"
+	"myproduct/internal/sticker"
 )
 
 func main() {
@@ -25,11 +27,17 @@ func main() {
 	defer stop()
 
 	if len(os.Args) < 2 || os.Args[1] != "prerender" {
-		fmt.Fprintf(os.Stderr, "用法: %s prerender [--warm=/blog/:slug,...]\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "用法: %s prerender [--warm=/blog/:slug,...] [--allow-relative-og]\n", os.Args[0])
 		os.Exit(2)
 	}
 	var warm []string
+	allowRelativeOG := false
 	for _, arg := range os.Args[2:] {
+		if arg == "--allow-relative-og" {
+			// 逃生阀（P1-8）：本地调试时放行相对 og:*；发布构建严禁携带。
+			allowRelativeOG = true
+			continue
+		}
 		const flag = "--warm="
 		if !strings.HasPrefix(arg, flag) {
 			fmt.Fprintf(os.Stderr, "未知参数 %q\n", arg)
@@ -83,13 +91,25 @@ func main() {
 	// 壳 head 继承 + og 绝对化基址（F-2/F-4/S-1/S-5 一族，框架能力随
 	// ViteAssets 生效）：预渲染产物继承壳的 favicon/theme-color/
 	// modulepreload 与 html/body 属性；PUBLIC_BASE_URL 提供相对
-	// og:image/twitter:image/og:url 的绝对化基址（未设置 = 关闭）。
+	// og:image/twitter:image/og:url 的绝对化基址（未设置 = 硬失败，
+	// --allow-relative-og 逃生阀除外，见 prerenderBaseURL）。
 	if shellData, err := os.ReadFile(filepath.Join(web, "dist", "index.html")); err != nil {
 		log.Warn("Vite 壳 index.html 读取失败：壳 head（favicon/theme-color/modulepreload）不继承", "err", err)
 	} else {
 		assets.Shell = renderx.ParseShellHead(string(shellData))
 	}
-	assets.BaseURL = prerenderBaseURL(os.Getenv("PUBLIC_BASE_URL"), log)
+	// og 绝对化基址（P1-8）：缺失/非法默认 exit 1 大声失败（分享卡全废不是
+	// 能静默降级的事）；--allow-relative-og 是本地调试逃生阀，放行并降级告警。
+	base, err := prerenderBaseURL(os.Getenv("PUBLIC_BASE_URL"))
+	if err != nil {
+		if allowRelativeOG {
+			log.Warn(err.Error() + "（--allow-relative-og 放行，仅限本地调试）")
+		} else {
+			log.Error(err.Error())
+			os.Exit(1)
+		}
+	}
+	assets.BaseURL = base
 
 	pool, err := renderx.NewEnginePool(bundle, renderx.PoolOptions{
 		RenderTimeout: 10 * time.Second,
@@ -136,6 +156,89 @@ func main() {
 		}
 		return map[string]any{"post": post}, nil
 	})
+
+	// 贴纸模板页（docs/09 §4.1）：prerender CLI 维护独立注册表，Paths/Loader
+	// 必须与 cmd/app/renderx.go 同步注册（漂移由下方 Reconcile 把关）。
+	tplDir := os.Getenv("STICKER_TEMPLATES_DIR")
+	if tplDir == "" {
+		tplDir = "assets/templates"
+	}
+	tplReg := sticker.NewTemplateRegistry(tplDir, log)
+	templateDTO := func(t sticker.Template) map[string]any {
+		return map[string]any{"id": t.ID, "name": t.Name, "previewUrl": t.PreviewURL, "faces": t.Faces}
+	}
+	reg.RegisterPaths("/templates/:id", func(ctx context.Context) ([]renderx.PagePath, error) {
+		tpls := tplReg.List()
+		out := make([]renderx.PagePath, 0, len(tpls))
+		for _, t := range tpls {
+			out = append(out, renderx.PagePath{Params: renderx.Params{"id": t.ID}})
+		}
+		return out, nil
+	})
+	reg.RegisterLoader("/templates/:id", func(ctx context.Context, p renderx.Params) (any, error) {
+		t, ok := tplReg.Get(p["id"])
+		if !ok {
+			return nil, fmt.Errorf("sticker: template %q not found", p["id"])
+		}
+		return map[string]any{"template": templateDTO(t)}, nil
+	})
+	reg.RegisterLoader("/templates", func(ctx context.Context, _ renderx.Params) (any, error) {
+		tpls := tplReg.List()
+		out := make([]map[string]any, 0, len(tpls))
+		for _, t := range tpls {
+			out = append(out, templateDTO(t))
+		}
+		return map[string]any{"templates": out}, nil
+	})
+
+	// 作品 gallery 两页 + 首页 Loader（docs/12 §5.6）：与 cmd/app/renderx.go
+	// 同步注册（漂移由上方 Reconcile 把关；JSON 契约由 cmd/internal/worksindex
+	// 唯一持有，两端零漂移面）。prerender 从源码树读（web/public/assets/works，
+	// env STICKER_WORKS_DIR 可覆盖）——运行期 cmd/app 从 embed 读同一目录。
+	worksDir := os.Getenv("STICKER_WORKS_DIR")
+	if worksDir == "" {
+		worksDir = filepath.Join("web", "public", "assets", "works")
+	}
+	worksReg := worksindex.NewDir(worksDir, log)
+	reg.RegisterLoader("/gallery", func(ctx context.Context, _ renderx.Params) (any, error) {
+		items := worksReg.List()
+		out := make([]map[string]any, 0, len(items))
+		for _, w := range items {
+			out = append(out, worksindex.DTO(w))
+		}
+		return map[string]any{"works": out}, nil
+	})
+	reg.RegisterPaths("/gallery/:id", func(ctx context.Context) ([]renderx.PagePath, error) {
+		items := worksReg.List()
+		out := make([]renderx.PagePath, 0, len(items))
+		for _, w := range items {
+			out = append(out, renderx.PagePath{Params: renderx.Params{"id": w.Slug}})
+		}
+		return out, nil
+	})
+	reg.RegisterLoader("/gallery/:id", func(ctx context.Context, p renderx.Params) (any, error) {
+		w, ok := worksReg.Get(p["id"])
+		if !ok {
+			return nil, fmt.Errorf("works: scene %q not found", p["id"])
+		}
+		return map[string]any{"work": worksindex.DTO(w)}, nil
+	})
+	reg.RegisterLoader("/", func(ctx context.Context, _ renderx.Params) (any, error) {
+		tpls := tplReg.List()
+		templatesOut := make([]map[string]any, 0, len(tpls))
+		for _, t := range tpls {
+			templatesOut = append(templatesOut, templateDTO(t))
+		}
+		works := worksReg.List()
+		worksOut := make([]map[string]any, 0, len(works))
+		for _, w := range works {
+			worksOut = append(worksOut, worksindex.DTO(w))
+		}
+		return map[string]any{"templates": templatesOut, "works": worksOut}, nil
+	})
+	reg.RegisterDep("/", "/templates/:id")
+	reg.RegisterDep("/", "/gallery/:id")
+	reg.RegisterDep("/gallery", "/gallery/:id")
 	if err := reg.Reconcile(routes); err != nil {
 		log.Error("注册表对账（routes.tsx ↔ Go 注册键漂移）", "err", err)
 		os.Exit(1)
@@ -176,20 +279,24 @@ func main() {
 	auditSEO(log, outDir, manifest)
 }
 
-// prerenderBaseURL 校验 PUBLIC_BASE_URL 作为 og:* 绝对化基址：非绝对
-// http(s) origin（或未设置）时返回空串关闭该能力——renderx 对非法值本就
-// 静默 no-op，这里的告警是配置写错时唯一的信号，不能省。
-func prerenderBaseURL(raw string, log *slog.Logger) string {
+// prerenderBaseURL 解析 PUBLIC_BASE_URL 作为 og:* 绝对化基址（P1-8 审计修复，
+// 2026-11-07）。未设置或非绝对 http(s) origin 时返回错误——og:image/og:url/
+// twitter:image 将保持相对路径，分享卡（微信/Twitter/Slack 抓取）全废，这必须
+// 是构建期硬错误而不是静默降级：调用方（main）默认 exit 1 大声失败；
+// --allow-relative-og 是本地调试逃生阀（放行并告警），发布构建严禁携带。
+// renderx 对空 BaseURL 本就静默 no-op，本函数是配置缺失时唯一的拦网点。
+func prerenderBaseURL(raw string) (string, error) {
 	raw = strings.TrimRight(strings.TrimSpace(raw), "/")
 	if raw == "" {
-		return ""
+		return "", fmt.Errorf("PUBLIC_BASE_URL 未设置：prerender 产出的 og:image/og:url 将是相对路径，分享卡失效。" +
+			"请设置 PUBLIC_BASE_URL（如 https://example.com）后重试；本地调试可加 --allow-relative-og")
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		log.Warn("PUBLIC_BASE_URL 非绝对 http(s) origin（如 https://example.com）：og:url/og:image 绝对化关闭", "value", raw)
-		return ""
+		return "", fmt.Errorf("PUBLIC_BASE_URL 非绝对 http(s) origin（如 https://example.com）：og:url/og:image 绝对化会关闭。"+
+			"请修正后重试；本地调试可加 --allow-relative-og（value=%q）", raw)
 	}
-	return raw
+	return raw, nil
 }
 
 func auditSEO(log *slog.Logger, outDir string, manifest renderx.PrerenderManifest) {

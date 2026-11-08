@@ -1,0 +1,34 @@
+{
+  "cards": [
+    {
+      "id": "ocean",
+      "label": "海洋",
+      "promptEn": "Repaint this exact room in a fresh ocean style: soft sandy-white plaster walls with pale aqua accents, driftwood trim and floorboards washed in sea-salt white, hand-painted storybook finish with gentle wave and shell motifs kept subtle, identical structure and camera view, no new objects."
+    },
+    {
+      "id": "forest",
+      "label": "森林",
+      "promptEn": "Repaint this exact room in a cozy forest style: moss-green plaster walls, warm bark-brown trim, honey-amber floorboards, hand-painted storybook finish with subtle fern and pine motifs kept minimal, identical structure and camera view, no new objects."
+    },
+    {
+      "id": "candy",
+      "label": "糖果",
+      "promptEn": "Repaint this exact room in a sweet candy style: pastel strawberry-cream walls, mint and bubblegum trim, soft vanilla floorboards with a gentle candy-stripe border, hand-painted storybook finish, identical structure and camera view, no new objects."
+    },
+    {
+      "id": "christmas",
+      "label": "圣诞",
+      "promptEn": "Repaint this exact room in a warm christmas style: deep pine-green walls, cocoa-brown trim, snowy white floorboards with a subtle knitted rug texture, hand-painted storybook finish with tiny holly accents kept minimal, identical structure and camera view, no new objects."
+    },
+    {
+      "id": "space",
+      "label": "太空",
+      "promptEn": "Repaint this exact room in a playful space style: deep twilight-blue walls with tiny painted stars, silver-lavender trim, soft slate floorboards with a subtle constellation border, hand-painted storybook finish, identical structure and camera view, no new objects."
+    },
+    {
+      "id": "retro_kitchen",
+      "label": "复古厨房",
+      "promptEn": "Repaint this exact room in a retro kitchen style: warm butter-yellow walls, tomato-red and cream checkered trim, checkered cream-and-teal floorboards, hand-painted storybook finish with vintage tin accents kept minimal, identical structure and camera view, no new objects."
+    }
+  ]
+}

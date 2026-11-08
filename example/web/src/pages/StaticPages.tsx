@@ -1,13 +1,16 @@
 import { useSEO } from '@ploykit/hooks';
 
 /**
- * 静态营销/内容页：定价、文档、关于。
+ * 静态内容页：文档、关于。
  *
- * 三页保持 `render: 'static'`（构建期预渲染，SEO 首字节不依赖浏览器），但
+ * （docs/12 落地轮：定价页迁往 pages/PricingPage.tsx 英文全节重写；本文件
+ * 只保留 Docs/About 两页原样。）
+ *
+ * 页面保持 `render: 'static'`（构建期预渲染，SEO 首字节不依赖浏览器），但
  * 2026-10-27 GA4 全站统计批撤掉了原先的 `hydrate: 'none'`——页面本身仍是
  * 纯声明式内容，唯一新增的客户端行为是 providers.tsx 的 GA4Boot 注入
  * gtag.js（管理台 ga4_measurement_id 配置后生效）。这是刻意取舍：全站
- * 统计的价值 > 三页各省一份共享入口 JS。
+ * 统计的价值 > 每页各省一份共享入口 JS。
  *
  * 通用判据不变（与 docs/rendering.md §2.1 一致）：关掉 JavaScript 打开这
  * 一页，用户该做的事还能做完 ⇒ 就该是 `hydrate: 'none'`。本页组是判据的
@@ -15,6 +18,12 @@ import { useSEO } from '@ploykit/hooks';
  */
 
 const SHELL = 'mx-auto max-w-3xl px-6 py-16';
+
+/**
+ * 内容页 og:image（P2 审计修复补齐）：三页此前没有 og:image，社交分享卡无图。
+ * 暂用首页同款 1200×630 模板预览图；等各页专属分享图出图后替换各自路径即可。
+ */
+const CONTENT_OG_IMAGE = '/templates/room_shell_B/og.jpg';
 
 /** 内容页的跨页导航。三者互为入口，否则用户到了 /pricing 就出不去。 */
 const SITE_NAV = [
@@ -53,82 +62,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-/** /pricing —— 定价页。纯静态，零 JS。 */
-export function Pricing() {
-  useSEO({
-    title: '定价 · MyProduct',
-    description: 'MyProduct 的定价方案：免费版与专业版的功能对比与价格。',
-    canonical: '/pricing',
-    ogSiteName: 'MyProduct',
-    ogLocale: 'zh_CN',
-  });
-  const plans = [
-    {
-      name: '免费版',
-      price: '¥0',
-      period: '/月',
-      features: ['1 个工作区', '最多 5 名成员', '每月 50 个任务', '社区支持'],
-      cta: '免费开始',
-      highlight: true,
-    },
-    {
-      name: '专业版',
-      price: '¥99',
-      period: '/月',
-      features: ['无限工作区', '无限成员', '无限任务', '优先支持'],
-      cta: '联系我们',
-      highlight: false,
-    },
-  ];
-  return (
-    <main className={SHELL}>
-      <PageTitle>定价</PageTitle>
-      <p className="mt-3 text-lg text-muted-foreground">
-        从免费开始，随时升级。价格按工作区计算，不按人头。
-      </p>
-      <div className="mt-10 grid gap-6 sm:grid-cols-2">
-        {plans.map((p) => (
-          <div
-            key={p.name}
-            className={
-              'rounded-xl border p-6 ' +
-              (p.highlight ? 'border-primary' : 'border-border')
-            }
-          >
-            <h2 className="text-lg font-semibold text-foreground">{p.name}</h2>
-            <p className="mt-2 text-3xl font-bold text-foreground">
-              {p.price}
-              <span className="text-sm font-normal text-muted-foreground">{p.period}</span>
-            </p>
-            <ul className="mt-5 space-y-2 text-sm text-muted-foreground">
-              {p.features.map((f) => (
-                <li key={f}>✓ {f}</li>
-              ))}
-            </ul>
-            <a
-              href={p.highlight ? '/register' : '/about'}
-              className="mt-6 block rounded-lg border border-input py-2.5 text-center font-medium text-foreground hover:bg-muted"
-            >
-              {p.cta}
-            </a>
-          </div>
-        ))}
-      </div>
-      <Section title="常见问题">
-        <p>
-          <strong className="text-foreground">可以随时取消吗？</strong>{' '}
-          可以。取消后当前计费周期内仍可使用，周期结束自动降级到免费版。
-        </p>
-        <p>
-          <strong className="text-foreground">价格会变吗？</strong>{' '}
-          已订阅周期内不会。价格调整只影响新订阅。
-        </p>
-      </Section>
-      <SiteFooter />
-    </main>
-  );
-}
-
 /** /docs —— 文档入口页。纯静态，零 JS。 */
 export function Docs() {
   useSEO({
@@ -137,6 +70,10 @@ export function Docs() {
     canonical: '/docs',
     ogSiteName: 'MyProduct',
     ogLocale: 'zh_CN',
+    ogImage: CONTENT_OG_IMAGE,
+    ogImageAlt: 'MyProduct 产品预览图',
+    ogImageWidth: 1200,
+    ogImageHeight: 630,
   });
   return (
     <main className={SHELL}>
@@ -190,6 +127,10 @@ export function About() {
     canonical: '/about',
     ogSiteName: 'MyProduct',
     ogLocale: 'zh_CN',
+    ogImage: CONTENT_OG_IMAGE,
+    ogImageAlt: 'MyProduct 产品预览图',
+    ogImageWidth: 1200,
+    ogImageHeight: 630,
   });
   return (
     <main className={SHELL}>

@@ -1,0 +1,12 @@
+{
+  "id": "draft_room",
+  "name": "草稿小屋（七点未补齐）",
+  "status": "draft",
+  "previewUrl": "/templates/draft_room/preview.png",
+  "projectDocBase": "/templates/draft_room/project.json",
+  "faces": {
+    "left": { "slots": 18 },
+    "right": { "slots": 18 },
+    "floor": { "slots": 18 }
+  }
+}

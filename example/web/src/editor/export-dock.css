@@ -1,0 +1,487 @@
+/* ============================================================
+   导出素材包右侧坞（Export Dock）样式
+   ------------------------------------------------------------
+   设计语言 100% 复用 index.html :root 变量：奶油纸底（--paper）、
+   2px 描边（--line）、厚底立体按钮（border-bottom-width 4~6px +
+   按压位移）、大圆角（--radius）、主橙（--accent / --accent-deep）。
+   选择器全部带 #export-dock-root 前缀提高特异性，不依赖样式注入
+   顺序也能覆盖同名规则（与 sticker-ui.css 同策略）。
+
+   E2E 钩子（与 exportPanel.ts 头注释一致）：
+     - 抽屉拉手  id="btn-export-dock"（展开时附加 .is-parked；❮/❯ 尖角换向）
+     - 面板容器  id="export-dock-panel"  data-open="true|false"
+       （【2026-11-06 常开改版】挂载即 setOpen(true)，默认值 true）
+     - 主按钮    id="btn-export-pack"（生成中附加 .is-loading）
+     - 刷新钮    id="btn-export-refresh"
+     - 套图预览  .exdock-preview-item（白卡 .exdock-preview；卡下图注已删）
+     - 文件清单  id="export-file-list"（ZIP 首行 .exdock-file-zip）
+     - 倍率选项  label[data-scale="2|3|4"]（选中附加 .is-on）
+
+   z-index：图标按钮与面板同为 40；面板在 DOM 序在后，展开时覆盖
+   图标按钮停靠的重叠 4px，视觉上图标"挂在"面板左缘。
+   ============================================================ */
+
+#export-dock-root {
+  /* 面板宽：窄屏收窄到 92vw；图标按钮停靠位随该变量联动 */
+  --exdock-w: min(320px, 92vw);
+}
+
+/* ---------- 1. 右缘抽屉拉手（贴屏右缘垂直居中，左侧圆角、右侧贴平；
+ *  2026-11-06 用户裁决：竖排文字 → 图标钮 → 用户反馈"很丑" → 贴边拉手造型，
+ *  展开时搭在面板左缘像抽屉把手，❮/❯ 尖角指示开合方向（文本由 exportPanel 换） ---------- */
+
+#export-dock-root .exdock-tab {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  z-index: 40;
+  width: 26px;
+  height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--accent);
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-right: none; /* 右侧贴平屏缘/面板缘，只露拉手弧面 */
+  border-radius: 14px 0 0 14px;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: -3px 4px 10px rgba(0, 0, 0, .10); /* 投影朝左，拉手浮出感 */
+  transform: translateY(-50%);
+  transition:
+    right .3s cubic-bezier(.34, 1.3, .5, 1),
+    transform .1s,
+    border-color .12s,
+    color .12s;
+}
+#export-dock-root .exdock-tab:hover {
+  color: var(--accent-deep);
+  border-color: var(--accent);
+  transform: translateY(-50%) translateX(-2px);
+}
+#export-dock-root .exdock-tab:active {
+  transform: translateY(-50%) translateX(-1px);
+}
+/* 展开时搭在面板 2px 左描边上（跟随 --exdock-w 联动），视觉与面板连体，再点即收起 */
+#export-dock-root .exdock-tab.is-parked {
+  right: calc(var(--exdock-w) - 2px);
+  box-shadow: -3px 4px 10px rgba(0, 0, 0, .08);
+}
+
+/* ---------- 2. 滑入面板（奶油纸底 + 左描边 + 柔投影，圆角左侧） ---------- */
+
+#export-dock-root .exdock-panel {
+  position: fixed;
+  /* 【2026-11-06 视觉走查 WARN 修复】从状态栏（52px）下沿起——常开时不再盖住
+   * 状态栏右侧的「物品 N」计数 chip */
+  top: 52px;
+  right: 0;
+  bottom: 0;
+  width: var(--exdock-w);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 14px 14px;
+  background: var(--paper);
+  border-left: 2px solid var(--line);
+  border-radius: 22px 0 0 22px;
+  box-shadow: -12px 0 28px rgba(0, 0, 0, .12);
+  transform: translateX(110%);
+  visibility: hidden;
+  transition: transform .32s cubic-bezier(.34, 1.3, .5, 1), visibility 0s linear .32s;
+}
+#export-dock-root .exdock-panel[data-open='true'] {
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform .32s cubic-bezier(.34, 1.3, .5, 1); /* visibility 立即生效 */
+}
+
+/* ---------- 2a. 头部：标题 + × ---------- */
+
+#export-dock-root .exdock-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#export-dock-root .exdock-title {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink);
+}
+#export-dock-root .exdock-close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink-soft);
+  border: 2px solid var(--line);
+  border-bottom-width: 4px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform .08s, border-bottom-width .08s, color .12s, border-color .12s;
+}
+#export-dock-root .exdock-close:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+#export-dock-root .exdock-close:active {
+  transform: translateY(1px);
+  border-bottom-width: 2px;
+}
+
+/* ---------- 2b. 可滚内容区 + 套图预览（2026-11-06 常开改版） ---------- */
+
+#export-dock-root .exdock-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 2px;
+}
+
+/* 画布让位：面板常开时 #main 右缩进，canvas letterbox 随 #stage 重算
+ *（exportPanel.setOpen 里广播 window resize）。宽度与 --exdock-w 保持同步
+ *（面板 min(320px,92vw) + 描边/间隙余量）。
+ *【P1 修复 2026-11-06 审计发现】此处**必须无 transition**：setOpen 同步广播
+ * resize，壳的 resize() 立即读 clientWidth 重算 letterbox——若带过渡，读到
+ * 的还是让位前宽度，画布被显示在旧缓冲上（水平压缩 ~0.7，视觉变形+点击
+ * 错位）。瞬移让位 + 面板滑入动画并存，视觉可接受。 */
+body.exdock-open #main {
+  padding-right: min(334px, 94vw);
+}
+
+/* 套图预览：单张「成品套图」（画布 900×900 ≈1:1 排版图，白卡比例随图；
+ * 【2026-11-06 用户裁决】卡下图注已删——只留白卡图本体 */
+
+/* 小节骨架与小标题 */
+#export-dock-root .exdock-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+#export-dock-root .exdock-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#export-dock-root .exdock-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  letter-spacing: 1px;
+}
+
+/* 「刷新」字钮（白胶囊小钮） */
+#export-dock-root .exdock-refresh {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-bottom-width: 3px;
+  border-radius: 999px;
+  padding: 2px 10px;
+  cursor: pointer;
+  transition: color .12s, border-color .12s, transform .08s, border-bottom-width .08s;
+}
+#export-dock-root .exdock-refresh:hover {
+  color: var(--accent-deep);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+#export-dock-root .exdock-refresh:active {
+  transform: translateY(1px);
+  border-bottom-width: 2px;
+}
+#export-dock-root .exdock-refresh:disabled {
+  opacity: .55;
+  cursor: wait;
+  transform: none;
+}
+
+/* ---------- 2c. 成品套图预览（白卡衬底 + 圆角缩略图 + 骨架屏；画布 ≈1:1 随图） ---------- */
+
+#export-dock-root .exdock-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 5px; /* 白卡留边 = 预览图的"白描边"衬底 */
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .06);
+}
+#export-dock-root .exdock-preview-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 11px;
+  background: #fff;
+}
+/* 加载骨架：奶油底微光扫过 */
+#export-dock-root .exdock-skeleton {
+  position: absolute;
+  inset: 5px;
+  border-radius: 11px;
+  background: linear-gradient(100deg, #ececec 40%, #f7f7f7 50%, #ececec 60%);
+  background-size: 200% 100%;
+  animation: exdock-shimmer 1.15s linear infinite;
+}
+@keyframes exdock-shimmer {
+  from { background-position: 130% 0; }
+  to { background-position: -30% 0; }
+}
+/* 预览失败占位文字 */
+#export-dock-root .exdock-preview-msg {
+  position: absolute;
+  inset: 5px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  background: var(--card);
+}
+/* hidden 属性兜底：作者样式 display 会盖过 UA 的 [hidden]，需显式关闭 */
+#export-dock-root .exdock-skeleton[hidden],
+#export-dock-root .exdock-preview-img[hidden],
+#export-dock-root .exdock-preview-msg[hidden] {
+  display: none;
+}
+
+/* ---------- 2c'. 悬浮放大热区层（【2026-11-06 用户验收⑤】划过贴纸放大） ----------
+ *  透明热区按套图格位百分比铺在 img 上方（z 序压 img、压骨架/浮层之下）；
+ *  .exdock-zoom 浮层 = 被划贴纸的放大版（scale=2 光栅源，钳位在卡内防裁切），
+ *  淡入+微缩放弹出，pointer-events:none 保证热区不抖。 */
+#export-dock-root .exdock-hotspots {
+  position: absolute;
+  inset: 5px; /* 与白卡 padding 对齐（sheet 坐标相对卡内容盒） */
+}
+#export-dock-root .exdock-hotspot {
+  position: absolute;
+  cursor: zoom-in;
+}
+#export-dock-root .exdock-zoom {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .20));
+  animation: exdock-zoom-pop .16s cubic-bezier(.3, 1.35, .55, 1);
+}
+@keyframes exdock-zoom-pop {
+  from { opacity: 0; scale: .82; }
+  to { opacity: 1; scale: 1; }
+}
+#export-dock-root .exdock-hotspots[hidden],
+#export-dock-root .exdock-zoom[hidden] {
+  display: none;
+}
+
+/* ---------- 2d. 贴纸数量（已删 2026-11-06 用户裁决：计数条 UI 移除，
+ *  数量随套图预览自见；0 张禁用主按钮的逻辑保留在 exportPanel.refreshCount） ---------- */
+
+/* ---------- 2e. 导出倍率（三档厚底单选卡） ---------- */
+
+#export-dock-root .exdock-scales {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+#export-dock-root .exdock-scale-opt {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 8px 2px 7px;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-bottom-width: 4px;
+  border-radius: 12px;
+  cursor: pointer;
+  text-align: center;
+  transition: transform .08s, border-bottom-width .08s, border-color .12s, background .12s;
+}
+#export-dock-root .exdock-scale-opt:hover {
+  border-color: var(--accent);
+}
+/* radio 本体视觉隐藏但保留可聚焦（键盘 ←/→ 可切换，focus-within 有描边） */
+#export-dock-root .exdock-scale-opt input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+#export-dock-root .exdock-scale-x {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+}
+#export-dock-root .exdock-scale-res {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+/* 选中态：橙厚底白字（JS 同步 .is-on；:has 为渐进增强冗余保险） */
+#export-dock-root .exdock-scale-opt.is-on,
+#export-dock-root .exdock-scale-opt:has(input:checked) {
+  background: var(--accent);
+  border-color: var(--accent);
+  border-bottom-color: var(--accent-deep);
+}
+#export-dock-root .exdock-scale-opt.is-on .exdock-scale-x,
+#export-dock-root .exdock-scale-opt.is-on .exdock-scale-res,
+#export-dock-root .exdock-scale-opt:has(input:checked) .exdock-scale-x,
+#export-dock-root .exdock-scale-opt:has(input:checked) .exdock-scale-res {
+  color: #fff;
+}
+
+/* ---------- 2f. 底部：主按钮 + 文件清单（常驻视口，内容区独立滚动） ---------- */
+
+#export-dock-root .exdock-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 10px;
+  border-top: 2px dashed var(--line); /* 虚线"货架隔板" */
+}
+
+/* 主按钮：橙色厚底立体 */
+#export-dock-root .exdock-main {
+  width: 100%;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--accent);
+  border: 2px solid var(--accent);
+  border-bottom-width: 6px;
+  border-radius: 16px;
+  padding: 12px;
+  cursor: pointer;
+  letter-spacing: 1px;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .1);
+  transition: transform .08s, border-bottom-width .08s, filter .12s;
+}
+#export-dock-root .exdock-main:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.05);
+}
+#export-dock-root .exdock-main:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 3px;
+}
+/* 禁用（0 张贴纸）：灰化降饱和 */
+#export-dock-root .exdock-main:disabled {
+  cursor: not-allowed;
+  filter: saturate(.35);
+  opacity: .7;
+}
+/* 生成中：保持主橙 + 呼吸脉动（与"未贴纸禁用"的灰化区分开） */
+#export-dock-root .exdock-main.is-loading {
+  animation: exdock-pulse 1.1s ease-in-out infinite;
+  opacity: .92;
+}
+@keyframes exdock-pulse {
+  50% { filter: brightness(1.1); }
+}
+
+/* 文件清单：ZIP 首行加粗橙浅底，逐行 名称 + 大小 */
+#export-dock-root .exdock-files {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 24vh;
+  overflow-y: auto;
+}
+#export-dock-root .exdock-file {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+#export-dock-root .exdock-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#export-dock-root .exdock-file-size {
+  flex: none;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+#export-dock-root .exdock-file-zip {
+  background: var(--accent-soft);
+  border-color: #ffd9ac;
+  font-weight: 800;
+}
+#export-dock-root .exdock-file-zip .exdock-file-name {
+  color: #b06a12;
+}
+
+/* ---------- 3. 滚动条 / 焦点 / 动效降级 ---------- */
+
+#export-dock-root .exdock-body::-webkit-scrollbar,
+#export-dock-root .exdock-files::-webkit-scrollbar {
+  width: 8px;
+}
+#export-dock-root .exdock-body::-webkit-scrollbar-thumb,
+#export-dock-root .exdock-files::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 999px;
+}
+
+#export-dock-root .exdock-tab:focus-visible,
+#export-dock-root .exdock-close:focus-visible,
+#export-dock-root .exdock-refresh:focus-visible,
+#export-dock-root .exdock-main:focus-visible,
+#export-dock-root .exdock-scale-opt:focus-within {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #export-dock-root .exdock-panel,
+  #export-dock-root .exdock-tab {
+    transition: none;
+  }
+  #export-dock-root .exdock-skeleton,
+  #export-dock-root .exdock-main.is-loading {
+    animation: none;
+  }
+}

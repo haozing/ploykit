@@ -39,7 +39,13 @@ frontend:
 
 build:
 	cd web && npm run build
-	go run ./cmd/render prerender
+	# P1-8：prerender 必须拿到 og:* 绝对化基址（缺失即 exit 1 硬失败）；
+	# 本地构建回落 http://localhost:8080，发布构建请显式传真实站点 origin。
+	# warm 清单（docs/12 落地轮）：'/' 与 '/gallery'、'/gallery/:id' 有 Loader
+	# （首页精选区/gallery 数据源）——不在 warm 里会被静默跳过构建期预渲染
+	# （renderx：有 Loader 未 warm = 首访运行期渲染）。
+	PUBLIC_BASE_URL=$${PUBLIC_BASE_URL:-http://localhost:8080} \
+	go run ./cmd/render prerender --warm=/,/templates,/templates/:id,/gallery,/gallery/:id
 	node ../tools/precompress.mjs web/dist
 	rm -rf cmd/app/frontend
 	cp -r web/dist cmd/app/frontend

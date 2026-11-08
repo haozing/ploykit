@@ -1,0 +1,93 @@
+{
+  "id": "sheet_room",
+  "name": "图纸化小屋",
+  "previewUrl": "/templates/sheet_room/preview.png",
+  "projectDocBase": "/templates/sheet_room/project.json",
+  "faces": {
+    "left": { "slots": 18 },
+    "right": { "slots": 18 },
+    "floor": { "slots": 18 }
+  },
+  "sheets": [
+    {
+      "id": "wall_left_furniture",
+      "label": "A面靠立家具",
+      "class": "billboard",
+      "orientation": "wall_left",
+      "count": 6,
+      "refs": ["refs/white_af.png", "refs/gen_af_0.png"],
+      "items": [
+        "wooden bed with patchwork quilt",
+        "bookshelf filled with books",
+        "tall wardrobe with two doors",
+        "dresser with oval mirror",
+        "coat rack stand",
+        "wooden bench with cushion"
+      ]
+    },
+    {
+      "id": "wall_right_furniture",
+      "label": "B面靠立家具",
+      "class": "billboard",
+      "orientation": "wall_right",
+      "count": 6,
+      "refs": ["refs/white_ad.png", "refs/gen_ad_0.png"],
+      "items": [
+        "writing desk with drawers",
+        "kitchen cupboard",
+        "nightstand with drawer",
+        "wooden chair",
+        "shoe rack",
+        "sewing table"
+      ]
+    },
+    {
+      "id": "wall_decor",
+      "label": "墙饰",
+      "class": "wall_decor",
+      "orientation": "wall_left",
+      "count": 6,
+      "refs": ["refs/white_ad.png", "refs/gen_ad_0.png"],
+      "items": [
+        "rectangular landscape painting in wooden frame",
+        "round wall clock",
+        "arched wall mirror",
+        "woven wall tapestry",
+        "small wall shelf with tiny plant",
+        "round leafy wreath"
+      ]
+    },
+    {
+      "id": "free_standing",
+      "label": "居中立件",
+      "class": "free_standing",
+      "orientation": "center",
+      "count": 6,
+      "refs": ["refs/white_fs.png", "refs/gen_fs_0.png"],
+      "items": [
+        "potted monstera plant",
+        "woven basket",
+        "teddy bear",
+        "ceramic vase with dried flowers",
+        "wooden stool",
+        "stack of books"
+      ]
+    },
+    {
+      "id": "rug_floor",
+      "label": "地毯",
+      "class": "rug_floor",
+      "orientation": "flat_top",
+      "count": 6,
+      "refs": ["refs/white_fs.png", "refs/gen_fs_4.png"],
+      "items": [
+        "round braided rug",
+        "rectangular striped rug",
+        "fluffy round rug",
+        "doormat with pattern",
+        "diamond pattern kilim rug",
+        "checkered picnic blanket"
+      ]
+    }
+  ]
+}

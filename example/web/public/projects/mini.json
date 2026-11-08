@@ -1,0 +1,36 @@
+{
+  "background": {
+    "src": "/sprites/room_shell_B.png",
+    "x": 0,
+    "y": 0,
+    "w": 1280,
+    "h": 720,
+    "crop": [93.6, 24, 951.6, 805]
+  },
+  "assetsBase": "/projects/mini/",
+  "assets": [
+    { "id": "sofa", "label": "双人小沙发", "wpx": 150 },
+    { "id": "clock", "label": "风景画框", "wpx": 75 },
+    { "id": "plant", "label": "陶瓶干花", "wpx": 90 }
+  ],
+  "scene": {
+    "schemaVersion": 3,
+    "scene": {
+      "id": "sc_editor_mini",
+      "projectionMode": "perspective",
+      "geometry": {
+        "points": {
+          "pInnerTop": { "x": 537.5, "y": -8.6 },
+          "pInnerBottom": { "x": 539.6, "y": 238.3 },
+          "pOuterLeftTop": { "x": 219.8, "y": 161.0 },
+          "pOuterLeftBottom": { "x": 220.9, "y": 475.5 },
+          "pOuterRightTop": { "x": 1060.2, "y": 147.0 },
+          "pOuterRightBottom": { "x": 1060.2, "y": 445.4 },
+          "pNearCenter": { "x": 703.9, "y": 711.6 }
+        }
+      },
+      "items": [],
+      "recycleBin": { "entries": [] }
+    }
+  }
+}

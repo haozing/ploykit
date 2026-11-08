@@ -1,0 +1,68 @@
+{
+  "name": "深度排序序列(墙→挂画→地面)",
+  "input": {
+    "items": [
+      {
+        "faceId": "A",
+        "h": 0.18,
+        "id": "painting",
+        "tags": [
+          "wall-mount-layer"
+        ],
+        "u": 0.2,
+        "v": 0.3,
+        "w": 0.25
+      },
+      {
+        "faceId": "A",
+        "h": 0.85,
+        "id": "cabinet",
+        "u": 0.05,
+        "v": 0,
+        "w": 0.3
+      },
+      {
+        "faceId": "C",
+        "h": 0.1,
+        "id": "f_far",
+        "u": 0.35,
+        "v": 0.75,
+        "w": 0.15
+      },
+      {
+        "faceId": "C",
+        "h": 0.1,
+        "id": "f_mid",
+        "u": 0.5,
+        "v": 0.45,
+        "w": 0.15
+      },
+      {
+        "faceId": "C",
+        "h": 0.1,
+        "id": "f_near",
+        "u": 0.2,
+        "v": 0.15,
+        "w": 0.15
+      }
+    ]
+  },
+  "expect": {
+    "cabinetAfterPainting": true,
+    "depthKeys": {
+      "cabinet": 0.95,
+      "f_far": 2.45,
+      "f_mid": 2.525,
+      "f_near": 2.825,
+      "painting": 0.801
+    },
+    "drawOrder": [
+      "painting",
+      "cabinet",
+      "f_far",
+      "f_mid",
+      "f_near"
+    ],
+    "groundSortedFarToNear": true
+  }
+}

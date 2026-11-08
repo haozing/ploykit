@@ -1,0 +1,17 @@
+{
+  "id": "room_shell_B",
+  "name": "暖色小屋",
+  "previewUrl": "/templates/room_shell_B/preview.png",
+  "projectDocBase": "/templates/room_shell_B/project.json",
+  "faces": {
+    "left": { "slots": 18 },
+    "right": { "slots": 18 },
+    "floor": { "slots": 18 }
+  },
+  "items": {
+    "left": ["wooden bed", "round rug", "wall clock", "potted fern"],
+    "right": ["bookshelf", "small lamp", "toy chest"],
+    "floor": ["teddy bear", "slippers", "toy blocks"]
+  },
+  "refImages": ["/templates/room_shell_B/style-ref.png"]
+}

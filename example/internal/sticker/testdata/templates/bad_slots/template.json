@@ -1,0 +1,11 @@
+{
+  "id": "bad_slots",
+  "name": "槽位非法模板",
+  "previewUrl": "/templates/bad_slots/preview.png",
+  "projectDocBase": "/templates/bad_slots/project.json",
+  "faces": {
+    "left": { "slots": 18 },
+    "right": { "slots": 18 },
+    "floor": { "slots": 0 }
+  }
+}

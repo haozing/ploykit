@@ -2,6 +2,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+/* 营销页 tokens/组件类（docs/12 §4；只增不改——mk- 前缀隔离，见 site.css 头注释） */
+@import "./site.css";
 
 @custom-variant dark (&:is(.dark *));
 

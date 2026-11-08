@@ -1,11 +1,18 @@
-import { useSEO } from '@ploykit/hooks';
 import { Navigate } from '@tanstack/react-router';
 import { routeTable, type RouteSpec } from '@ploykit/runtime/routes';
 import { tanstackAssembler } from '@ploykit/runtime/router-tanstack';
 import { lazyPage } from '@ploykit/runtime';
-import { LandingPage } from '@ploykit/ui';
 import { BlogPost } from './pages/BlogPost';
-import { About, Docs, Pricing } from './pages/StaticPages';
+import { About, Docs } from './pages/StaticPages';
+import { PricingPage } from './pages/PricingPage';
+import { HomePage } from './pages/HomePage';
+import { TemplatePickPage } from './pages/TemplatePickPage';
+import { TemplateLandingPage } from './pages/TemplateLandingPage';
+import { GalleryPage } from './pages/GalleryPage';
+import { GalleryDetailPage } from './pages/GalleryDetailPage';
+import { OnlinePage } from './pages/OnlinePage';
+import { PrivacyPage } from './pages/PrivacyPage';
+import { TermsPage } from './pages/TermsPage';
 import { AppProviders } from './providers';
 
 /**
@@ -57,10 +64,10 @@ function withStableName(name: string, spec: RouteSpec): RouteSpec {
  *
  * 加载策略按「谁需要这段代码」划分：
  *
- * 1. 首包（本文件同步导入）：只有落地页与博客页——它们是 render: 'static'，
- *    必须在 SSR 沙箱里同步可用（见第 3 条）。落地页另外标了
- *    `hydrate: 'none'`：整页只有声明式内容与 <Link>（服务端渲染成 <a href>），
- *    水合换不到任何东西，所以这一页零 JS。
+ * 1. 首包（本文件同步导入）：工具站首页（'/'）、模板两页与博客页——它们是
+ *    render: 'static'，必须在 SSR 沙箱里同步可用（见第 3 条）。首页/模板页
+ *    均为声明式内容 + <a href> 跳转，水合只为客户端增强（模板页「立即创作」
+ *    的 POST 按钮，BlogPost 同款模式）。
  * 2. 懒加载（lazyPage）：其余全部页面。按条线成组——公开面（登录/注册/找回/
  *    重置/验证）、/app 区、账户+工作区设置区、平台管理台。组内页面互相跳转
  *    极频繁（侧栏就是为此设计的），逐页拆只会让每次点击多一次往返；而注册页
@@ -179,84 +186,49 @@ const Realtime = lazyPage('RealtimeRoute', () =>
   import('./routes-app').then((m) => ({ default: m.RealtimeRoute })),
 );
 
+// 编辑器（docs/09 §4.1）：Canvas2D 重交互页，纯 CSR 不参与 SSR，lazy 成独立
+// chunk（编辑器核心 + constraints 引擎只让进编辑器的人下载）。
+const Editor = lazyPage('EditorPage', () =>
+  import('./pages/EditorPage').then((m) => ({ default: m.EditorPage })),
+);
+
 // 兜底：未知路径回首页。同步实现——它渲染在任何页面之前，走懒加载只会
 // 让 404 多等一次网络往返。
 function CatchAll() {
   return <Navigate to="/" replace />;
 }
 
-export function Product() {
-  useSEO({
-    title: 'MyProduct — 让你的团队更高效',
-    description:
-      '一站式任务管理与团队协作工具。创建工作区、邀请团队成员、追踪任务进度。',
-    canonical: '/',
-    ogSiteName: 'MyProduct',
-    ogLocale: 'zh_CN',
-  });
-  return (
-    <LandingPage
-      brand="MyProduct"
-      tagline="让你的团队更高效"
-      description="一站式任务管理与团队协作工具。创建工作区、邀请团队成员、追踪任务进度。"
-      features={[
-        {
-          icon: '📋',
-          title: '任务管理',
-          desc: '创建、分配、追踪任务，支持优先级和截止日期',
-        },
-        {
-          icon: '👥',
-          title: '团队协作',
-          desc: '邀请成员加入工作区，支持邮箱邀请或加入码',
-        },
-        {
-          icon: '📊',
-          title: '数据洞察',
-          desc: '查看任务完成率、团队活跃度、使用量统计',
-        },
-      ]}
-      plans={[
-        {
-          name: '免费版',
-          price: '¥0',
-          period: '/月',
-          recommended: true,
-          cta: '免费开始',
-          features: [
-            '1 个工作区',
-            '最多 5 名成员',
-            '每月 50 个任务',
-            '社区支持',
-          ],
-        },
-        {
-          name: '专业版',
-          price: '¥99',
-          period: '/月',
-          cta: '联系我们',
-          features: ['无限工作区', '无限成员', '无限任务', '优先支持'],
-        },
-      ]}
-      navLinks={[
-        { to: '/pricing', label: '定价' },
-        { to: '/docs', label: '文档' },
-        { to: '/about', label: '关于' },
-      ]}
-    />
-  );
-}
-
 export function buildRouteTable(auth: AuthRouteSpecs) {
   return routeTable(
   {
-    // 落地页：无 Loader → 构建期预渲染进 embed。GA4 全站统计（2026-10-27）
-    // 放弃零 JS：信标是浏览器侧 JS，不水合就没有统计。判据取舍记档见
-    // pages/StaticPages.tsx 顶部注释——统计诉求在此页组压过了零 JS 诉求。
-    '/': { component: Product, render: 'static' },
+    // 工具站首页（docs/12 §2 全节落地）：hero/卖点/三步/精选区/FAQ/CTA。
+    // 有 Loader（Go 注入 { templates, works }，精选区数据源；works 缺失时
+    // 组件降级「Coming soon」占位）→ Makefile warm 清单必须含 '/'。
+    // GA4 全站统计（2026-10-27）放弃零 JS：信标是浏览器侧 JS，不水合就没有
+    // 统计。判据取舍记档见 pages/StaticPages.tsx 顶部注释。
+    '/': { component: HomePage, render: 'static' },
+    // 模板选择页 / 模板落地页（docs/09 §4.1）：static + Go Loader 注入
+    // （Loader 返回 { templates } / { template }，未知 id → 诚实 404）。
+    // 落地页是参数化 static 路径：renderx 启动对账要求配套 RegisterPaths，
+    // 缺失会在启动/prerender 时大声失败（rendering.md §4.1）。
+    '/templates': { component: TemplatePickPage, render: 'static' },
+    '/templates/:id': { component: TemplateLandingPage, render: 'static' },
+    // 作品 gallery 两页（docs/12 §5）：列表 + 详情，克隆 '/templates' 模式
+    // （Loader 读 /assets/works 静态精选目录；未知 slug → 诚实 404）。
+    // 详情主 CTA 是 remix 链路：/editor?project=<projectDocUrl>，编辑器零改码。
+    '/gallery': { component: GalleryPage, render: 'static' },
+    '/gallery/:id': { component: GalleryDetailPage, render: 'static' },
+    // 独立工具 landing page（docs/12 §1：sticker maker online 词簇头）。
+    '/online': { component: OnlinePage, render: 'static' },
+    // 编辑器：重交互 Canvas2D，纯 CSR + 独立 chunk（不参与 SSR/预渲染）。
+    '/editor': { component: Editor },
     // 内容面：纯声明式页面，原本零 JS（hydrate: 'none'）；GA4 全站统计批
     // （2026-10-27）翻回默认水合——预渲染不变，只是不再跳过水合。
-    '/pricing': { component: Pricing, render: 'static' },
+    // pricing/docs/12 §7.2（免费真卡 + Coming soon 占位）；privacy/terms
+    // （docs/12 §7.1 清单）为英文营销面的法务页。
+    '/pricing': { component: PricingPage, render: 'static' },
+    '/privacy': { component: PrivacyPage, render: 'static' },
+    '/terms': { component: TermsPage, render: 'static' },
     '/docs': { component: Docs, render: 'static' },
     '/about': { component: About, render: 'static' },
     // 有 Loader → 运行期缓存渲染（数据决定型）；「收藏」按钮需要水合，保持

@@ -78,14 +78,21 @@ func TestPrerenderProductionFidelity(t *testing.T) {
 
 	// The home page is the exact page that died in the escape: TanStack router
 	// creation runs rawParseSearch inside the sandbox at render time.
-	res, err := pool.Render(ctx, "product", "/", json.RawMessage(`{}`))
+	// pageId 与 routes-table.tsx 的 HomePage displayName 锚定（routeTable 推导），
+	// 预渲染日志可证：path=/ pageId=home-page。
+	res, err := pool.Render(ctx, "home-page", "/", json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatalf("home render (this is the escape class: SSR bundle + sandbox): %v", err)
 	}
 	if len(res.HTML) < 1000 {
 		t.Fatalf("home rendered suspiciously little HTML (%d bytes)", len(res.HTML))
 	}
-	for _, want := range []string{"min-h-screen", "bg-card"} {
+	// 断言锚定本产品 HomePage 的实际类（docs/12 落地轮英文全节重写后，锚点
+	// 换成 mk- 营销类「mk-heading」+ How-it-works 区标题「Pick · Place ·
+	// Print」——上一代锚点 text-foreground/「三步完成创作」/更早的示例旧类
+	// min-h-screen/bg-card 随各自的重写一并退役；Loader props 缺省渲染（{}）
+	// 走组件兜底分支，六节骨架不受影响）。
+	for _, want := range []string{"mk-heading", "Pick · Place · Print"} {
 		if !strings.Contains(res.HTML, want) {
 			t.Errorf("home HTML missing %q — the provider stack did not render", want)
 		}

@@ -1,0 +1,14 @@
+{
+  "cards": [
+    {
+      "id": "ocean",
+      "label": "海洋",
+      "promptEn": "Repaint this exact room in a fresh ocean style: soft sandy-white plaster walls with pale aqua accents, driftwood trim and floorboards washed in sea-salt white, hand-painted storybook finish with gentle wave and shell motifs kept subtle, identical structure and camera view, no new objects."
+    },
+    {
+      "id": "forest",
+      "label": "森林",
+      "promptEn": "Repaint this exact room in a cozy forest style: moss-green plaster walls, warm bark-brown trim, honey-amber floorboards, hand-painted storybook finish with subtle fern and pine motifs kept minimal, identical structure and camera view, no new objects."
+    }
+  ]
+}

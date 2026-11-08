@@ -1,0 +1,11 @@
+{
+  "id": "small_room",
+  "name": "小房间（6 槽）",
+  "previewUrl": "/templates/small_room/preview.png",
+  "projectDocBase": "/templates/small_room/project.json",
+  "faces": {
+    "left": { "slots": 6 },
+    "right": { "slots": 6 },
+    "floor": { "slots": 6 }
+  }
+}

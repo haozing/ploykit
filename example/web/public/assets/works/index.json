@@ -1,0 +1,32 @@
+{
+  "works": [
+    {
+      "slug": "warmth-showcase-room",
+      "title": "暖阳样板间",
+      "author": "小屋摆摆官方",
+      "tags": [
+        "客厅",
+        "暖色",
+        "样板间"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/warmth-showcase-room/full.png",
+      "projectDocUrl": "/assets/works/warmth-showcase-room/project_doc.json",
+      "servedFrom": "static"
+    },
+    {
+      "slug": "cream-candy-room",
+      "title": "奶油糖果屋",
+      "author": "小屋摆摆官方",
+      "tags": [
+        "童趣",
+        "玩具",
+        "奶油色"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/cream-candy-room/full.png",
+      "projectDocUrl": "/assets/works/cream-candy-room/project_doc.json",
+      "servedFrom": "static"
+    }
+  ]
+}

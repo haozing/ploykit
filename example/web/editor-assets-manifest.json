@@ -1,0 +1,158 @@
+{
+  "$comment": "A4 资产清单（正式版，由 assets-manifest.draft.json 定稿）。以 A2/A4 最终接入映射与 mountType 为准，修订注明在 revisions 字段。file 相对 apps/editor/public；aspect 为 A1 鉴定的内容实际长宽比（w:h）；uv 为物品库/初始场景采用值（textures.ts SPRITE_FILES + preset.ts ASSET_LIBRARY 同源）。",
+  "generatedAt": "2026-11-04",
+  "revisedFrom": "assets-manifest.draft.json",
+  "revisions": [
+    "asset_iso_cabinet（cabinet.png）：A2 曾标 wall（贴 B 墙），按 A1 结论①（等距三可见面盒图贴墙透视矛盾）改 floor，初始场景落地面 C 靠 B 墙位（it_iso_cabinet_1）",
+    "asset_counter（counter.png）：A2 曾标 wall，同结论①改 floor（本轮未进初始场景，物品库可加）",
+    "asset_oven（oven.png）：A2 曾标 wall，同结论①改 floor（本轮未进初始场景，物品库可加）",
+    "asset_shelf（shelf.png 素面版）：从物品库移除（立面无层板读感差），SPRITE_FILES 保留映射以兼容旧场景导入；墙面置物架由 asset_shelf_skinned 替代",
+    "asset_shelf_skinned（shelf_skinned.png）：正式接入，wall（平面皮肤贴图版可贴墙），初始场景 A 墙（it_shelf_sk_1）",
+    "asset_chair（chair.png）：正式接入，floor 0.11×0.18（内容 bbox 591×959、画布 1024，UV 按内容算），初始场景两把餐椅（it_chair_1/2，场景内 w 缩 0.10 保间距）",
+    "asset_wall_console（wall_console.png）：A1 结论③为落地等距条案非立面图，meta.json 的 wall 修订为 floor，初始场景贴 A 墙前地面（it_wall_console_1，u=0、v=0.68 靠墙位）",
+    "asset_oven_front（oven_front_art.png）：正式接入，wall 挂载（平面正视立画无透视矛盾），初始场景 B 墙（it_oven_front_1）",
+    "asset_tableset_front（tableset_front_art.png）：仅 textures.ts SPRITE_FILES 接入映射（兼容/备用），不进物品库与初始场景——A1 评其风格极简、B 墙已由 oven_front 承担",
+    "asset_shelf_front（shelf_front_art.png）：A1 结论④伪透明实底不可用，剔除，不入正式清单"
+  ],
+  "assets": [
+    {
+      "id": "asset_rug",
+      "file": "sprites/rug.png",
+      "mountType": "floor",
+      "name": "米色地毯（纯色俯视菱形毯）",
+      "aspect": "1.733:1",
+      "uv": { "w": 0.4, "h": 0.23 },
+      "inLibrary": false,
+      "inInitialScene": false,
+      "notes": "程序化 asset_rug（textureOf 菱格纹）继续用于初始场景 it_rug_1；等距版 sprite 已接入但本轮场景未换用"
+    },
+    {
+      "id": "asset_stool",
+      "file": "sprites/stool.png",
+      "mountType": "floor",
+      "name": "木方凳",
+      "aspect": "1.104:1",
+      "uv": { "w": 0.09, "h": 0.08 },
+      "inLibrary": true,
+      "inInitialScene": true,
+      "itemId": "it_stool_1",
+      "notes": "直接可用；初始场景按 A1 建议 0.09×0.08"
+    },
+    {
+      "id": "asset_tableset",
+      "file": "sprites/tableset.png",
+      "mountType": "floor",
+      "name": "高脚桌椅组合（桌+两凳）",
+      "aspect": "0.778:1",
+      "uv": { "w": 0.22, "h": 0.18 },
+      "inLibrary": true,
+      "inInitialScene": true,
+      "itemId": "it_tableset_1",
+      "notes": "直接可用；A2 原 0.14×0.18 偏窄，A4 按 aspect 0.778:1 放宽到 0.22×0.18"
+    },
+    {
+      "id": "asset_chair",
+      "file": "sprites/chair.png",
+      "mountType": "floor",
+      "name": "木靠背椅",
+      "aspect": "0.616:1",
+      "uv": { "w": 0.11, "h": 0.18 },
+      "inLibrary": true,
+      "inInitialScene": true,
+      "itemIds": ["it_chair_1", "it_chair_2"],
+      "notes": "A4 新接入；内容仅占画布 54%，UV 按内容算 0.11×0.18；初始场景 w 用 0.10（间距核算让位）"
+    },
+    {
+      "id": "asset_tableset_front",
+      "file": "sprites/tableset_front_art.png",
+      "mountType": "wall",
+      "name": "桌椅立面示意（桌+两椅正视）",
+      "aspect": "1.247:1",
+      "uv": { "w": 0.16, "h": 0.13 },
+      "inLibrary": false,
+      "inInitialScene": false,
+      "notes": "平面正视立画可用但风格极简；本轮仅 textures.ts SPRITE_FILES 预留映射，未进物品库/场景"
+    },
+    {
+      "id": "asset_oven_front",
+      "file": "sprites/oven_front_art.png",
+      "mountType": "wall",
+      "name": "烤炉立面（拱炉口正视）",
+      "aspect": "0.954:1",
+      "uv": { "w": 0.14, "h": 0.15 },
+      "inLibrary": true,
+      "inInitialScene": true,
+      "itemId": "it_oven_front_1",
+      "notes": "A4 新接入 B 墙；平面正视立画挂墙合法，砖红色调与木色系略跳但承担厨房语义"
+    },
+    {
+      "id": "asset_cabinet",
+      "file": "sprites/cabinet.png",
+      "mountType": "floor",
+      "name": "棕色立柜（素面无门）",
+      "aspect": "0.565:1",
+      "uv": { "w": 0.13, "h": 0.23 },
+      "inLibrary": true,
+      "inInitialScene": true,
+      "itemId": "it_iso_cabinet_1",
+      "notes": "A1 结论①：等距盒地面放；初始场景靠 B 墙位（v=0.66 深处）模拟靠墙"
+    },
+    {
+      "id": "asset_counter",
+      "file": "sprites/counter.png",
+      "mountType": "floor",
+      "name": "米台面矮柜台（素面）",
+      "aspect": "0.884:1",
+      "uv": { "w": 0.22, "h": 0.2 },
+      "inLibrary": true,
+      "inInitialScene": false,
+      "notes": "A2 曾标 wall，A4 修订 floor；本轮未进初始场景，物品库可加"
+    },
+    {
+      "id": "asset_oven",
+      "file": "sprites/oven.png",
+      "mountType": "floor",
+      "name": "灰色方炉（素面）",
+      "aspect": "0.808:1",
+      "uv": { "w": 0.16, "h": 0.2 },
+      "inLibrary": true,
+      "inInitialScene": false,
+      "notes": "A2 曾标 wall，A4 修订 floor；墙面语义由 oven_front 承担，本轮未进初始场景"
+    },
+    {
+      "id": "asset_shelf",
+      "file": "sprites/shelf.png",
+      "mountType": "floor",
+      "name": "棕色高置物架（素面，无层板可见）",
+      "aspect": "0.396:1",
+      "uv": { "w": 0.09, "h": 0.23 },
+      "inLibrary": false,
+      "inInitialScene": false,
+      "notes": "A4 修订：从物品库移除（读感差），SPRITE_FILES 保留映射兼容旧场景导入"
+    },
+    {
+      "id": "asset_shelf_skinned",
+      "file": "sprites/shelf_skinned.png",
+      "mountType": "wall",
+      "name": "面包房贴图高货架（Bakery 主题）",
+      "aspect": "0.400:1",
+      "uv": { "w": 0.1, "h": 0.25 },
+      "inLibrary": true,
+      "inInitialScene": true,
+      "itemId": "it_shelf_sk_1",
+      "notes": "A4 新接入 A 墙：平面皮肤贴图版可贴墙（alpha 掩码与素面 shelf 同，A1）；素面版的墙面替代品"
+    },
+    {
+      "id": "asset_wall_console",
+      "file": "sprites/wall_console.png",
+      "mountType": "floor",
+      "name": "靠墙长条案（玄关桌）",
+      "aspect": "1.313:1",
+      "uv": { "w": 0.16, "h": 0.12 },
+      "inLibrary": true,
+      "inInitialScene": true,
+      "itemId": "it_wall_console_1",
+      "notes": "A1 结论③：落地等距条案非立面图，meta.json 的 wall 修订为 floor；初始场景 0.26×0.20 贴 A 墙前地面"
+    }
+  ]
+}
