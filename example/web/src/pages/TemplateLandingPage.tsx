@@ -3,6 +3,7 @@ import { useSEO } from '@ploykit/hooks';
 import { apiFetch, isApiError } from '@ploykit/client';
 import { apiErrorMessage } from '@ploykit/ui';
 import { useLocation, useNavigate } from '@tanstack/react-router';
+import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { MOCK_TEMPLATES, templateDescription, type TemplateInfo } from '../lib/templates';
 import {
   BRIEF_TEXT_LIMIT,
@@ -67,17 +68,21 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
   // 空态：Loader 显式给了 null。早退必须在全部 hooks 之后（rules of hooks）。
   if (!t) {
     return (
-      <main className="mx-auto max-w-4xl px-6 py-16">
-        <p className="text-sm text-muted-foreground">
-          <a href="/templates" className="hover:text-foreground hover:underline">
-            ← 全部模板
-          </a>
-        </p>
-        <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">模板不存在</h1>
-        <p className="mt-4 text-lg text-muted-foreground">
-          该模板可能已下架，请从模板列表重新选择。
-        </p>
-      </main>
+      <div>
+        <SiteHeader />
+        <main className="mx-auto max-w-4xl px-6 py-16">
+          <p className="text-sm text-muted-foreground">
+            <a href="/templates" className="hover:text-foreground hover:underline">
+              ← 全部模板
+            </a>
+          </p>
+          <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">模板不存在</h1>
+          <p className="mt-4 text-lg text-muted-foreground">
+            该模板可能已下架，请从模板列表重新选择。
+          </p>
+        </main>
+        <SiteFooter />
+      </div>
     );
   }
 
@@ -126,7 +131,9 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
   };
 
   return (
-    <main className="mx-auto max-w-4xl px-6 py-16">
+    <div>
+      <SiteHeader />
+      <main className="mx-auto max-w-4xl px-6 py-16">
       <p className="text-sm text-muted-foreground">
         <a href="/templates" className="hover:text-foreground hover:underline">
           ← 全部模板
@@ -328,6 +335,8 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
           }),
         }}
       />
-    </main>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }

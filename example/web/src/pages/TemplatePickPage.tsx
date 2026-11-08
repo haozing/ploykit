@@ -1,4 +1,5 @@
 import { useSEO } from '@ploykit/hooks';
+import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { MOCK_TEMPLATES, type TemplateInfo } from '../lib/templates';
 
 /**
@@ -34,8 +35,10 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
   });
 
   return (
-    <main className="mx-auto max-w-4xl px-6 py-16">
-      <h1 className="text-4xl font-bold tracking-tight text-foreground">选择背景模板</h1>
+    <div>
+      <SiteHeader />
+      <main className="mx-auto max-w-4xl px-6 py-16">
+        <h1 className="text-4xl font-bold tracking-tight text-foreground">选择背景模板</h1>
       <p className="mt-3 text-lg text-muted-foreground">
         每个模板都是一个三面透视的等距房间。选定后点「立即创作」，AI
         会按五类图纸（靠立家具、墙面装饰、通用摆件、地毯）批量生成贴纸并进入编辑器。
@@ -70,6 +73,8 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
       {list.length === 0 && (
         <p className="mt-10 text-muted-foreground">暂无已上架模板，请稍后再来。</p>
       )}
-    </main>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }

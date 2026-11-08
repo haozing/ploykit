@@ -1,4 +1,5 @@
 import { useSEO } from '@ploykit/hooks';
+import { SiteHeader } from '../components/SiteChrome';
 
 /**
  * 静态内容页：文档、关于。
@@ -76,7 +77,9 @@ export function Docs() {
     ogImageHeight: 630,
   });
   return (
-    <main className={SHELL}>
+    <div>
+      <SiteHeader />
+      <main className={SHELL}>
       <PageTitle>文档</PageTitle>
       <p className="mt-3 text-lg text-muted-foreground">
         从创建工作区到团队协作，按主题查阅。
@@ -115,7 +118,8 @@ export function Docs() {
         </p>
       </Section>
       <SiteFooter />
-    </main>
+      </main>
+    </div>
   );
 }
 
@@ -133,7 +137,9 @@ export function About() {
     ogImageHeight: 630,
   });
   return (
-    <main className={SHELL}>
+    <div>
+      <SiteHeader />
+      <main className={SHELL}>
       <PageTitle>关于 MyProduct</PageTitle>
       <p className="mt-3 text-lg text-muted-foreground">
         一站式任务管理与团队协作工具。
@@ -167,6 +173,7 @@ export function About() {
         </p>
       </Section>
       <SiteFooter />
-    </main>
+      </main>
+    </div>
   );
 }
