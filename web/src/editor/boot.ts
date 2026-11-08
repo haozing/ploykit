@@ -34,7 +34,7 @@
 import { loadProjectDoc, normalizeProject, resolveProjectUrl } from './project';
 // precheckSceneDoc 与 createEditor 同向 import（./main 模块层导出，无环）——
 // P1-3：恢复路径深层预检升级为 applyProject 同款全链深检，与导入入库共用
-import { createEditor, precheckSceneDoc, type EditorApi } from './main';
+import { createEditor, precheckSceneDoc, type EditorApi, type EditorOptions } from './main';
 import { META_LAST_DOC_ID, openPersistence, type SceneDocRecord } from './persistence';
 
 /** 缺省项目文档：demo 即现役数据 + 契约样例（计划 08 §3 步骤 7） */
@@ -50,6 +50,7 @@ export const DEFAULT_PROJECT_URL = '/projects/demo.json';
 async function bootTemplate(
   projectUrl: string,
   isAlive?: () => boolean,
+  editorOpts?: EditorOptions,
 ): Promise<EditorApi | null> {
   try {
     const { raw, resolved } = await loadProjectDoc(projectUrl);
@@ -65,7 +66,7 @@ async function bootTemplate(
       rawDoc: raw, // 直通方案基底：作者 JSON 原样保留（快照时带回 crop/keyout）
       origin: { kind: 'template', url: new URL(projectUrl, location.href).href, label },
       title: label,
-    });
+    }, editorOpts);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error('[boot] 项目加载失败', e);
@@ -87,7 +88,11 @@ async function bootTemplate(
  * / IDB 不可用 / normalizeProject 抛错 / 记录深层损坏 / 已卸载护栏放弃）
  * console.error 后返回 null——调用方静默回落模板路径。
  */
-async function tryOpenStoredDoc(id: string, isAlive?: () => boolean): Promise<EditorApi | null> {
+async function tryOpenStoredDoc(
+  id: string,
+  isAlive?: () => boolean,
+  editorOpts?: EditorOptions,
+): Promise<EditorApi | null> {
   let rec: SceneDocRecord | null = null;
   try {
     // 启动期一次性读写，不值复用连接——openPersistence 每调一个独立实例
@@ -123,7 +128,7 @@ async function tryOpenStoredDoc(id: string, isAlive?: () => boolean): Promise<Ed
       createdAt: rec.createdAt,
       thumb: rec.thumb, // 缩略图随记录透传（P2 修复）：缺了它，tainted 画布场景
       // 恢复后的首次保活 putDoc 会以「无 thumb」覆盖整条记录，抹掉已有缩略图
-    });
+    }, editorOpts);
   } catch (e) {
     // 坏记录拒载好过白屏（persistence 模块头：业务层拒载在 loadScene）
     console.error('[boot] 恢复文档失败（记录损坏？）', e);
@@ -153,6 +158,13 @@ export interface BootOptions {
    *  旧壳行为对齐——生成期间展示缺省 demo，产物终态后 applyProject 热切换，
    *  不让"上次编到一半的旧文档"在等待页里诈尸）。 */
   forceTemplateUrl?: string;
+  /** 导出前置门（2026-11-08 导出登录软门）：透传给 createEditor → 导出坞
+   *  主按钮点击时最先调用，返回 false 中止本次导出。门只做裁决，登录 UI
+   *  （SignInModal）由 React 壳负责——vanilla 编辑器层零 auth 依赖。 */
+  onExportGate?: () => boolean | Promise<boolean>;
+  /** 云端保存（2026-11-08 云保存接线）：透传给 createEditor → 抽屉「☁ 云端
+   *  保存」按钮（注入时才渲染）。Promise 协议：reject 中文原因交抽屉行内展示。 */
+  onCloudSave?: EditorOptions['onCloudSave'];
 }
 
 /**
@@ -161,8 +173,14 @@ export interface BootOptions {
  */
 export async function boot(opts: BootOptions = {}): Promise<EditorApi | null> {
   const { isAlive } = opts;
+  // 宿主能力回调打包：boot 五个启动分支统一经 editorOpts 透传给 createEditor
+  // （2026-11-08 云保存接线起从单字段参数升级为整包——字段再增不再动签名）。
+  const editorOpts: EditorOptions = {
+    ...(opts.onExportGate !== undefined ? { onExportGate: opts.onExportGate } : {}),
+    ...(opts.onCloudSave !== undefined ? { onCloudSave: opts.onCloudSave } : {}),
+  };
   if (opts.forceTemplateUrl !== undefined) {
-    return bootTemplate(opts.forceTemplateUrl, isAlive);
+    return bootTemplate(opts.forceTemplateUrl, isAlive, editorOpts);
   }
   const params = new URLSearchParams(location.search);
   const docParam = params.get('doc');
@@ -176,11 +194,11 @@ export async function boot(opts: BootOptions = {}): Promise<EditorApi | null> {
 
   /* —— 1. ?doc=<id>：显式打开库内文档（最高优先级） —— */
   if (hasDocParam) {
-    const restored = await tryOpenStoredDoc(docParam, isAlive);
+    const restored = await tryOpenStoredDoc(docParam, isAlive, editorOpts);
     if (restored) return restored;
     // 恢复失败静默回落缺省 demo（不弹错误卡）；显式 ?doc= 失败**不**尝试
     // lastDocId——用户点名的是这一份，回落"另一份旧文档"比回落 demo 更吓人
-    return bootTemplate(DEFAULT_PROJECT_URL, isAlive);
+    return bootTemplate(DEFAULT_PROJECT_URL, isAlive, editorOpts);
   }
 
   /* —— 2. 无显式模板参数：尝试 lastDocId 恢复（?project=/?shell= 显式给参时
@@ -196,7 +214,7 @@ export async function boot(opts: BootOptions = {}): Promise<EditorApi | null> {
       console.warn('[boot] 场景库不可用，跳过上次文档恢复', e);
     }
     if (lastId !== null) {
-      const restored = await tryOpenStoredDoc(lastId, isAlive);
+      const restored = await tryOpenStoredDoc(lastId, isAlive, editorOpts);
       if (restored) return restored;
     }
     // lastDocId 指向的记录没了/坏了：静默落缺省 demo（同 ?doc= 腐烂语义）
@@ -212,5 +230,5 @@ export async function boot(opts: BootOptions = {}): Promise<EditorApi | null> {
     : hasShellParam
       ? `/shells/${encodeURIComponent(shellParam)}.json`
       : DEFAULT_PROJECT_URL;
-  return bootTemplate(projectUrl, isAlive);
+  return bootTemplate(projectUrl, isAlive, editorOpts);
 }

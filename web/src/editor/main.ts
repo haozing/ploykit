@@ -296,6 +296,20 @@ interface DocState {
   thumb?: string;
 }
 
+/** createEditor 可选参数（2026-11-08 导出登录软门）：宿主（React 壳）注入的
+ *  能力回调。铁律：vanilla 编辑器层零 React/auth 依赖——门只做「放不放行」的
+ *  布尔裁决，被拦下时的登录 UI 由壳负责弹出与收尾。 */
+export interface EditorOptions {
+  /** 导出前置门：导出坞主按钮点击时最先调用；返回 false 中止本次导出。
+   *  缺省 = 无门（匿名也可导出，旧调用方零回归）。 */
+  onExportGate?: () => boolean | Promise<boolean>;
+  /** 云端保存（2026-11-08 云保存接线）：抽屉「☁ 云端保存」按钮触发；vanilla
+   *  层负责先落库（flush + 草稿门建档）再快照，网络/鉴权/映射全归宿主——
+   *  Promise 协议：resolve = 成功，reject 中文原因（含「请先登录」软失败）
+   *  交抽屉行内展示。缺省 = 无按钮（旧调用方零回归）。 */
+  onCloudSave?: (payload: { docId: string; title: string; doc: unknown }) => Promise<void>;
+}
+
 /** 编辑器实例句柄：启动（boot 调 createEditor）与运行时热切换共用的入口。
  *  单实例即可（用户裁决）——多项目用 iframe 各带 ?project=，不做一页多实例。 */
 export interface EditorApi {
@@ -341,8 +355,13 @@ export function precheckSceneDoc(resolved: ResolvedProject): void {
  * 模块加载本身零副作用（不再 import 即执行一切），入口时序归 boot.ts。
  * session（2026-11-08 多文档库）缺省 = 未入库草稿（docId:null）——打开模板/
  * 新建不入库（草稿门）；boot 恢复 ?doc= 时传全套建档态。
+ * opts（2026-11-08 导出登录软门）缺省 = 无任何注入能力（旧调用方零回归）。
  */
-export function createEditor(resolved: ResolvedProject, session?: EditorSessionPatch): EditorApi {
+export function createEditor(
+  resolved: ResolvedProject,
+  session?: EditorSessionPatch,
+  opts?: EditorOptions,
+): EditorApi {
   /* ---- 全局错误探针（E2E 依赖 __mainErrors；工厂最前注册，initStore 等启动
    *  期抛错也能被捕获留痕） ---- */
   (window as any).__mainErrors = (window as any).__mainErrors || [];
@@ -499,6 +518,9 @@ export function createEditor(resolved: ResolvedProject, session?: EditorSessionP
         projectBackground?.keyout?.tolerance,
       ),
       notify: (msg) => panel.notify(msg),
+      // 【2026-11-08 导出登录软门】宿主注入的导出前置门原样透传给导出坞
+      // （面板在主按钮点击时最先调用；undefined = 无门，旧调用方零回归）
+      onExportGate: opts?.onExportGate,
       // 【波次2】倍率回调（取代 'ls-export-scale' dispatch）
       onChangeScale: (scale) => { exportScale = scale; },
       // 【2026-11-08 print-pack 波次2】纸张/白边档/板宽回调（同倍率回调协议：
@@ -769,6 +791,11 @@ export function createEditor(resolved: ResolvedProject, session?: EditorSessionP
       exportDoc: (id) => exportDocFromLibrary(id),
       importDoc: (file) => importDocFromLibrary(file),
       resetToTemplate: () => resetToTemplateInLibrary(),
+      // 云端保存（2026-11-08）：仅宿主注入 onCloudSave 时暴露能力（抽屉按钮
+      // 随之渲染）——实现见 cloudSaveDocFromLibrary。
+      ...(opts?.onCloudSave !== undefined
+        ? { cloudSaveDoc: () => cloudSaveDocFromLibrary() }
+        : {}),
       getCurrentDocId: () => docState.id,
     };
     drawerHandle = createLibraryDrawer(drawerCallbacks);
@@ -859,6 +886,20 @@ export function createEditor(resolved: ResolvedProject, session?: EditorSessionP
       panel.notify('已删除当前场景，画布内容转为未保存草稿');
     }
     drawerHandle.refresh();
+  }
+
+  /** 抽屉「☁ 云端保存」（2026-11-08 云保存接线）：先落库（flushNow + 草稿门
+   *  建档——未入库草稿此刻拿到 docId），再快照交宿主的 onCloudSave（网络/
+   *  鉴权/映射全归壳层，vanilla 层零 auth 依赖）。Promise 协议：reject 的中文
+   *  原因交抽屉 reportFail；存储降级（建档 null）显式 reject 不装成功。 */
+  async function cloudSaveDocFromLibrary(): Promise<void> {
+    if (opts?.onCloudSave === undefined) return; // 理论不可达（按钮仅在有回调时渲染）
+    await flushNow();
+    const r = await ensureDocRecord();
+    if (r === null) {
+      throw new Error('本地存储不可用，无法云端保存');
+    }
+    await opts.onCloudSave({ docId: r.id, title: docState.title, doc: snapshotDoc() });
   }
 
   /* ---- 波 2：复制 / 导出 / 导入 / 重置为模板（LibraryDrawerCallbacks 增补） ----

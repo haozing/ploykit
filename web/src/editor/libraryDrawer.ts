@@ -35,6 +35,7 @@
  *   - 列表卡片    .ls-lib-card[data-doc-id="<id>"]（当前文档附加 .is-current）
  *   - 卡片操作    .ls-lib-btn-open / .ls-lib-btn-rename / .ls-lib-btn-del
  *                 波 2 追加：.ls-lib-btn-copy / .ls-lib-btn-export
+ *                 云保存（2026-11-08）：头部 .ls-lib-cloud（仅注入 cloudSaveDoc 时渲染）
  *   - 重命名输入  .ls-lib-rename（行内编辑态）
  *   - 波 2：头部导入 .ls-lib-import（内含隐藏 <input type=file> 同类
  *                 .ls-lib-import-input）；脚注重置 .ls-lib-reset（仅当前档
@@ -89,6 +90,12 @@ export interface LibraryDrawerCallbacks {
    *  （id 保留、title/origin/doc 全部换成模板新值）→ applyProject。抽屉侧负责
    *  confirm 警示（覆盖不可撤销）。 */
   resetToTemplate(): Promise<void>;
+  /** 云端保存当前文档（2026-11-08 云保存接线）：可选——宿主注入云保存能力时
+   *  才渲染「☁ 云端保存」按钮。main 侧：flushNow + 草稿门建档拿 docId → 快照
+   *  交宿主 onCloudSave（网络/鉴权全归壳层）。Promise 协议：resolve = 成功
+   *  （消息行「已保存到云端」），reject = 失败（含「请先登录」类软失败——
+   *  中文原因交 reportFail 行内展示）。 */
+  cloudSaveDoc?(): Promise<void>;
   /** 当前编辑中的文档 id（null = 未入库草稿）——卡片高亮「当前」用 */
   getCurrentDocId(): string | null;
 }
@@ -195,6 +202,7 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
   let fetchToken = 0; // 拉取令牌：并发重拉只认最新一次（refresh/open 连发不串台）
   let msgTimer = 0; // 消息行淡出定时器（双层：3s 后淡出、再 0.4s 收 hidden）
   let importing = false; // 导入在途锁：importDoc resolve 前不重开文件选择器
+  let cloudSaving = false; // 云保存在途锁（2026-11-08）：cloudSaveDoc resolve 前防连点
   // （重置/复制/导出在途锁不设布尔：一律复用 runCardOp 的 disabled 锁，见下）
 
   /* ---- 骨架：遮罩 + 面板（头部/列表区/消息行） ---- */
@@ -211,6 +219,13 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
   const headTitle = el('h2', 'ls-lib-head-title', '🗂 我的场景');
   // 波 2「⬆ 导入」：btn 只当代触发器，真文件选择器是同行的隐藏 input——
   // 分离是因为 button 里塞 input 会有点击冒泡死循环（点 input 又触发 btn）
+  // ☁ 云端保存（2026-11-08 云保存接线）：仅宿主注入 cloudSaveDoc 能力时渲染
+  // （未注入 = 无此按钮，走查/E2E 旧快照零变化）；视觉复用导入钮的类。
+  const btnCloud = el('button', 'ls-lib-import ls-lib-cloud', '☁ 云端保存');
+  btnCloud.type = 'button';
+  btnCloud.title = '保存当前场景到云端（登录后可用）';
+  btnCloud.setAttribute('aria-label', '云端保存当前场景');
+  btnCloud.addEventListener('click', () => void runCloudSave());
   const btnImport = el('button', 'ls-lib-import', '⬆ 导入');
   btnImport.type = 'button';
   btnImport.title = '导入场景 JSON';
@@ -224,7 +239,7 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
   closeBtn.type = 'button';
   closeBtn.title = '关闭';
   closeBtn.setAttribute('aria-label', '关闭场景库');
-  head.append(headTitle, btnImport, importInput, closeBtn);
+  head.append(headTitle, ...(cb.cloudSaveDoc !== undefined ? [btnCloud] : []), btnImport, importInput, closeBtn);
 
   const listBody = el('div', 'ls-lib-body');
 
@@ -267,6 +282,24 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
     const reason = err instanceof Error ? err.message : String(err);
     showMsg(`${label}：${reason}`);
     console.error(`[libraryDrawer] ${label}：`, err);
+  }
+
+  /** ☁ 云端保存（2026-11-08 云保存接线）：在途锁（按钮 disabled 防连点）→
+   *  cloudSaveDoc → resolve 消息行「已保存到云端」；reject（含「请先登录」
+   *  软失败——壳层已弹登录层）交 reportFail 行内展示。 */
+  async function runCloudSave(): Promise<void> {
+    if (cb.cloudSaveDoc === undefined || cloudSaving) return;
+    cloudSaving = true;
+    btnCloud.disabled = true;
+    try {
+      await cb.cloudSaveDoc();
+      showMsg('已保存到云端');
+    } catch (e) {
+      reportFail('云端保存失败', e);
+    } finally {
+      cloudSaving = false;
+      btnCloud.disabled = false;
+    }
   }
 
   /* ---- 列表渲染 ---- */

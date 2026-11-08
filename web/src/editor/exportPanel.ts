@@ -65,6 +65,10 @@ export interface ExportDockApi {
   }>;
   /** 走主状态栏的 notify */
   notify(msg: string): void;
+  /** 导出前置门（2026-11-08 导出登录软门）：主按钮点击时最先调用，返回 false
+   *  中止本次导出——不弹任何 UI（登录弹层由宿主 React 壳负责，vanilla 层零
+   *  auth 依赖）。缺省（不注入）= 无门，现行为零回归。 */
+  onExportGate?(): boolean | Promise<boolean>;
   /** 导出倍率变化回调（【波次2】取代 'ls-export-scale' 事件广播）：挂载时先调
    *  一次默认值，此后每次单选切换再调——main 侧在此更新导出倍率真源 */
   onChangeScale(scale: number): void;
@@ -568,6 +572,9 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
 
   async function handleGenerate(): Promise<void> {
     if (busy) return; // 防重入
+    // 导出前置门：进 busy 态之前先裁决——被拦下时按钮保持原样（不清文件
+    // 清单、不进「正在生成…」），面板自身零反馈（弹层由宿主负责，可再点重试）
+    if (api.onExportGate !== undefined && !(await api.onExportGate())) return;
     busy = true;
     mainBtn.disabled = true;
     mainBtn.classList.add('is-loading');

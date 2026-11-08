@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSEO } from '@ploykit/hooks';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { useAuth, useSEO } from '@ploykit/hooks';
+import { apiFetch, isApiError } from '@ploykit/client';
 import {
   DEFAULT_PROJECT_URL,
   boot,
@@ -9,6 +10,14 @@ import { loadProjectDoc } from '../editor/project';
 import type { EditorApi, EditorSessionPatch } from '../editor/main';
 import { TaskProgressCard } from '../editor/TaskProgressCard';
 import '../editor/editor-page.css';
+
+// 导出登录软门的弹层岛（blog-island 同款手法，2026-11-08）：SignInModal 背后
+// 是 Base UI Dialog + 表单原语（约 88KB gzip），只在匿名用户真点「下载素材包」
+// 时才加载——不为它付编辑器首包的价钱。只在 signInOpen 后挂载（初值 false，
+// 纯 CSR 页无水合对账问题）。
+const SignInModal = lazy(() =>
+  import('@ploykit/ui').then((m) => ({ default: m.SignInModal })),
+);
 
 /**
  * /editor —— Canvas2D 编辑器页（docs/09 §4.1：csr + lazy，不参与 SSR）。
@@ -85,6 +94,68 @@ export function EditorPage() {
   const [fatal, setFatal] = useState<string | null>(null);
   const [booted, setBooted] = useState(false);
 
+  /* ---- 导出登录软门（2026-11-08 产品目标）----
+   * 匿名用户可完整使用编辑器，点「📦 下载素材包」时要求登录：门（onExportGate）
+   * 经 boot → createEditor 注入导出坞，只做「放不放行」的布尔裁决；被拦下时
+   * 原地弹 SignInModal（不整页跳转，保住画布与未保存草稿）。登录 UI 全归本壳
+   * ——vanilla 编辑器层零 React/auth 依赖（铁律）。
+   * 判定读 userRef 而非闭包里的 user：boot 只在挂载时跑一次，闭包捕获的 user
+   * 会过期（登录后仍 null）；ref 每渲染同步，登录成功（SignInForm 内部的
+   * refresh() 已推新 user）后的下一次点击即放行。
+   * 已知小竞态：auth 首帧拉取（loading）期 user 尚为 null，此刻点导出会对
+   * 已登录用户误弹登录——窗口仅页面头几百毫秒且无害（关掉弹层再点即放行，
+   * BlogPost 同款竞态在那边用服务端 401 规避；导出是纯前端动作没有 401 可用，
+   * 按最小实现取舍）。 */
+  const { user } = useAuth();
+  const userRef = useRef(user);
+  userRef.current = user;
+  const [signInOpen, setSignInOpen] = useState(false);
+  /** 弹层副文案随触发场景切换（导出/云保存共用一个 SignInModal）。 */
+  const [signInDesc, setSignInDesc] = useState('登录以下载你的贴纸素材包');
+
+  /** 云端保存（2026-11-08 云保存接线）：vanilla 层经 onCloudSave 钩子送来
+   *  { docId, title, doc }——本壳负责登录门（未登录弹 SignInModal 并 reject
+   *  中文原因，登录后再点一次）+ 本地档→云端项目 id 映射（localStorage，
+   *  丢映射只多一次 POST，可重建）+ POST/PUT /api/v1/projects（契约：登录 +
+   *  X-Workspace-Id，doc ≤5MB）。PUT 收 PROJECT_NOT_FOUND（云端被删）→ 删
+   *  映射回退 POST 重建；其余错误原样抛给抽屉行内展示。 */
+  const handleCloudSave = useCallback(
+    async (payload: { docId: string; title: string; doc: unknown }) => {
+      if (userRef.current === null) {
+        setSignInDesc('登录以保存场景到云端');
+        setSignInOpen(true);
+        throw new Error('请先登录，登录后再点一次「☁ 云端保存」');
+      }
+      const mapKey = 'ssm.cloudProjectMap';
+      let map: Record<string, string> = {};
+      try {
+        map = JSON.parse(localStorage.getItem(mapKey) ?? '{}') as Record<string, string>;
+      } catch {
+        map = {}; // 坏数据重置
+      }
+      const cloudId = map[payload.docId];
+      if (cloudId !== undefined) {
+        try {
+          await apiFetch(`/api/v1/projects/${encodeURIComponent(cloudId)}`, {
+            method: 'PUT',
+            body: { title: payload.title, doc: payload.doc },
+          });
+          return;
+        } catch (err) {
+          if (!isApiError(err, 'PROJECT_NOT_FOUND')) throw err;
+          delete map[payload.docId]; // 云端已被删（他端删除）：回退 POST 重建
+        }
+      }
+      const res = await apiFetch<{ id: string }>('/api/v1/projects', {
+        method: 'POST',
+        body: { title: payload.title, doc: payload.doc },
+      });
+      map[payload.docId] = res.id;
+      localStorage.setItem(mapKey, JSON.stringify(map));
+    },
+    [],
+  );
+
   /** 任务产物 ProjectDoc → applyProject 热切换（编辑器未就绪时排队）。
    *  session：kind:'import'（外部来源=生成产物）+ docId:null——草稿门语义，
    *  用户首次编辑（pushHistory）才建档入库；label/title 与模板启动同一套
@@ -124,6 +195,16 @@ export function EditorPage() {
       const api = await boot({
         isAlive: () => alive,
         forceTemplateUrl: taskParam ? DEFAULT_PROJECT_URL : undefined,
+        // 导出前置门：已登录放行；匿名弹登录并中止本次导出（不做自动续导——
+        // 登录成功关弹层后用户再点一次导出即可，保持最小）
+        onExportGate: () => {
+          if (userRef.current !== null) return true;
+          setSignInDesc('登录以下载你的贴纸素材包');
+          setSignInOpen(true);
+          return false;
+        },
+        // 云端保存钩子（2026-11-08）：抽屉「☁ 云端保存」→ 登录门 + projects API
+        onCloudSave: handleCloudSave,
       });
       if (!alive) return; // 护栏放弃（boot 不绑事件不动 DOM），本轮直接作废
       editorRef.current = api;
@@ -146,7 +227,7 @@ export function EditorPage() {
       pendingDocRef.current = null;
       host.replaceChildren(); // 拆除编辑器属主 DOM（节点级监听随之失效）
     };
-  }, [applyProjectDoc]);
+  }, [applyProjectDoc, handleCloudSave]);
 
   return (
     <div className="ls-editor">
@@ -189,6 +270,20 @@ export function EditorPage() {
         <div className="editor-error-card" aria-live="polite">
           编辑器加载中…
         </div>
+      )}
+      {/* 导出登录软门的弹层：onSuccess 必须传（缺省 = 成功后整页硬跳转 /app，
+          会炸掉画布与在途编辑）——接管成功语义只关弹层；auth 的 user 已由
+          SignInForm 内部的 refresh() 推新，userRef 下次点击即放行 */}
+      {signInOpen && (
+        <Suspense fallback={null}>
+          <SignInModal
+            open={signInOpen}
+            onOpenChange={setSignInOpen}
+            onSuccess={() => setSignInOpen(false)}
+            title="登录后继续"
+            description={signInDesc}
+          />
+        </Suspense>
       )}
     </div>
   );
