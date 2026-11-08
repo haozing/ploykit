@@ -113,6 +113,7 @@ import (
 	"myproduct/internal/devtools"
 	"myproduct/internal/eventsdemo"
 	"myproduct/internal/pipeline"
+	"myproduct/internal/projects"
 	"myproduct/internal/providers/hiapi"
 	"myproduct/internal/providers/llm"
 	"myproduct/internal/sticker"
@@ -571,13 +572,19 @@ func main() {
 	authzCatalog.Register(sticker.PermGenerationsRead, sticker.PermGenerationsCreate)
 	// 用户作品域（docs/12 §5.3）：创建/编辑/remix/like 写面。
 	authzCatalog.Register(works.PermWorksWrite)
+	// 云端项目保存域（2026-11-08 产品目标）：读本人项目 / 保存与删除——
+	// 全端点私有面，读与写同权重门。
+	authzCatalog.Register(projects.PermProjectsRead, projects.PermProjectsWrite)
 	roles := authz.DefaultRoles().Clone()
 	roles.Grant(authz.RoleOwner, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage",
-		sticker.PermGenerationsRead, sticker.PermGenerationsCreate, works.PermWorksWrite)
+		sticker.PermGenerationsRead, sticker.PermGenerationsCreate, works.PermWorksWrite,
+		projects.PermProjectsRead, projects.PermProjectsWrite)
 	roles.Grant(authz.RoleAdmin, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage",
-		sticker.PermGenerationsRead, sticker.PermGenerationsCreate, works.PermWorksWrite)
+		sticker.PermGenerationsRead, sticker.PermGenerationsCreate, works.PermWorksWrite,
+		projects.PermProjectsRead, projects.PermProjectsWrite)
 	roles.Grant(authz.RoleMember, "tasks:read", "tasks:write",
-		sticker.PermGenerationsRead, sticker.PermGenerationsCreate, works.PermWorksWrite)
+		sticker.PermGenerationsRead, sticker.PermGenerationsCreate, works.PermWorksWrite,
+		projects.PermProjectsRead, projects.PermProjectsWrite)
 	authorizer := authz.New(authzCatalog, roles, authz.WithProvider(authzpg.New(pool)))
 
 	workspaces := workspaceapp.NewWorkspaceService(wsRepo, authorizer, mailer, auditor, workspaceapp.WorkspaceConfig{MaxPerUser: 5}, now)
@@ -1327,6 +1334,14 @@ func main() {
 	}
 	works.Mount(mux, worksDeps, wsMW)
 
+	// ===== 云端项目保存域（2026-11-08 产品目标，迁移 1015）=====
+	// 编辑器项目的个人云存档：全部端点 wsMW + authz + webx.P，仅 owner 本人
+	// 可见（同工作区他人/跨工作区一律 404 同口径）。doc 可达数 MB——HTTP
+	// body 上限在 apiBodyLimitMW 的 /api/v1/projects 6MB 分档放行，域内另有
+	// doc ≤5MB 字段级校验。
+	projectsDeps := &projects.Deps{Pool: pool, Authz: authorizer, Log: log}
+	projects.Mount(mux, projectsDeps, wsMW)
+
 	mux.HandleFunc("GET /config", webx.ConfigHandler(webx.ConfigDeps{
 		OAuthProviders:  func() []string { return oauthNames },
 		BillingChannels: channels.OrderedNames,
@@ -1509,7 +1524,23 @@ func main() {
 			})
 		}
 	}
-	apiBodyLimitMW := pathGate(webx.BodyLimit(1<<20), "/api/", "/auth/", "/dev/", "/mcp")
+	// body 上限分档：/api/v1/projects（云端项目保存，doc 可达数 MB）单独走
+	// 6MB 档——每条路径只挂一层 MaxBytesReader，不与通用档叠层（叠层取最小
+	// 值的坑见 webx.BodyLimitExcept 注释）；域内 handler 另有 doc ≤5MB 字段
+	// 级校验。其余 gated 前缀维持 1MB 通用档，未列出前缀不限（原 pathGate
+	// 语义不变）。6MB 本地/近端上传在 5s 请求超时内宽裕（与 works 的 8MB
+	// multipart 面同一超时预算），暂不另设超时豁免档。
+	apiBodyLimitMW := func(next http.Handler) http.Handler {
+		projectsBig := webx.BodyLimit(6 << 20)(next)
+		rest := pathGate(webx.BodyLimit(1<<20), "/api/", "/auth/", "/dev/", "/mcp")(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/api/v1/projects") {
+				projectsBig.ServeHTTP(w, r)
+				return
+			}
+			rest.ServeHTTP(w, r)
+		})
+	}
 
 	authRateLimitMW := func(next http.Handler) http.Handler { return next }
 	if rlPerIP > 0 {
