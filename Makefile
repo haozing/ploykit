@@ -1,4 +1,4 @@
-.PHONY: db-up db-down backend frontend build clean test test-fast test-db
+.PHONY: db-up db-down backend frontend build release clean test test-fast test-db
 
 # ---- Test lanes (carried with every product cloned from this template) ----
 # Gating discipline (docs/ploykit/testing-strategy.md rule 8, zijianfang proposal 三):
@@ -52,6 +52,17 @@ build:
 	touch cmd/app/frontend/.placeholder
 	CGO_ENABLED=0 go build -o app.exe ./cmd/app
 	@echo "✅ 构建完成: ./app.exe (打开 http://localhost:8080)"
+
+# 发布构建（2026-11-08 SEO 审计落地）：必须显式传真实站点 origin——
+# build 的 localhost 回落只服务本地调试；release 缺参/传 localhost 即失败，
+# 防止 og:image/og:url 指向 localhost 的产物被部署上线（分享卡全废）。
+# 用法：make release PUBLIC_BASE_URL=https://stickerscenemaker.com
+release:
+	@test -n "$$PUBLIC_BASE_URL" || { \
+		echo "❌ release 需要 PUBLIC_BASE_URL=https://<真实域名>（本地调试请用 make build）"; exit 1; }
+	@case "$$PUBLIC_BASE_URL" in *localhost*|*127.0.0.1*) \
+		echo "❌ release 拒绝 localhost origin：$$PUBLIC_BASE_URL（本地调试请用 make build）"; exit 1;; esac
+	$(MAKE) build
 
 clean:
 	rm -rf web/dist cmd/app/frontend app.exe renderx-cache

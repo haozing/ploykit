@@ -255,7 +255,11 @@ func main() {
 		Warm:       warm,
 		BuildID:    buildID,
 		ViteAssets: assets,
-		Lang:       "zh-CN",
+		// 2026-11-08 SEO 审计：英文营销面是 SEO 主战场（首页 100% 英文、
+		// og:locale=en_US、JSON-LD inLanguage=en），html lang 声明必须一致。
+		// 中文模板落地页（TemplateLandingPage）是次面；per-route lang 需框架
+		// 能力（renderx Lang 是全局参数），勿在产品里绕过。
+		Lang:       "en",
 		Registry:   reg,
 	})
 	if err != nil {

@@ -172,7 +172,9 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 		Routes:      routes,
 		BuildID:     buildID,
 		Assets:      assets,
-		Lang:        "zh-CN",
+		// 与 cmd/render 的 prerender Lang 保持同值（英文营销面 = SEO 主战场，
+		// 详见 cmd/render/main.go 同名注释）。
+		Lang:        "en",
 		// 未知路径按 404 兜底（S-12）：只有 HTML 壳文档被降级为 404——
 		// 人仍然拿到壳字节（客户端路由照常启动渲染），爬虫看到诚实的
 		// 404 而非可收录的薄壳；SPA 处理器服务的真实静态文件（assets/

@@ -20,6 +20,11 @@ import type { WorkListItem } from '../lib/works';
  * SEO（docs/12 §3）：title 逐字定稿 `Sticker Scene Maker — Free AI Sticker
  * Maker Online`；H1 唯一；JSON-LD（WebSite + WebApplication offers price 0 +
  * FAQPage）内联 body——renderx head 栅栏禁 script，照 HomePage 既有做法。
+ * 2026-11-08 SEO 审计修订（docs/seo-sticker-maker-vs-3d-sticker-maker…md）：
+ * description ≤160 字符且含核心词；H1 回填 "Sticker Maker" 连续词组；
+ * "Export the sticker pack" 字眼 + 场景成品图分享露出（三件套补角）；
+ * P2 解压句（relaxing/no timers）+ P3 卖家钩子；FAQ 去除"别买书"替代
+ * 框架，改 §8.7 refill 入口。
  * CWV：全部卡片图带 width/height（CLS）；营销页零业务 JS（INP）；hero 图
  * eager（LCP）。
  */
@@ -39,7 +44,7 @@ const SELLING_POINTS = [
   {
     emoji: '🏭',
     title: 'Factory Die-Cut',
-    desc: 'Want crisp machine-cut edges? The export bundle includes a factory-ready PDF with CutContour spot-color outlines plus a sticker asset ZIP that professional die-cut shops accept as-is.',
+    desc: 'Want crisp machine-cut edges? The export bundle includes a factory-ready PDF with CutContour spot-color outlines plus a sticker asset ZIP that professional die-cut shops accept as-is. Creators: the same export is where your own sticker book starts.',
   },
 ];
 
@@ -58,7 +63,7 @@ const STEPS = [
   {
     n: '3',
     title: 'Print & play',
-    desc: 'Export the bundle, print at home on A4 or A3, cut along the lines, and stand your little world on a desk or shelf.',
+    desc: 'Export the sticker pack, print at home on A4 or A3, and stand your little world on a desk or shelf — or share the finished scene as an image, ready to post or pin.',
   },
 ];
 
@@ -74,7 +79,7 @@ const FAQ = [
   },
   {
     q: 'Do I need a sticker scene book?',
-    a: 'No. Paper sticker scene books are fun, but Sticker Scene Maker lets you build your own scenes online for free: pick a room, place the stickers you want, and print your own pages instead of buying a pre-made book.',
+    a: 'No — you build scenes right here in your browser, for free. And if you already own a paper sticker scene book, you can refill it from your own printer when the stickers run out: one pack of sticker paper prints dozens of sheets.',
   },
   {
     q: 'What is 2.5D isometric?',
@@ -139,8 +144,10 @@ export function HomePage({
 }) {
   useSEO({
     title: 'Sticker Scene Maker — Free AI Sticker Maker Online',
+    // 2026-11-08 SEO 审计修订：≤160 字符 + 核心词 "sticker maker" 进首段
+    // （原 174 字符且零核心词，搜索词在 SERP 摘要无加粗信号）。
     description:
-      'Build your own little world for free: pick a 2.5D isometric room, drag in AI-designed stickers, then print at home with crop lines or send a factory die-cut pack. No sign-up.',
+      'Free AI sticker maker: build cozy 2.5D sticker scenes, then print at home with crop lines or export a factory die-cut pack. No sign-up.',
     canonical: '/',
     ogSiteName: SITE_NAME_EN,
     ogLocale: 'en_US',
@@ -163,13 +170,17 @@ export function HomePage({
         {/* ---- §2.1 Hero：H1 唯一；主 CTA → /editor，次 CTA → /templates ---- */}
         <section className="mx-auto grid max-w-5xl items-center gap-10 px-6 pt-14 pb-10 lg:grid-cols-[1.1fr_1fr]">
           <div>
+            {/* H1 双词同构（2026-11-08 审计）：L1 品牌词 + "Sticker Maker" 连续
+                词组（原 H1 被 Scene 隔开，L2 词组半边落空），little world 情绪钩保留。 */}
             <h1 className="mk-heading text-4xl leading-tight sm:text-5xl">
-              Sticker Scene Maker — Build Your Own Little World, Free Online
+              Sticker Scene Maker — The Free AI Sticker Maker for Your Little
+              World
             </h1>
             <p className="mt-4 text-lg" style={{ color: 'var(--mk-ink-soft)' }}>
-              AI-designed stickers · drag &amp; drop · print at home. Pick a cozy
-              2.5D room, place ready-made sticker packs, and turn the result into
-              paper stickers you can hold.
+              AI-designed stickers · drag &amp; drop · print at home. Build cozy
+              2.5D sticker scenes — no timers, no scores, just the relaxing snap
+              of stickers falling into place — then turn them into paper
+              stickers you can hold.
             </p>
             <p className="mt-3 text-sm" style={{ color: 'var(--mk-ink-soft)' }}>
               Honest note: today you play with AI-designed packs that are ready
