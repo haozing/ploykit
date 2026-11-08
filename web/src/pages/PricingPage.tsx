@@ -16,7 +16,7 @@ import { SITE_NAME_EN } from '../lib/site';
 
 /** 免费档真卡（唯一可购买/可用的档位，全部如实）。 */
 const FREE_FEATURES = [
-  'Unlimited play — every room template and every style, no caps',
+  'Unlimited play — every room template, no caps',
   'Saved locally in your browser — no account, no sign-up',
   'Export trio: full scene PNG · die-cut sticker sheet PNG · sticker-sheet PNG',
   'Complete asset pack ZIP (stickers, backdrop, manifest, README)',
@@ -30,7 +30,7 @@ const COMING_SOON = [
   {
     name: 'Credit packs',
     tag: 'Pay as you go',
-    desc: 'Extra AI generation credits on top of the free monthly allowance, for people who want to run many sticker packs in a month.',
+    desc: 'Pay-as-you-go credits for premium extras — early access to new theme packs and other add-ons, for people who prefer not to subscribe.',
     price: 'Coming soon',
   },
   {

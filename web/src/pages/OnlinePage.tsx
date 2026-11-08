@@ -87,7 +87,8 @@ export function OnlinePage() {
           backdrop, stickers, crop lines and all.
         </p>
 
-        {/* 预生成包模式说明（诚实红线：不承诺实时 prompt 生成，V1.1 到来再改口） */}
+        {/* 预生成包模式说明（诚实红线：只说 AI-designed packs ready to play，
+            不承诺也不预告实时 prompt 生成；生成线恢复入口时再改口） */}
         <div
           className="mt-6 rounded-2xl border-2 p-4 text-sm"
           style={{ borderColor: 'var(--mk-blue)', background: '#fff' }}
@@ -98,8 +99,6 @@ export function OnlinePage() {
           <p className="mt-1.5" style={{ color: 'var(--mk-ink)' }}>
             Every room ships with AI-designed sticker packs that are ready to
             play — you browse and arrange rather than wait for a generation.
-            Typing your own sticker ideas is planned for a future update; when it
-            arrives, this page will say so.
           </p>
         </div>
 
