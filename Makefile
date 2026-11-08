@@ -1,4 +1,4 @@
-.PHONY: db-up db-down backend frontend build release clean test test-fast test-db
+.PHONY: db-up db-down backend frontend build release clean test test-fast test-db sync-templates
 
 # ---- Test lanes (carried with every product cloned from this template) ----
 # Gating discipline (docs/ploykit/testing-strategy.md rule 8, zijianfang proposal 三):
@@ -37,7 +37,16 @@ backend:
 frontend:
 	cd web && npx vite --port 5173
 
+# 模板资产同步：assets/templates/<id>/（Go 注册表数据源）→ web/public/templates/<id>/
+# （浏览器静态伺服源）。只同步已上架模板（status=draft 跳过），白名单文件集，
+# 内容相同（sha256）不重拷。build 已内嵌本步骤，此 target 供手动补拷/预检。
+sync-templates:
+	node tools/sync-templates.mjs
+
 build:
+	# 模板资产同步须在 vite build 之前：vite 会把 web/public 整体打进 dist，
+	# 先同步防漏拷（draft 模板自动跳过，详见 tools/sync-templates.mjs 头注释）。
+	node tools/sync-templates.mjs
 	cd web && npm run build
 	# P1-8：prerender 必须拿到 og:* 绝对化基址（缺失即 exit 1 硬失败）；
 	# 本地构建回落 http://localhost:8080，发布构建请显式传真实站点 origin。
