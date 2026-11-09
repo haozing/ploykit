@@ -267,6 +267,20 @@ body.asset-dragging * { cursor: grabbing !important; }
   #stage .ob, #stage .ob .ob-inner { animation: none !important; }
 }
 
+/* ---------- 触屏热区（2026-11-09 触屏 P0；pointer: coarse 只命中触屏，桌面零变化） ----------
+   四角钮 36px < 44pt 触屏目标：伪元素扩热区到 44px，视觉 36px 不变。
+   相邻角钮中心距 ≥ 选区边长（≥60px），44 不重叠；::after 挂在钮盒上，
+   随钮定位/transform 一起动，不额外占布局。 */
+@media (pointer: coarse) {
+  #stage .ob::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
 /* ============================================================
    可爱图标库接线（2026-11-08：emoji/细线图标 → cute-icons 胖填充风）
    ------------------------------------------------------------

@@ -105,10 +105,20 @@
 /* 画布几何：canvas 改 grid 居中 + JS 显式定尺寸（main.ts resize()：元素尺寸
  * 恒 = 设计画布 1280×720 × 等比 scale）。描边用 outline（不占布局），指针
  * 换算原点与 getBoundingClientRect 精确对齐。 */
-.ls-editor #stage { flex: 1; position: relative; min-width: 0; padding: 12px 16px 16px 0; display: grid; place-items: center; }
+.ls-editor #stage {
+  flex: 1; position: relative; min-width: 0; padding: 12px 16px 16px 0;
+  display: grid; place-items: center;
+  overscroll-behavior: contain; /* 触屏 P0：画布区滚动链隔离——拖拽画布不带走整页 */
+}
 .ls-editor #stage canvas {
   display: block; cursor: pointer; border-radius: 20px; outline: 2px solid var(--line); outline-offset: -2px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, .07);
+  /* 触屏 P0（配合事件层 pointer 手势）：canvas 上禁掉浏览器默认触摸行为——
+   * 拖拽/双指缩放不被页面前进后退、长按呼出系统菜单（iOS callout）接管。
+   * 不动 viewport meta（保留整页双指缩放的可访问性），只在画布局部声明。 */
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .ls-editor #stage canvas.grabbing { cursor: grabbing; }
 .ls-editor #stage canvas.denied { cursor: not-allowed; }
@@ -125,7 +135,9 @@
 /* ===== 编辑器内错误/加载卡（boot 失败提示；原 boot.ts 内联样式移植） ===== */
 .ls-editor .editor-error-card {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-  z-index: 5; width: max-content; max-width: 560px;
+  z-index: 5; width: max-content;
+  /* 触屏 P0：390px 手机上 560px 会被裁——收窄到视口内（两侧各留 16px） */
+  max-width: min(560px, calc(100vw - 32px));
   padding: 20px 24px; background: #FFFFFF;
   border: 2px solid #E8E8E8; border-radius: 16px; color: #333333;
   font: 700 14px/1.7 'Baloo 2', 'Nunito', 'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -176,3 +188,102 @@
 @media (max-width: 900px) {
   .task-card-sheets { display: none; }
 }
+
+/* ============================================================
+   触屏 P0（2026-11-09 布局层）：手机单列布局 + 触屏热区
+   ------------------------------------------------------------
+   背景：#panel 桌面固定 256px + 导出坞常开让位 padding-right →
+   390px 手机上 canvas 被挤成 0×0。窄屏改「画布在上、货架在下」
+   单列：#stage 吃剩余高度（ResizeObserver 自动跟随重算画布，
+   main.ts resize() 零改动）。canvas 尺寸由布局驱动，JS 不参与。
+   选择器统一带 .ls-editor 前缀抬高特异性，压过 sticker-ui.css /
+   library-drawer.css 的 #panel 系规则（不依赖打包注入顺序）。
+   ============================================================ */
+
+/* ---------- 手机单列（<720px）：#stage 上、#panel 下 ---------- */
+@media (max-width: 719.98px) {
+  .ls-editor #main { flex-direction: column; }
+
+  /* 画布优先：吃掉状态栏与货架之外的剩余高度 */
+  .ls-editor #stage {
+    order: 1;
+    flex: 1;
+    min-height: 0;
+    padding: 8px 8px 4px; /* 桌面左贴面板的 0 内边距改四周对称居中 */
+  }
+
+  /* 货架置底：横向货架 + 横滚卡片（3 列 grid 定义在窄屏作废） */
+  .ls-editor #panel {
+    order: 2;
+    width: auto;
+    max-height: 38vh;      /* dvh 兜底：老浏览器无 dvh 时用 vh */
+    max-height: 38dvh;     /* 动态视口：地址栏收展跟随，货架不被遮 */
+    flex: none;
+    border-right: none;
+    border-top: 2px solid var(--line);
+    padding: 10px 12px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); /* 全面屏手势条让位 */
+    gap: 8px;
+    overflow: hidden;
+  }
+  .ls-editor #panel #asset-grid {
+    display: flex;             /* 覆盖 3 列 grid：改横向货架 */
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x proximity;
+    padding-right: 0;
+    -webkit-overflow-scrolling: touch; /* iOS 惯性滚动 */
+    scrollbar-width: none;             /* 横滚条压掉——边缘渐隐提示已够 */
+  }
+  .ls-editor #panel #asset-grid::-webkit-scrollbar { display: none; }
+  .ls-editor #panel .asset-card {
+    flex: 0 0 auto;
+    width: 92px;               /* 固定卡宽（≥44px 触屏目标），横排不折行 */
+    scroll-snap-align: start;
+  }
+
+  /* 摆放四钮 + 我的场景：2×2 网格改 wrap 两行（3+2），全可见不横滚 */
+  .ls-editor #panel .io-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ls-editor #panel .io-row .panel-action {
+    flex: 1 1 30%;             /* 每行约 3 枚，「我的场景」自然换行可见 */
+    min-width: 0;
+    padding: 8px 4px;
+  }
+
+  /* 状态栏让位刘海（固定 52px 高改最小高，内容下移 inset-top） */
+  .ls-editor #statusbar {
+    height: auto;
+    min-height: 52px;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
+/* ---------- 窄屏状态栏收缩（<480px：360px 机型防溢出） ---------- */
+@media (max-width: 479.98px) {
+  .ls-editor #statusbar { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .ls-editor #doc-label {
+    max-width: 120px; /* 桌面 240px（library-drawer.css）在 360px 机型挤爆状态栏 */
+    padding: 3px 10px;
+  }
+}
+
+/* ---------- 触屏热区（pointer: coarse 精准命中触屏，桌面视觉零变化） ---------- */
+@media (pointer: coarse) {
+  /* 撤销/重做 38px → 44px 热区（视觉 38px 不变；相邻钮中心距 48px，44 不重叠） */
+  .ls-editor .round-btn { position: relative; }
+  .ls-editor .round-btn::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+

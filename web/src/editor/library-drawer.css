@@ -504,3 +504,29 @@
     animation: none;
   }
 }
+
+/* ---------- 触屏热区（2026-11-09 触屏 P0；pointer: coarse 只命中触屏，桌面零变化） ----------
+   × 钮 / 卡片图标钮 30px < 44pt 触屏目标：伪元素扩热区（视觉 30px 不变）。
+   图标钮相邻中心距 = 30 + gap：gap 6px 时 44px 热区会重叠 8px（误触邻钮），
+   故 coarse 下先放宽 gap 到 12px（中心距 42px）再把图标钮热区收到 40px，
+   留 2px 空隙；× 钮 / 导入钮头部独居，44px 无邻可撞。 */
+@media (pointer: coarse) {
+  #library-drawer-root .ls-lib-ops { gap: 12px; }
+
+  #library-drawer-root .ls-lib-close,
+  #library-drawer-root .ls-lib-icon-btn { position: relative; }
+  #library-drawer-root .ls-lib-close::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
+  }
+  #library-drawer-root .ls-lib-icon-btn::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 40px; height: 40px; /* gap 放宽后中心距 42px，40 不与邻钮重叠 */
+    transform: translate(-50%, -50%);
+  }
+}

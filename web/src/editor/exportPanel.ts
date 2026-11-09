@@ -34,7 +34,8 @@
  * E2E 钩子（与 export-dock.css 头注释一致）：
  *   - 抽屉拉手          id="btn-export-dock"（❮/❯ 尖角随开合换向）
  *   - 面板容器          id="export-dock-panel"，data-open="true|false"
- *     （【2026-11-06 常开改版】挂载即 setOpen(true)，默认值 true）
+ *     （【2026-11-06 常开改版】挂载即 setOpen(true)；【2026-11-09 触屏 P0】
+ *      默认值按视口分档：桌面 ≥900px 常开，窄屏模态态默认收起）
  *   - 主按钮            id="btn-export-pack"
  *   - 刷新钮            id="btn-export-refresh"
  *   - 套图预览          .exdock-preview-item（白卡 .exdock-preview；
@@ -149,7 +150,7 @@ function formatSize(bytes: number): string {
  */
 export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportDockHandle {
   /* ---- 组件状态（全部局部，不碰引擎） ---- */
-  let open = false; // 面板展开中（挂载后立即置 true——常开侧边栏）
+  let open = false; // 面板展开中（挂载后按视口定默认：桌面常开、窄屏收起）
   let busy = false; // 素材包生成进行中（防重入）
   let scale = DEFAULT_SCALE; // 当前倍率（经 api.onChangeScale 回调推给 main）
   // 【2026-11-08 print-pack 波次2】三个新控件的本地镜像（真源仍在 main——面板
@@ -639,6 +640,12 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
    * （'factory' / '' / 300——main 侧在用户操作前拿到确定初值） */
   pushDerivedFromPaper();
   refreshPaperHint(); // 主按钮提示按默认纸张（''=无纸张页字样）
-  setOpen(true); // 常开侧边栏（2026-11-06 用户裁决：默认展开更醒目；× 可收起）
+  /* 【2026-11-09 触屏 P0】默认开合按视口分档：桌面（≥900px）保持常开
+   * （2026-11-06 用户裁决）；窄屏导出坞改满屏模态（export-dock.css），默认
+   * 收起——否则挂载即糊住整个画布。窄屏初始 DOM 本就是收起态（data-open=
+   * "false" / ❮ / body 无 exdock-open），setOpen(false) 早退无副作用
+   * （refreshCount 已在上方独立调用过）。阈值 900px 与 export-dock.css 的
+   * 模态化媒体查询同款，勿单边挪动。 */
+  setOpen(window.matchMedia('(min-width: 900px)').matches);
   return handle;
 }

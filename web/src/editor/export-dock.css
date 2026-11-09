@@ -485,3 +485,61 @@ body.exdock-open #main {
     animation: none;
   }
 }
+
+/* ============================================================
+   触屏 P0（2026-11-09 布局层）：窄屏（<900px）模态化 + 触屏热区
+   ------------------------------------------------------------
+   桌面「常开让位」在手机上是灾难：#main 被 padding-right 挤到
+   0 宽 → canvas 0×0 黑屏。窄屏改 library-drawer 同款模态形态：
+   面板满屏覆盖 + 自身半透明背板压暗背后画布（最小侵入——不加
+   遮罩 DOM、不做 backdrop-filter），不再挤压画布。z-index 对齐
+   library-drawer 的 60 级（面板 60、拉手 61 常驻可点，仍整体
+   压不过 library-drawer 面板 61 的 DOM 后序）。默认收起由
+   exportPanel.ts 挂载时 matchMedia 决定（拉手仍可展开）。
+   ============================================================ */
+
+@media (max-width: 899.98px) {
+  /* 模态态不再让位画布（保持无 transition：setOpen 同步广播 resize 的
+     P1 纪律不变——只是这里恒为 0，画布布局与坞开合彻底解耦） */
+  body.exdock-open #main { padding-right: 0; }
+
+  /* 拉手抬到面板之上：满屏面板（60）盖住一切，停靠的拉手（61）必须露出 */
+  #export-dock-root .exdock-tab { z-index: 61; }
+
+  /* 满屏模态：全高（不再从状态栏下沿起）+ 全宽 + 半透明纸底自遮罩 */
+  #export-dock-root .exdock-panel {
+    top: 0;
+    width: 100%;
+    z-index: 60;
+    background: rgba(255, 255, 255, .94); /* 半透明背板：画布隐约可见=「盖着」而非「消失」 */
+    border-left: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding-top: calc(16px + env(safe-area-inset-top, 0px));    /* 刘海让位 */
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); /* 手势条让位 */
+  }
+  /* 满屏面板的左缘即屏缘：拉手停靠位改从左缘计（12px 屏缘余量 + 36px 拉手宽，
+     避开 iOS 左缘返回手势区；fine 指针窄窗拉手 26px 宽同样落在此位） */
+  #export-dock-root .exdock-tab.is-parked { right: calc(100vw - 48px); }
+}
+
+/* ---------- 触屏热区（pointer: coarse 只命中触屏，桌面零变化） ---------- */
+@media (pointer: coarse) {
+  /* 拉手 26px 宽太窄且贴死屏缘（iOS 边缘返回手势区）→ 加宽 36px、离缘 12px；
+     不再贴平后补回右侧描边，恢复整钮圆角 */
+  #export-dock-root .exdock-tab {
+    width: 36px;
+    right: 12px;
+    border-right: 2px solid var(--line);
+    border-radius: 14px;
+  }
+  /* × 钮 30px → 44px 热区（视觉 30px 不变；面板头部独居无邻钮，44 不重叠） */
+  #export-dock-root .exdock-close { position: relative; }
+  #export-dock-root .exdock-close::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
