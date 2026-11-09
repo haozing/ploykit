@@ -201,6 +201,49 @@ body.asset-dragging,
 body.asset-dragging * { cursor: grabbing !important; }
 
 /* ============================================================
+   连放放置态（【P2.2 tap-to-place】2026-11-09，触屏专属）
+   ------------------------------------------------------------
+   点卡进入连放后该卡挂 .is-placing：橙色描边高亮 + box-shadow
+   脉冲呼吸（box-shadow 不占布局、不与 hover 的 transform/rotate
+   动效抢属性）；prefers-reduced-motion 下只留静态高亮。placeMode
+   真源在 main.ts，panel.ts setPlacing 直刷类名，本文件只管长相。
+   ============================================================ */
+#panel .asset-card.is-placing {
+  border-color: var(--accent);
+  border-bottom-color: var(--accent-deep);
+  background: var(--accent-soft);
+  animation: placing-pulse 1.2s ease-in-out infinite;
+}
+/* 放置中的贴纸保持微抬（与 hover 上浮同款，视觉上"这张卡已握在手里"） */
+#panel .asset-card.is-placing img {
+  transform: translateY(-3px) scale(1.03);
+}
+#panel .asset-card.is-placing span { color: var(--ink); }
+@keyframes placing-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 152, 56, .45); }
+  50%      { box-shadow: 0 0 0 7px rgba(255, 152, 56, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #panel .asset-card.is-placing { animation: none; }
+}
+
+/* 连放模式提示条：panel 顶部轻提示（panel.ts 动态 prepend，默认隐藏；
+   st-notify 已删、notify 只落 console——连放需要可见反馈，此条自管显隐） */
+#panel .place-hint {
+  display: none;
+  flex: none;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 2px dashed var(--accent);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+#panel .place-hint.on { display: block; }
+
+/* ============================================================
    四角按钮 DOM 覆盖层（2026-11-08 无框交互 v3：canvas→DOM）
    ------------------------------------------------------------
    按钮搬出 canvas 的原因：真 SVG 浏览器原生渲染（设备像素锐利，

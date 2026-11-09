@@ -59,6 +59,17 @@
  *    dblclick 防重——桌面鼠标路径零变化；
  *  - 超采样量化两档 + backing 面积预算（旧 min(zoomK,2) 连续浮点，1<zoom<2
  *    区间逐滚轮事件重设 canvas.width + 重建 shellBlitCache）。
+ *
+ * 【2026-11-09 触屏 P2.2 tap-to-place 连放】（触屏专属，桌面鼠标零变化）：
+ *  - 触屏卡片 click 不落件 → 进/切/退连放放置态（placeMode 真源在壳，panel
+ *    经 onCardTap 上报意图、经 panel.setPlacing 收高亮直刷；首次进入不落件）；
+ *  - 放置态下画布 touch tap（单指波次 up 且 down→up 位移 ≤ 8px、非 panDrag）
+ *    = 落一件 placeMode 资产（addItemAt 同链路，落点=tap 设计坐标），落件后
+ *    保持放置态连放；拖既有物品照常（超阈值=拖拽不落件）；双 tap 语义
+ *    （空白随机新增/物品归零）在放置态禁用，并短路 Chromium 对连放双 tap 的
+ *    合成 dblclick（防串台成随机件）；
+ *  - pinch 会话 / pointercancel / panDrag / applyProject → 退出放置态（防状态
+ *    串台）；undo 不退出；再点同卡退出。
  */
 import {
   applyH,
@@ -119,6 +130,7 @@ import {
 } from './touch-gestures';
 import { createOverlayButtons } from './overlay-buttons';
 import { actionsAnchorOf, createOverlayActions } from './overlay-actions';
+import { playStickerPop } from './sounds';
 import { createPanel, type PanelAsset, type PanelHandle } from './panel';
 import { getSpriteAspect, initSprites, texturesReady } from './textures';
 import {
@@ -465,6 +477,14 @@ export function createEditor(
   let panY = 0;
   /** pan 手势在途（中键/空格拖拽；非 null 时指针事件不进引擎管线） */
   let panDrag: { lastX: number; lastY: number } | null = null;
+  /* ---- 【2026-11-09 P2.2 tap-to-place 连放放置态】真源在壳（面板只发意图）：
+   *  placeMode 非 null = 连放中（该资产在画布 touch tap 处连落）；null = 常规态。
+   *  进入/切换：触屏卡片 click（panel.onCardTap 上报）；退出通道：再点同卡 /
+   *  pinch 会话 / pointercancel / panDrag / applyProject（undo 不退出）。 */
+  let placeMode: string | null = null;
+  /** 连放 tap 判定的 down 位（client 域）：up 时位移 ≤ PLACE_TAP_DIST_PX 才算
+   *  tap=落件，超过=拖拽（拖既有物品照常提交，不落新件）。一次性消费。 */
+  let tapDown: { id: number; x: number; y: number } | null = null;
   /** 空格按住（pan 修饰键；keydown/keyup 维护，输入框焦点时忽略） */
   let spaceDown = false;
   /** 当前物理超采样档（applyViewport 按 zoom 量化维护 1|2；renderFrame 乘进 dpr） */
@@ -521,6 +541,8 @@ export function createEditor(
     // billboard clamp 画布内 / decal hitTestFace 定面+clamp 都在里面，
     // 且走管线提交（undo 可撤销），面板拖放不进画布手势状态机
     onAddAssetAt: addItemAt,
+    // 触屏卡片点击进/切/退连放放置态（【P2.2】）：桌面鼠标 click 仍走 onAddAsset
+    onCardTap: onCardTap,
     onLayerRequest: onSetZBias,
     onFlipRequest: onFlip,
     onDelete: () => onDelete(),
@@ -1952,6 +1974,11 @@ export function createEditor(
     // 触屏 move，按钮手势会冻在起始 pending 直到悬挂（铁律：会话=纯视图操作）。
     // touch 在工厂尾部才武装，但本回调只由按钮事件触发（createEditor 返回后），无 TDZ。
     if (touch.isLatched()) return;
+    // 【P2.2 连放】放置态四角钮让位（与 pinch latch 同款先例）：连放落件自动
+    // 选中 → 四角钮贴着刚落的件出现，紧随其后的连放 tap 极易撞上腿/旋钮——
+    // 放置态点钮一律无操作（不步进不缩放，该击交还画布 tap 判定自然落空），
+    // 防"连放两连点误触成缩放/旋转"。
+    if (placeMode !== null) return;
     if (store.modifiers.shift) return; // Shift=多选累积语义，按钮不参与（§5.4）
     const id = handleTargetId();
     if (id === null) return;
@@ -2645,6 +2672,32 @@ export function createEditor(
     addRandomItemAt(p);
   }
 
+  /* ==================== 连放放置态（【P2.2 tap-to-place】，触屏专属） ====================
+   * 状态机：null → 点卡 A（触屏 click）→ A（进入，不落件等画布 tap）；A → 点卡
+   * B → B（切换）；A → 再点 A → null（退出）。落件在画布 touch tap 分支（见
+   * 事件绑定区 maybeTapPlace）；退出通道另有 pinch 会话 / pointercancel /
+   * panDrag / applyProject（防状态串台）；undo 不退出。面板高亮经 setPlacing
+   * 直刷，本壳是唯一真源。 */
+
+  /** 触屏卡片点击意图（panel.onCardTap）：同卡再点=退出，异卡=进入/切换 */
+  function onCardTap(assetId: string): void {
+    if (placeMode === assetId) {
+      exitPlaceMode();
+      return;
+    }
+    placeMode = assetId;
+    panel.setPlacing(assetId);
+    panel.notify('连放模式：点画布连续放置，再点卡片取消');
+  }
+
+  /** 退出连放放置态（幂等）：清壳态 + 面板高亮/提示条跟随熄灭 */
+  function exitPlaceMode(): void {
+    if (placeMode === null) return;
+    placeMode = null;
+    tapDown = null; // 在途 tap 判定一并作废（退出后 tap 恢复常规语义）
+    panel.setPlacing(null);
+  }
+
   /* ==================== 物品库新增 ==================== */
 
   /** 面板物品库点击：在最近指针位置（或面中心）新增该类物品 */
@@ -2830,6 +2883,9 @@ export function createEditor(
       void initSprites(next.assets.map((a) => ({ id: a.assetId, src: a.src })));
       // 货架卡片热切换重建（panel.ts 契约：setAssets 全量替换卡组，与启动
       // opts.assets 同一条卡片生成路径；缩略图烘焙链挂上上方 initSprites 新批）
+      // 【P2.2】跨项目切换退出连放放置态（旧项目的 placeMode 资产未必还在新
+      // 货架；setPlacing(null) 先熄旧卡高亮/提示条，setAssets 随后重建卡组）
+      exitPlaceMode();
       panel.setAssets(toPanelAssets(next.assets));
       /* 【裁边校正】textures.ts 加载期已把每张 sprite 裁到内容 bbox（用户反馈
        * "图片边太大"），裁后实测宽高比存 getSpriteAspect——落定后对场景中
@@ -2895,6 +2951,9 @@ export function createEditor(
   /** 自实现双 tap 触发后的合成 dblclick 短路窗（performance.now() 时戳）：
    *  Chromium 对触屏双 tap 仍会补发 dblclick——不短路会双触发 onDoubleClick */
   let suppressDblclickUntil = 0;
+  /** 连放 tap 判定位移窗（【P2.2】CSS px）：down→up 位移 ≤ 此值算"轻点落件"，
+   *  超过=拖拽/平移不落件（放置态下拖既有物品照常，up 分支先收尾拖拽再判 tap） */
+  const PLACE_TAP_DIST_PX = 8;
 
   /** 双指进场时收尾在途单指会话（审计定稿语义，onSessionStart 钩子）：
    *  - 物品拖拽：有位移=就地提交（onPointerUp 内 dragChangedScene 裁决，正常
@@ -2948,10 +3007,30 @@ export function createEditor(
     }
   }
 
+  /** 连放放置态的画布 tap 落件（【P2.2】）：单指 up 且 down→up 位移 ≤ 阈值 =
+   *  落一件 placeMode 资产（addItemAt 同链路：clamp/定面/管线提交/undo 全在
+   *  内），落点=tap 设计坐标；落件后保持放置态继续连放。非放置态回落双 tap
+   *  判定（桌面零变化）。放置态禁双 tap 语义：空白随机新增/物品归零都让位
+   *  连放（tap 即落件，双 tap=连放两件），合成 dblclick 由监听器内 placeMode
+   *  守卫另行短路（见下方 dblclick 接线）。 */
+  function maybeTapPlace(e: PointerEvent): void {
+    const down = tapDown;
+    tapDown = null; // 一次性消费：判定不跨波次残留
+    if (placeMode === null) {
+      maybeDoubleTap(e); // 常规态：原双 tap 判定照旧（零变化）
+      return;
+    }
+    if (down === null || e.pointerId !== down.id) return; // 非 tap 波次（pan 等）
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > PLACE_TAP_DIST_PX) return; // 拖拽不落件
+    playStickerPop(); // 贴纸"啵～"（内部全 try/catch，与面板点击/拖放落件同款）
+    addItemAt(placeMode, toDesign(e));
+  }
+
   /** 双指追踪器（只认 touch 指针；鼠标路径零感知） */
   const touch = createTouchTracker({
     onSessionStart: () => {
       finalizeSingleTouchSession();
+      exitPlaceMode(); // 【P2.2】pinch=纯视图会话：连放退出（防状态串台，规格定稿）
       // 【2026-11-09 P1 浮动工具条】pinch 会话即隐（不等下一渲染帧——双指
       // 起手立刻让位；会话期 actionsAnchor 的 isLatched 守卫兜住后续帧）
       overlayActions.update(null);
@@ -2981,6 +3060,8 @@ export function createEditor(
     // 保证拖出画布仍连续收 move/up；pan 期间不进引擎管线（拖的是视图不是物品）。
     if (e.button === 1 || (spaceDown && e.button === 0)) {
       e.preventDefault();
+      if (e.pointerType === 'touch') tapDown = null; // pan 非 tap：清连放判定
+      exitPlaceMode(); // 【P2.2】panDrag → 退出放置态（防状态串台，规格定稿）
       panDrag = { lastX: e.clientX, lastY: e.clientY };
       try {
         canvas.setPointerCapture(e.pointerId);
@@ -2991,6 +3072,11 @@ export function createEditor(
       return;
     }
     pendingMove = null; // 丢弃挂起旧 move（位置≈down 点，先 down 后处理避免回退）
+    if (e.pointerType === 'touch') {
+      // 【P2.2】记 down 位：up 时位移 ≤ 阈值才算 tap=连放落件（拖既有物品
+      // 超阈值=拖拽不落件，见 pointerup 接线 maybeTapPlace）
+      tapDown = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    }
     onPointerDown(toDesign(e), readModifiers(e));
     /* 【2026-11-09 触屏 P0】进入物品拖拽/选中路径（state=Dragging）时显式
      * capture：拖出画布 move/up 不断流（触屏本有隐式捕获，显式补一道防边
@@ -3032,7 +3118,9 @@ export function createEditor(
       if (r !== 'single-end') return; // 双指会话在途/收尾：不进单指管线
       pendingMove = null; // 松手即终态：挂起 move 作废
       onPointerUp(toDesign(e), readModifiers(e));
-      maybeDoubleTap(e); // 双 tap 判定在正常 up 之后（同桌面"两次完整点击+dblclick"时序）
+      // 【P2.2】连放 tap 落件 / 双 tap 判定（放置态优先落件，常规态回落双 tap；
+      // 判定在正常 up 之后，同桌面"两次完整点击+dblclick"时序）
+      maybeTapPlace(e);
       return;
     }
     if (panDrag !== null) {
@@ -3075,6 +3163,8 @@ export function createEditor(
     if (e.pointerType === 'touch') {
       touch.cancelAll(); // 双指会话全会话清（曾开会话则发 onSessionEnd）
       lastTap = null;
+      tapDown = null;
+      exitPlaceMode(); // 【P2.2】中断=状态串台风险：退出连放（规格定稿）
     }
     pendingMove = null;
     if (panDrag !== null) {
@@ -3100,6 +3190,9 @@ export function createEditor(
     // 判定）；Chromium 对双 tap 仍合成 dblclick——自实现触发后的短窗内短路，
     // 防 onDoubleClick 双触发。桌面鼠标不经过此窗（零回归）。
     if (performance.now() < suppressDblclickUntil) return;
+    // 【P2.2】放置态禁双击语义（规格定稿：连放优先）：连放两次快速 tap 属正常
+    // 连放两件，Chromium 补发的合成 dblclick 不得串台成"空白随机新增/归零"
+    if (placeMode !== null) return;
     onDoubleClick(toDesign(e));
   });
   // ↩/↪ 立体圆钮（【P0 修复 2026-11-06 审计发现】原误挂在 restoreScene 内——

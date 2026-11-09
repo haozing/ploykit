@@ -14,6 +14,11 @@
  * CSS 零滤镜）；拖拽幽灵同源（优先烘焙版，未烘好退原图）。×N 角标由
  * updateCounts 直调驱动（ls-sticker-count 全局事件桥随计划 §5"事件总线改
  * 直接回调"退役）。
+ * 【2026-11-09 P2.2 连放放置态（tap-to-place，触屏专属）】触屏卡片点击不再
+ * 立即落件：改发 cb.onCardTap 意图（进/切/退放置态由 main 裁决，placeMode
+ * 真源在壳），落件挪到画布 touch tap（连点连放）。面板只收 handle.setPlacing
+ * 直刷 .is-placing 高亮 + 顶部提示条显隐。桌面鼠标/键盘 click 照旧立即落件
+ * （零变化）；卡片拖入画布通道原样保留（suppressClick 协作不变）。
  */
 import type { Vec2 } from './constraints';
 import { cuteIcon, type CuteIconName } from './cute-icons';
@@ -28,6 +33,10 @@ export interface PanelCallbacks {
   /** 物品库拖入画布（2026-11-06）：p=落手点 design 坐标（纯数据，面板只做
    *  letterbox 逆变换；main 实现为 addItemAt——clamp/定面/管线提交/undo 全在那边） */
   onAddAssetAt(assetId: string, p: Vec2): void;
+  /** 触屏卡片点击（【P2.2 连放】）：不落件，改发"进/切/退放置态"意图——同卡
+   *  再点=退出、异卡=切换，main 裁决后经 handle.setPlacing 回刷高亮；落件由
+   *  画布 touch tap 完成（桌面鼠标/键盘 click 不走此路，照旧 onAddAsset） */
+  onCardTap(assetId: string): void;
   /** 层级一键置顶/置底（单选物品；zBias ±64） */
   onLayerRequest(back: boolean): void;
   /** 「⇋ 翻转」（【K 2026-11-05 镜像翻转】：单选 billboard flipX 取反，main 裁决） */
@@ -62,6 +71,11 @@ export interface PanelHandle {
   /** 用量角标直刷（取代 ls-sticker-count 全局事件桥）：counts 为全量分件计数，
    *  面板只点亮自己卡上的 id。 */
   updateCounts(counts: Record<string, number>): void;
+  /** 连放放置态高亮直刷（【P2.2】）：assetId 卡挂 .is-placing（描边高亮+脉冲）
+   *  并点亮顶部提示条；null=退出（清高亮、藏提示）。placeMode 真源在 main，
+   *  面板无状态只渲染——退出通道（pinch/cancel/panDrag/applyProject）都在
+   *  main 侧，由它统一通知。 */
+  setPlacing(assetId: string | null): void;
 }
 
 /** 创建面板并绑定 DOM（index.html 中的静态骨架在此填充动态内容） */
@@ -98,6 +112,22 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
 
   // 用量角标（2026-11-06）：assetId → 卡上 <b.asset-count>，updateCounts 直调驱动
   const countBadges = new Map<string, HTMLElement>();
+  // 连放放置态（【P2.2】）：assetId → 卡片元素，setPlacing 直刷 .is-placing 用；
+  // 顶部提示条由面板自建（st-notify 已删、notify 只落 console——连放需要可见
+  // 反馈；本元素面板自管，不碰 React 骨架，main 经 setPlacing 驱动显隐）
+  const cards = new Map<string, HTMLButtonElement>();
+  const placeHint = document.createElement('div');
+  placeHint.className = 'place-hint';
+  placeHint.textContent = '连放模式：点画布连续放置，再点卡片取消';
+  document.getElementById('panel')?.prepend(placeHint);
+  let placingId: string | null = null;
+  /** 放置态直刷：清旧卡高亮 → 挂新卡高亮 → 提示条显隐（幂等可重入） */
+  const applyPlacing = (assetId: string | null): void => {
+    if (placingId !== null) cards.get(placingId)?.classList.remove('is-placing');
+    placingId = assetId;
+    if (assetId !== null) cards.get(assetId)?.classList.add('is-placing');
+    placeHint.classList.toggle('on', assetId !== null);
+  };
   // 已烘焙缩略图登记：assetId → dataURL（getThumbUrl 成功后写入）——拖拽幽灵
   // 与卡片同源取图：优先烘焙版（白边常驻），未烘好退回素材原图
   const thumbUrls = new Map<string, string>();
@@ -112,6 +142,8 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
     assetGrid.replaceChildren();
     countBadges.clear();
     thumbUrls.clear();
+    cards.clear();
+    placingId = null; // 卡组重建=放置态高亮自然清零（main 在 applyProject 侧同帧退出 placeMode）
     for (const asset of assets) {
       const card = document.createElement('button');
       card.type = 'button';
@@ -127,6 +159,7 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
       count.className = 'asset-count';
       card.append(img, label, count);
       countBadges.set(asset.assetId, count);
+      cards.set(asset.assetId, card);
       wireAssetCard(card, asset, cb, () => thumbUrls.get(asset.assetId));
       assetGrid.appendChild(card);
       // 缩略图换装：先等 texturesReady（全部 sprite 落定）再烘——getThumbUrl 对
@@ -180,6 +213,9 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
         badge.classList.toggle('on', n > 0); // 0 张不显示
       }
     },
+    setPlacing(assetId) {
+      applyPlacing(assetId);
+    },
   };
 }
 
@@ -228,6 +264,9 @@ function wireAssetCard(
   let activePointerId: number | null = null; // 本会话指针（多点触控首指优先）
   let startX = 0;
   let startY = 0;
+  /** 本会话指针类型（【P2.2】click 事件无 pointerType 字段，从同会话
+   *  pointerdown 带过来；初值 mouse=键盘触发 click（无指针会话）走桌面语义 */
+  let lastPointerType = 'mouse';
   let dragging = false; // 是否已过阈值进入拖拽态
   let suppressClick = false; // 刚拖拽过→吞掉 up 后派发的 click
   let ghost: HTMLDivElement | null = null; // 幽灵预览（结束幂等移除，防泄漏）
@@ -247,6 +286,7 @@ function wireAssetCard(
   card.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0) return; // 仅主指针主键（触屏/笔 button=0）
     activePointerId = e.pointerId;
+    lastPointerType = e.pointerType; // 【P2.2】记录指针类型，click 时分流触屏
     startX = e.clientX;
     startY = e.clientY;
     suppressClick = false; // 每个 gesture 重判（上次 pointercancel 不残留吞点击）
@@ -310,6 +350,14 @@ function wireAssetCard(
       suppressClick = false; // 刚拖拽过：吞掉本次 click（只吞一次）
       return;
     }
+    // 【P2.2 连放】触屏卡片点击不落件：改走放置态意图（进/切/退由 main 裁决，
+    // 落件挪到画布 touch tap 连放）。与拖拽通道协作不变：拖拽过的会话已被上面
+    // suppressClick 吞掉，只有纯按击（位移 < DRAG_THRESHOLD_PX）才到这里。
+    if (lastPointerType === 'touch') {
+      cb.onCardTap(asset.assetId);
+      return;
+    }
+    // 桌面鼠标/键盘 click 照旧：点卡即落一件于最近指针位（零变化）
     // 贴纸"啵～"：先响后贴（playStickerPop 内部全 try/catch，失败不影响交互）
     playStickerPop();
     cb.onAddAsset(asset.assetId);
