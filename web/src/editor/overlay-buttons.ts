@@ -12,7 +12,8 @@
  * resize() 时经 setView 注入；每帧经 update 摆位（跟手不跳变）。
  * 事件语义：pointerdown 只发 onAction 意图（scale-l/r=腿缩放、rot-ccw/cw=
  * 步进旋转），不捕获指针——后续 move/up 仍由 canvas 接管（手势期间壳经
- * setPassive 关掉本层 pointer-events，防止按钮截流指针）。
+ * setPassive 关掉本层 pointer-events，防止按钮截流指针）。触屏指针的浏览器
+ * 隐式捕获在 pointerdown 内即时释放（见下），保证 move/up 能回流 canvas。
  */
 import { cuteIcon } from './cute-icons';
 import type { OverlayButton, OverlayLayout } from './renderer';
@@ -60,6 +61,16 @@ export function createOverlayButtons(
       // 不捕获指针：手势的 move/up 仍走 canvas 事件流（setPassive 配合让路）
       e.preventDefault();
       e.stopPropagation();
+      /* 【2026-11-09 触屏 P0】释放触屏隐式捕获：浏览器对 touch 指针默认隐式
+       * capture 到按下目标（pointer events 规范 direct manipulation）——move/up
+       * 被困在按钮上，canvas 手势零效果（触屏审计实测坐实）。释放后事件按
+       * 命中回流：手势期 setPassive 已关本层 pointer-events，命中即 canvas，
+       * 手势 move/up 回到画布事件流。桌面鼠标无隐式捕获，零变化。 */
+      if (e.pointerType === 'touch' && e.target instanceof Element) {
+        if (e.target.hasPointerCapture(e.pointerId)) {
+          e.target.releasePointerCapture(e.pointerId);
+        }
+      }
       onAction(kind);
     });
     btns.set(kind, b);

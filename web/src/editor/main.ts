@@ -47,6 +47,18 @@
  *    normalizeProject → applyProject（与 ?project= 启动完全同链路）。
  * 存储与抽屉都是 best-effort 增强，绝不阻断编辑：IDB 不可用 → storageDisabled
  * 置位降级为仅内存；抽屉挂载失败 → no-op handle（exportPanel 同款守卫）。
+ *
+ * 【2026-11-09 触屏 P0·事件/手势层】（审计定稿；纯逻辑在 touch-gestures.ts，
+ * 事件接线见文件尾「事件绑定」区）：
+ *  - canvas 补 pointercancel 监听：中断=松手（收尾在途拖拽/手势防悬挂毒化）；
+ *  - 触屏物品拖拽/选中 setPointerCapture：拖出画布不断流，pointerleave 的
+ *    "提交"语义在触屏由 capture+pointerup 取代；
+ *  - 双指 pinch-pan 只操作视图（zoomK/panX/panY），零引擎感知（铁律）；
+ *    单指→双指先进会话（在途单指会话先收尾），一指抬起不回单指态；
+ *  - 触屏双 tap 自实现（onDoubleClick 同一入口），并短路 Chromium 合成
+ *    dblclick 防重——桌面鼠标路径零变化；
+ *  - 超采样量化两档 + backing 面积预算（旧 min(zoomK,2) 连续浮点，1<zoom<2
+ *    区间逐滚轮事件重设 canvas.width + 重建 shellBlitCache）。
  */
 import {
   applyH,
@@ -99,6 +111,11 @@ import {
 import { buildStickerExportBundle, downloadBytes, renderProductSheetPreview, type CatalogLookup } from './export';
 import { createExportDock, type ExportDockHandle } from './exportPanel';
 import { eventToDesign, makeFrame, readModifiers, type Modifiers } from './input';
+import {
+  createTouchTracker,
+  isDoubleTap,
+  quantizeSupersample,
+} from './touch-gestures';
 import { createOverlayButtons } from './overlay-buttons';
 import { createPanel, type PanelAsset, type PanelHandle } from './panel';
 import { getSpriteAspect, initSprites, texturesReady } from './textures';
@@ -414,8 +431,9 @@ export function createEditor(
   /* ---- 【2026-11-09 滚轮缩放】用户视口态：zoom 倍率 + 相对 fit 基底的像素
    * 平移。ViewTransform 是渲染/输入/覆盖层三侧唯一视图真源（renderer.ts 头
    * 注）——zoom 只改 view 值，引擎/场景/吸附零感知，指针逆变换自动精确。
-   * 画布元素 CSS 尺寸恒为 fit（不溢出 #stage），物理缓冲按 min(zoom,2) 超采样
-   * 保清晰（applyViewport）。pan 输入：中键拖拽 / 空格+左键拖拽；重置：0。 */
+ * 画布元素 CSS 尺寸恒为 fit（不溢出 #stage），物理缓冲按两档超采样 + 面积
+ * 预算保清晰（applyViewport）。pan 输入：中键拖拽 / 空格+左键拖拽 / 触屏
+ * 双指 pinch-pan（touch-gestures.ts）；重置：0。 */
   let zoomK = 1;
   let panX = 0;
   let panY = 0;
@@ -423,8 +441,11 @@ export function createEditor(
   let panDrag: { lastX: number; lastY: number } | null = null;
   /** 空格按住（pan 修饰键；keydown/keyup 维护，输入框焦点时忽略） */
   let spaceDown = false;
-  /** 当前物理超采样系数（applyViewport 按 zoom 维护；renderFrame 乘进 dpr） */
+  /** 当前物理超采样档（applyViewport 按 zoom 量化维护 1|2；renderFrame 乘进 dpr） */
   let supersample = 1;
+  /** 渲染用等效 dpr（backing 面积预算裁剪后 ≤ dprScale；applyViewport 维护，
+   *  renderFrame 消费——面积超限时以缩小 dpr 换存活，见 quantizeSupersample） */
+  let renderDpr = 1;
   /** #stage 矩形缓存（overlay 摆位换算用；resize 刷新——stage 位置不随 zoom 变） */
   let stageRect: DOMRect | null = null;
   /** 导出倍率（设计画布 1280×720 → 输出 ×N；真源在壳，exportPanel 经
@@ -1326,17 +1347,20 @@ export function createEditor(
     return computeView(canvas.clientWidth, canvas.clientHeight);
   }
 
-  /** 【2026-11-09 滚轮缩放】应用用户视口：基底 × zoom/pan → view；物理缓冲
-   *  按 min(zoom, 2) 超采样（zoom>1 区间像素密度跟随到 2× 封顶——位图贴纸
-   *  源分辨率有限，更高超采样无细节可捞，徒增缓冲内存）；ss 档位不变时不动
-   *  canvas.width（每次重设都清缓冲重分配，pan 拖拽逐帧重设是纯浪费）。 */
+  /** 【2026-11-09 滚轮缩放→触屏 P0】应用用户视口：基底 × zoom/pan → view；
+   * 物理缓冲按**两档量化**超采样（zoom>1.25 → 2 档，位图贴纸源分辨率有限，
+   * 更高超采样无细节可捞）+ backing 面积预算（quantizeSupersample：iOS 单
+   * canvas 16.77M 上限保护，超限降 ss 再降等效 dpr）。档位/等效 dpr 不变时
+   * 不动 canvas.width（每次重设都清缓冲重分配 + renderer shellBlitCache
+   * 重建——旧 min(zoomK,2) 连续浮点在 1<zoom<2 区间逐滚轮事件重设，纯浪费）。 */
   function applyViewport(): void {
     view = composeZoomView(fitBase(), zoomK, panX, panY);
-    const ss = Math.min(zoomK, 2);
-    if (ss !== supersample) {
-      supersample = ss;
-      canvas.width = Math.round(canvas.clientWidth * dprScale * ss);
-      canvas.height = Math.round(canvas.clientHeight * dprScale * ss);
+    const q = quantizeSupersample(zoomK, canvas.clientWidth, canvas.clientHeight, dprScale);
+    if (q.ss !== supersample || q.dpr !== renderDpr) {
+      supersample = q.ss;
+      renderDpr = q.dpr;
+      canvas.width = Math.round(canvas.clientWidth * renderDpr * supersample);
+      canvas.height = Math.round(canvas.clientHeight * renderDpr * supersample);
     }
     renderFrame();
   }
@@ -1425,9 +1449,10 @@ export function createEditor(
     };
     // A：guides 直接取引擎 RenderPacket.guides（§4.4 两遍法第二遍产物透传），
     // 壳不再画"十字示意"——渲染器按 align/gap/static/grid 四式分画。
-    // 【2026-11-09 滚轮缩放】dpr 乘超采样档（物理缓冲 = CSS × dpr × ss，
-    // setTransform 同倍率——zoom>1 区间像素密度跟随到 2× 封顶）。
-    drawFrame(ctx2d, store.lastRender, store.faces, store.scene, extras, view, dprScale * supersample);
+    // 【2026-11-09 滚轮缩放→触屏 P0】dpr 乘超采样档（物理缓冲 = CSS × dpr ×
+    // ss，setTransform 同倍率）。dpr 用面积预算裁剪后的等效值 renderDpr（见
+    // applyViewport / quantizeSupersample），保证与缓冲尺寸严格同倍率。
+    drawFrame(ctx2d, store.lastRender, store.faces, store.scene, extras, view, renderDpr * supersample);
     // 【2026-11-09 滚轮缩放】四角按钮 DOM 层的视图映射每帧跟手（原只在 resize
     // 设一次——zoom/pan 后 view.offset/scale 已变，按钮会脱离物品）：摆位 =
     // 画布左上角在 #stage 内偏移 + 当前 view（rect 均为 resize 缓存，零布局读）。
@@ -1843,6 +1868,10 @@ export function createEditor(
   /** DOM 按钮 pointerdown 意图回调（overlay-buttons.ts onAction）： */
   function onOverlayAction(kind: OverlayButton['kind']): void {
     if (store.state !== 'Idle' || store.gesture !== null) return;
+    // 【2026-11-09 触屏 P0】双指会话期（pinch latch）不新手势：会话吞掉一切
+    // 触屏 move，按钮手势会冻在起始 pending 直到悬挂（铁律：会话=纯视图操作）。
+    // touch 在工厂尾部才武装，但本回调只由按钮事件触发（createEditor 返回后），无 TDZ。
+    if (touch.isLatched()) return;
     if (store.modifiers.shift) return; // Shift=多选累积语义，按钮不参与（§5.4）
     const id = handleTargetId();
     if (id === null) return;
@@ -2761,7 +2790,98 @@ export function createEditor(
     return eventToDesign(e, canvasRect ?? canvas.getBoundingClientRect(), view);
   }
 
+  /* ==================== 触屏手势接线（【2026-11-09 触屏 P0】，纯逻辑 touch-gestures.ts） ====================
+   * 状态/数学全在 touch-gestures.ts（单测覆盖），这里只做 DOM 接线：
+   *  - 双指追踪器：canvas 的 touch 指针 down/move/up 先经其仲裁；
+   *  - pinch 视口 rAF 合帧（schedulePointerMove 同模式：事件只存末值——数学
+   *    无状态逐帧从会话基线直算，末值即终值）；
+   *  - 双 tap 自实现：pointerup 判定后调 onDoubleClick 同一入口。 */
+
+  /** 双指会话的待应用视口（rAF 合帧存末值；会话结束即作废） */
+  let pendingPinch: { zoom: number; panX: number; panY: number } | null = null;
+  let pinchRafPending = false;
+  /** 双 tap 判定的上次 up（client 域；null=无候选——消费后清空防三连击串味） */
+  let lastTap: { t: number; x: number; y: number } | null = null;
+  /** 自实现双 tap 触发后的合成 dblclick 短路窗（performance.now() 时戳）：
+   *  Chromium 对触屏双 tap 仍会补发 dblclick——不短路会双触发 onDoubleClick */
+  let suppressDblclickUntil = 0;
+
+  /** 双指进场时收尾在途单指会话（审计定稿语义，onSessionStart 钩子）：
+   *  - 物品拖拽：有位移=就地提交（onPointerUp 内 dragChangedScene 裁决，正常
+   *    up 语义；无位移=纯点击不入 undo 栈）；
+   *  - 四角手势：提交 pending（pointerleave"等同松手"既有语义类推）；
+   *  - panDrag：清。收尾幂等（会话重开时通常无事可做）。 */
+  function finalizeSingleTouchSession(): void {
+    pendingMove = null; // 丢弃挂起的单指 move（会话已被双指取代）
+    if (store.gesture !== null || store.state !== 'Idle') {
+      onPointerUp(store.lastPointer, store.modifiers);
+    }
+    if (panDrag !== null) {
+      panDrag = null;
+      canvas.style.cursor = spaceDown ? 'grab' : '';
+    }
+  }
+
+  /** pinch 视口 rAF 合帧应用（每帧至多一次 applyViewport；双指期间零引擎管线） */
+  function schedulePinchApply(): void {
+    if (pinchRafPending) return;
+    pinchRafPending = true;
+    requestAnimationFrame(() => {
+      pinchRafPending = false;
+      const v = pendingPinch;
+      pendingPinch = null;
+      if (v === null) return; // 会话已清（onSessionEnd 丢弃）
+      zoomK = v.zoom;
+      panX = v.panX;
+      panY = v.panY;
+      applyViewport(); // 视图合成开销极小，同步直渲（不入引擎 rAF 管线）
+    });
+  }
+
+  /** 事件坐标 → 画布 CSS 域（pinch 锚定数学的坐标域，同 wheel/zoomAnchorPan；
+   *  rect 缓存同 toDesign） */
+  function toCanvasCss(e: MouseEvent): { x: number; y: number } {
+    const rect = canvasRect ?? canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  /** 触屏双 tap：与上次 up 间隔 ≤300ms 且位移 ≤40px → onDoubleClick 同一入口
+   *  （桌面鼠标仍走原生 dblclick，两路互斥：本函数只在 touch pointerup 调用）。 */
+  function maybeDoubleTap(e: PointerEvent): void {
+    const now = performance.now();
+    if (lastTap !== null && isDoubleTap(lastTap, now, e.clientX, e.clientY)) {
+      lastTap = null; // 消费掉：防第三击与第二次 up 再凑一对
+      suppressDblclickUntil = now + 500; // 短路紧随其后的合成 dblclick（防重）
+      onDoubleClick(toDesign(e));
+    } else {
+      lastTap = { t: now, x: e.clientX, y: e.clientY };
+    }
+  }
+
+  /** 双指追踪器（只认 touch 指针；鼠标路径零感知） */
+  const touch = createTouchTracker({
+    onSessionStart: finalizeSingleTouchSession,
+    onSessionEnd: () => {
+      pendingPinch = null; // 会话已终：丢弃未应用视口（视图停在最后一帧）
+      lastTap = null; // pinch 波次不参与双 tap 判定
+    },
+    onViewport: (v) => {
+      pendingPinch = v;
+      schedulePinchApply();
+    },
+  }, () => ({ fit: fitBase(), view, zoom: zoomK }));
+
   canvas.addEventListener('pointerdown', (e) => {
+    // 【2026-11-09 触屏 P0】触屏指针先进双指追踪器仲裁（鼠标零变化）：
+    //  - 凑满两指（pinch-start）：onSessionStart 已同步收尾在途单指会话，本
+    //    down 不进单指管线（第二指落在物品上也不抢拖拽）；
+    //  - 会话期多余指（ignored）：同样吞掉。
+    if (e.pointerType === 'touch') {
+      const r = touch.down(e.pointerId, toCanvasCss(e));
+      if (r !== 'single') return;
+      // 四角钮手势在途（他指在钮上起手）：不抢管线（桌面单指针不可达此分支）
+      if (store.gesture !== null) return;
+    }
     // 【2026-11-09 滚轮缩放】pan 手势优先拦截（中键 / 空格+左键）：setPointerCapture
     // 保证拖出画布仍连续收 move/up；pan 期间不进引擎管线（拖的是视图不是物品）。
     if (e.button === 1 || (spaceDown && e.button === 0)) {
@@ -2777,8 +2897,23 @@ export function createEditor(
     }
     pendingMove = null; // 丢弃挂起旧 move（位置≈down 点，先 down 后处理避免回退）
     onPointerDown(toDesign(e), readModifiers(e));
+    /* 【2026-11-09 触屏 P0】进入物品拖拽/选中路径（state=Dragging）时显式
+     * capture：拖出画布 move/up 不断流（触屏本有隐式捕获，显式补一道防边
+     * 缘）；pointerleave 的"提交"语义在触屏由 capture+pointerup 取代——capture
+     * 期间 leave 不派发，up 必达 canvas。空白点击（未入拖拽）不捕获，行为如旧。 */
+    if (e.pointerType === 'touch' && store.state === 'Dragging') {
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        /* 旧浏览器兜底：隐式捕获仍在，up 亦可达 */
+      }
+    }
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') {
+      touch.move(e.pointerId, toCanvasCss(e)); // 双指齐活时经 onViewport 发视口
+      if (touch.isLatched()) return; // 会话期（含余指游走）：吞掉，不进单指管线
+    }
     if (panDrag !== null) {
       panX += e.clientX - panDrag.lastX;
       panY += e.clientY - panDrag.lastY;
@@ -2791,6 +2926,20 @@ export function createEditor(
     schedulePointerMove();
   });
   canvas.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'touch') {
+      const r = touch.up(e.pointerId);
+      if (panDrag !== null) {
+        // 空格+触屏 pan 的收尾（与鼠标同款；pan 非 tap，不做双 tap 判定）
+        panDrag = null;
+        canvas.style.cursor = spaceDown ? 'grab' : '';
+        return;
+      }
+      if (r !== 'single-end') return; // 双指会话在途/收尾：不进单指管线
+      pendingMove = null; // 松手即终态：挂起 move 作废
+      onPointerUp(toDesign(e), readModifiers(e));
+      maybeDoubleTap(e); // 双 tap 判定在正常 up 之后（同桌面"两次完整点击+dblclick"时序）
+      return;
+    }
     if (panDrag !== null) {
       panDrag = null;
       canvas.style.cursor = spaceDown ? 'grab' : '';
@@ -2822,12 +2971,40 @@ export function createEditor(
     },
     { passive: false },
   );
-  canvas.addEventListener('pointerleave', () => {
+  /* 【2026-11-09 触屏 P0】中断松手语义：系统接管手势（缺 touch-action 拦截、
+   * 来电/通知插入、 palm 误触等）时 up/leave 不再来，指针流就此掐断（实测：
+   * 单指拖物品 2 个 move 后 pointercancel）——不收尾会悬挂会话毒化后续点击。
+   * 语义=pointerleave 同款"等同松手"：拖拽有位移就地提交（onPointerUp 内
+   * dragChangedScene 裁决）；四角手势提交 pending；panDrag/pinch 全清。 */
+  canvas.addEventListener('pointercancel', (e) => {
+    if (e.pointerType === 'touch') {
+      touch.cancelAll(); // 双指会话全会话清（曾开会话则发 onSessionEnd）
+      lastTap = null;
+    }
+    pendingMove = null;
+    if (panDrag !== null) {
+      panDrag = null;
+      canvas.style.cursor = spaceDown ? 'grab' : '';
+    }
+    if (store.state !== 'Idle' || store.gesture !== null) {
+      // 手势也在途一并收口（pointerleave 旧实现对 store.gesture 有同款悬挂
+      // 缺口——中断松手这里直接堵死，防悬挂手势毒化后续点击）
+      onPointerUp(store.lastPointer, store.modifiers);
+    }
+  });
+  canvas.addEventListener('pointerleave', (e) => {
     // 指针离开画布：等同松手（避免悬挂拖拽/↶↷ 连转会话）
     pendingMove = null;
+    // 触屏兜底：全会话清（capture 下触屏 leave 鲜达，多在 up 后补发——
+    // 彼时会话已清，此处 no-op；无 capture 的触屏路径由此兜住）
+    if (e.pointerType === 'touch') touch.cancelAll();
     if (store.state !== 'Idle') onPointerUp(store.lastPointer, store.modifiers);
   });
   canvas.addEventListener('dblclick', (e) => {
+    // 【2026-11-09 触屏 P0】触屏双 tap 走自实现（maybeDoubleTap，pointerup 上
+    // 判定）；Chromium 对双 tap 仍合成 dblclick——自实现触发后的短窗内短路，
+    // 防 onDoubleClick 双触发。桌面鼠标不经过此窗（零回归）。
+    if (performance.now() < suppressDblclickUntil) return;
     onDoubleClick(toDesign(e));
   });
   // ↩/↪ 立体圆钮（【P0 修复 2026-11-06 审计发现】原误挂在 restoreScene 内——

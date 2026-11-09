@@ -399,15 +399,30 @@ function drawShellImage(ctx: CanvasRenderingContext2D): void {
 
 /* ---------------- 壳图设备像素缓存（2026-11-06 拖拽灵敏度专项） ----------------
  * 每帧对大壳图 PNG 做 crop+缩放 drawImage 是全量重绘的最大单帧成本；预渲染到
- * 离屏画布（= 主画布 backing 尺寸）后每帧只做一次 1:1 设备像素 blit。缓存键 =
- * 壳配置 + backing 尺寸 + 壳图引用（setRoomShell 换图后引用变化自然失效）。 */
-let shellBlitCache: { key: string; img: HTMLImageElement; canvas: HTMLCanvasElement } | null = null;
+ * 离屏画布（= 主画布 backing 尺寸）后每帧只做一次设备像素 blit。缓存键 =
+ * 壳配置 + backing 尺寸 + 壳图引用（setRoomShell 换图后引用变化自然失效）。
+ * 【2026-11-09 pinch-pan 修正】原实现按"烘焙时刻 view"预烘 + identity 1:1
+ * blit，缓存键不含 view——pan/超采样档内 zoom 时壳图停在旧位置（物品动、
+ * 房间静止）。修正：缓存记录烘焙 view，blit 时按 当前view∘烘焙view⁻¹ 的
+ * 增量仿射（纯 scale+translate）绘制——pan（k=1）为像素完美平移零成本，
+ * 档内 zoom 为从烘焙分辨率的上/下采样；k 偏离 1 超容差才重烘刷新基准。 */
+let shellBlitCache: {
+  key: string;
+  img: HTMLImageElement;
+  canvas: HTMLCanvasElement;
+  /** 烘焙基准视图（blit 增量变换的真源） */
+  bakedView: ViewTransform;
+} | null = null;
+
+/** 增量 blit 的重烘容差：|k−1| 超过它即以当前 view 重烘（上下采样 ≤±40%，
+ *  视觉无损区间；跨超采样档/backing 变化走 key 失效本来就会重烘）。 */
+const SHELL_BLIT_REFRESH_TOL = 0.4;
 
 /**
  * 帧底：壳图缓存 blit + 跨面 pending 高亮。
- * 【2026-11-06 拖拽灵敏度】view/dpr 由 drawFrame 传入：壳图按帧首 transform
- * （scale·dpr + letterbox offset）预渲染一次到设备像素画布，之后每帧
- * identity-transform 1:1 blit（比逐帧 crop+缩放 drawImage 快一个量级）。
+ * 【2026-11-06 拖拽灵敏度】view/dpr 由 drawFrame 传入：壳图按烘焙时刻的
+ * transform（scale·dpr + letterbox offset）预渲染到设备像素画布。
+ * 【2026-11-09 pinch-pan】blit 携带 view 增量变换（见上方缓存头注）。
  */
 function drawFaces(
   ctx: CanvasRenderingContext2D,
@@ -422,7 +437,13 @@ function drawFaces(
   if (roomShellImg !== null && roomShellCfg !== null) {
     const cfg = roomShellCfg;
     const key = `${cfg.src}|${cfg.x},${cfg.y},${cfg.w},${cfg.h}|${cfg.crop !== undefined ? cfg.crop.join(',') : '-'}|${cw}x${ch}`;
-    if (shellBlitCache === null || shellBlitCache.key !== key || shellBlitCache.img !== roomShellImg) {
+    // 增量比 k = 当前 scale / 烘焙 scale：|k−1| 超容差（连续 zoom 漂移）时重烘
+    const stale =
+      shellBlitCache === null ||
+      shellBlitCache.key !== key ||
+      shellBlitCache.img !== roomShellImg ||
+      Math.abs(view.scale / shellBlitCache.bakedView.scale - 1) > SHELL_BLIT_REFRESH_TOL;
+    if (stale) {
       const c = document.createElement('canvas');
       c.width = cw;
       c.height = ch;
@@ -431,12 +452,27 @@ function drawFaces(
         cx.setTransform(scale * dpr, 0, 0, scale * dpr, offsetX * dpr, offsetY * dpr);
         drawShellImage(cx);
       }
-      shellBlitCache = { key, img: roomShellImg, canvas: c };
+      shellBlitCache = { key, img: roomShellImg, canvas: c, bakedView: view };
     }
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(shellBlitCache.canvas, 0, 0);
-    ctx.restore();
+    // 增量 blit：烘焙画布像素 p_b → 当前画布像素 = p_b·k + dpr·(off − k·bakedOff)
+    // （pan 时 k=1 → 纯平移；推导见缓存头注）
+    const cache = shellBlitCache;
+    if (cache !== null) {
+      const baked = cache.bakedView;
+      const k = view.scale / baked.scale;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.transform(
+        k,
+        0,
+        0,
+        k,
+        dpr * (view.offsetX - k * baked.offsetX),
+        dpr * (view.offsetY - k * baked.offsetY),
+      );
+      ctx.drawImage(cache.canvas, 0, 0);
+      ctx.restore();
+    }
   }
   // 【2026-11-05 用户裁决】面描边与 A/B/C 标签已删——壳图即视觉，约束面
   // 高亮只在跨面 pending 时出现（下方 pendingFaceId 分支）
