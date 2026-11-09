@@ -75,6 +75,46 @@ export function computeView(cw: number, ch: number): ViewTransform {
   return { scale, offsetX: (cw - CANVAS.x * scale) / 2, offsetY: (ch - CANVAS.y * scale) / 2 };
 }
 
+/* ==================== 滚轮缩放（2026-11-09）====================
+ * 架构裁定：ViewTransform 是渲染(setTransform)/输入(eventToDesign)/覆盖层摆位
+ * 三侧的唯一视图真源——用户缩放只改 view 的值（fit 基底 × zoom + 像素平移），
+ * 引擎/场景/吸附/参考线全在设计坐标域零感知，"物品跟着缩放"与"指针交互随
+ * zoom 精确"都由现有双侧变换自动保证。画布元素 CSS 尺寸恒为 fit（不溢出
+ * #stage 布局）；物理缓冲随 zoom 超采样保清晰（main.ts applyViewport）。 */
+
+/** zoom 钳制范围：0.25×（全场景四分之一角）– 4×（贴纸细节）。 */
+export const ZOOM_MIN = 0.25;
+export const ZOOM_MAX = 4;
+
+export function clampZoom(z: number): number {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+}
+
+/** fit 基底 × 用户视口（zoom 倍率 + 相对基底的像素平移）→ 视图变换。 */
+export function composeZoomView(
+  base: ViewTransform,
+  zoom: number,
+  panX: number,
+  panY: number,
+): ViewTransform {
+  return { scale: base.scale * zoom, offsetX: base.offsetX + panX, offsetY: base.offsetY + panY };
+}
+
+/** zoom-to-cursor 锚定数学：给定当前 view、fit 基底、鼠标 CSS 坐标（相对画布
+ *  左上角）与目标 zoom，反解 pan 使鼠标所指的设计坐标点缩放后保持屏幕位置
+ *  不动（滚轮缩放的标准体验）。纯函数供单测（不动点性质见 tests）。 */
+export function zoomAnchorPan(
+  base: ViewTransform,
+  view: ViewTransform,
+  pointerCss: { x: number; y: number },
+  nextZoom: number,
+): { panX: number; panY: number } {
+  const ax = (pointerCss.x - view.offsetX) / view.scale;
+  const ay = (pointerCss.y - view.offsetY) / view.scale;
+  const s = base.scale * nextZoom;
+  return { panX: pointerCss.x - ax * s - base.offsetX, panY: pointerCss.y - ay * s - base.offsetY };
+}
+
 /** 渲染附加态（壳状态机算好传入；渲染只画不算） */
 export interface RenderExtras {
   /** 跨面 pending 目标面（半透明预高亮） */

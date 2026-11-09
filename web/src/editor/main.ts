@@ -83,12 +83,15 @@ import {
 import { CANVAS, makeInitialScene } from './preset';
 import {
   billboardRotatedCorners,
+  clampZoom,
+  composeZoomView,
   computeView,
   drawFrame,
   overlayButtonsOf,
   overlayLayoutOf,
   setCatalog,
   setRoomShell,
+  zoomAnchorPan,
   type OverlayButton,
   type RenderExtras,
   type ViewTransform,
@@ -408,6 +411,22 @@ export function createEditor(
   /** 画布 CSS 矩形缓存（eventToDesign 消费；resize() 刷新——布局读取一次而非
    *  每个指针事件一次，见 input.eventToDesign 头注） */
   let canvasRect: DOMRect | null = null;
+  /* ---- 【2026-11-09 滚轮缩放】用户视口态：zoom 倍率 + 相对 fit 基底的像素
+   * 平移。ViewTransform 是渲染/输入/覆盖层三侧唯一视图真源（renderer.ts 头
+   * 注）——zoom 只改 view 值，引擎/场景/吸附零感知，指针逆变换自动精确。
+   * 画布元素 CSS 尺寸恒为 fit（不溢出 #stage），物理缓冲按 min(zoom,2) 超采样
+   * 保清晰（applyViewport）。pan 输入：中键拖拽 / 空格+左键拖拽；重置：0。 */
+  let zoomK = 1;
+  let panX = 0;
+  let panY = 0;
+  /** pan 手势在途（中键/空格拖拽；非 null 时指针事件不进引擎管线） */
+  let panDrag: { lastX: number; lastY: number } | null = null;
+  /** 空格按住（pan 修饰键；keydown/keyup 维护，输入框焦点时忽略） */
+  let spaceDown = false;
+  /** 当前物理超采样系数（applyViewport 按 zoom 维护；renderFrame 乘进 dpr） */
+  let supersample = 1;
+  /** #stage 矩形缓存（overlay 摆位换算用；resize 刷新——stage 位置不随 zoom 变） */
+  let stageRect: DOMRect | null = null;
   /** 导出倍率（设计画布 1280×720 → 输出 ×N；真源在壳，exportPanel 经
    *  onChangeScale 回调推送更新——【波次2】取代 ls-export-scale 事件广播） */
   let exportScale = 2;
@@ -926,10 +945,21 @@ export function createEditor(
     try {
       const off = document.createElement('canvas');
       off.width = THUMB_WIDTH;
-      off.height = Math.round((THUMB_WIDTH * 9) / 16);
+      off.height = Math.round((THUMB_WIDTH * CANVAS.y) / CANVAS.x);
       const octx = off.getContext('2d');
       if (octx === null) return undefined;
-      octx.drawImage(canvas, 0, 0, off.width, off.height);
+      // 【2026-11-09 滚轮缩放】不再 drawImage 主画布（视口 zoom>1 时拍到的会是
+      // 放大局部）——离屏独立 fit 视图重绘一帧：缩略图永远全局视角，且用干净
+      // extras（不带参考线/手势预览/跨面预览），比拍主画布更稳定。
+      drawFrame(
+        octx,
+        store.lastRender,
+        store.faces,
+        store.scene,
+        { pendingFaceId: null, pendingDenied: false, handleTargetId: null, gesturePreview: null },
+        { scale: off.width / CANVAS.x, offsetX: 0, offsetY: 0 },
+        1,
+      );
       const data = off.toDataURL('image/webp', 0.8);
       lastThumbAt = Date.now();
       return data;
@@ -1290,6 +1320,27 @@ export function createEditor(
 
   /* ==================== 每帧渲染 ==================== */
 
+  /** 【2026-11-09 滚轮缩放】fit 基底（画布元素 CSS 尺寸 → letterbox 视图）。
+   *  基底只随容器尺寸变（resize）；用户 zoom/pan 叠加其上（applyViewport）。 */
+  function fitBase(): ViewTransform {
+    return computeView(canvas.clientWidth, canvas.clientHeight);
+  }
+
+  /** 【2026-11-09 滚轮缩放】应用用户视口：基底 × zoom/pan → view；物理缓冲
+   *  按 min(zoom, 2) 超采样（zoom>1 区间像素密度跟随到 2× 封顶——位图贴纸
+   *  源分辨率有限，更高超采样无细节可捞，徒增缓冲内存）；ss 档位不变时不动
+   *  canvas.width（每次重设都清缓冲重分配，pan 拖拽逐帧重设是纯浪费）。 */
+  function applyViewport(): void {
+    view = composeZoomView(fitBase(), zoomK, panX, panY);
+    const ss = Math.min(zoomK, 2);
+    if (ss !== supersample) {
+      supersample = ss;
+      canvas.width = Math.round(canvas.clientWidth * dprScale * ss);
+      canvas.height = Math.round(canvas.clientHeight * dprScale * ss);
+    }
+    renderFrame();
+  }
+
   function resize(): void {
     const dpr = window.devicePixelRatio || 1;
     // 【2026-11-06 画布变形修复】可用区 = #stage 内容盒（clientWidth 含 padding，
@@ -1300,27 +1351,22 @@ export function createEditor(
     // 画布元素尺寸 = 设计画布 × 等比 scale（单一因子，恒 1280:720，绝不变形）；
     // 居中交给 #stage 的 grid place-items:center（index.html）。旧实现元素被
     // CSS calc 拉伸到非 16:9、位图再被元素二次拉伸 → 导出坞开合时画布变形。
+    // 【2026-11-09 滚轮缩放】元素 CSS 尺寸恒为 fit（zoom 只走 view transform，
+    // 元素尺寸随 zoom 变化会溢出 #stage 布局）。
     const scale = Math.max(0, Math.min(availW / CANVAS.x, availH / CANVAS.y));
     canvas.style.width = `${CANVAS.x * scale}px`;
     canvas.style.height = `${CANVAS.y * scale}px`;
-    const cw = canvas.clientWidth;
-    const ch = canvas.clientHeight;
-    canvas.width = Math.round(cw * dpr);
-    canvas.height = Math.round(ch * dpr);
-    view = computeView(cw, ch);
     dprScale = dpr;
     // 【2026-11-06 拖拽灵敏度】事件坐标换算用的 rect 缓存在此刷新（指针事件期
-    // 不再逐次 getBoundingClientRect 强制布局）
+    // 不再逐次 getBoundingClientRect 强制布局）；【2026-11-09 滚轮缩放】#stage
+    // 矩形同款缓存（overlay 摆位在 renderFrame 每帧换算——zoom 平移后按钮要
+    // 跟手，不能只在 resize 设一次）。两处刷新必须先于 applyViewport→renderFrame。
     canvasRect = canvas.getBoundingClientRect();
-    // 【2026-11-08 无框交互 v3】四角按钮 DOM 层的视图映射：画布左上角在 #stage
-    // 内的偏移 + letterbox + scale（按钮 = 设计坐标 × scale 定位，尺寸恒 36px CSS）
-    const stageRect = stage.getBoundingClientRect();
-    overlayButtons.setView({
-      offX: canvasRect.left - stageRect.left + view.offsetX,
-      offY: canvasRect.top - stageRect.top + view.offsetY,
-      scale: view.scale,
-    });
-    renderFrame();
+    stageRect = stage.getBoundingClientRect();
+    // 物理缓冲尺寸在 applyViewport 内按超采样档统一维护（resize 后 ss 未必
+    // 变，但 dpr 可能跨屏变化——强制走一次重设分支：临时置 -1 使 ss 判定失效）
+    supersample = -1;
+    applyViewport();
   }
 
   function schedulePointerMove(): void {
@@ -1379,7 +1425,19 @@ export function createEditor(
     };
     // A：guides 直接取引擎 RenderPacket.guides（§4.4 两遍法第二遍产物透传），
     // 壳不再画"十字示意"——渲染器按 align/gap/static/grid 四式分画。
-    drawFrame(ctx2d, store.lastRender, store.faces, store.scene, extras, view, dprScale);
+    // 【2026-11-09 滚轮缩放】dpr 乘超采样档（物理缓冲 = CSS × dpr × ss，
+    // setTransform 同倍率——zoom>1 区间像素密度跟随到 2× 封顶）。
+    drawFrame(ctx2d, store.lastRender, store.faces, store.scene, extras, view, dprScale * supersample);
+    // 【2026-11-09 滚轮缩放】四角按钮 DOM 层的视图映射每帧跟手（原只在 resize
+    // 设一次——zoom/pan 后 view.offset/scale 已变，按钮会脱离物品）：摆位 =
+    // 画布左上角在 #stage 内偏移 + 当前 view（rect 均为 resize 缓存，零布局读）。
+    if (canvasRect !== null && stageRect !== null) {
+      overlayButtons.setView({
+        offX: canvasRect.left - stageRect.left + view.offsetX,
+        offY: canvasRect.top - stageRect.top + view.offsetY,
+        scale: view.scale,
+      });
+    }
     // 【2026-11-08 无框交互 v3】四角按钮 DOM 层摆位（跟手：手势预览四角透传）；
     // 手势/拖拽期间整层 pointer-events 让路给画布（按钮不截流 move 流）。
     overlayButtons.update(overlayLayoutOf(store.lastRender, store.scene, store.faces, extras));
@@ -2232,6 +2290,30 @@ export function createEditor(
 
   window.addEventListener('keydown', (e) => {
     store.modifiers = readModifiers(e);
+    // 【2026-11-09 滚轮缩放】输入框焦点时空格/0 归输入（编辑器页当前无文本
+    // 输入，防御未来加表单时不被快捷键劫持）
+    const t = e.target;
+    if (t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) {
+      return;
+    }
+    // 空格按住 = pan 修饰（+左键拖拽平移视图；按住期间光标 grab）
+    if (e.key === ' ') {
+      e.preventDefault(); // 防页面滚动
+      if (!spaceDown) {
+        spaceDown = true;
+        if (panDrag === null) canvas.style.cursor = 'grab';
+      }
+      return;
+    }
+    // 0 / Ctrl+0：视口重置（zoom=1、pan 归零回 fit；Ctrl+0 拦截浏览器整页缩放）
+    if (e.key === '0') {
+      e.preventDefault();
+      zoomK = 1;
+      panX = 0;
+      panY = 0;
+      applyViewport();
+      return;
+    }
     // Ctrl+Z / Ctrl+Y：undo / redo（§5.6；Cmd 合并进 ctrl 语义，input.readModifiers）
     if (store.modifiers.ctrl && (e.key === 'z' || e.key === 'Z')) {
       e.preventDefault();
@@ -2267,6 +2349,16 @@ export function createEditor(
   });
   window.addEventListener('keyup', (e) => {
     store.modifiers = readModifiers(e);
+    // 【2026-11-09 滚轮缩放】空格松开：pan 修饰解除（在途 pan 手势由 pointerup 收）
+    if (e.key === ' ') {
+      spaceDown = false;
+      if (panDrag === null) canvas.style.cursor = '';
+    }
+  });
+  // 失焦兜底：空格卡死（alt+tab 期间 keyup 丢失）会让左键一直变 pan——blur 强制解除
+  window.addEventListener('blur', () => {
+    spaceDown = false;
+    if (panDrag === null) canvas.style.cursor = '';
   });
 
   /* ==================== undo / redo（§5.5 命令模式·宿主持栈） ==================== */
@@ -2670,17 +2762,66 @@ export function createEditor(
   }
 
   canvas.addEventListener('pointerdown', (e) => {
+    // 【2026-11-09 滚轮缩放】pan 手势优先拦截（中键 / 空格+左键）：setPointerCapture
+    // 保证拖出画布仍连续收 move/up；pan 期间不进引擎管线（拖的是视图不是物品）。
+    if (e.button === 1 || (spaceDown && e.button === 0)) {
+      e.preventDefault();
+      panDrag = { lastX: e.clientX, lastY: e.clientY };
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        /* 旧浏览器无 capture：拖出画布即停（pointerup 兜底清态） */
+      }
+      canvas.style.cursor = 'grabbing';
+      return;
+    }
     pendingMove = null; // 丢弃挂起旧 move（位置≈down 点，先 down 后处理避免回退）
     onPointerDown(toDesign(e), readModifiers(e));
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (panDrag !== null) {
+      panX += e.clientX - panDrag.lastX;
+      panY += e.clientY - panDrag.lastY;
+      panDrag.lastX = e.clientX;
+      panDrag.lastY = e.clientY;
+      applyViewport(); // 视图合成开销极小，同步直渲（不入引擎 rAF 管线）
+      return;
+    }
     pendingMove = { p: toDesign(e), m: readModifiers(e) };
     schedulePointerMove();
   });
   canvas.addEventListener('pointerup', (e) => {
+    if (panDrag !== null) {
+      panDrag = null;
+      canvas.style.cursor = spaceDown ? 'grab' : '';
+      return;
+    }
     pendingMove = null; // 松手即终态：挂起 move 作废
     onPointerUp(toDesign(e), readModifiers(e));
   });
+  /* 【2026-11-09 滚轮缩放】滚轮 = zoom-to-cursor（画布无滚动语义可冲突）；
+   * deltaMode 归一（行模式 ×33px 等价），指数步进（每格 ≈×1.16，触控板平滑）；
+   * 触控板捏合（浏览器合成 ctrl+wheel）走同一路径。 */
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const rect = canvasRect ?? canvas.getBoundingClientRect();
+      const norm = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      const next = clampZoom(zoomK * Math.exp(-norm * 0.0015));
+      const anchor = zoomAnchorPan(
+        fitBase(),
+        view,
+        { x: e.clientX - rect.left, y: e.clientY - rect.top },
+        next,
+      );
+      zoomK = next;
+      panX = anchor.panX;
+      panY = anchor.panY;
+      applyViewport();
+    },
+    { passive: false },
+  );
   canvas.addEventListener('pointerleave', () => {
     // 指针离开画布：等同松手（避免悬挂拖拽/↶↷ 连转会话）
     pendingMove = null;
