@@ -846,6 +846,23 @@ export function overlayLayoutOf(
   return overlayButtonsOf(corners);
 }
 
+/**
+ * 【2026-11-09 P1 浮动工具条】目标物四角屏幕坐标的只读导出（handleCorners
+ * 原为本文件私有；此处仅加导出、零改既有逻辑）：含手势预览透传（与
+ * overlayLayoutOf 同源几何，缩放/旋转手势中工具条跟手不跳变）。壳侧
+ * overlay-actions 按"四角屏幕 AABB 顶边中点"摆横排工具条。
+ */
+export function handleCornersOf(
+  packet: RenderPacket,
+  scene: Scene,
+  faces: Record<FaceId, Face>,
+  extras: RenderExtras,
+): readonly [Vec2, Vec2, Vec2, Vec2] | null {
+  if (extras.handleTargetId === null) return null;
+  const byId = new Map(scene.items.map((it) => [it.id, it] as const));
+  return handleCorners(packet, byId, faces, extras);
+}
+
 /* ---------------- 共享几何小工具（渲染与壳命中两端同源） ---------------- */
 
 /**

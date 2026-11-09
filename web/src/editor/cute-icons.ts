@@ -24,7 +24,8 @@ export type CuteIconName =
   | 'pin-bottom'
   | 'flip'
   | 'trash'
-  | 'library';
+  | 'library'
+  | 'magnet';
 
 /** 腿 = 双圆头雪佛龙（朝下），rotate ±45° 得 ↙↘。
  *  弃用单胖箭头：斜置三角头+斜杆的剪影与"点击光标"同形（用户读出光标感）；
@@ -83,6 +84,14 @@ const ICONS: Record<CuteIconName, string> = {
   library: `<g fill="currentColor">
       <path d="M3.4 6.8 A2.2 2.2 0 0 1 5.6 4.6 H9.8 L11.8 7 H18.4 A2.2 2.2 0 0 1 20.6 9.2 V17.6 A2.2 2.2 0 0 1 18.4 19.8 H5.6 A2.2 2.2 0 0 1 3.4 17.6 Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
       <circle cx="8" cy="11" r="1.2" fill="#fff" opacity=".7"/>
+    </g>`,
+  // 【2026-11-09 P1 浮动工具条】磁铁吸附：U 形马蹄磁铁（开口朝下）+ 双极靴白点
+  magnet: `<g fill="currentColor">
+      <path d="M5.2 4.6 A2 2 0 0 1 7.2 6.6 V11.4 A4.8 4.8 0 0 0 16.8 11.4 V6.6 A2 2 0 0 1 18.8 4.6 A2 2 0 0 1 20.8 6.6 V11.4 A8.8 8.8 0 0 1 3.2 11.4 V6.6 A2 2 0 0 1 5.2 4.6 Z"/>
+      <rect x="3.2" y="4.6" width="6" height="4.4" rx="1.4" opacity=".55"/>
+      <rect x="14.8" y="4.6" width="6" height="4.4" rx="1.4" opacity=".55"/>
+      <circle cx="6.2" cy="6.8" r="1" fill="#fff" opacity=".85"/>
+      <circle cx="17.8" cy="6.8" r="1" fill="#fff" opacity=".85"/>
     </g>`,
 };
 

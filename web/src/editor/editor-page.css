@@ -287,3 +287,95 @@
   }
 }
 
+/* ============================================================
+   【2026-11-09 P1 三件套】视图 % 药丸 + 浮动工具条
+   ============================================================ */
+
+/* ---------- 状态栏视图缩放 pill（doc-label 药丸同族） ----------
+   React 渲染骨架、main.ts 直刷 textContent/绑 click（btn-undo 同模式）。
+   .is-home（zoom=1 且 pan 归零的"已归位"态）降透明度弱化——点击无变化的
+   诚实暗示；离位后恢复全墨色提示"可点回复位"。 */
+.ls-editor #view-pill {
+  flex: none;
+  min-width: 64px;
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 2px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  font-family: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color .12s, color .12s, transform .08s, opacity .15s;
+}
+.ls-editor #view-pill:hover {
+  border-color: var(--accent);
+  color: var(--accent-deep);
+  transform: translateY(-1px);
+}
+.ls-editor #view-pill:active { transform: translateY(1px); }
+.ls-editor #view-pill.is-home { opacity: .55; color: var(--ink-soft); }
+.ls-editor #view-pill.is-home:hover { opacity: 1; }
+
+/* ---------- 浮动工具条（overlay-actions.ts 挂 #stage） ----------
+   机制同 .ob/.ob-layer（sticker-ui.css）：容器 none、按钮 auto 的双层
+   pointer-events；手势/拖拽中壳加 .is-passive 全关让路画布。横排悬在选中
+   物品包围盒上方（摆位=main.ts 每帧按 handleCornersOf 锚点 + setView 映射，
+   clamp 不越 #stage），桌面 32px 紧凑钮。 */
+.ls-editor #stage .oa-layer {
+  position: absolute; inset: 0; z-index: 29; /* 四角钮层(.ob-layer z=30)之下 */
+  pointer-events: none;
+}
+.ls-editor #stage .oa-layer.is-passive .oa { pointer-events: none; }
+.ls-editor #stage .oa-bar {
+  position: absolute; left: 0; top: 0;
+  display: flex; gap: 12px; /* coarse 44px 热区不叠的最小间距（32px 钮外扩 6px） */
+  padding: 5px 8px;
+  background: rgba(255, 255, 255, .92);
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(120, 80, 30, .18);
+  backdrop-filter: blur(2px);
+}
+.ls-editor #stage .oa {
+  position: relative; width: 32px; height: 32px; padding: 0; margin: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; border: none; border-radius: 10px;
+  cursor: pointer; pointer-events: auto; touch-action: none;
+  user-select: none; -webkit-user-select: none;
+  transition: transform .08s, background .12s;
+}
+.ls-editor #stage .oa:hover { background: var(--accent-soft); transform: translateY(-1px); }
+.ls-editor #stage .oa:active { transform: scale(.9); }
+.ls-editor #stage .oa:focus-visible { outline: 2px solid #3f7fd6; outline-offset: 2px; }
+.ls-editor #stage .oa .oa-inner { display: flex; width: 22px; height: 22px; }
+.ls-editor #stage .oa .oa-inner svg { width: 100%; height: 100%; display: block; }
+/* 语义配色（面板 io-row 同族）：删除红 / 翻转粉 / 置顶橙 / 置底薄荷 */
+.ls-editor #stage .oa[data-kind='delete'] { color: #E05B5B; }
+.ls-editor #stage .oa[data-kind='flip'] { color: #E85D8A; }
+.ls-editor #stage .oa[data-kind='top'] { color: var(--accent-deep); }
+.ls-editor #stage .oa[data-kind='bottom'] { color: var(--blue-deep); }
+/* 🧲 吸附开关：开态橙实底（aria-pressed 同步），关态灰暗降透明 */
+.ls-editor #stage .oa-snap { color: var(--ink-soft); opacity: .55; }
+.ls-editor #stage .oa-snap.is-on {
+  color: #fff; background: var(--accent); opacity: 1;
+  box-shadow: 0 2px 6px rgba(217, 123, 28, .4);
+}
+.ls-editor #stage .oa-snap.is-on:hover { background: var(--accent-deep); }
+
+/* ---------- 触屏热区（coarse：32px 视觉钮 → 44px 命中区） ----------
+   伪元素扩热区照 .ob 写法（不占布局）；条内钮中心距 = 32+12(gap) = 44px，
+   44px 热区恰好相切不重叠。 */
+@media (pointer: coarse) {
+  .ls-editor #stage .oa::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+

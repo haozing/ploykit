@@ -99,6 +99,7 @@ import {
   composeZoomView,
   computeView,
   drawFrame,
+  handleCornersOf,
   overlayButtonsOf,
   overlayLayoutOf,
   setCatalog,
@@ -117,6 +118,7 @@ import {
   quantizeSupersample,
 } from './touch-gestures';
 import { createOverlayButtons } from './overlay-buttons';
+import { actionsAnchorOf, createOverlayActions } from './overlay-actions';
 import { createPanel, type PanelAsset, type PanelHandle } from './panel';
 import { getSpriteAspect, initSprites, texturesReady } from './textures';
 import {
@@ -393,12 +395,36 @@ export function createEditor(
   const canvas = document.getElementById('cv') as HTMLCanvasElement;
   const stage = document.getElementById('stage') as HTMLElement;
   const ctx2d = canvas.getContext('2d') as CanvasRenderingContext2D;
+  /* 【2026-11-09 P1 视图 pill】状态栏缩放药丸（EditorPage React 渲染、本壳
+   * 直刷/绑事件——btn-undo 同模式）。null 防御：旧宿主/测试壳无此钮时零影响。 */
+  const viewPillEl = document.getElementById('view-pill') as HTMLButtonElement | null;
+  /** pill "已归位"弱化态去重（updateStatusbar 每帧调用，态变化才写 DOM） */
+  let pillHome: boolean | null = null;
   /* 四角按钮 DOM 覆盖层（【2026-11-08 无框交互 v3】canvas→DOM：真 SVG+CSS 动效）。
    * 事件语义：按钮 pointerdown 只发意图（腿缩放/步进旋转），move/up 仍走 canvas
    * 事件流——手势中经 setPassive 关本层 pointer-events 让路。 */
   const overlayButtons = createOverlayButtons(stage, onOverlayAction);
+  /* 【2026-11-09 P1 三件套】浮动工具条：选中即浮现的横排命令钮（🗑删除/⇋翻转/
+   * 📌置顶/📉置底/🧲吸附开关）。回调接现有 handler（层级语义与面板 io-row 一致：
+   * onSetZBias(false)=置顶 zBias+64、onSetZBias(true)=置底 zBias−64，见
+   * panel.ts btn-layer-top/bottom 接线）；每帧摆位/让路见 renderFrame。 */
+  const overlayActions = createOverlayActions(stage, {
+    onDelete: () => onDelete(),
+    onFlip: () => onFlip(),
+    onTop: () => onSetZBias(false),
+    onBottom: () => onSetZBias(true),
+    onToggleSnap: () => onToggleSnap(),
+  });
 
   /* ==================== 壳状态（工厂局部单例，§5.7 状态机） ==================== */
+
+  /* 【2026-11-09 P1 三件套】磁铁吸附开关：壳侧偏好，非 undo 命令。喂给本文件
+   * 全部 runPipeline 调用点的 options.snapEnabled（原各调用点硬编码 true，本次
+   * 统一换变量——initStore 首帧/undo redo 恢复帧/applyProject 重建管线一并带上
+   * 当前值）；吸附解算仍在引擎 solveSnap（铁律 2），壳只传开关。切换入口：
+   * 浮动工具条 🧲 钮（onToggleSnap），下一次拖拽帧自然生效。
+   * 【时序】必须先于下方 initStore()（首帧 runPipeline 读本变量，声明在后会 TDZ）。 */
+  let snapEnabled = true;
 
   const store: ShellStore = initStore();
   // 调试口（2026-11-05）：控制台 __lsScene() 读场景真源（排障/验证用，零副作用）
@@ -1317,7 +1343,7 @@ export function createEditor(
     const scene = makeInitialScene(loadScene(resolved.scene).geometry.points);
     const faces = deriveFaces(scene.geometry, scene.projectionMode); // 构造性校验（§4.1）
     const result = runPipeline(
-      { scene, faces, drag: null, options: { snapEnabled: true } },
+      { scene, faces, drag: null, options: { snapEnabled } },
       { seq: 0, scene },
     );
     return {
@@ -1457,16 +1483,24 @@ export function createEditor(
     // 设一次——zoom/pan 后 view.offset/scale 已变，按钮会脱离物品）：摆位 =
     // 画布左上角在 #stage 内偏移 + 当前 view（rect 均为 resize 缓存，零布局读）。
     if (canvasRect !== null && stageRect !== null) {
-      overlayButtons.setView({
+      const oaView = {
         offX: canvasRect.left - stageRect.left + view.offsetX,
         offY: canvasRect.top - stageRect.top + view.offsetY,
         scale: view.scale,
-      });
+      };
+      overlayButtons.setView(oaView);
+      overlayActions.setView(oaView); // 【2026-11-09 P1】浮动工具条同款视图映射（漏设会退回 1:1 设计域直映——摆位飞出物品）
     }
     // 【2026-11-08 无框交互 v3】四角按钮 DOM 层摆位（跟手：手势预览四角透传）；
     // 手势/拖拽期间整层 pointer-events 让路给画布（按钮不截流 move 流）。
-    overlayButtons.update(overlayLayoutOf(store.lastRender, store.scene, store.faces, extras));
+    const obLayout = overlayLayoutOf(store.lastRender, store.scene, store.faces, extras);
+    overlayButtons.update(obLayout);
     overlayButtons.setPassive(store.gesture !== null || store.state !== 'Idle');
+    // 【2026-11-09 P1 浮动工具条】横排命令钮摆位（单选显示；pinch 会话隐藏；
+    // 物品手势/拖拽中 setPassive 让路同四角钮）。锚点几何见 actionsAnchorOf
+    // 调用处的 actionsAnchor——与四角钮同源（handleCornersOf 手势预览透传）。
+    overlayActions.update(actionsAnchor(extras, obLayout));
+    overlayActions.setPassive(store.gesture !== null || store.state !== 'Idle');
     updateStatusbar();
     notifyStickerCountChanged();
   }
@@ -1508,6 +1542,38 @@ export function createEditor(
     return id;
   }
 
+  /**
+   * 浮动工具条锚点（【2026-11-09 P1 三件套】，设计域）：目标物四角屏幕 AABB
+   * 顶边中点（renderer.handleCornersOf 与四角钮同源几何——手势预览透传，
+   * 缩放/旋转中跟手不跳变）。四角钮的 ↶↷ 旋钮行在物品上方时（c.y < AABB 顶），
+   * 锚点再上让到旋钮行下缘（半径 18 = renderer OVERLAY_BTN_R 同值，未导出，
+   * 注释对齐），横条与旋钮不叠；旋钮行被画布顶压到腿行下方时（c.y > minY）
+   * 取 min 自然回落物品顶边。null=隐藏（无单选目标 / pinch 双指会话中——
+   * 触屏 P0 铁律：会话期纯视图操作，任何 UI 不来分流量）。
+   */
+  function actionsAnchor(
+    extras: RenderExtras,
+    obLayout: ReturnType<typeof overlayLayoutOf>,
+  ): { readonly anchor: Vec2 } | null {
+    if (extras.handleTargetId === null || touch.isLatched()) return null;
+    const corners = handleCornersOf(store.lastRender, store.scene, store.faces, extras);
+    if (corners === null) return null;
+    let minY = Infinity;
+    for (const q of corners) {
+      if (q.y < minY) minY = q.y;
+    }
+    let avoidTopY: number | null = null;
+    if (obLayout !== null) {
+      for (const b of obLayout.buttons) {
+        if ((b.kind === 'rot-ccw' || b.kind === 'rot-cw') && b.c.y < minY) {
+          const topEdge = b.c.y - 18;
+          if (avoidTopY === null || topEdge < avoidTopY) avoidTopY = topEdge;
+        }
+      }
+    }
+    return { anchor: actionsAnchorOf(corners, avoidTopY) };
+  }
+
   function updateStatusbar(): void {
     // 【2026-11-05 可爱风改版】撤销/重做计数显示元素已删（按钮化）
     // 【2026-11-06 用户裁决】物品计数 chip 已删——数量看左侧贴纸卡 ×N 角标，
@@ -1515,6 +1581,20 @@ export function createEditor(
     // 注释沿用：每帧无条件写 className 会反复标脏触发样式/布局）
     const cls = store.pendingDenied ? 'denied' : store.state === 'Idle' ? '' : 'grabbing';
     if (canvas.className !== cls) canvas.className = cls;
+    // 【2026-11-09 P1 视图 pill】缩放 % 直刷（与 btn-undo 同款 React 渲染 +
+    // main.ts 按 id 直刷/绑事件模式）。zoomK=1 且 pan 归零 = "已归位"弱化态
+    // （.is-home 降透明度）。值/态变化才写 DOM（同上每帧标脏纪律）。
+    const pill = viewPillEl;
+    if (pill !== null) {
+      const pct = `${Math.round(zoomK * 100)}%`;
+      const home = zoomK === 1 && panX === 0 && panY === 0;
+      if (pill.textContent !== pct) pill.textContent = pct;
+      if (pillHome !== home) {
+        pillHome = home;
+        pill.classList.toggle('is-home', home);
+        pill.title = home ? '视图已归位（滚轮缩放/拖拽平移后点此复位）' : '重置视图（缩放/平移回默认）';
+      }
+    }
   }
 
   /* ==================== 管线调用（每帧唯一写入通道） ==================== */
@@ -1525,7 +1605,7 @@ export function createEditor(
       scene: store.scene,
       faces: store.faces,
       drag,
-      options: { snapEnabled: true },
+      options: { snapEnabled },
     };
     const t0 = performance.now();
     let result: PipelineResult;
@@ -1546,7 +1626,7 @@ export function createEditor(
   /** 静止帧提交（非拖拽的 scene 替换统一走这里）：required 断言过才采用 */
   function commitStatic(sceneNew: Scene): boolean {
     const result = runPipeline(
-      { scene: sceneNew, faces: store.faces, drag: null, options: { snapEnabled: true } },
+      { scene: sceneNew, faces: store.faces, drag: null, options: { snapEnabled } },
       store.lastValid,
     );
     if (result.lastValid.scene !== sceneNew) return false; // required 拒绝：引擎已回滚渲染
@@ -1834,7 +1914,7 @@ export function createEditor(
       items: store.scene.items.map((it) => (it.id === session.itemId ? session.before : it)),
     };
     const result = runPipeline(
-      { scene: sceneNew, faces: store.faces, drag: null, options: { snapEnabled: true } },
+      { scene: sceneNew, faces: store.faces, drag: null, options: { snapEnabled } },
       store.lastValid,
     );
     store.scene = result.scene;
@@ -2396,7 +2476,7 @@ export function createEditor(
   function restoreScene(scene: Scene): boolean {
     const keepSeq = store.lastValid;
     const result = runPipeline(
-      { scene, faces: store.faces, drag: null, options: { snapEnabled: true } },
+      { scene, faces: store.faces, drag: null, options: { snapEnabled } },
       { seq: keepSeq.seq, scene },
     );
     if (result.lastValid.scene !== scene) return false; // 快照被断言拒绝（理论不可达：入栈前均合法）
@@ -2491,6 +2571,16 @@ export function createEditor(
       return { ...it, flipX: true };
     });
     panel.notify(flippingTo ? '已水平镜像翻转' : '已取消镜像翻转');
+  }
+
+  /** 🧲 吸附开关（【2026-11-09 P1 三件套】，浮动工具条 toggle 钮入口）：
+   *  翻转壳侧变量 + 工具条视觉同步（aria-pressed/on-off 态）。UI 偏好不进
+   *  undo 栈（不改场景）；吸附解算仍在引擎 solveSnap（铁律 2），开关喂给
+   *  runPipeline options——下一次拖拽帧自然生效，已提交场景不受影响。 */
+  function onToggleSnap(): void {
+    snapEnabled = !snapEnabled;
+    overlayActions.setSnap(snapEnabled);
+    panel.notify(snapEnabled ? '磁铁吸附：开' : '磁铁吸附：关');
   }
 
   /** Delete / 🗑 删除钮：删除多选集每件（removeSubtree 子树原子移除+入回收站，
@@ -2676,7 +2766,7 @@ export function createEditor(
         throw new Error(`required 违例 ${violations.length} 条（首条：${violations[0]!.message}）`);
       }
       const result = runPipeline(
-        { scene, faces, drag: null, options: { snapEnabled: true } },
+        { scene, faces, drag: null, options: { snapEnabled } },
         { seq: 0, scene },
       );
       /* —— 校验全过，从此处开始改壳状态（"抛错前保持旧场景可用"的保证）—— */
@@ -2763,7 +2853,7 @@ export function createEditor(
           const r = runPipeline(
             {
               scene: store.scene, faces: store.faces, drag: null,
-              options: { snapEnabled: true },
+              options: { snapEnabled },
             },
             store.lastValid,
           );
@@ -2860,7 +2950,12 @@ export function createEditor(
 
   /** 双指追踪器（只认 touch 指针；鼠标路径零感知） */
   const touch = createTouchTracker({
-    onSessionStart: finalizeSingleTouchSession,
+    onSessionStart: () => {
+      finalizeSingleTouchSession();
+      // 【2026-11-09 P1 浮动工具条】pinch 会话即隐（不等下一渲染帧——双指
+      // 起手立刻让位；会话期 actionsAnchor 的 isLatched 守卫兜住后续帧）
+      overlayActions.update(null);
+    },
     onSessionEnd: () => {
       pendingPinch = null; // 会话已终：丢弃未应用视口（视图停在最后一帧）
       lastTap = null; // pinch 波次不参与双 tap 判定
@@ -3011,6 +3106,14 @@ export function createEditor(
   // 每次撤销/重做追加一对监听、一次点击触发 N+1 步；现一次性注册）
   document.getElementById('btn-undo')?.addEventListener('click', () => onUndo());
   document.getElementById('btn-redo')?.addEventListener('click', () => onRedo());
+  // 【2026-11-09 P1 视图 pill】重置视口（缩放/平移回 fit 默认）：键盘 0 同入口
+  // （keydown '0' 分支），applyViewport 内同步 renderFrame → pill 立即回 100%
+  viewPillEl?.addEventListener('click', () => {
+    zoomK = 1;
+    panX = 0;
+    panY = 0;
+    applyViewport();
+  });
   /* 【2026-11-06 画布变形修复】画布几何持续跟踪：#stage 尺寸变化（导出坞开合
    * 让位、窗口缩放、面板布局调整）→ ResizeObserver 回调（浏览器每帧合并、
    * 布局后派发）→ rAF 去重后跑 resize() 重算位图+视图。旧法只靠导出坞展开时

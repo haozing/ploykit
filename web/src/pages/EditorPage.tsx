@@ -242,6 +242,12 @@ export function EditorPage() {
             （null = 未入库草稿 → 「未命名场景」），点击同入口钮开场景库抽屉；
             样式走 library-drawer.css（小药丸、墨色、虚线底边提示可点） */}
         <span id="doc-label" title="当前场景 · 点击打开场景库" />
+        {/* 视图缩放 % 药丸（2026-11-09 P1 三件套）：main.ts updateStatusbar 直刷
+            textContent + 按 id 绑 click（重置视口，键盘 0 同入口）——undo/redo
+            圆钮同款"React 渲染、vanilla 壳接管"模式；样式同族见 editor-page.css */}
+        <button type="button" id="view-pill" title="重置视图（缩放/平移回默认）">
+          100%
+        </button>
         <span style={{ flex: 1 }} />
         {taskId && (
           <TaskProgressCard
