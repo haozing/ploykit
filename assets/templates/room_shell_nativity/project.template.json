@@ -3,8 +3,8 @@
     "src": "/templates/room_shell_nativity/shell.png",
     "x": 0,
     "y": 0,
-    "w": 1280,
-    "h": 720,
+    "w": 960.0,
+    "h": 727,
     "crop": [
       10.3,
       7.2,
@@ -17,223 +17,227 @@
       "id": "piece-01",
       "label": "Hay Rack",
       "src": "/templates/room_shell_nativity/pack/piece-01.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-02",
       "label": "Water Trough",
       "src": "/templates/room_shell_nativity/pack/piece-02.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-03",
       "label": "Storage Chest",
       "src": "/templates/room_shell_nativity/pack/piece-03.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-04",
       "label": "Wooden Ladder",
       "src": "/templates/room_shell_nativity/pack/piece-04.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-05",
       "label": "Firewood Stack",
       "src": "/templates/room_shell_nativity/pack/piece-05.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-06",
       "label": "Plank Bench",
       "src": "/templates/room_shell_nativity/pack/piece-06.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-07",
       "label": "Clay Jug Table",
       "src": "/templates/room_shell_nativity/pack/piece-07.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-08",
       "label": "Spinning Wheel",
       "src": "/templates/room_shell_nativity/pack/piece-08.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-09",
       "label": "Rustic Cabinet",
       "src": "/templates/room_shell_nativity/pack/piece-09.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-10",
       "label": "Wooden Barrel",
       "src": "/templates/room_shell_nativity/pack/piece-10.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-11",
       "label": "Gift Chests",
       "src": "/templates/room_shell_nativity/pack/piece-11.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-12",
       "label": "Milking Stool",
       "src": "/templates/room_shell_nativity/pack/piece-12.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-13",
       "label": "Star of Bethlehem",
       "src": "/templates/room_shell_nativity/pack/piece-13.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-14",
       "label": "Stable Window",
       "src": "/templates/room_shell_nativity/pack/piece-14.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-15",
       "label": "Straw Wreath",
       "src": "/templates/room_shell_nativity/pack/piece-15.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-16",
       "label": "Palm Branch",
       "src": "/templates/room_shell_nativity/pack/piece-16.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-17",
       "label": "Oil Lamp Sconce",
       "src": "/templates/room_shell_nativity/pack/piece-17.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-18",
       "label": "Oil Lantern",
       "src": "/templates/room_shell_nativity/pack/piece-18.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-19",
       "label": "Mary",
       "src": "/templates/room_shell_nativity/pack/piece-19.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-20",
       "label": "Joseph",
       "src": "/templates/room_shell_nativity/pack/piece-20.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-21",
       "label": "Baby Jesus",
       "src": "/templates/room_shell_nativity/pack/piece-21.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-22",
       "label": "Donkey",
       "src": "/templates/room_shell_nativity/pack/piece-22.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-23",
       "label": "Lamb",
       "src": "/templates/room_shell_nativity/pack/piece-23.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-24",
       "label": "Ox",
       "src": "/templates/room_shell_nativity/pack/piece-24.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-25",
       "label": "Golden Hay Bed",
       "src": "/templates/room_shell_nativity/pack/piece-25.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-26",
       "label": "Straw Mat",
       "src": "/templates/room_shell_nativity/pack/piece-26.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-27",
       "label": "Wool Blanket",
       "src": "/templates/room_shell_nativity/pack/piece-27.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-28",
       "label": "Straw Patch",
       "src": "/templates/room_shell_nativity/pack/piece-28.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-29",
       "label": "Striped Floor Cloth",
       "src": "/templates/room_shell_nativity/pack/piece-29.png",
-      "wpx": 200
+      "wpx": 202
     },
     {
       "id": "piece-30",
       "label": "Braided Rug",
       "src": "/templates/room_shell_nativity/pack/piece-30.png",
-      "wpx": 200
+      "wpx": 202
     }
   ],
   "scene": {
-    "schemaVersion": 3,
+    "schemaVersion": 4,
     "scene": {
       "id": "sc_tpl_room_shell_nativity",
       "projectionMode": "perspective",
       "geometry": {
         "points": {
           "pInnerTop": {
-            "x": 525.5,
-            "y": -8.6
+            "x": 364.40277163496984,
+            "y": -8.682411912133276
           },
           "pInnerBottom": {
-            "x": 527.8,
-            "y": 238.3
+            "x": 366.7248120300752,
+            "y": 240.5835765885302
           },
           "pOuterLeftTop": {
-            "x": 170.5,
-            "y": 161.0
+            "x": 6.000884564352045,
+            "y": 162.54282765737878
           },
           "pOuterLeftBottom": {
-            "x": 171.8,
-            "y": 475.5
+            "x": 7.313342178976854,
+            "y": 480.0566121185317
           },
           "pOuterRightTop": {
-            "x": 1109.5,
-            "y": 147.0
+            "x": 953.9991154356482,
+            "y": 148.40866873065016
           },
           "pOuterRightBottom": {
-            "x": 1109.5,
-            "y": 445.4
+            "x": 953.9991154356482,
+            "y": 449.6681704260652
           },
           "pNearCenter": {
-            "x": 711.4,
-            "y": 711.6
+            "x": 552.0842105263158,
+            "y": 718.4191065900045
           }
         }
       },
       "items": [],
       "recycleBin": {
         "entries": []
+      },
+      "canvas": {
+        "x": 960.0,
+        "y": 727
       }
     }
   }

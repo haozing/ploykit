@@ -15,6 +15,7 @@ import type {
   Scene,
   SceneItem,
 } from '../types';
+import { designCanvas } from '../types';
 import { EPS_UV } from '../geometry/eps';
 import { isMountAllowed } from './mount';
 
@@ -132,14 +133,16 @@ function checkFinite(item: SceneItem): readonly ConstraintViolation[] {
 
 /**
  * 不变量②尺寸真源域（上界留 EPS 贴边容忍，下界严格 >0）：
- * decal w,h∈(0,1]（§3.1 UV 域）；billboard wPx∈(0,1280]（设计画布 px，自由贴纸）。
+ * decal w,h∈(0,1]（§3.1 UV 域）；billboard wPx∈(0,画布宽]（设计画布 px，自由贴纸；
+ * 【2026-11-10 画布参数化】画布宽 = designCanvas() 当前生效画布）。
  */
 function checkSizeRange(item: SceneItem): ConstraintViolation | null {
   if (item.renderMode === 'billboard') {
-    const badPx = item.wPx <= 0 || item.wPx > 1280;
+    const maxWpx = designCanvas().width;
+    const badPx = item.wPx <= 0 || item.wPx > maxWpx;
     return badPx
       ? mkViolation(`implicit:size:${item.id}`, item.id, 'size-range',
-          `物品 ${item.id} 显示宽超出 (0,1280]：wPx=${item.wPx}`)
+          `物品 ${item.id} 显示宽超出 (0,${maxWpx}]：wPx=${item.wPx}`)
       : null;
   }
   const bad = item.w <= 0 || item.w > 1 + EPS_UV || item.h <= 0 || item.h > 1 + EPS_UV;
@@ -152,16 +155,18 @@ function checkSizeRange(item: SceneItem): ConstraintViolation | null {
 /**
  * 不变量③"位姿在合法域内"：
  * - decal：所在面内（§4.3 区间钳制域，footprint ⊆ [0,1]²，地毯/挂画必须完整贴合面）；
- * - billboard（自由贴纸）：着地点 ∈ 设计画布 [0,1280]×[0,720]（钳制域=画布域，
- *   与 dragFrame billboard 分支的 clamp 一致；图片主体可悬出画布边缘是合法视觉）。
+ * - billboard（自由贴纸）：着地点 ∈ 设计画布域（【2026-11-10 画布参数化】
+ *   designCanvas() 当前生效画布；钳制域=画布域，与 dragFrame billboard 分支的
+ *   clamp 一致；图片主体可悬出画布边缘是合法视觉）。
  */
 function checkInsideFace(item: SceneItem): ConstraintViolation | null {
   if (item.renderMode === 'billboard') {
-    const badX = item.x < 0 || item.x > 1280;
-    const badY = item.y < 0 || item.y > 720;
+    const cv = designCanvas();
+    const badX = item.x < 0 || item.x > cv.width;
+    const badY = item.y < 0 || item.y > cv.height;
     return badX || badY
       ? mkViolation(`implicit:inside-face:${item.id}`, item.id, 'inside-face',
-          `物品 ${item.id} 着地点越出画布域：x=${item.x}, y=${item.y}（合法域 [0,1280]×[0,720]）`)
+          `物品 ${item.id} 着地点越出画布域：x=${item.x}, y=${item.y}（合法域 [0,${cv.width}]×[0,${cv.height}]）`)
       : null;
   }
   const badU = item.u < -EPS_UV || item.u > 1 + EPS_UV;

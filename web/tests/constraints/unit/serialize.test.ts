@@ -259,7 +259,7 @@ describe('G3-P1-4：items 元素坏值逐项拒载，message 含字段路径', (
     const bb = makeBillboardItem({ id: 'it_bb', x: 640, y: 360, wPx: 100, aspectPx: 1.2, anchorX: 0.5, anchorY: 0.97, zBias: -3, locked: true, liftPx: 25 });
     const scene = makeScene({ items: [decal, bb] });
     const doc = serializeScene(scene);
-    expect(doc.schemaVersion).toBe(3);
+    expect(doc.schemaVersion).toBe(4); // CURRENT_SCHEMA_VERSION
     const back = loadScene(JSON.parse(JSON.stringify(doc)));
     expect(back.items).toEqual([decal, bb]);
   });
@@ -369,7 +369,7 @@ describe('自由贴纸：v3 双形态与 migration[2]（v2 billboard → 画布 
     });
     // 迁移产物再序列化/载入幂等（v3 直载路径）
     const doc2 = serializeScene(loaded);
-    expect(doc2.schemaVersion).toBe(3);
+    expect(doc2.schemaVersion).toBe(4);
     expect(loadScene(JSON.parse(JSON.stringify(doc2))).items).toEqual(loaded.items);
   });
 

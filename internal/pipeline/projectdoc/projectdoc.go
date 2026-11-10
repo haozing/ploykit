@@ -7,10 +7,17 @@
 //     assets? + scene），docs/08-editor-parameterization-plan.md §2「能不填就不填」：
 //     label 缺省 = id（本组装器直接省略）、anchor 缺省 (0.5,1)（省略）、
 //     aspectPx 契约禁填（绝不产出）、mountType 仅 decal 条目产出（billboard 不产）。
-//   - scene = 引擎 Scene JSON v3（demo.json 同构）：schemaVersion 3 + 七点几何 +
-//     空 items/recycleBin；深层校验由编辑器 loadScene 负责，本层只保证七点齐全。
+//   - scene = 引擎 Scene JSON v4（demo.json 同构）：schemaVersion 4 + 七点几何 +
+//     显式画布 scene.scene.canvas + 空 items/recycleBin；深层校验由编辑器
+//     loadScene 负责，本层只保证七点齐全。
 //   - manifest 形状 = 开发文档 §6 GET /generations/{id}.manifest：
 //     stickers[].{id,face,index,status,file,thumb,wpx,anchor,renderMode,mountType,...}。
+//
+// 【2026-11-10 每文档画布】画布 = 房间裁切区等比满屏（宽恒 960、高随模板）。
+// Build 对七点/背景/货架 wpx 统一执行画布重标定（编辑器 normalizeProject 同式
+// 仿射 X=(x−dx)·k, Y=(y−dy)·k, w'=w·k）：legacy 1280×720 模板输入被就地迁移成
+// 新空间；已重标定的模板输入（k≈1、dx≈0）变换为舍入级恒等（幂等收敛）。DB 种子
+// 行 ON CONFLICT DO NOTHING 不随发版重种——旧空间模板行由此在产出侧纠正。
 //
 // renderMode/mountType 按 face 映射（manifest 未显式给出时）：墙面件
 // （left/right）→ billboard；地面件（floor）→ decal（w/h 缺省见 DefaultDecal*，
@@ -50,6 +57,17 @@ const (
 	DefaultDecalW = 0.30
 	DefaultDecalH = 0.30
 )
+
+// canvasTargetW 新画布统一宽（【2026-11-10 每文档画布】房间裁切区等比放大的
+// 目标宽；编辑器 project.ts CANVAS_TARGET_W 同值——两侧契约锚点）。
+const canvasTargetW = 960.0
+
+// canvasRect 是编辑器显式画布尺寸（scene.scene.canvas，normalizeProject 幂等
+// 判定键：有它 = 文档已是重标定空间，缺它 = legacy 触发客户端迁移）。
+type canvasRect struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
 
 // ErrInvalid 输入 JSON 结构性损坏（错误信息含字段路径与原因，仿 project.ts）。
 var ErrInvalid = errors.New("projectdoc: 项目文档校验失败")
@@ -148,6 +166,7 @@ type outScene struct {
 type innerScene struct {
 	ID             string     `json:"id"`
 	ProjectionMode string     `json:"projectionMode"`
+	Canvas         canvasRect `json:"canvas"`
 	Geometry       geometry   `json:"geometry"`
 	Items          []any      `json:"items"`
 	RecycleBin     recycleBin `json:"recycleBin"`
@@ -220,6 +239,39 @@ func Build(manifestJSON, templateJSON []byte) ([]byte, error) {
 		points[name] = p
 	}
 
+	// --- 画布重标定（【2026-11-10 每文档画布】编辑器 project.ts 同式） ---
+	// 旧绘制 s_old = bg.H/crop 高（高度受限 contain），dx = bg.X + (bg.W − cw·s_old)/2，
+	// dy = bg.Y；新画布 H = round(ch·960/cw)，k = (960/cw)/s_old。
+	// 七点仿射 X=(x−dx)·k / Y=(y−dy)·k；货架 wpx 同乘（billboard 默认显示宽，
+	// 设计 px 域）；背景重写为 {0,0,960,H}（crop/keyout/src 不变——新绘制公式
+	// 天然适配，编辑器 drawShellImage 零改码）。
+	var crop []float64
+	if len(bg.Crop) > 0 {
+		if err := json.Unmarshal(bg.Crop, &crop); err != nil || len(crop) != 4 {
+			crop = nil // 坏 crop 按缺失处理（编辑器 deriveCanvasPlan 同款宽容归一）
+		}
+	}
+	var cw, ch, dx, dy, k float64
+	switch {
+	case len(crop) == 4 && crop[2] > 0 && crop[3] > 0:
+		cw, ch = crop[2], crop[3]
+		sOld := bg.H / ch
+		dx = bg.X + (bg.W-cw*sOld)/2
+		dy = bg.Y
+		k = canvasTargetW / cw / sOld
+	case bg.W > 0:
+		// 无 crop：房间区 = 背景矩形本体
+		cw, ch = bg.W, bg.H
+		dx, dy = bg.X, bg.Y
+		k = canvasTargetW / cw
+	default:
+		return nil, fail("template.background.w", "应为正数（画布重标定基准）")
+	}
+	hNew := math.Round(ch * canvasTargetW / cw)
+	for name, p := range points {
+		points[name] = xy{X: (p.X - dx) * k, Y: (p.Y - dy) * k}
+	}
+
 	// --- manifest 校验 + 资产映射 ---
 	seen := map[string]bool{}
 	assets := make([]outAsset, 0, len(man.Stickers))
@@ -247,7 +299,7 @@ func Build(manifestJSON, templateJSON []byte) ([]byte, error) {
 			Label: s.Label, // 图纸模式 wall_decor 资产的中文标签（空则省略 = id）
 		}
 		if s.Wpx > 0 {
-			a.Wpx = s.Wpx
+			a.Wpx = int(math.Round(float64(s.Wpx) * k)) // 画布重标定：显示宽同乘 k
 		}
 		if len(s.Anchor) == 2 && finite(s.Anchor[0]) && finite(s.Anchor[1]) {
 			ax, ay := s.Anchor[0], s.Anchor[1]
@@ -286,15 +338,17 @@ func Build(manifestJSON, templateJSON []byte) ([]byte, error) {
 
 	out := outDoc{
 		Background: outBG{
-			Src: bg.Src, X: bg.X, Y: bg.Y, W: bg.W, H: bg.H, Crop: bg.Crop, Keyout: bg.Keyout,
+			// 画布重标定后背景：房间裁切区=画布（x/y 恒 0；宽恒 960）
+			Src: bg.Src, X: 0, Y: 0, W: canvasTargetW, H: hNew, Crop: bg.Crop, Keyout: bg.Keyout,
 		},
 		AssetsBase: tmpl.AssetsBase,
 		Assets:     assets,
 		Scene: outScene{
-			SchemaVersion: 3,
+			SchemaVersion: 4,
 			Scene: innerScene{
 				ID:             "sc_" + sceneID,
 				ProjectionMode: projection,
+				Canvas:         canvasRect{X: canvasTargetW, Y: hNew},
 				Geometry:       geometry{Points: points},
 				Items:          []any{},
 				RecycleBin:     recycleBin{Entries: []any{}},

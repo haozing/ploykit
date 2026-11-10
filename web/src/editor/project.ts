@@ -16,6 +16,7 @@
  * 报错风格仿 packages/constraints 的 loadScene（serialize/scene.ts）：message
  * 必含字段路径与原因，调用方可直接展示/定位（错误必须可诊断，绝不静默）。
  */
+import { setDesignCanvas, type Vec2 } from './constraints';
 import type { AssetPreset } from './preset';
 
 /* ==================== 契约类型 ==================== */
@@ -77,10 +78,14 @@ export interface ResolvedAsset extends AssetPreset {
   readonly src: string;
 }
 
-/** 规范化产物：背景 + 场景（原样透传，交引擎 loadScene 深校验）+ 货架
- *  （数组序即货架顺序） */
+/** 规范化产物：背景 + 画布尺寸 + 场景（原样透传，交引擎 loadScene 深校验）+
+ *  货架（数组序即货架顺序）。canvas（【2026-11-10 每文档画布】）= 本文档的
+ *  设计画布尺寸（宽恒 960、高随房间裁切比）——语义真源是文档里的
+ *  scene.scene.canvas；normalizeProject 产物显式带出（shell 层 setDesignCanvas
+ *  注入引擎 / 导出 manifest / 快照回写都以它为准，不再引用任何写死画布）。 */
 export interface ResolvedProject {
   background: ProjectBackground;
+  canvas: Vec2;
   scene: unknown;
   assets: readonly ResolvedAsset[];
 }
@@ -127,6 +132,146 @@ function optNonEmptyString(rec: Record<string, unknown>, key: string): string | 
 function optFinite(rec: Record<string, unknown>, key: string): number | undefined {
   const v = rec[key];
   return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+}
+
+/* ==================== 每文档画布（2026-11-10 画布重标定） ====================
+ * 画布语义：**房间裁切区等比满屏**——宽恒 960、高随模板（H = round(ch·960/cw)），
+ * 零内部留白、零变形。真源 = 文档 scene.scene.canvas；旧文档（无 canvas 字段 =
+ * legacy 1280×720 空间）在此原地迁移（幂等），迁移产物经 setDesignCanvas 注入
+ * 引擎（loadScene 值域/深度归一/拖拽钳制随之跟随当前文档画布）。
+ *
+ * 数学（与 tmp/migrate-canvas/migrate_canvas.py 同式，orchestrator 拍板）：
+ *   旧绘制 s_old = bg.h/ch（高度受限 contain），dx = bg.x + (bg.w − cw·s_old)/2，
+ *   dy = bg.y；新画布 H = round(ch·960/cw)，k = (960/cw)/s_old；
+ *   仿射 X = (x−dx)·k，Y = (y−dy)·k，w' = w·k。
+ *   不变量：房间左/上缘 → (0,0)，右缘 → 960，下缘 → H（脚本侧已对 11 份文档
+ *   断言全 PASS）；crop/src 不变（drawShellImage 新公式天然适配，零改码）。
+ */
+
+/** 新画布统一宽（房间裁切区等比放大的目标宽） */
+const CANVAS_TARGET_W = 960;
+
+/** 画布重标定计划：新画布尺寸 + 旧→新仿射参数 */
+interface CanvasPlan {
+  readonly w: number;
+  readonly h: number;
+  readonly dx: number;
+  readonly dy: number;
+  readonly k: number;
+}
+
+/**
+ * 从背景（含可选 crop）推导画布重标定计划。crop 合法（4 有限数、cw/ch>0）走
+ * 「裁切区 contain 绘制」反解；crop 缺失/坏值回落背景矩形本体（宽容归一：
+ * crop 由消费方各自容错的本模块纪律一致——但坏值不再参与几何推导）。
+ */
+function deriveCanvasPlan(bg: ProjectBackground): CanvasPlan {
+  const crop = bg.crop;
+  if (
+    Array.isArray(crop) && crop.length === 4 &&
+    crop.every((v) => typeof v === 'number' && Number.isFinite(v))
+  ) {
+    const [, , cw, ch] = crop as readonly [number, number, number, number];
+    if (!(cw > 0) || !(ch > 0)) fail('background.crop', '宽高应为正数');
+    const sOld = bg.h / ch;
+    const dx = bg.x + (bg.w - cw * sOld) / 2;
+    return {
+      w: CANVAS_TARGET_W,
+      h: Math.round((ch * CANVAS_TARGET_W) / cw),
+      dx,
+      dy: bg.y,
+      k: CANVAS_TARGET_W / cw / sOld,
+    };
+  }
+  if (!(bg.w > 0)) fail('background.w', '应为正数（无 crop 时背景宽即画布基准）');
+  return {
+    w: CANVAS_TARGET_W,
+    h: Math.round((bg.h * CANVAS_TARGET_W) / bg.w),
+    dx: bg.x,
+    dy: bg.y,
+    k: CANVAS_TARGET_W / bg.w,
+  };
+}
+
+/**
+ * legacy 文档原地重标定（mutation 有意为之）：boot/openRecord/resetToTemplate
+ * 的 rawDoc 就是同一对象——原地升级让快照直通方案（main.snapshotDoc 展开
+ * rawDoc）写出的库档天然是重标定后的一致形状（背景/几何/货架同空间），不会
+ * 出现"旧背景 + 新场景"的缝合档。
+ *
+ * 变换对象：background 重写为 {x:0,y:0,w:960,h:H,crop/keyout/src 不变}；
+ * scene.scene.geometry.points 七点；scene.scene.items[]（billboard 画布 px 域
+ * x/y/wPx/liftPx 同乘 k；decal UV 域不动）；scene.scene.recycleBin 条目 item
+ * 同则；assets[].wpx（billboard 默认显示宽，设计 px）同乘；写入
+ * scene.scene.canvas；schemaVersion 3→4（仅 3 bump——v1/v2 保真以维持引擎迁移
+ * 链 1→2→3 的语义升级，链尾 3→4 为恒等步）。
+ */
+function migrateLegacyDoc(doc: Record<string, unknown>, bg: ProjectBackground, plan: CanvasPlan): void {
+  const env = doc['scene'];
+  if (!isRecord(env)) return; // 引擎 loadScene 会拒载（大声失败），此处不二次报错
+  const inner = env['scene'];
+  if (!isRecord(inner)) return;
+
+  // 背景重写：原地更新同一对象（normalizeProject 的 background 局部量与 rawDoc
+  // 的 doc.background 同引用——两处同时升级，杜绝"旧背景+新场景"缝合档）
+  bg.x = 0;
+  bg.y = 0;
+  bg.w = plan.w;
+  bg.h = plan.h;
+  doc['background'] = bg;
+
+  const scaleCanvasItem = (raw: unknown): unknown => {
+    if (!isRecord(raw)) return raw;
+    if (raw['faceId'] !== undefined) return raw; // decal：位姿真源在 UV 域，画布无感
+    if (raw['renderMode'] !== 'billboard') return raw; // 缺省 decal / 旧 v2 billboard（faceId 形态）均不在此列
+    const out: Record<string, unknown> = { ...raw };
+    if (typeof out['x'] === 'number') {
+      out['x'] = (out['x'] - plan.dx) * plan.k;
+    }
+    if (typeof out['y'] === 'number') {
+      out['y'] = (out['y'] - plan.dy) * plan.k;
+    }
+    // 贴边钳制（引擎拖拽同款哲学：着地点域=画布域）：legacy 物品允许停在房间
+    // 裁切区外的留白边（x<dx / x>右缘 / y 贴 720 底缘——720·k 可超 H 达 ~0.4px），
+    // 仿射后落在 [0,W]×[0,H] 之外会被 loadScene 拒载（整档打不开）——钳进画布，
+    // 边缘件贴边摆放（现役 11 份文档实测零钳制，此路只兜旧档边角场景）
+    if (typeof out['x'] === 'number') {
+      out['x'] = Math.min(plan.w, Math.max(0, out['x']));
+    }
+    if (typeof out['y'] === 'number') {
+      out['y'] = Math.min(plan.h, Math.max(0, out['y']));
+    }
+    if (typeof out['wPx'] === 'number') out['wPx'] = out['wPx'] * plan.k;
+    if (typeof out['liftPx'] === 'number') out['liftPx'] = out['liftPx'] * plan.k;
+    return out;
+  };
+
+  const geo = inner['geometry'];
+  if (isRecord(geo) && isRecord(geo['points'])) {
+    const pts = geo['points'] as Record<string, unknown>;
+    for (const key of Object.keys(pts)) {
+      const p = pts[key];
+      if (isRecord(p) && typeof p['x'] === 'number' && typeof p['y'] === 'number') {
+        pts[key] = { x: (p['x'] - plan.dx) * plan.k, y: (p['y'] - plan.dy) * plan.k };
+      }
+    }
+  }
+  if (Array.isArray(inner['items'])) inner['items'] = inner['items'].map(scaleCanvasItem);
+  const bin = inner['recycleBin'];
+  if (isRecord(bin) && Array.isArray(bin['entries'])) {
+    for (const e of bin['entries']) {
+      if (isRecord(e) && 'item' in e) e['item'] = scaleCanvasItem(e['item']);
+    }
+  }
+  const assets = doc['assets'];
+  if (Array.isArray(assets)) {
+    for (const a of assets) {
+      if (isRecord(a) && typeof a['wpx'] === 'number') a['wpx'] = a['wpx'] * plan.k;
+    }
+  }
+
+  inner['canvas'] = { x: plan.w, y: plan.h };
+  if (env['schemaVersion'] === 3) env['schemaVersion'] = 4;
 }
 
 /* ==================== 缺省派生 ==================== */
@@ -200,6 +345,32 @@ export function normalizeProject(doc: unknown): ResolvedProject {
   /* --- scene：只查存在性（深层校验交给引擎 loadScene——见模块头职责边界） --- */
   if (doc['scene'] === undefined) fail('scene', '缺失（引擎 Scene JSON，由 loadScene 深校验）');
 
+  /* --- 每文档画布（【2026-11-10 画布重标定】）---
+   * 文档带 scene.scene.canvas = 已重标定，采纳其尺寸；缺失 = legacy 1280×720
+   * 空间 → 按自身 background/crop 推导仿射并原地迁移（幂等：迁移后带 canvas
+   * 字段，二次 normalize 零变换）。两种路径都把最终画布 setDesignCanvas 注入
+   * 引擎——本项目文档后续的一切 loadScene（本函数调用方 applyProject /
+   * precheckSceneDoc / resetToTemplate 试载）值域/深度/钳制全部跟随当前文档。 */
+  let canvas: Vec2;
+  const sceneEnv = doc['scene'];
+  if (isRecord(sceneEnv) && isRecord(sceneEnv['scene']) && isRecord(sceneEnv['scene']['canvas'])) {
+    const c = sceneEnv['scene']['canvas'] as Record<string, unknown>;
+    const cx = c['x'];
+    const cy = c['y'];
+    if (
+      typeof cx !== 'number' || !Number.isFinite(cx) || cx <= 0 ||
+      typeof cy !== 'number' || !Number.isFinite(cy) || cy <= 0
+    ) {
+      fail('scene.scene.canvas', '应为 { x, y } 有限正数对象（画布尺寸真源）');
+    }
+    canvas = { x: cx, y: cy };
+  } else {
+    const plan = deriveCanvasPlan(background);
+    migrateLegacyDoc(doc, background, plan);
+    canvas = { x: plan.w, y: plan.h };
+  }
+  setDesignCanvas(canvas.x, canvas.y);
+
   /* --- assets：可省略（= 空货架，旧 shells/*.json 即此形状）；给出时逐条校验 --- */
   const assetsRaw = doc['assets'];
   if (assetsRaw !== undefined && !Array.isArray(assetsRaw)) {
@@ -259,7 +430,7 @@ export function normalizeProject(doc: unknown): ResolvedProject {
     return asset;
   });
 
-  return { background, scene: doc['scene'], assets };
+  return { background, canvas, scene: doc['scene'], assets };
 }
 
 /**

@@ -360,7 +360,7 @@ func TestBuildProjectDocEndToEnd(t *testing.T) {
 	if !strings.Contains(s, `"renderMode":"decal","mountType":"floor"`) {
 		t.Fatalf("floor 件应映射 decal: %s", s)
 	}
-	if !strings.Contains(s, `"schemaVersion":3`) || !strings.Contains(s, `"pNearCenter"`) {
+	if !strings.Contains(s, `"schemaVersion":4`) || !strings.Contains(s, `"pNearCenter"`) {
 		t.Fatalf("scene 不符: %s", s)
 	}
 	// 空输入 → ErrInvalid。

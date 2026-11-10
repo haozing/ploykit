@@ -53,7 +53,8 @@ import {
   type Scene,
   type Snapshot,
 } from './constraints';
-import { CANVAS, type AssetPreset } from './preset';
+import type { AssetPreset } from './preset';
+import { designCanvas } from './constraints';
 import { getTexture, texturesReady } from './textures';
 import { drawFrame, drawShellBackground, roomShellReady, type RenderExtras } from './renderer';
 import { buildZip } from './export-zip';
@@ -95,7 +96,7 @@ import { DIECUT_LINES_PDF_PATH, startFactoryCutPdf } from './cutPdf';
 
 /* ==================== 常量 ==================== */
 
-/** die-cut 边宽（设计像素）：8px ≈ 1280 画布宽的 0.625%；若背景按 500mm 宽
+/** die-cut 边宽（设计像素）：8px ≈ 旧 1280 画布宽的 0.625%（画布已参数化，仅作量级锚点）；若背景按 500mm 宽
  *  印刷则边 ≈ 3.1mm，落在行业标准 2–4mm 内（边色=暖奶油 #FAEFD2，见
  *  DIE_CUT_BORDER）。字段名 whiteBorderDesignPx 保留（manifest 契约稳定）。 */
 export const WHITE_BORDER_DESIGN_PX = 8;
@@ -105,8 +106,9 @@ const MM_BUCKETS = [300, 420, 500, 600] as const;
 
 /* ---- 纸张载体模式工艺常量（docs/11 §2.3/§3.5/§3.6，print-pack 波次2） ---- */
 
-/** 家用剪刀档白边（mm，裁剪线画在白边外缘）：设计 px = round(4 ÷ 板宽 × 1280)
- *  （300mm 板→17px、420→12、500→10、600→9，docs/11 §2.3 表）。 */
+/** 家用剪刀档白边（mm，裁剪线画在白边外缘）：设计 px = round(4 ÷ 板宽 × 画布宽)
+ *  （【2026-11-10 画布参数化】画布宽 = designCanvas().width；量级同旧 1280 表：
+ *  300mm 板→17px、420→12、500→10、600→9，docs/11 §2.3 表）。 */
 const HOME_BORDER_MM = 4;
 /** 家用档白边色：纯白——整张自切型不干胶本就是白面，白边=无缝出血；可见裁剪
  *  引导由浅灰裁剪线承担（工厂档的"可见边界"语义由奶油边承担，docs/11 §2.3）。 */
@@ -119,7 +121,7 @@ const CUT_LINE_COLOR = '#999999';
 const CUT_LINE_WIDTH_MM = 0.17;
 /** 家用页贴纸光栅倍率上限（docs/11 §6.1：rasterScale cap 8）。 */
 const HOME_RASTER_SCALE_CAP = 8;
-/** 打印页背景源光栅倍率上限：1280×720×4² ≈ 14.7M px，守住移动端 canvas 面积
+/** 打印页背景源光栅倍率上限：≈14M px 量级（旧 1280×720×4² 口径），守住移动端 canvas 面积
  *  上限（iOS ≈16.7M px，docs/11 §6.3）——不足部分页脚如实标注缩放，不阻塞。 */
 const PAGE_BG_SOURCE_MAX_SCALE = 4;
 /** 打印页页脚带高度（mm）：100mm 校验条 + 页码/缩放标注的预留带（网格页把它
@@ -148,7 +150,7 @@ const EXPORT_EXTRAS: RenderExtras = {
 export type CatalogLookup = (assetId: string) => AssetPreset | undefined;
 
 export interface StickerExportOptions {
-  /** 导出倍率：设计画布 1280×720 → 输出 1280*scale × 720*scale */
+  /** 导出倍率：设计画布（当前文档画布）→ 输出 W*scale × H*scale */
   scale: number;
   /** 背景抠底容差（欧氏距离，输出像素逐像素判定）：【2026-11-06 波次2】改由
    *  调用方从项目文档 background.keyout.tolerance 读入（keyout 只放开 tolerance
@@ -197,6 +199,9 @@ export async function buildStickerExportBundle(
   if (!Number.isFinite(scale) || scale <= 0) {
     throw new Error(`导出倍率非法：${String(scale)}（需有限正数）`);
   }
+  // 【2026-11-10 画布参数化】设计画布 = 当前文档画布（normalizeProject 注入；
+  // 导出与屏幕同源，不再引用写死画布）。
+  const cv = designCanvas();
   const backdropTol = resolveBackdropTolerance(opts.backdropTolerance);
   // sprite / 壳图均为异步加载：全部落定（成功+失败都算就绪）后再渲染，
   // 保证 getTexture/drawShellBackground 与屏幕就绪态一致
@@ -236,7 +241,7 @@ export async function buildStickerExportBundle(
   const factoryRasters = billboards.map((it) => renderDieCutSticker(it, scale, catalog));
   const sheetCanvas = packStickerSheetCanvas(
     factoryRasters,
-    Math.max(1, Math.round(CANVAS.x * scale)),
+    Math.max(1, Math.round(cv.width * scale)),
   );
   const sheetPng = await canvasToPngBytes(sheetCanvas);
   const stickerEntries: { suffix: string; bytes: Uint8Array; bb: BillboardItem; label: string }[] = [];
@@ -273,10 +278,10 @@ export async function buildStickerExportBundle(
       generatedAt: new Date().toISOString(),
       scale,
       canvas: {
-        designWidth: CANVAS.x,
-        designHeight: CANVAS.y,
-        outWidth: Math.max(1, Math.round(CANVAS.x * scale)),
-        outHeight: Math.max(1, Math.round(CANVAS.y * scale)),
+        designWidth: cv.width,
+        designHeight: cv.height,
+        outWidth: Math.max(1, Math.round(cv.width * scale)),
+        outHeight: Math.max(1, Math.round(cv.height * scale)),
       },
       whiteBorderDesignPx: WHITE_BORDER_DESIGN_PX,
       stickers: manifestStickers,
@@ -312,7 +317,7 @@ export async function buildStickerExportBundle(
     // 语义一致，由调用方接住）
     const layout = resolvePrintLayout(paperId);
     const ppm = layout.pxPerMm;
-    const bgHeightMm = (boardWidthMm * CANVAS.y) / CANVAS.x; // 16:9 背景物理高
+    const bgHeightMm = (boardWidthMm * cv.height) / cv.width; // 16:9 背景物理高
     const route = routeBackground(layout, boardWidthMm, bgHeightMm);
     // 家用包全局唯一 effectiveScale（docs/11 §3.3 一致性纪律）：背景与所有贴纸
     // 同缩放（one-to-one/scaled=该值；tiling=1），贴纸贴上打印背景才不成比例失调
@@ -336,7 +341,7 @@ export async function buildStickerExportBundle(
       // 页渲染源：目标像素超过导出倍率源分辨率时升档重光栅（上限见常量；仍不足
       // 则如实使用、页脚标注缩放，不阻塞——docs/11 §5 源分辨率纪律）
       const targetBgWpx = boardWidthMm * effectiveScale * ppm;
-      const pageBgScale = Math.max(scale, Math.min(PAGE_BG_SOURCE_MAX_SCALE, Math.ceil(targetBgWpx / CANVAS.x)));
+      const pageBgScale = Math.max(scale, Math.min(PAGE_BG_SOURCE_MAX_SCALE, Math.ceil(targetBgWpx / cv.width)));
       const bgPageSource = pageBgScale === scale ? bgCanvas : drawBackgroundCanvas(pageBgScale, backdropTol);
       if (route.kind === 'tiling') {
         const total = route.pagesX * route.pagesY;
@@ -373,9 +378,9 @@ export async function buildStickerExportBundle(
       // 目标像素 = 物理 mm × pxPerMm；物理 mm 一律 fraction×板宽×effectiveScale
       // 推导（§3.3 单一换算真源：绝不从像素反推）。格块占格按"含白边整件"计
       // ——相邻件白边相接 = 内容间距 2×4mm（docs/11 §2.4 间距语义）。
-      const contentWpx = (w / CANVAS.x) * boardWidthMm * effectiveScale * ppm;
-      const fullWpx = ((w + 2 * borderDesignPx) / CANVAS.x) * boardWidthMm * effectiveScale * ppm;
-      const fullHpx = ((designH + 2 * borderDesignPx) / CANVAS.x) * boardWidthMm * effectiveScale * ppm;
+      const contentWpx = (w / cv.width) * boardWidthMm * effectiveScale * ppm;
+      const fullWpx = ((w + 2 * borderDesignPx) / cv.width) * boardWidthMm * effectiveScale * ppm;
+      const fullHpx = ((designH + 2 * borderDesignPx) / cv.width) * boardWidthMm * effectiveScale * ppm;
       // 源光栅分辨率与 opts.scale 解耦（docs/11 §6.1）：改导出倍率不得改变纸张排版
       homeRasterScales.push(Math.min(HOME_RASTER_SCALE_CAP, Math.max(scale, Math.ceil(contentWpx / w))));
       return { id: i, widthPx: fullWpx, heightPx: fullHpx };
@@ -449,7 +454,7 @@ export async function buildStickerExportBundle(
      *  mmWhenCanvasWidthMm 同式，§3.3 单一换算真源纪律：绝不从光栅像素反推）；
      *  alpha 轮廓矢量化与专色拼装全在 cutPdf.ts（专色拼装失败回落品红，
      *  cutColorKind 如实回显供 manifest/README 标注）。 --- */
-    const perMm = boardWidthMm / CANVAS.x;
+    const perMm = boardWidthMm / cv.width;
     const stickerCutMm = billboards.map((bb) => {
       const aspectRaw = bb.aspectPx ?? 1;
       const aspect = aspectRaw > 0 ? aspectRaw : 1;
@@ -479,17 +484,17 @@ export async function buildStickerExportBundle(
       generatedAt: new Date().toISOString(),
       scale,
       canvas: {
-        designWidth: CANVAS.x,
-        designHeight: CANVAS.y,
-        outWidth: Math.max(1, Math.round(CANVAS.x * scale)),
-        outHeight: Math.max(1, Math.round(CANVAS.y * scale)),
+        designWidth: cv.width,
+        designHeight: cv.height,
+        outWidth: Math.max(1, Math.round(cv.width * scale)),
+        outHeight: Math.max(1, Math.round(cv.height * scale)),
       },
       whiteBorderDesignPx: WHITE_BORDER_DESIGN_PX,
       whiteBorderTier,
       whiteBorderMm:
         whiteBorderTier === 'home'
-          ? round1((borderDesignPx / CANVAS.x) * boardWidthMm)
-          : round1((WHITE_BORDER_DESIGN_PX / CANVAS.x) * boardWidthMm),
+          ? round1((borderDesignPx / cv.width) * boardWidthMm)
+          : round1((WHITE_BORDER_DESIGN_PX / cv.width) * boardWidthMm),
       // 工厂刀模件（P2 后半）：billboard 为 0 时不产（cutSpot 缺省 → 字段缺省）
       ...(cutSpot !== undefined
         ? { factoryPdf: DIECUT_LINES_PDF_PATH, factoryPdfSpot: cutSpot }
@@ -526,7 +531,7 @@ export async function buildStickerExportBundle(
           `家用打印机自印用（整张自切型不干胶 + 剪刀）：页面按全局缩放 ${pctLabel} 排版（paperPrint.effectiveScale）`,
           'background-page-XX.png＝背景页（页脚含 100mm 校验条；tiling 时按「拼接 i/n · 重叠」对齐）',
           'sticker-pages/page-XX.png＝贴纸网格排版页（淡灰格线、块内居中）',
-          `stickers/＝家用档逐件贴纸（白边 ${String(round1((borderDesignPx / CANVAS.x) * boardWidthMm))}mm + 浅灰裁剪线，共 ${homeStickerCount} 张）`,
+          `stickers/＝家用档逐件贴纸（白边 ${String(round1((borderDesignPx / cv.width) * boardWidthMm))}mm + 浅灰裁剪线，共 ${homeStickerCount} 张）`,
         ],
         factory: [
           '工厂/文印店对接用（100% 语义，现版素材包原样：透明底、工厂档白边、无可见线）',
@@ -675,6 +680,7 @@ function composeProductSheetCanvas(
   catalog: CatalogLookup,
   backdropTol: number,
 ): { canvas: HTMLCanvasElement; cells: SheetCellRect[]; stickers: HTMLCanvasElement[] } {
+  const cv = designCanvas(); // 【2026-11-10 画布参数化】当前文档画布
   const W = 900;
   const PAD = 36; // 纸面外缘留白
   const GAP = 12;
@@ -692,7 +698,7 @@ function composeProductSheetCanvas(
   const colW = RIGHT_COLS * cell + GAP; // 右列宽（2 列贴纸同格线）= 268
   const colX = PAD + contentW - colW - COL_GAP; // 成品图可用右界=colX−COL_GAP
   const rightEdge = PAD + contentW;
-  const bgH = (colW * CANVAS.y) / CANVAS.x; // 16:9 等比 ≈150.75
+  const bgH = (colW * cv.height) / cv.width; // 16:9 等比 ≈150.75
   const bgY = PAD;
   const gridTopY = bgY + bgH + 14;
   const rightGridH = RIGHT_ROWS * cell + (RIGHT_ROWS - 1) * GAP; // 右列 2 行格高 = 268
@@ -1003,9 +1009,10 @@ function drawExportCanvas(
   scale: number,
   backdropTol: number,
 ): HTMLCanvasElement {
+  const cv = designCanvas(); // 【2026-11-10 画布参数化】当前文档画布
   const canvas = createCanvas(
-    Math.max(1, Math.round(CANVAS.x * scale)),
-    Math.max(1, Math.round(CANVAS.y * scale)),
+    Math.max(1, Math.round(cv.width * scale)),
+    Math.max(1, Math.round(cv.height * scale)),
   );
   const ctx = get2d(canvas);
   drawFrame(ctx, packet, faces, scene, EXPORT_EXTRAS, { scale: 1, offsetX: 0, offsetY: 0 }, scale);
@@ -1018,9 +1025,10 @@ function drawExportCanvas(
  *  抠除烘焙米黄底（【修复 2026-11-06 用户验收②】只走导出路径，屏幕渲染
  *  不经过本函数，视觉零改动；容差参数化同上） */
 function drawBackgroundCanvas(scale: number, backdropTol: number): HTMLCanvasElement {
+  const cv = designCanvas(); // 【2026-11-10 画布参数化】当前文档画布
   const canvas = createCanvas(
-    Math.max(1, Math.round(CANVAS.x * scale)),
-    Math.max(1, Math.round(CANVAS.y * scale)),
+    Math.max(1, Math.round(cv.width * scale)),
+    Math.max(1, Math.round(cv.height * scale)),
   );
   const ctx = get2d(canvas);
   ctx.save();
@@ -1172,7 +1180,7 @@ function renderDieCutSticker(item: BillboardItem, scale: number, catalog: Catalo
 /** 家用档白边的设计像素宽：round(4 ÷ 板宽 × 1280)（docs/11 §2.3：300 板→17、
  *  420→12、500→10、600→9），随光栅倍率放大成输出像素。 */
 function homeBorderDesignPx(boardWidthMm: number): number {
-  return Math.round((HOME_BORDER_MM / boardWidthMm) * CANVAS.x);
+  return Math.round((HOME_BORDER_MM / boardWidthMm) * designCanvas().width);
 }
 
 /**
@@ -1193,7 +1201,7 @@ function renderHomeDieCutSticker(
   const borderPx = Math.max(1, Math.round(homeBorderDesignPx(boardWidthMm) * rasterScale));
   const cutWidthPx = Math.max(
     1,
-    Math.round((CUT_LINE_WIDTH_MM * CANVAS.x * rasterScale) / (boardWidthMm * effectiveScale)),
+    Math.round((CUT_LINE_WIDTH_MM * designCanvas().width * rasterScale) / (boardWidthMm * effectiveScale)),
   );
   return renderDieCutStickerInto(item, rasterScale, catalog, {
     borderPx,
@@ -1681,11 +1689,12 @@ interface Manifest {
 }
 
 function buildManifestSticker(bb: BillboardItem, label: string, file: string): ManifestSticker {
+  const cv = designCanvas(); // 【2026-11-10 画布参数化】当前文档画布
   const aspectRaw = bb.aspectPx ?? 1;
   const aspect = aspectRaw > 0 ? aspectRaw : 1;
   const designWidthPx = bb.wPx;
   const designHeightPx = designWidthPx / aspect;
-  const fraction = designWidthPx / CANVAS.x;
+  const fraction = designWidthPx / cv.width;
   const mm: Record<string, number> = {};
   for (const bucket of MM_BUCKETS) {
     mm[String(bucket)] = round1(fraction * bucket);
@@ -1758,7 +1767,7 @@ function buildReadmeText(manifest: Manifest): string {
         ]
       : []),
     '  3. 摆回：贴纸裁剪后对照 manifest.json 各条目的 placedPose（x/y 为贴纸着地',
-    '     锚点在设计画布 1280×720 上的坐标；rotationDeg/flipX 为摆放姿态，贴纸',
+    '     锚点在设计画布（manifest.canvas.designWidth×designHeight）上的坐标；rotationDeg/flipX 为摆放姿态，贴纸',
     '     本体已按直立无旋转裁出，摆放时再按该姿态旋转/镜像摆放）贴回背景图。',
     '',
     '三、注意事项',

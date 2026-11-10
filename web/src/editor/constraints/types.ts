@@ -56,12 +56,43 @@ export interface Face {
 /* ---------- 物品 ---------- */
 
 /**
- * 设计画布逻辑尺寸（billboard 自由贴纸 x/y/wPx 的值域基准；1280×720 与宿主
- * preset.CANVAS 同一量纲——设计 px，渲染层按容器 letterbox 缩放，§2.1）。
+ * 设计画布逻辑尺寸（billboard 自由贴纸 x/y/wPx 的值域基准；与宿主
+ * preset.DEFAULT_CANVAS 同一量纲——设计 px，渲染层按容器 letterbox 缩放，§2.1）。
  * 引擎此前无画布尺寸概念（decal 全程 UV 归一化域）；自由贴纸模式（2026-11-05
  * 用户裁决）把立式物品的着地点直接表达为设计画布坐标，值域由此常量权威定义。
+ *
+ * 【2026-11-10 画布参数化】画布改为**每文档**属性（房间裁切区等比满屏，宽恒
+ * 960、高随模板）：本常量退为 **legacy 兜底默认**——不经 normalizeProject 注入
+ * 的直载旧场景（1280×720 空间）按旧画布校验/钳制照常成立；产线一切文档经
+ * normalizeProject（画布重标定迁移）→ setDesignCanvas 注入实际画布，引擎全部
+ * 读 designCanvas()（深度归一化/拖拽钳制/序列化值域/required 断言）。
  */
 export const DESIGN_CANVAS = { width: 1280, height: 720 } as const;
+
+/** 当前生效画布（宿主注入；缺省 = legacy DESIGN_CANVAS）。模块级单例——单实例
+ *  编辑器（用户裁决）+ normalizeProject 先于一切 loadScene 的时序保证其一法。
+ *  对象只在本模块内替换（引用恒定返回当前值），外部不得改写。 */
+let activeDesignCanvas: { readonly width: number; readonly height: number } = DESIGN_CANVAS;
+
+/**
+ * 注入当前文档画布（宿主 main/normalizeProject 在 loadScene 之前调用）：
+ * 有限正数大声失败（画布是几何契约，坏尺寸不该被静默吞掉——§4.9 同基调）。
+ * 幂等：同尺寸重复注入无害（热切换链每文档都会跑一遍）。
+ */
+export function setDesignCanvas(width: number, height: number): void {
+  if (
+    typeof width !== 'number' || !Number.isFinite(width) || width <= 0 ||
+    typeof height !== 'number' || !Number.isFinite(height) || height <= 0
+  ) {
+    throw new Error(`setDesignCanvas：画布尺寸应为有限正数，收到 ${String(width)}×${String(height)}`);
+  }
+  activeDesignCanvas = { width, height };
+}
+
+/** 读当前生效画布（引擎内部唯一画布尺寸来源；宿主渲染/导出同源消费） */
+export function designCanvas(): { readonly width: number; readonly height: number } {
+  return activeDesignCanvas;
+}
 
 /** 两类物品的公共字段（判别联合的共享半区；白名单重建字段序见 serialize/scene.ts） */
 interface SceneItemBase {

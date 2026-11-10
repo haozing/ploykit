@@ -647,7 +647,7 @@ describe('管线集成 · billboard 自由贴纸（2026-11-05：画布 px 位姿
       items: [decal, makeBillboardItem({ id: 'bb2', x: 123.5, y: 456.7, wPx: 88, anchorX: 0.33, liftPx: 12, zBias: 3 })],
     });
     const doc = serializeScene(scMix);
-    expect(doc.schemaVersion).toBe(3);
+    expect(doc.schemaVersion).toBe(4); // CURRENT_SCHEMA_VERSION（v4=画布重标定时代标记）
     const back = loadScene(JSON.parse(JSON.stringify(doc)));
     expect(back.items).toEqual(scMix.items);
   });

@@ -3,8 +3,8 @@
     "src": "/templates/room_shell_dino/shell.png",
     "x": 0,
     "y": 0,
-    "w": 1280,
-    "h": 720,
+    "w": 960.0,
+    "h": 734,
     "crop": [
       11.9,
       0,
@@ -17,223 +17,227 @@
       "id": "piece-01",
       "label": "Fern Wardrobe",
       "src": "/templates/room_shell_dino/pack/piece-01.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-02",
       "label": "Dino Bed",
       "src": "/templates/room_shell_dino/pack/piece-02.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-03",
       "label": "Dino Bookshelf",
       "src": "/templates/room_shell_dino/pack/piece-03.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-04",
       "label": "Egg Chair",
       "src": "/templates/room_shell_dino/pack/piece-04.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-05",
       "label": "Plush Dino Bench",
       "src": "/templates/room_shell_dino/pack/piece-05.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-06",
       "label": "Dino Toy Chest",
       "src": "/templates/room_shell_dino/pack/piece-06.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-07",
       "label": "Dino Desk",
       "src": "/templates/room_shell_dino/pack/piece-07.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-08",
       "label": "Sage Cupboard",
       "src": "/templates/room_shell_dino/pack/piece-08.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-09",
       "label": "Egg Knob Nightstand",
       "src": "/templates/room_shell_dino/pack/piece-09.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-10",
       "label": "Stegosaurus Chair",
       "src": "/templates/room_shell_dino/pack/piece-10.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-11",
       "label": "Dino Toy Shelf",
       "src": "/templates/room_shell_dino/pack/piece-11.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-12",
       "label": "Dino Feet Stool",
       "src": "/templates/room_shell_dino/pack/piece-12.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-13",
       "label": "Dino Painting",
       "src": "/templates/room_shell_dino/pack/piece-13.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-14",
       "label": "Dino Wall Clock",
       "src": "/templates/room_shell_dino/pack/piece-14.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-15",
       "label": "Pterodactyl Mobile",
       "src": "/templates/room_shell_dino/pack/piece-15.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-16",
       "label": "Footprint Wall Decal",
       "src": "/templates/room_shell_dino/pack/piece-16.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-17",
       "label": "Dino Egg Shelf",
       "src": "/templates/room_shell_dino/pack/piece-17.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-18",
       "label": "Fern Hills Window",
       "src": "/templates/room_shell_dino/pack/piece-18.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-19",
       "label": "Plush Brontosaurus",
       "src": "/templates/room_shell_dino/pack/piece-19.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-20",
       "label": "Hatching Egg Lamp",
       "src": "/templates/room_shell_dino/pack/piece-20.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-21",
       "label": "Volcano Lamp",
       "src": "/templates/room_shell_dino/pack/piece-21.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-22",
       "label": "Potted Fern",
       "src": "/templates/room_shell_dino/pack/piece-22.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-23",
       "label": "Dino Toy Basket",
       "src": "/templates/room_shell_dino/pack/piece-23.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-24",
       "label": "Dino Book Stack",
       "src": "/templates/room_shell_dino/pack/piece-24.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-25",
       "label": "Footprint Rug",
       "src": "/templates/room_shell_dino/pack/piece-25.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-26",
       "label": "Giant Footprint Rug",
       "src": "/templates/room_shell_dino/pack/piece-26.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-27",
       "label": "Sage Shag Rug",
       "src": "/templates/room_shell_dino/pack/piece-27.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-28",
       "label": "Jungle Play Mat",
       "src": "/templates/room_shell_dino/pack/piece-28.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-29",
       "label": "Fern Leaf Rug",
       "src": "/templates/room_shell_dino/pack/piece-29.png",
-      "wpx": 200
+      "wpx": 204
     },
     {
       "id": "piece-30",
       "label": "Sage Checkered Rug",
       "src": "/templates/room_shell_dino/pack/piece-30.png",
-      "wpx": 200
+      "wpx": 204
     }
   ],
   "scene": {
-    "schemaVersion": 3,
+    "schemaVersion": 4,
     "scene": {
       "id": "sc_tpl_room_shell_dino",
       "projectionMode": "perspective",
       "geometry": {
         "points": {
           "pInnerTop": {
-            "x": 526.7,
-            "y": -8.6
+            "x": 364.43192288358614,
+            "y": -8.772157662852242
           },
           "pInnerBottom": {
-            "x": 529.0,
-            "y": 238.3
+            "x": 366.77796504923265,
+            "y": 243.0703687276383
           },
           "pOuterLeftTop": {
-            "x": 175.3,
-            "y": 161.0
+            "x": 5.997480706111931,
+            "y": 164.2229515952571
           },
           "pOuterLeftBottom": {
-            "x": 176.6,
-            "y": 475.5
+            "x": 7.323504538868648,
+            "y": 485.0187172890978
           },
           "pOuterRightTop": {
-            "x": 1104.7,
-            "y": 147.0
+            "x": 954.002519293888,
+            "y": 149.94269493479996
           },
           "pOuterRightBottom": {
-            "x": 1104.7,
-            "y": 445.4
+            "x": 954.002519293888,
+            "y": 454.31616546911494
           },
           "pNearCenter": {
-            "x": 710.7,
-            "y": 711.6
+            "x": 552.1152961353085,
+            "y": 725.8450456843785
           }
         }
       },
       "items": [],
       "recycleBin": {
         "entries": []
+      },
+      "canvas": {
+        "x": 960.0,
+        "y": 734
       }
     }
   }

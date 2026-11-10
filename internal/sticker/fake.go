@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -128,17 +129,19 @@ func (f *FakeStickerCutter) CutSheet(pngPath string, expected int) ([]CutSticker
 // projectDocBase 指向的 project.template.json 提供壳图与七点）。
 type FakeProjectDocBuilder struct{}
 
-// fakeScenePoints 是七点几何的占位值（Scene JSON v3 形状 {x,y}，形状合法即可，
-// 编辑器按此摆相机）。
+// fakeScenePoints 是七点几何的占位值（Scene JSON v4 形状 {x,y}，形状合法即可，
+// 编辑器按此摆相机）。值为 room_shell_B 七点经画布重标定（【2026-11-10 每文档
+// 画布】仿射 X=(x−dx)·k, Y=y·k，dx=214.4398、k=1.127925）后的新空间坐标——
+// 与真实现 projectdoc.Build 的输出空间一致（宽 960 满屏画布）。
 func fakeScenePoints() map[string]xyPoint {
 	return map[string]xyPoint{
-		"pInnerTop":         {X: 537.5, Y: -8.6},
-		"pInnerBottom":      {X: 539.6, Y: 238.3},
-		"pOuterLeftTop":     {X: 219.8, Y: 161.0},
-		"pOuterLeftBottom":  {X: 220.9, Y: 475.5},
-		"pOuterRightTop":    {X: 1060.2, Y: 147.0},
-		"pOuterRightBottom": {X: 1060.2, Y: 445.4},
-		"pNearCenter":       {X: 703.9, Y: 711.6},
+		"pInnerTop":         {X: 364.3877, Y: -9.7002},
+		"pInnerBottom":      {X: 366.7563, Y: 268.7845},
+		"pOuterLeftTop":     {X: 6.0460, Y: 181.5959},
+		"pOuterLeftBottom":  {X: 7.2867, Y: 536.3283},
+		"pOuterRightTop":    {X: 953.9540, Y: 165.8050},
+		"pOuterRightBottom": {X: 953.9540, Y: 502.3777},
+		"pNearCenter":       {X: 552.0744, Y: 802.6314},
 	}
 }
 
@@ -153,9 +156,11 @@ func (FakeProjectDocBuilder) BuildProjectDoc(manifestJSON, _ []byte) ([]byte, er
 			continue // missing 件不进货架（与 pipeline/projectdoc.Build 同口径）
 		}
 		a := map[string]any{
-			"id":      s.ID,
-			"src":     s.File,
-			"wpx":     s.Wpx,
+			"id":  s.ID,
+			"src": s.File,
+			// 【2026-11-10 每文档画布】显示宽同乘重标定系数 k（与真实现
+			// projectdoc.Build 同口径：room_shell_B k≈1.127925）
+			"wpx":     int(math.Round(float64(s.Wpx) * 1.1279248984)),
 			"anchorX": s.Anchor[0],
 			"anchorY": s.Anchor[1],
 		}
@@ -205,15 +210,18 @@ func (FakeProjectDocBuilder) BuildProjectDoc(manifestJSON, _ []byte) ([]byte, er
 	}
 	doc := map[string]any{
 		"background": map[string]any{
+			// 【2026-11-10 每文档画布】重标定后形状：房间裁切区=画布（宽 960 满屏）
 			"src": "/templates/room_shell_B/shell.png",
-			"x":   0.0, "y": 0.0, "w": 1280.0, "h": 720.0,
+			"x":   0.0, "y": 0.0, "w": 960.0, "h": 812.0,
+			"crop": []float64{93.6, 24, 951.6, 805},
 		},
 		"assets": assets,
 		"scene": map[string]any{
-			"schemaVersion": 3,
+			"schemaVersion": 4,
 			"scene": map[string]any{
 				"id":             "sc_" + m.TaskID,
 				"projectionMode": "perspective",
+				"canvas":         map[string]any{"x": 960.0, "y": 812.0},
 				"geometry":       map[string]any{"points": points},
 				"items":          []any{},
 				"recycleBin":     map[string]any{"entries": []any{}},

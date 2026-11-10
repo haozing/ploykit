@@ -4,7 +4,7 @@
  *  不变。BILLBOARD_STANDING_OFFSET（旧 G4-P1-3 立式层偏移，UV 中心锚语义）
  *  随 billboard 脱离三面约束退役——自由贴纸不再有 UV footprint。 */
 import { EPS_DEPTH } from '../geometry/eps';
-import { DESIGN_CANVAS } from '../types';
+import { designCanvas } from '../types';
 import type { DecalItem, Face, FaceId, FaceKind, Scene, SceneItem } from '../types';
 
 /** 挂画/墙装装饰层标签（§4.8：该层 depthKey += EPS_DEPTH，恒后于墙基底绘制） */
@@ -60,7 +60,7 @@ export function effectiveNearEdge(item: DecalItem, _faceKind: FaceKind): { u: nu
  */
 export function computeDepthKey(item: SceneItem, f: Face): number {
   if (item.renderMode === 'billboard') {
-    return 2 + item.y / DESIGN_CANVAS.height;
+    return 2 + item.y / designCanvas().height; // 【2026-11-10 画布参数化】除数=当前文档画布高
   }
   const ref = effectiveNearEdge(item, f.kind);
   const dFace = f.kind === 'wall' ? 1 - ref.u : 1 - (ref.u + ref.v) / 2;
@@ -107,7 +107,7 @@ export function computeDrawOrder(scene: Scene, faces: Record<FaceId, Face>): rea
         id: item.id,
         layer: 1,
         zBias: Math.max(-Z_BIAS_LIMIT, Math.min(Z_BIAS_LIMIT, item.zBias ?? 0)),
-        depthKey: 2 + item.y / DESIGN_CANVAS.height,
+        depthKey: 2 + item.y / designCanvas().height,
         insertIndex,
       });
       continue;

@@ -36,8 +36,8 @@
  *    （previewBillboardCorners：锚=UV 底边中点投影、宽=w×kU、高=宽/aspectPx），
  *    不再走 UV 四角透视投影（那是"拍扁到地面"的错误预览）。
  */
-import { applyH, type DecalItem, type Face, type FaceId, type GuideLine, type HighlightKind, type RenderItemPacket, type RenderPacket, type Scene, type Vec2 } from './constraints';
-import { CANVAS, type AssetPreset } from './preset';
+import { applyH, designCanvas, type DecalItem, type Face, type FaceId, type GuideLine, type HighlightKind, type RenderItemPacket, type RenderPacket, type Scene, type Vec2 } from './constraints';
+import type { AssetPreset } from './preset';
 import { getTexture } from './textures';
 
 /* ==================== 配色（任务书 A/B/C 逐条对应） ==================== */
@@ -62,17 +62,20 @@ const GUIDE_STYLE: Record<GuideLine['kind'], { color: string; width: number; das
  *  四角按钮（用户裁决"不要四周的边框"）；旧白框/柔光/四角白点/组金框/
  *  slot-preview 金框全部退役。 */
 
-/** 画布视图变换：设计坐标(1280×720) → 容器 CSS 尺寸；渲染全程只经此缩放 */
+/** 画布视图变换：设计坐标（当前文档画布，designCanvas()）→ 容器 CSS 尺寸；
+ *  渲染全程只经此缩放 */
 export interface ViewTransform {
   readonly scale: number;
   readonly offsetX: number;
   readonly offsetY: number;
 }
 
-/** 由画布元素实际 CSS 尺寸计算 letterbox 视图变换 */
+/** 由画布元素实际 CSS 尺寸计算 letterbox 视图变换（【2026-11-10 画布参数化】
+ *  设计画布 = 当前文档画布 designCanvas()，normalizeProject 注入随文档切换） */
 export function computeView(cw: number, ch: number): ViewTransform {
-  const scale = Math.min(cw / CANVAS.x, ch / CANVAS.y);
-  return { scale, offsetX: (cw - CANVAS.x * scale) / 2, offsetY: (ch - CANVAS.y * scale) / 2 };
+  const cv = designCanvas();
+  const scale = Math.min(cw / cv.width, ch / cv.height);
+  return { scale, offsetX: (cw - cv.width * scale) / 2, offsetY: (ch - cv.height * scale) / 2 };
 }
 
 /* ==================== 滚轮缩放（2026-11-09）====================
@@ -339,7 +342,9 @@ const ROOM_SHELL_READY_TIMEOUT_MS = 10000;
  * 仅画房间背景壳（导出 background.png 用；【导出专项 2026-11-05】）：
  * 与 drawFaces 的壳绘制段**同一实现**（drawShellImage），保证导出背景与屏幕
  * 渲染逐位一致。调用方须先把 ctx 变换设为设计坐标空间（如
- * ctx.setTransform(scale, 0, 0, scale, 0, 0)——设计 1280×720 → 输出像素）。
+ * ctx.setTransform(scale, 0, 0, scale, 0, 0)——当前文档画布 → 输出像素；
+ * 【2026-11-10 画布重标定】画布=房间裁切区等比满屏（bg 矩形 {x:0,y:0,w:960,h:H}），
+ * 本函数公式自适应：s = bg.h/crop.h = 960/cw、dx' = (960 − cw·s)/2 ≈ 0、dy' = 0。
  * 壳图未加载时本函数不画（透明底）——导出侧应先 await roomShellReady()。
  */
 export function drawShellBackground(ctx: CanvasRenderingContext2D): void {
@@ -751,10 +756,12 @@ export interface OverlayLayout {
  * 四角按钮点位（纯渲染几何；壳命中同源消费）：
  *  - 以四角屏幕包围盒（AABB）中心 x 为准，左右两列 = 中心 ± max(半宽+间距,
  *    半径+间距)（小贴纸双腿不叠的最小开档）；行 = AABB 底/顶边外推 GAP+半径；
- *  - 全部按钮 clamp 进画布设计域（1280×720）；顶行被画布顶压住会叠到物品时
- *    （贴纸顶边）整体挪到腿行下方——与定稿小样同一规则。
+ *  - 全部按钮 clamp 进画布设计域（【2026-11-10 画布参数化】当前文档画布
+ *    designCanvas()）；顶行被画布顶压住会叠到物品时（贴纸顶边）整体挪到腿行
+ *    下方——与定稿小样同一规则。
  */
 export function overlayButtonsOf(corners: readonly [Vec2, Vec2, Vec2, Vec2]): OverlayLayout {
+  const cv = designCanvas();
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -768,9 +775,9 @@ export function overlayButtonsOf(corners: readonly [Vec2, Vec2, Vec2, Vec2]): Ov
   const bbCenterX = (minX + maxX) / 2;
   const half = Math.max((maxX - minX) / 2 + OVERLAY_GAP, OVERLAY_BTN_R + OVERLAY_GAP);
   const clampX = (x: number): number =>
-    Math.min(Math.max(x, OVERLAY_MARGIN + OVERLAY_BTN_R), CANVAS.x - OVERLAY_MARGIN - OVERLAY_BTN_R);
+    Math.min(Math.max(x, OVERLAY_MARGIN + OVERLAY_BTN_R), cv.width - OVERLAY_MARGIN - OVERLAY_BTN_R);
   const clampY = (y: number): number =>
-    Math.min(Math.max(y, OVERLAY_MARGIN + OVERLAY_BTN_R), CANVAS.y - OVERLAY_MARGIN - OVERLAY_BTN_R);
+    Math.min(Math.max(y, OVERLAY_MARGIN + OVERLAY_BTN_R), cv.height - OVERLAY_MARGIN - OVERLAY_BTN_R);
   const lx = clampX(bbCenterX - half);
   const rx = clampX(bbCenterX + half);
   const legY = clampY(maxY + OVERLAY_GAP + OVERLAY_BTN_R);

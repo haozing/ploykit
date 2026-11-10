@@ -3,8 +3,8 @@
     "src": "/templates/room_shell_B/shell.png",
     "x": 0,
     "y": 0,
-    "w": 1280,
-    "h": 720,
+    "w": 960.0,
+    "h": 812,
     "crop": [
       93.6,
       24,
@@ -17,223 +17,227 @@
       "id": "piece-01",
       "label": "Wardrobe",
       "src": "/templates/room_shell_B/pack/piece-01.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-02",
       "label": "Bookshelf",
       "src": "/templates/room_shell_B/pack/piece-02.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-03",
       "label": "Patchwork Quilt Bed",
       "src": "/templates/room_shell_B/pack/piece-03.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-04",
       "label": "Coat Rack",
       "src": "/templates/room_shell_B/pack/piece-04.png",
-      "wpx": 137
+      "wpx": 155
     },
     {
       "id": "piece-05",
       "label": "Mirror Dresser",
       "src": "/templates/room_shell_B/pack/piece-05.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-06",
       "label": "Cushion Bench",
       "src": "/templates/room_shell_B/pack/piece-06.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-07",
       "label": "Writing Desk",
       "src": "/templates/room_shell_B/pack/piece-07.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-08",
       "label": "Low Cupboard",
       "src": "/templates/room_shell_B/pack/piece-08.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-09",
       "label": "Nightstand",
       "src": "/templates/room_shell_B/pack/piece-09.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-10",
       "label": "Shoe Rack",
       "src": "/templates/room_shell_B/pack/piece-10.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-11",
       "label": "Wooden Chair",
       "src": "/templates/room_shell_B/pack/piece-11.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-12",
       "label": "Sewing Table",
       "src": "/templates/room_shell_B/pack/piece-12.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-13",
       "label": "Wall Mirror",
       "src": "/templates/room_shell_B/pack/piece-13.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-14",
       "label": "Landscape Painting",
       "src": "/templates/room_shell_B/pack/piece-14.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-15",
       "label": "Wall Clock",
       "src": "/templates/room_shell_B/pack/piece-15.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-16",
       "label": "Wall Tapestry",
       "src": "/templates/room_shell_B/pack/piece-16.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-17",
       "label": "Flower Wreath",
       "src": "/templates/room_shell_B/pack/piece-17.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-18",
       "label": "Wall Shelf",
       "src": "/templates/room_shell_B/pack/piece-18.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-19",
       "label": "Potted Plant",
       "src": "/templates/room_shell_B/pack/piece-19.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-20",
       "label": "Teddy Bear",
       "src": "/templates/room_shell_B/pack/piece-20.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-21",
       "label": "Woven Basket",
       "src": "/templates/room_shell_B/pack/piece-21.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-22",
       "label": "Dried Flower Vase",
       "src": "/templates/room_shell_B/pack/piece-22.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-23",
       "label": "Wooden Stool",
       "src": "/templates/room_shell_B/pack/piece-23.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-24",
       "label": "Book Stack",
       "src": "/templates/room_shell_B/pack/piece-24.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-25",
       "label": "Striped Cotton Rug",
       "src": "/templates/room_shell_B/pack/piece-25.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-26",
       "label": "Shag Rug",
       "src": "/templates/room_shell_B/pack/piece-26.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-27",
       "label": "Woven Straw Rug",
       "src": "/templates/room_shell_B/pack/piece-27.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-28",
       "label": "Checkered Wool Rug",
       "src": "/templates/room_shell_B/pack/piece-28.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-29",
       "label": "Doormat",
       "src": "/templates/room_shell_B/pack/piece-29.png",
-      "wpx": 200
+      "wpx": 226
     },
     {
       "id": "piece-30",
       "label": "Diamond Pattern Rug",
       "src": "/templates/room_shell_B/pack/piece-30.png",
-      "wpx": 200
+      "wpx": 226
     }
   ],
   "scene": {
-    "schemaVersion": 3,
+    "schemaVersion": 4,
     "scene": {
       "id": "sc_tpl_room_shell_B",
       "projectionMode": "perspective",
       "geometry": {
         "points": {
           "pInnerTop": {
-            "x": 537.5,
-            "y": -8.6
+            "x": 364.38769791228805,
+            "y": -9.700154126383634
           },
           "pInnerBottom": {
-            "x": 539.6,
-            "y": 238.3
+            "x": 366.75634019896313,
+            "y": 268.78450329270004
           },
           "pOuterLeftTop": {
-            "x": 219.8,
-            "y": 161.0
+            "x": 6.0459576853019605,
+            "y": 181.59590864508897
           },
           "pOuterLeftBottom": {
-            "x": 220.9,
-            "y": 475.5
+            "x": 7.2866750735603265,
+            "y": 536.3282891971417
           },
           "pOuterRightTop": {
-            "x": 1060.2,
-            "y": 147.0
+            "x": 953.954042314698,
+            "y": 165.80496006725514
           },
           "pOuterRightBottom": {
-            "x": 1060.2,
-            "y": 445.4
+            "x": 953.954042314698,
+            "y": 502.37774975479886
           },
           "pNearCenter": {
-            "x": 703.9,
-            "y": 711.6
+            "x": 552.0744010088272,
+            "y": 802.6313577133249
           }
         }
       },
       "items": [],
       "recycleBin": {
         "entries": []
+      },
+      "canvas": {
+        "x": 960.0,
+        "y": 812
       }
     }
   }

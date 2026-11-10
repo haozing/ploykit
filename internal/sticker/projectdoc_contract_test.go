@@ -43,9 +43,15 @@ func validateProjectDocNormalize(t *testing.T, doc []byte) {
 	// --- scene：存在 + 七点齐全 + 空 items/recycleBin ---
 	scene, ok := d["scene"].(map[string]any)
 	require.True(t, ok, "scene 缺失（引擎 Scene JSON，由 loadScene 深校验）")
-	assert.Equal(t, float64(3), scene["schemaVersion"], "Scene JSON v3")
+	assert.Equal(t, float64(4), scene["schemaVersion"], "Scene JSON v4（画布重标定时代）")
 	inner, ok := scene["scene"].(map[string]any)
 	require.True(t, ok, "scene.scene 缺失")
+	// 每文档画布（2026-11-10）：显式画布尺寸必在（编辑器 normalizeProject 幂等键）
+	canvas, okC := inner["canvas"].(map[string]any)
+	require.True(t, okC, "scene.scene.canvas 缺失（显式画布尺寸）")
+	cx, _ := canvas["x"].(float64)
+	cy, _ := canvas["y"].(float64)
+	require.True(t, cx > 0 && cy > 0, "scene.scene.canvas 应为 {x,y} 正数")
 	geo, ok := inner["geometry"].(map[string]any)
 	require.True(t, ok, "scene.scene.geometry 缺失")
 	pts, ok := geo["points"].(map[string]any)
@@ -148,7 +154,7 @@ func TestProjectDocRealBuildPassesNormalizeContract(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(doc, &head))
 	assert.Equal(t, "/templates/room_shell_B/shell.png", head.Background.Src)
-	assert.Equal(t, 1280.0, head.Background.W)
+	assert.Equal(t, 960.0, head.Background.W) // 画布重标定：宽恒 960 满屏
 	assert.Len(t, head.Assets, 54)
 	for _, a := range head.Assets {
 		assert.NotEmpty(t, a.Src, "asset %s 应带贴纸 URL", a.ID)

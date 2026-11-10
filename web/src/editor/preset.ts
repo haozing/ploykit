@@ -10,9 +10,14 @@
  */
 import type { MountType, Scene, SceneGeometry, SceneItem, Vec2 } from './constraints';
 
-/** 设计画布逻辑尺寸（渲染层按容器缩放适配，见 renderer.ts；引擎 DESIGN_CANVAS
- *  冻结同值——画布尺寸是编辑器/引擎共享的几何契约，留在纯函数模块） */
-export const CANVAS: Vec2 = { x: 1280, y: 720 };
+/** 默认设计画布（【2026-11-10 每文档画布】兜底/新场景初始用）：房间裁切区等比
+ *  满屏、宽恒 960——值 = demo 文档（room_shell_B crop 951.6×805）的新画布
+ *  960×812。画布尺寸已是**每文档**属性（真源 = project.ts normalizeProject 从
+ *  scene.scene.canvas 采纳/派生，经 setDesignCanvas 注入引擎与 renderer/export/
+ *  panel 的 designCanvas() 读取）；本常量只作「无文档可读时的兜底」与文档默认值
+ *  语义锚点。引擎侧 legacy 默认（直载旧 1280×720 场景用）另见 constraints/types
+ *  的 DESIGN_CANVAS——两者量纲同为设计 px，空间不同属（新 vs 旧），勿混用。 */
+export const DEFAULT_CANVAS: Vec2 = { x: 960, y: 812 };
 
 /* ---------------- 物品库条目类型（任务书 §5：五类，各带正确 mountType 与尺寸） ---------------- */
 

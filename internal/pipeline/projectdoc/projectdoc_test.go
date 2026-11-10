@@ -61,14 +61,19 @@ func TestBuild(t *testing.T) {
 		!strings.Contains(s, `"crop":[93.6,24,951.6,805]`) {
 		t.Fatalf("background 不符: %s", s)
 	}
-	// 七点齐全（schemaVersion 3 + 透视）。
+	// 七点齐全（schemaVersion 4 + 透视 + 显式画布）。
 	for _, p := range requiredPoints {
 		if !strings.Contains(s, `"`+p+`"`) {
 			t.Errorf("缺七点 %s", p)
 		}
 	}
-	if !strings.Contains(s, `"schemaVersion":3`) || !strings.Contains(s, `"projectionMode":"perspective"`) {
+	if !strings.Contains(s, `"schemaVersion":4`) || !strings.Contains(s, `"projectionMode":"perspective"`) ||
+		!strings.Contains(s, `"canvas":{"x":960,"y":812}`) {
 		t.Fatalf("scene 不符: %s", s)
+	}
+	// 画布重标定（2026-11-10）：背景重写为 960×812 满屏、七点/货架 wpx 同乘 k≈1.1279。
+	if !strings.Contains(s, `"x":0,"y":0,"w":960,"h":812`) {
+		t.Fatalf("background 应重标定为 960×812: %s", s)
 	}
 	if !strings.Contains(s, `"id":"sc_01JTEST"`) {
 		t.Fatalf("scene.id 不符: %s", s)
@@ -78,7 +83,7 @@ func TestBuild(t *testing.T) {
 		t.Fatal("missing 件不进货架")
 	}
 	// 墙面件 billboard（无 mountType——契约 billboard 不产）。
-	if !strings.Contains(s, `"id":"left-01","wpx":120,"anchorX":0.5,"anchorY":1,`+
+	if !strings.Contains(s, `"id":"left-01","wpx":135,"anchorX":0.5,"anchorY":1,`+
 		`"src":"/uploads/gen/01JTEST/stickers/left-01.png","renderMode":"billboard"`) {
 		t.Fatalf("left-01 资产不符: %s", s)
 	}
@@ -210,12 +215,13 @@ func TestSceneShapeMatchesDemo(t *testing.T) {
 	}
 	s := string(out)
 	for _, frag := range []string{
-		`"schemaVersion":3`,
+		`"schemaVersion":4`,
+		`"canvas":{"x":960,"y":812}`,
 		`"projectionMode":"perspective"`,
 		`"geometry":{"points":{`,
 		`"items":[]`,
 		`"recycleBin":{"entries":[]}`,
-		`"pOuterLeftTop":{"x":219.8,"y":161}`,
+		`"pOuterLeftTop":{"x":6.0459576853019605,"y":181.59590864508897}`,
 	} {
 		if !strings.Contains(s, frag) {
 			t.Errorf("scene 骨架缺片段 %s", frag)

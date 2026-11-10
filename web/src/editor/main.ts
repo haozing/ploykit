@@ -78,6 +78,7 @@ import {
   centeredRotationAnchor,
   clampToFace,
   computeDrawOrder,
+  designCanvas,
   deriveFaces,
   hitTestFace,
   hitTestItem,
@@ -89,6 +90,7 @@ import {
   runPipeline,
   screenToUvGuarded,
   serializeScene,
+  setDesignCanvas,
   validateRequired,
   type BillboardItem,
   type DecalItem,
@@ -104,7 +106,7 @@ import {
   type Snapshot,
   type Vec2,
 } from './constraints';
-import { CANVAS, makeInitialScene } from './preset';
+import { DEFAULT_CANVAS, makeInitialScene } from './preset';
 import {
   billboardRotatedCorners,
   clampZoom,
@@ -288,7 +290,9 @@ interface GestureSession {
  *    拖动=自由旋转回归，步进退为微调回退）。 */
 const MIN_SIZE_UV = 0.02;
 const MIN_WPX = 8;
-const MAX_WPX = 1280;
+/** billboard 缩放显示宽上限（设计 px）：当前文档画布宽（【2026-11-10 画布参数化】
+ *  原 MAX_WPX=1280 写死常量改读 designCanvas()——与引擎 wPx 值域同源） */
+const maxWPx = (): number => designCanvas().width;
 const ROTATE_STEP_DEG = 15;
 
 /* 调试口类型补充（2026-11-05）：__lsScene() 读场景真源（排障/验证用，零副作用） */
@@ -376,6 +380,9 @@ export interface EditorApi {
  * 幂等、耗时 ms 级，用这点重复换「入库即必可开」的不变式，是合算的取舍。
  */
 export function precheckSceneDoc(resolved: ResolvedProject): void {
+  // 【2026-11-10 每文档画布】applyProject 同序：先注入画布再 loadScene（
+  // normalizeProject 已注入过，此处幂等兜底——手工构造的 resolved 也成立）
+  if (resolved.canvas !== undefined) setDesignCanvas(resolved.canvas.x, resolved.canvas.y);
   const scene = loadScene(resolved.scene);
   const faces = deriveFaces(scene.geometry, scene.projectionMode);
   const violations = validateRequired(scene, faces);
@@ -402,6 +409,10 @@ export function createEditor(
   (window as any).__mainErrors = (window as any).__mainErrors || [];
   window.addEventListener('error', (e) => { (window as any).__mainErrors.push(String((e.error && e.error.stack) || e.message).slice(0, 500)); });
   window.addEventListener('unhandledrejection', (e) => { (window as any).__mainErrors.push('rejection: ' + String(e.reason)); });
+
+  /* 【2026-11-10 每文档画布】工厂最先注入画布（initStore 的 loadScene 试解析与
+   * 后续一切视图计算按本文档画布；normalizeProject 已注入过，幂等兜底）。 */
+  if (resolved.canvas !== undefined) setDesignCanvas(resolved.canvas.x, resolved.canvas.y);
 
   /* ==================== DOM 句柄 ==================== */
 
@@ -699,14 +710,28 @@ export function createEditor(
    * crop/keyout 原样保留——投影是有损的，不能当基底），仅 scene 字段换成本刻
    * serializeScene 产物（引擎 SceneDocument JSON，schemaVersion 自带；恢复时
    * normalizeProject → loadScene 与 ?project= 完全同链路吃掉）。
+   * 【2026-11-10 每文档画布】serializeScene 产物不含画布（引擎 Scene 无画布概念，
+   * 白名单重建丢弃）——画布尺寸显式回填进信封的 scene.scene.canvas：这是
+   * normalizeProject 幂等判定键（缺失=legacy 触发重标定迁移），丢了它重标定
+   * 会对已迁移坐标二次变换（几何翻倍）。rawDoc 展开路径同样适用（rawDoc 已被
+   * normalizeProject 原地升级为重标定后形状，但它的 scene 被整包替换）。
    * rawDoc 为 null（无原始文档的草稿，仅理论可达）→ projectDocFromResolved 投影兜底。
    */
   function snapshotDoc(): unknown {
     const raw = docState.rawDoc;
+    const env = serializeScene(store.scene);
+    const sceneWithCanvas = { ...env.scene, canvas: { ...designCanvasAsVec() } };
+    const docOut: unknown = { schemaVersion: env.schemaVersion, scene: sceneWithCanvas };
     if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
-      return { ...(raw as Record<string, unknown>), scene: serializeScene(store.scene) };
+      return { ...(raw as Record<string, unknown>), scene: docOut };
     }
-    return projectDocFromResolved();
+    return projectDocFromResolved(docOut);
+  }
+
+  /** 当前画布的 Vec2 形状（designCanvas width/height → x/y，快照回填用） */
+  function designCanvasAsVec(): Vec2 {
+    const cv = designCanvas();
+    return { x: cv.width, y: cv.height };
   }
 
   /**
@@ -715,9 +740,10 @@ export function createEditor(
    * 字段（label 缺省=id、src 拼接终值）在此显式化——round-trip 语义不变，只是
    * "缺省"变"显式"；tag/color 属渲染运行时字段、aspectPx 属实测回写字段，投影
    * 一律不带（normalizeProject/loadScene 侧会重新派生或实测）。src 已是拼接
-   * 终值，无需回写 assetsBase。
+   * 终值，无需回写 assetsBase。scene 传入值 = snapshotDoc 已回填画布的信封
+   * （画布幂等键不丢，理由见其头注）。
    */
-  function projectDocFromResolved(): unknown {
+  function projectDocFromResolved(sceneEnv?: unknown): unknown {
     return {
       background: { ...appliedProject.background },
       assets: appliedProject.assets.map((a) => ({
@@ -732,7 +758,7 @@ export function createEditor(
         ...(a.h !== undefined ? { h: a.h } : {}),
         ...(a.mountType !== undefined ? { mountType: a.mountType } : {}),
       })),
-      scene: serializeScene(store.scene),
+      scene: sceneEnv ?? serializeScene(store.scene),
     };
   }
 
@@ -1014,8 +1040,9 @@ export function createEditor(
   function captureThumb(): string | undefined {
     try {
       const off = document.createElement('canvas');
+      const cv = designCanvas(); // 【2026-11-10 画布参数化】缩略图比例随当前文档画布
       off.width = THUMB_WIDTH;
-      off.height = Math.round((THUMB_WIDTH * CANVAS.y) / CANVAS.x);
+      off.height = Math.round((THUMB_WIDTH * cv.height) / cv.width);
       const octx = off.getContext('2d');
       if (octx === null) return undefined;
       // 【2026-11-09 滚轮缩放】不再 drawImage 主画布（视口 zoom>1 时拍到的会是
@@ -1027,7 +1054,7 @@ export function createEditor(
         store.faces,
         store.scene,
         { pendingFaceId: null, pendingDenied: false, handleTargetId: null, gesturePreview: null },
-        { scale: off.width / CANVAS.x, offsetX: 0, offsetY: 0 },
+        { scale: off.width / cv.width, offsetX: 0, offsetY: 0 },
         1,
       );
       const data = off.toDataURL('image/webp', 0.8);
@@ -1381,7 +1408,7 @@ export function createEditor(
       pendingFaceId: null,
       pendingDenied: false,
       selectedIds: new Set<string>(),
-      lastPointer: { x: 640, y: 400 },
+      lastPointer: { x: DEFAULT_CANVAS.x / 2, y: DEFAULT_CANVAS.y / 2 },
       modifiers: { alt: false, shift: false, ctrl: false },
       frameMs: 0,
       binSeq: 0,
@@ -1423,14 +1450,16 @@ export function createEditor(
     const cs = getComputedStyle(stage);
     const availW = Math.max(0, stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
     const availH = Math.max(0, stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
-    // 画布元素尺寸 = 设计画布 × 等比 scale（单一因子，恒 1280:720，绝不变形）；
-    // 居中交给 #stage 的 grid place-items:center（index.html）。旧实现元素被
-    // CSS calc 拉伸到非 16:9、位图再被元素二次拉伸 → 导出坞开合时画布变形。
+    // 画布元素尺寸 = 设计画布 × 等比 scale（单一因子，画布宽高比恒定，绝不变形；
+    // 【2026-11-10 画布参数化】比例随当前文档画布，不再恒 16:9）；居中交给
+    // #stage 的 grid place-items:center（index.html）。旧实现元素被 CSS calc
+    // 拉伸到非设计比例、位图再被元素二次拉伸 → 导出坞开合时画布变形。
     // 【2026-11-09 滚轮缩放】元素 CSS 尺寸恒为 fit（zoom 只走 view transform，
     // 元素尺寸随 zoom 变化会溢出 #stage 布局）。
-    const scale = Math.max(0, Math.min(availW / CANVAS.x, availH / CANVAS.y));
-    canvas.style.width = `${CANVAS.x * scale}px`;
-    canvas.style.height = `${CANVAS.y * scale}px`;
+    const cv = designCanvas(); // 【2026-11-10 画布参数化】fit 基准 = 当前文档画布
+    const scale = Math.max(0, Math.min(availW / cv.width, availH / cv.height));
+    canvas.style.width = `${cv.width * scale}px`;
+    canvas.style.height = `${cv.height * scale}px`;
     dprScale = dpr;
     // 【2026-11-06 拖拽灵敏度】事件坐标换算用的 rect 缓存在此刷新（指针事件期
     // 不再逐次 getBoundingClientRect 强制布局）；【2026-11-09 滚轮缩放】#stage
@@ -2075,7 +2104,7 @@ export function createEditor(
     }
     const raw = ((p.x - cs.cx0) * cs.side) / Math.max(cs.d0, 4);
     if (item.renderMode === 'billboard') {
-      const s = Math.min(MAX_WPX / cs.startW, Math.max(MIN_WPX / cs.startW, raw));
+      const s = Math.min(maxWPx() / cs.startW, Math.max(MIN_WPX / cs.startW, raw));
       g.pendingBB = { wPx: cs.startW * s, x: cs.startX, y: cs.startY };
       return;
     }
@@ -2736,8 +2765,8 @@ export function createEditor(
         id: `it_${preset.tag}_${nextIdSeq()}`,
         assetId: preset.assetId,
         renderMode: 'billboard',
-        x: Math.min(1280, Math.max(0, p.x)),
-        y: Math.min(720, Math.max(0, p.y)),
+        x: Math.min(designCanvas().width, Math.max(0, p.x)),
+        y: Math.min(designCanvas().height, Math.max(0, p.y)),
         wPx: preset.defaultWPx ?? 100,
         ...(aspectPx !== undefined ? { aspectPx } : {}),
         ...(preset.anchorX !== undefined ? { anchorX: preset.anchorX } : {}),
@@ -2814,6 +2843,10 @@ export function createEditor(
    */
   function applyProject(next: ResolvedProject, session?: EditorSessionPatch): void {
     try {
+      // 【2026-11-10 每文档画布】先注入画布再 loadScene：sanitize 值域/深度归一/
+      // 拖拽钳制全部按本文档画布校验（normalizeProject 已注入过，此处幂等兜底——
+      // 手工构造 ResolvedProject 的旧调用方/测试不经过 normalizeProject 也成立）。
+      if (next.canvas !== undefined) setDesignCanvas(next.canvas.x, next.canvas.y);
       // 场景侧全走正式载入链：loadScene 形状校验+迁移 → 构造性校验 → required 断言
       const scene = loadScene(next.scene);
       const faces = deriveFaces(scene.geometry, scene.projectionMode);

@@ -13,7 +13,7 @@
  *   window 事件广播——消除 window 全局副作用，事件总线改创建时注入回调）：
  *   面板不持有导出参数的真源。用户切换导出倍率时调 api.onChangeScale(scale)；
  *   main.ts 在回调里更新导出倍率，后续调 api.generateAndDownload 时把该 scale
- *   传给 export.buildStickerExportBundle（设计画布 1280×720 × scale）。面板挂载
+ *   传给 export.buildStickerExportBundle（当前文档画布 × scale）。面板挂载
  *   完成时立即回调一次当前默认值（2×），保证 main 侧在用户操作前就拿到确定
  *   初值；此后每次单选切换都会再回调。
  *
@@ -48,6 +48,7 @@
  */
 // 【2026-11-08 v2】排版几何真源（paper.ts 纯函数、无 IO 无状态）——板宽自动推导
 // 消费其可印区计算；与"绝不 import 导出引擎"纪律不冲突（paper.ts 不是引擎）。
+import { designCanvas } from './constraints';
 import { printableMm, resolvePrintLayout } from './paper';
 import './export-dock.css';
 
@@ -92,15 +93,16 @@ export interface ExportDockHandle {
 
 /* ==================== 常量 ==================== */
 
-/** 默认导出倍率：2×（2560×1440） */
+/** 默认导出倍率：2×（当前文档画布 × 2） */
 const DEFAULT_SCALE = 2;
 
-/** 倍率档位：设计画布 1280×720 × scale（与引擎 StickerExportOptions.scale 同语义） */
-const SCALE_OPTIONS: ReadonlyArray<{ scale: number; res: string }> = [
-  { scale: 2, res: '2560×1440' },
-  { scale: 3, res: '3840×2160' },
-  { scale: 4, res: '5120×2880' },
-];
+/** 倍率档位：当前文档画布 × scale（与引擎 StickerExportOptions.scale 同语义）。
+ *  【2026-11-10 画布参数化】res 小字随当前文档画布现算（designCanvas()）——
+ *  画布=每文档属性后写死 1280×720 档位表必漂；档位值（2/3/4）不变。 */
+function scaleOptions(): ReadonlyArray<{ scale: number; res: string }> {
+  const cv = designCanvas();
+  return [2, 3, 4].map((scale) => ({ scale, res: `${cv.width * scale}×${cv.height * scale}` }));
+}
 
 /** 默认纸张：'' = 工厂素材包模式（不选纸张，现行为零回归） */
 const DEFAULT_PAPER = '';
@@ -381,7 +383,7 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
     api.onChangeScale(scale);
   }
 
-  for (const opt of SCALE_OPTIONS) {
+  for (const opt of scaleOptions()) {
     const optEl = document.createElement('label');
     optEl.className = 'exdock-scale-opt';
     optEl.setAttribute('data-scale', String(opt.scale)); // E2E 钩子

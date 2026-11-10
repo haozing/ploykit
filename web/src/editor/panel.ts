@@ -20,9 +20,8 @@
  * 直刷 .is-placing 高亮 + 顶部提示条显隐。桌面鼠标/键盘 click 照旧立即落件
  * （零变化）；卡片拖入画布通道原样保留（suppressClick 协作不变）。
  */
-import type { Vec2 } from './constraints';
+import { designCanvas, type Vec2 } from './constraints';
 import { cuteIcon, type CuteIconName } from './cute-icons';
-import { CANVAS } from './preset';
 import { getThumbUrl, texturesReady } from './textures';
 import { playStickerPop } from './sounds';
 import './sticker-ui.css';
@@ -229,17 +228,19 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
 const DRAG_THRESHOLD_PX = 6;
 
 /**
- * 指针 client 坐标 → 设计坐标（1280×720 letterbox 逆变换；与 main/eventToDesign
- * 同一换算）。画布几何（2026-11-06 重做）下 canvas 恒 16:9、rect 原点即设计原点，
- * 此处仍写全 min 取 scale + 居中偏移（与 renderer.computeView 精确互逆）：
- * 壳的 view 变换不外泄给面板，面板只拿 DOM rect 这一份纯几何数据。
- * 【2026-11-06 参数化】1280/720 字面量改引 preset.CANVAS（引擎 DESIGN_CANVAS
- * 冻结 1280×720，presets 里的常量是唯一出处）——数值不变，出处收口。
+ * 指针 client 坐标 → 设计坐标（当前文档画布 letterbox 逆变换；与 main/
+ * eventToDesign 同一换算）。画布元素恒按 fit 比例设置 CSS 尺寸（main.resize），
+ * rect 原点即设计原点；此处仍写全 min 取 scale + 居中偏移（与
+ * renderer.computeView 精确互逆）：壳的 view 变换不外泄给面板，面板只拿
+ * DOM rect 这一份纯几何数据。
+ * 【2026-11-10 画布参数化】设计画布 = designCanvas() 当前文档画布
+ * （normalizeProject 注入，随项目热切换跟手）——不再引用写死画布。
  */
 function clientToDesign(x: number, y: number, r: DOMRect): Vec2 {
-  const scale = Math.min(r.width / CANVAS.x, r.height / CANVAS.y);
-  const ox = (r.width - CANVAS.x * scale) / 2;
-  const oy = (r.height - CANVAS.y * scale) / 2;
+  const cv = designCanvas();
+  const scale = Math.min(r.width / cv.width, r.height / cv.height);
+  const ox = (r.width - cv.width * scale) / 2;
+  const oy = (r.height - cv.height * scale) / 2;
   return { x: (x - r.left - ox) / scale, y: (y - r.top - oy) / scale };
 }
 

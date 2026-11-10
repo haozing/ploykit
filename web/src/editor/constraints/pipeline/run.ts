@@ -34,7 +34,7 @@ import type {
   Snapshot,
   Vec2,
 } from '../types';
-import { DESIGN_CANVAS } from '../types';
+import { designCanvas } from '../types';
 import { EPS_UV } from '../geometry/eps';
 import { applyH } from '../geometry/homography';
 import { EPS_DEPTH } from '../geometry/eps';
@@ -205,7 +205,7 @@ function buildRenderPacket(
       items[k] = {
         itemId: id,
         cornersScreen: cornersScreen as unknown as [Vec2, Vec2, Vec2, Vec2],
-        depthKey: 2 + it.y / DESIGN_CANVAS.height,
+        depthKey: 2 + it.y / designCanvas().height,
         billboard: {
           anchorScreen: { x: gx, y: gy },
           widthPx,
@@ -341,8 +341,10 @@ function dragFrame(ctx: PipelineContext, lastValid: Snapshot): PipelineResult {
    *    buildRenderPacket billboard 分支；guides/highlights 恒空。
    * 收尾 required 断言照常（x/y 画布域 + 全字段有限，见 validate.ts）。 */
   if (item.renderMode === 'billboard') {
-    const tx = Math.min(DESIGN_CANVAS.width, Math.max(0, drag.frame.pointer.x));
-    const ty = Math.min(DESIGN_CANVAS.height, Math.max(0, drag.frame.pointer.y));
+    // 【2026-11-10 画布参数化】钳制域 = 当前文档画布（setDesignCanvas 注入）
+    const canvas = designCanvas();
+    const tx = Math.min(canvas.width, Math.max(0, drag.frame.pointer.x));
+    const ty = Math.min(canvas.height, Math.max(0, drag.frame.pointer.y));
     const draggedNew: SceneItem = { ...item, x: tx, y: ty }; // immutable 替换（真源不可变纪律）
     // ⑤ 传播：图恒空（buildPropagationGraph 恒等实现）→ propagate 恒空表（A5 契约）
     const graph = propagationGraphFor(scene);

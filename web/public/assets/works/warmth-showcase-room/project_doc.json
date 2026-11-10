@@ -3,8 +3,8 @@
     "src": "/sprites/room_shell_B.png",
     "x": 0,
     "y": 0,
-    "w": 1280,
-    "h": 720,
+    "w": 960.0,
+    "h": 812,
     "crop": [
       93.6,
       24,
@@ -17,258 +17,258 @@
     {
       "id": "gen_ad_0",
       "label": "风景画框",
-      "wpx": 80
+      "wpx": 90
     },
     {
       "id": "gen_ad_1",
       "label": "圆形挂钟",
-      "wpx": 75
+      "wpx": 85
     },
     {
       "id": "gen_ad_2",
       "label": "壁挂花架",
-      "wpx": 90
+      "wpx": 102
     },
     {
       "id": "gen_ad_3",
       "label": "编织挂毯",
-      "wpx": 85
+      "wpx": 96
     },
     {
       "id": "gen_ad_4",
       "label": "圆壁镜",
-      "wpx": 75
+      "wpx": 85
     },
     {
       "id": "gen_ad_5",
       "label": "绿植花环",
-      "wpx": 70
+      "wpx": 79
     },
     {
       "id": "gen_ad_6",
       "label": "陶瓶干花",
-      "wpx": 60
+      "wpx": 68
     },
     {
       "id": "gen_ad_7",
       "label": "六角展示盒",
-      "wpx": 70
+      "wpx": 79
     },
     {
       "id": "gen_ad_8",
       "label": "三联相框",
-      "wpx": 90
+      "wpx": 102
     },
     {
       "id": "gen_af_0",
       "label": "五斗柜",
-      "wpx": 130
+      "wpx": 147
     },
     {
       "id": "gen_af_1",
       "label": "窄条案",
-      "wpx": 110
+      "wpx": 124
     },
     {
       "id": "gen_af_2",
       "label": "立式穿衣镜",
-      "wpx": 95
+      "wpx": 107
     },
     {
       "id": "gen_af_3",
       "label": "单门衣柜",
-      "wpx": 120
+      "wpx": 135
     },
     {
       "id": "gen_af_4",
       "label": "落地灯",
-      "wpx": 85
+      "wpx": 96
     },
     {
       "id": "gen_af_5",
       "label": "玩具收纳架",
-      "wpx": 110
+      "wpx": 124
     },
     {
       "id": "gen_af_6",
       "label": "藤编柜",
-      "wpx": 120
+      "wpx": 135
     },
     {
       "id": "gen_af_7",
       "label": "梯形置物架",
-      "wpx": 95
+      "wpx": 107
     },
     {
       "id": "gen_af_8",
       "label": "叠放收纳箱",
-      "wpx": 95
+      "wpx": 107
     },
     {
       "id": "gen_bd_0",
       "label": "植物插画框",
-      "wpx": 75
+      "wpx": 85
     },
     {
       "id": "gen_bd_1",
       "label": "拱形壁镜",
-      "wpx": 80
+      "wpx": 90
     },
     {
       "id": "gen_bd_2",
       "label": "吊篮植物",
-      "wpx": 85
+      "wpx": 96
     },
     {
       "id": "gen_bd_3",
       "label": "挂钩帽架",
-      "wpx": 95
+      "wpx": 107
     },
     {
       "id": "gen_bd_4",
       "label": "三角挂旗",
-      "wpx": 100
+      "wpx": 113
     },
     {
       "id": "gen_bd_5",
       "label": "吊绳垂盆",
-      "wpx": 85
+      "wpx": 96
     },
     {
       "id": "gen_bf_0",
       "label": "双门衣柜",
-      "wpx": 125
+      "wpx": 141
     },
     {
       "id": "gen_bf_1",
       "label": "矮鞋柜",
-      "wpx": 115
+      "wpx": 130
     },
     {
       "id": "gen_bf_2",
       "label": "格子开放柜",
-      "wpx": 110
+      "wpx": 124
     },
     {
       "id": "gen_bf_3",
       "label": "落地衣帽架",
-      "wpx": 85
+      "wpx": 96
     },
     {
       "id": "gen_bf_4",
       "label": "多层花架",
-      "wpx": 95
+      "wpx": 107
     },
     {
       "id": "gen_bf_5",
       "label": "小酒柜",
-      "wpx": 105
+      "wpx": 118
     },
     {
       "id": "gen_ff_0",
       "label": "双人小沙发",
-      "wpx": 150
+      "wpx": 169
     },
     {
       "id": "gen_ff_1",
       "label": "摇椅",
-      "wpx": 115
+      "wpx": 130
     },
     {
       "id": "gen_ff_2",
       "label": "豆袋沙发",
-      "wpx": 120
+      "wpx": 135
     },
     {
       "id": "gen_ff_3",
       "label": "圆茶几",
-      "wpx": 110
+      "wpx": 124
     },
     {
       "id": "gen_ff_4",
       "label": "垂盆吊植物",
-      "wpx": 85
+      "wpx": 96
     },
     {
       "id": "gen_ff_5",
       "label": "针织蒲团",
-      "wpx": 85
+      "wpx": 96
     },
     {
       "id": "gen_ff_6",
       "label": "黄抱枕",
-      "wpx": 60
+      "wpx": 68
     },
     {
       "id": "gen_ff_7",
       "label": "龟背竹盆栽",
-      "wpx": 110
+      "wpx": 124
     },
     {
       "id": "gen_fs_0",
       "label": "猫窝",
-      "wpx": 110
+      "wpx": 124
     },
     {
       "id": "gen_fs_1",
       "label": "玩具箱积木",
-      "wpx": 120
+      "wpx": 135
     },
     {
       "id": "gen_fs_2",
       "label": "木马摇摇",
-      "wpx": 115
+      "wpx": 130
     },
     {
       "id": "gen_fs_3",
       "label": "毛线收纳筐",
-      "wpx": 95
+      "wpx": 107
     },
     {
       "id": "gen_fs_4",
       "label": "花纹圆地毯",
-      "wpx": 150
+      "wpx": 169
     },
     {
       "id": "gen_fs_5",
       "label": "茶盘茶具",
-      "wpx": 110
+      "wpx": 124
     }
   ],
   "scene": {
-    "schemaVersion": 3,
+    "schemaVersion": 4,
     "scene": {
       "id": "sc_work_warmth_showcase",
       "projectionMode": "perspective",
       "geometry": {
         "points": {
           "pInnerTop": {
-            "x": 537.5,
-            "y": -8.6
+            "x": 364.38769791228805,
+            "y": -9.700154126383634
           },
           "pInnerBottom": {
-            "x": 539.6,
-            "y": 238.3
+            "x": 366.75634019896313,
+            "y": 268.78450329270004
           },
           "pOuterLeftTop": {
-            "x": 219.8,
-            "y": 161
+            "x": 6.0459576853019605,
+            "y": 181.59590864508897
           },
           "pOuterLeftBottom": {
-            "x": 220.9,
-            "y": 475.5
+            "x": 7.2866750735603265,
+            "y": 536.3282891971417
           },
           "pOuterRightTop": {
-            "x": 1060.2,
-            "y": 147
+            "x": 953.954042314698,
+            "y": 165.80496006725514
           },
           "pOuterRightBottom": {
-            "x": 1060.2,
-            "y": 445.4
+            "x": 953.954042314698,
+            "y": 502.37774975479886
           },
           "pNearCenter": {
-            "x": 703.9,
-            "y": 711.6
+            "x": 552.0744010088272,
+            "y": 802.6313577133249
           }
         }
       },
@@ -277,50 +277,54 @@
           "id": "it_1_gen_fs_4",
           "assetId": "gen_fs_4",
           "renderMode": "billboard",
-          "x": 620,
-          "y": 700,
-          "wPx": 260,
+          "x": 457.44150203166595,
+          "y": 789.5474288916911,
+          "wPx": 293.26047358834245,
           "aspectPx": 1
         },
         {
           "id": "it_2_gen_ff_0",
           "assetId": "gen_ff_0",
           "renderMode": "billboard",
-          "x": 430,
-          "y": 640,
-          "wPx": 200,
+          "x": 243.13577133249262,
+          "y": 721.871934986689,
+          "wPx": 225.58497968334032,
           "aspectPx": 1.35
         },
         {
           "id": "it_3_gen_ff_3",
           "assetId": "gen_ff_3",
           "renderMode": "billboard",
-          "x": 645,
-          "y": 668,
-          "wPx": 120,
+          "x": 485.6396244920835,
+          "y": 753.4538321423566,
+          "wPx": 135.3509878100042,
           "aspectPx": 1
         },
         {
           "id": "it_4_gen_af_4",
           "assetId": "gen_af_4",
           "renderMode": "billboard",
-          "x": 285,
-          "y": 628,
-          "wPx": 95,
+          "x": 79.58666106207089,
+          "y": 708.3368362056887,
+          "wPx": 107.15286534958665,
           "aspectPx": 0.45
         },
         {
           "id": "it_5_gen_ff_7",
           "assetId": "gen_ff_7",
           "renderMode": "billboard",
-          "x": 900,
-          "y": 652,
-          "wPx": 135,
+          "x": 773.2604735883423,
+          "y": 735.4070337676894,
+          "wPx": 152.26986128625472,
           "aspectPx": 0.85
         }
       ],
       "recycleBin": {
         "entries": []
+      },
+      "canvas": {
+        "x": 960.0,
+        "y": 812
       }
     }
   }

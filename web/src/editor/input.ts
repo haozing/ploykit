@@ -34,7 +34,7 @@ export function makeFrame(
 }
 
 /**
- * 画布事件坐标 → 设计坐标（1280×720 letterbox 逆变换）。
+ * 画布事件坐标 → 设计坐标（当前文档画布 letterbox 逆变换；view 真源随文档画布）。
  * 【2026-11-06 拖拽灵敏度】rect 由调用方缓存传入（resize/启动期刷新一次）——
  * 旧实现每个指针事件都 getBoundingClientRect（强制布局读取），高频拖拽时
  * 每帧多次布局读取是延迟源之一。

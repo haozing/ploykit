@@ -7,6 +7,7 @@
  *  billboard=画布 px 自由贴纸）；sanitizeItem 双形态分支；migration[2] 把 v2 档
  *  billboard 物品（faceId/u/v/w/h 位姿）粗略转换为画布 px（x=u×1280, y=v×720,
  *  wPx=w×1280，损坏容忍回退画布中心——粗落位可接受，用户可再拖）。 */
+import { designCanvas } from '../types';
 import type {
   RecycleBin,
   Scene,
@@ -17,7 +18,7 @@ import type {
   Vec2,
 } from '../types';
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 /** v→v+1 逐级升链（每条纯函数、可 headless 单测）。
  * v1→v2（精简 2026-11-05·刀1/刀3/盛放拆除）：丢弃 v1 的四个退役键——advancedMode
@@ -25,11 +26,17 @@ export const CURRENT_SCHEMA_VERSION = 3;
  * 显式约束收官）/slots（盛放机制整体拆除）。v1 档这些键缺失也合法（migration 对
  * 缺键幂等）；v2 档残留同类键由 buildScene 白名单重建自然丢弃。
  * v2→v3（自由贴纸模式 2026-11-05）：billboard 物品位姿域从三面 UV 改为设计画布
- * px——faceId/u/v/w/h/mountType/rotationDeg → x=u×1280 / y=v×720 / wPx=w×1280
+ * px——faceId/u/v/w/h/mountType/rotationDeg → x=u×W / y=v×H / wPx=w×W（W/H=当前
+ * 生效画布 designCanvas()——【2026-11-10 画布参数化】normalizeProject 先注入实际
+ * 画布，v2 旧档（必为旧 1280×720 空间的 UV 位姿）在旧画布下直载仍按 1280×720 落位）
  * （粗略落位，用户可再拖——旧档实验件精确定位无意义，注释留痕）；decal 物品
  * 原样保留。损坏容忍：u/v/w 非有限时回退画布中心/默认宽（粗落位可接受），
  * 结果钳回画布域。recycleBin 历史条目的 item 同步转换（恢复时原样回填）。
- * 转换后的物品经 sanitizeItem 白名单重建二次净化（未知键丢弃）。 */
+ * 转换后的物品经 sanitizeItem 白名单重建二次净化（未知键丢弃）。
+ * v3→v4（每文档画布 2026-11-10）：场景结构零变化——画布重标定（房间等比满屏）
+ * 是 ProjectDoc 层的迁移（normalizeProject 负责：变换 geometry/items + 写
+ * scene.scene.canvas），场景 schema 不感知画布尺寸，故为恒等步（占位以维持
+ * 迁移链无断链，版本号本身即"文档已过画布重标定时代"的标记）。 */
 export const migrations: Record<number, (doc: SceneDocument) => SceneDocument> = {
   1: (doc) => {
     const scene = { ...(doc.scene as unknown as Record<string, unknown>) };
@@ -54,6 +61,7 @@ export const migrations: Record<number, (doc: SceneDocument) => SceneDocument> =
     }
     return { schemaVersion: 3, scene } as unknown as SceneDocument;
   },
+  3: (doc) => doc, // 恒等：v3→v4 画布重标定在 ProjectDoc 层（见上方头注）
 };
 
 /** v2 billboard 判别：renderMode='billboard' 且仍带三面 UV 位姿（faceId 存在） */
@@ -66,16 +74,18 @@ function legacyNum(v: unknown, fallback: number): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 }
 
-/** v2 billboard 物品 → v3 自由贴纸（x=u×1280 / y=v×720 / wPx=w×1280，钳画布域） */
+/** v2 billboard 物品 → v3 自由贴纸（x=u×W / y=v×H / wPx=w×W，钳画布域；
+ *  W/H = 当前生效画布 designCanvas()——见 migrations 头注画布参数化说明） */
 function legacyBillboardToV3(rec: Record<string, unknown>): Record<string, unknown> {
+  const canvas = designCanvas();
   const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
   const out: Record<string, unknown> = {
     id: rec['id'],
     assetId: rec['assetId'],
     renderMode: 'billboard',
-    x: clamp(legacyNum(rec['u'], 0.5) * 1280, 0, 1280),
-    y: clamp(legacyNum(rec['v'], 0.5) * 720, 0, 720),
-    wPx: clamp(legacyNum(rec['w'], 0.08) * 1280, 1, 1280),
+    x: clamp(legacyNum(rec['u'], 0.5) * canvas.width, 0, canvas.width),
+    y: clamp(legacyNum(rec['v'], 0.5) * canvas.height, 0, canvas.height),
+    wPx: clamp(legacyNum(rec['w'], 0.08) * canvas.width, 1, canvas.width),
   };
   // 渲染/层级公共字段原样搬运（白名单重建再做值域校验）
   for (const key of ['aspectPx', 'anchorX', 'anchorY', 'zBias', 'tags', 'locked', 'liftPx']) {
@@ -264,12 +274,17 @@ function sanitizeBillboardItem(
   if (renderMode !== 'billboard') {
     fail(`${p}.renderMode`, "faceId 缺失的自由贴纸必须显式 renderMode='billboard'");
   }
+  // 【2026-11-10 画布参数化】值域基准 = 当前生效画布 designCanvas()（normalizeProject
+  // 先于 loadScene 注入实际画布；直载旧场景按 legacy 默认 1280×720）
+  const cv = designCanvas();
   const x = requireFinite(raw, 'x', `${p}.x`);
-  if (x < 0 || x > 1280) fail(`${p}.x`, '应 ∈ [0,1280]（设计画布宽，着地点域）');
+  if (x < 0 || x > cv.width) fail(`${p}.x`, `应 ∈ [0,${cv.width}]（设计画布宽，着地点域）`);
   const y = requireFinite(raw, 'y', `${p}.y`);
-  if (y < 0 || y > 720) fail(`${p}.y`, '应 ∈ [0,720]（设计画布高，着地点域）');
+  if (y < 0 || y > cv.height) fail(`${p}.y`, `应 ∈ [0,${cv.height}]（设计画布高，着地点域）`);
   const wPx = requireFinite(raw, 'wPx', `${p}.wPx`);
-  if (!(wPx > 0) || wPx > 1280) fail(`${p}.wPx`, '应为 (0,1280] 内的有限数（显示宽，设计 px）');
+  if (!(wPx > 0) || wPx > cv.width) {
+    fail(`${p}.wPx`, `应为 (0,${cv.width}] 内的有限数（显示宽，设计 px）`);
+  }
 
   const out: SceneItem = { id, assetId, renderMode: 'billboard', x, y, wPx };
 
