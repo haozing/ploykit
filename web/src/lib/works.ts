@@ -64,8 +64,14 @@ export interface WorkDetail {
   remixCount: number;
   /** 直接父作品 slug（remix 谱系；null = 原作）。 */
   derivedFrom?: string | null;
-  /** ProjectDoc URL：remix CTA 直接 `/editor?project=<projectDocUrl>`。 */
+  /** ProjectDoc URL：remix CTA 经 remixEditorUrl() 换算成 /editor 入口链接
+   *  （2026-11-10 起 ?project= 退役，勿再直接拼 `/editor?project=`）。 */
   projectDocUrl: string;
+  /** 模板 id 寻址的 remix 基底（数据侧显式声明，可选）：静态精选形没有生成
+   *  任务可挂，remixEditorUrl 优先用它产出 `/editor?template=<id>`（编辑器从
+   *  GET /api/v1/templates/<id>/project_doc 加载贴近作品基调的基底场景）；
+   *  缺省时按 projectDocUrl 形态降级判定（works.ts remixEditorUrl 头注）。 */
+  remixTemplateId?: string;
   /** 成品大图（1280×720）。 */
   fullImage: string;
   /** 产品图（刀线成品视角，可选——缺省时成品/套图切换降级为单视图）。 */
@@ -88,4 +94,32 @@ export function paperPrintLabel(route?: string): string {
     default:
       return route ? route : 'Print at home on A4';
   }
+}
+
+/**
+ * remix CTA → 编辑器直开链接（2026-11-10 全站 id 化的 remix 统一入口；
+ * ?project= 任意 URL 通道退役——ADR：docs/adr-themes-db-2026-11-10.md）。
+ *
+ * 三级判定（按序短路，顺序即优先级）：
+ *  1. 显式 remixTemplateId（works 数据侧声明的「模板 id 寻址的 remix 基底」，
+ *     静态精选形的正规通道）：→ `/editor?template=<id>`，编辑器从
+ *     GET /api/v1/templates/<id>/project_doc 加载基底场景——拿贴近作品基调的
+ *     素材包起步，补回上轮 ?project= 退役时对静态精选失去的完整 remix；
+ *  2. generations 形 projectDocUrl（/api/v1/generations/<taskId>/project_doc.json，
+ *     生成管线产物的标准 URL——internal/sticker sticker.go ProjectDocURL /
+ *     events.go task_done payload 的既定形状）：提取 taskId → `/editor?task=<taskId>`，
+ *     走站点既有 TaskProgressCard 通道（轮询对账，终态 applyProject 热切换）
+ *     ——works 数据迁到任务产物 URL 后 remix 即自动升级，前端零改动；
+ *  3. 其余（未声明基底模板、URL 也提取不出任务 id）：降级 `/editor` 直开
+ *     （demo 起步）。id 化协议不收任意 URL（?project= 退役的动机正是关掉
+ *     这条注入面）——这是链接腐烂时的最后防线，不是承诺。
+ */
+export function remixEditorUrl(projectDocUrl: string, remixTemplateId?: string): string {
+  // 1. 显式模板基底最优先：数据侧点名了基底就不再猜任务
+  if (remixTemplateId) return `/editor?template=${encodeURIComponent(remixTemplateId)}`;
+  // 2. generations 形：提取 taskId 走任务进度通道
+  const m = /\/api\/v1\/generations\/([^/]+)\//.exec(projectDocUrl);
+  if (m?.[1]) return `/editor?task=${encodeURIComponent(m[1])}`;
+  // 3. 其余：降级 demo 直开
+  return '/editor';
 }

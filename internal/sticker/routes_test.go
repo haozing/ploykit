@@ -3,11 +3,14 @@ package sticker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -51,9 +54,10 @@ func (q *quotaStub) ReleaseReservation(_ context.Context, reservationID string, 
 func newRouteDeps() (*Deps, *quotaStub) {
 	q := &quotaStub{}
 	return &Deps{
-		Quota:      q,
-		Templates:  testRegistry(),
-		StyleCards: testStyleCards(),
+		Quota:        q,
+		Templates:    testRegistry(),
+		TemplatesDir: filepath.Join("testdata", "templates"),
+		StyleCards:   testStyleCards(),
 	}, q
 }
 
@@ -271,15 +275,8 @@ func TestRouteUnknownPath(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, w2.Code)
 }
 
-func TestRouteTemplatesRegistered(t *testing.T) {
-	mux, _ := testMux(nil)
-	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/templates", nil))
-	require.Equal(t, http.StatusOK, w.Code)
-	var body map[string]any
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-	assert.Contains(t, body, "templates")
-}
+// TestRouteTemplatesRegistered 已随 GET /api/v1/templates 移交 theme 域删除
+// （2026-11-10 模板真源迁 DB：端点契约测试归 internal/theme）。
 
 // jsonField 提取响应体顶层字段（string）。
 func jsonField(t *testing.T, body []byte, key string) string {
@@ -288,4 +285,102 @@ func jsonField(t *testing.T, body []byte, key string) string {
 	require.NoError(t, json.Unmarshal(body, &m))
 	s, _ := m[key].(string)
 	return s
+}
+
+// ---- Phase 2 主题绑定假件（契约 model.go「generations API 增补」/「管线回写」；
+// 单元假件归本文件，integration_test.go 复用）----
+
+// themeGuardStub 是 ThemeGuard 的内存假件（生产适配器 cmd/app themeGuard 的
+// 同语义仿真：themeID → 归属工作区；未知/跨工作区拒绝）。记录调用轨迹供断言。
+type themeGuardStub struct {
+	owned map[string]string // themeID → wsID uuid 串
+	calls []string          // "wsID|themeID" 轨迹
+}
+
+func (g *themeGuardStub) ValidateForGeneration(_ context.Context, wsID uuid.UUID, themeID string) error {
+	g.calls = append(g.calls, wsID.String()+"|"+themeID)
+	if owner, ok := g.owned[themeID]; !ok || owner != wsID.String() {
+		return errors.New("theme not available for generation")
+	}
+	return nil
+}
+
+// themeDocSinkStub 是 ThemeDocSink 的内存假件：记录 (themeID, doc) 调用；
+// err 非空时全部调用失败（best-effort 失败路径用）。
+type themeDocSinkStub struct {
+	calls []sinkCall
+	err   error
+}
+
+type sinkCall struct {
+	themeID string
+	doc     []byte
+}
+
+func (s *themeDocSinkStub) SetProjectDoc(_ context.Context, themeID string, doc []byte) error {
+	s.calls = append(s.calls, sinkCall{themeID: themeID, doc: doc})
+	return s.err
+}
+
+// TestCreateThemeIdValidation：create 的 themeId 校验面（2026-11-10 Phase 2，
+// 契约 E_INVALID_THEME）——nil guard + 非空 themeId = 装配缺口 500；guard 拒绝
+// （未知/跨工作区）→ 400 E_INVALID_THEME 且不触 quota；guard 放行 → 抵达 quota
+// （exhausted 402 作放行探针）且 guard 收到正确 (wsID, themeID)。
+func TestCreateThemeIdValidation(t *testing.T) {
+	wsID := uuid.MustParse(ownerPrincipal().WorkspaceID)
+
+	// 装配缺口：nil guard + 非空 themeId → 500 防御（正常装配不出现）。
+	d, q := newRouteDeps()
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("POST", "/api/v1/generations",
+		strings.NewReader(`{"templateId":"room_shell_B","themeId":"thm-1"}`))
+	d.create(w, r, ownerPrincipal())
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Empty(t, q.reserved, "guard 缺失不触 quota")
+
+	// guard 拒绝：未知主题 → 400 E_INVALID_THEME，quota 未触。
+	guard := &themeGuardStub{}
+	d, q = newRouteDeps()
+	d.ThemeGuard = guard
+	w = httptest.NewRecorder()
+	r = httptest.NewRequest("POST", "/api/v1/generations",
+		strings.NewReader(`{"templateId":"room_shell_B","themeId":"ghost-theme"}`))
+	d.create(w, r, ownerPrincipal())
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Equal(t, "E_INVALID_THEME", jsonField(t, w.Body.Bytes(), "error"))
+	assert.Empty(t, q.reserved, "guard 拒绝不触 quota")
+
+	// 跨工作区：主题存在但属于别的工作区 → 同形 400（存在性/成因不泄露）。
+	guard = &themeGuardStub{owned: map[string]string{"thm-1": "00000000-0000-0000-0000-000000000099"}}
+	d, q = newRouteDeps()
+	d.ThemeGuard = guard
+	w = httptest.NewRecorder()
+	r = httptest.NewRequest("POST", "/api/v1/generations",
+		strings.NewReader(`{"templateId":"room_shell_B","themeId":"thm-1"}`))
+	d.create(w, r, ownerPrincipal())
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Equal(t, "E_INVALID_THEME", jsonField(t, w.Body.Bytes(), "error"))
+	assert.Empty(t, q.reserved)
+
+	// guard 放行：走到 quota（402 探针），guard 收到本工作区与 themeId。
+	guard = &themeGuardStub{owned: map[string]string{"thm-1": wsID.String()}}
+	d, q = newRouteDeps()
+	d.ThemeGuard = guard
+	q.exhausted = true
+	w = httptest.NewRecorder()
+	r = httptest.NewRequest("POST", "/api/v1/generations",
+		strings.NewReader(`{"templateId":"room_shell_B","themeId":"thm-1"}`))
+	d.create(w, r, ownerPrincipal())
+	require.Equal(t, http.StatusPaymentRequired, w.Code, "guard 放行后抵达 quota")
+	require.Len(t, guard.calls, 1)
+	assert.Equal(t, wsID.String()+"|thm-1", guard.calls[0])
+
+	// 空 themeId = 经典路径：不调 guard（guard 为 nil 也不 500），直抵 quota。
+	d, q = newRouteDeps()
+	q.exhausted = true
+	w = httptest.NewRecorder()
+	r = httptest.NewRequest("POST", "/api/v1/generations",
+		strings.NewReader(`{"templateId":"room_shell_B"}`))
+	d.create(w, r, ownerPrincipal())
+	require.Equal(t, http.StatusPaymentRequired, w.Code, "空 themeId 走经典路径")
 }

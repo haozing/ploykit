@@ -759,7 +759,7 @@ func sheetModeGen(tpl Template, log *promptLog) func(n int, prompt, dedupeKey st
 // 绝对路径（双参考：白膜在前、彩图在后）。
 func resolvedSheetInput(t *testing.T) RunInput {
 	in := sheetTestInput(t)
-	paths, ok := testRegistry().SheetRefPaths(in.Template.ID)
+	paths, ok := SheetRefPaths(in.Template, filepath.Join("testdata", "templates"), nil)
 	require.True(t, ok)
 	require.Len(t, paths, len(in.Template.Sheets))
 	for i := range in.Template.Sheets {
@@ -886,7 +886,8 @@ func TestEngineSheetsRefsAreResolvedAbsPaths(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, StatusDone, out.Status)
 
-	paths, ok := testRegistry().SheetRefPaths(in.Template.ID)
+	orig, _ := testRegistry().Get(in.Template.ID) // 原始（相对 ref）模板——in 已解析过一次
+	paths, ok := SheetRefPaths(orig, filepath.Join("testdata", "templates"), nil)
 	require.True(t, ok)
 	for i, sp := range in.Template.Sheets {
 		got := rg.refsOf("T1:" + sp.ID + ":a1")

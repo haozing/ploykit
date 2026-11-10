@@ -2,6 +2,7 @@ import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { MOCK_TEMPLATES, templateDescription, templateMetaDescription, type TemplateInfo } from '../lib/templates';
 import { SITE_NAME_EN } from '../lib/site';
+import { jsonLd } from '../lib/jsonld';
 
 /**
  * 模板落地页（docs/09 §4.1：大图预览 + 风格描述 + CTA）。
@@ -17,10 +18,12 @@ import { SITE_NAME_EN } from '../lib/site';
  * - 内容加厚（审计 C 项）：How-to 三步 + 打印/导出段（§8.7 refill 入口 +
  *   §8.5 P3 效用文案）+ FAQ 三问（吃 PAA）+ FAQPage JSON-LD——薄页 → 支撑内容。
  * - 生成线第一版隐藏（2026-11-08 产品裁决：自定义素材暂不暴露），主 CTA =
- *   直开编辑器（/editor?project= 模板 URL，boot.ts 直开协议，零等待零登录）；
- *   后端 generations API 保留不动、?task= 深链保留可兜底。原风格区块与
- *   「Generate with a custom style」次级 CTA 随入口一并移除；style-cards.ts
- *   呈现层资产保留（与后端 style_cards.json 契约对齐，恢复入口时复用）。
+ *   直开编辑器（/editor?template=<模板id>，2026-11-10 全站 id 化——原
+ *   /editor?project= 模板 URL 直开退役，ADR：docs/adr-themes-db-2026-11-10.md；
+ *   零等待零登录）；后端 generations API 保留不动、?task= 深链保留可兜底。
+ *   原风格区块与「Generate with a custom style」次级 CTA 随入口一并移除；
+ *   style-cards.ts 呈现层资产保留（与后端 style_cards.json 契约对齐，恢复
+ *   入口时复用）。
  *
  * SEO（docs/09 §7）：useSEO 全套（og:image 用 1200×630 的 og.jpg）+
  * body 内联 JSON-LD（ImageObject + FAQPage）。
@@ -63,8 +66,24 @@ const LANDING_FAQ = [
 export function TemplateLandingPage({ template }: { template?: TemplateInfo | null }) {
   // Loader 显式 null（模板下架/查无此行）→ 诚实空态（P2 审计修复：原实现
   // `template ?? MOCK_TEMPLATES[0]` 把 null 也吞成兜底数据，URL 与内容不符，
-  // 构成软 404）；undefined（Loader 未接线的开发期）→ mock 兜底。
-  const t = template === undefined ? MOCK_TEMPLATES[0]! : template;
+  // 构成软 404）。
+  //
+  // undefined 的语义分两态（e2e T1 P1 修复：未知 id 的 404 页水合后被吞成
+  // Warm Cabin——原实现 undefined 恒落 MOCK[0]，404 body 经水合「复活」成
+  // 完整落地页）：
+  //   - URL slug 命中 mock（dev-vite Loader 未接线 / 已知模板）→ mock 兜底；
+  //   - URL slug 查无（生产 404 页水合，props 缺席）→ not-found 空态。
+  // 服务端（无 window）保持旧行为：props 有值走 props，undefined 走 mock
+  // （构建期 404 body 不经此分支——renderx 对 ErrPageNotFound 有自己的 body）。
+  let slug: string | null = null;
+  if (typeof window !== 'undefined') {
+    const m = /\/templates\/([^/]+)$/.exec(window.location.pathname);
+    slug = m ? decodeURIComponent(m[1]) : null;
+  }
+  let t: TemplateInfo | null | undefined = template;
+  if (t === undefined) {
+    t = (slug ? MOCK_TEMPLATES.find((m) => m.id === slug) : undefined) ?? (slug === null ? MOCK_TEMPLATES[0]! : null);
+  }
   const description = t ? templateDescription(t) : '';
   const ogImage = t ? `/templates/${t.id}/og.jpg` : '/templates/room_shell_B/og.jpg';
 
@@ -103,9 +122,10 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
     );
   }
 
-  // 直开编辑器（主 CTA）：?project= 模板 URL（boot.ts 直开协议），预生成模板
-  // 零等待零登录——SEO 审计 B 项对齐 §9「匿名即玩」。
-  const editorUrl = `/editor?project=${encodeURIComponent(`/templates/${t.id}/project.template.json`)}`;
+  // 直开编辑器（主 CTA）：/editor?template=<id>——2026-11-10 全站 id 化，编辑
+  // 壳解析成 /api/v1/templates/<id>/project_doc 直开（EditorPage 唯一 URL 语义
+  // 层），预生成模板零等待零登录——SEO 审计 B 项对齐 §9「匿名即玩」。
+  const editorUrl = `/editor?template=${encodeURIComponent(t.id)}`;
 
   return (
     <div>
@@ -204,7 +224,7 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
+          __html: jsonLd({
             '@context': 'https://schema.org',
             '@graph': [
               {

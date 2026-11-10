@@ -37,7 +37,7 @@ var renderxDisallowPaths = []string{"/api/", "/uploads/", "/app", "/account", "/
 //     AND the render pipeline is enabled (the route table comes from the SSR
 //     bundle). Both missing pieces are loudly logged, and robots.txt never
 //     carries a Sitemap: line pointing at a route that is not mounted.
-func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cacheDir string, wrap func(http.Handler) http.Handler) (h http.Handler, eng *renderx.EnginePool, ok bool, err error) {
+func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cacheDir string, tplSrc sticker.TemplateSource, wrap func(http.Handler) http.Handler) (h http.Handler, eng *renderx.EnginePool, ok bool, err error) {
 	if wrap == nil {
 		wrap = func(h http.Handler) http.Handler { return h }
 	}
@@ -83,16 +83,16 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 
 	renderx.RegisterDep("/", "/blog/:slug")
 
-	// 贴纸模板页（docs/09 §4.1/§7）：选择页与每模板落地页走静态渲染，
-	// 数据由模板注册器注入（与 sticker 域同一目录配置 STICKER_TEMPLATES_DIR）。
-	tplReg := sticker.NewTemplateRegistry(env("STICKER_TEMPLATES_DIR", "assets/templates"), slog.Default())
+	// 贴纸模板页（docs/09 §4.1/§7）：选择页与每模板落地页走静态渲染，数据由
+	// 模板真源注入（2026-11-10 迁 DB：main.go 装配的 theme.Registry 适配器，
+	// 与 sticker 域同一份数据；DTO 输出形状不变，前端零感知）。
 	// 作品 gallery 两页（docs/12 §5.6 无后端过渡：官方精选静态目录）。运行期
 	// 从 embed 的前端产物读（frontend/assets/works = dist 同源，目录缺失时
 	// Registry 降级为空态并告警，绝不炸渲染）；prerender CLI（cmd/render）从
 	// 源码树读同一目录——两侧 JSON 契约由 worksindex 包唯一持有。
 	worksSub, _ := fs.Sub(frontendFS, "frontend/assets/works")
 	worksReg := worksindex.NewFS(worksSub, slog.Default())
-	registerStaticDataLoaders(tplReg, worksReg)
+	registerStaticDataLoaders(tplSrc, worksReg)
 
 	fe, err := fs.Sub(frontendFS, "frontend")
 	if err != nil {
@@ -174,7 +174,7 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 		Assets:      assets,
 		// 与 cmd/render 的 prerender Lang 保持同值（英文营销面 = SEO 主战场，
 		// 详见 cmd/render/main.go 同名注释）。
-		Lang:        "en",
+		Lang: "en",
 		// 未知路径按 404 兜底（S-12）：只有 HTML 壳文档被降级为 404——
 		// 人仍然拿到壳字节（客户端路由照常启动渲染），爬虫看到诚实的
 		// 404 而非可收录的薄壳；SPA 处理器服务的真实静态文件（assets/
@@ -214,14 +214,14 @@ func shellHeadFromFS(fe fs.FS) renderx.ShellHead {
 //     绝不报错——官方精选目录是可选内容面；
 //   - Deps 把模板/作品变化传播到引用它们的首页与 gallery 列表（与
 //     RegisterDep("/", "/blog/:slug") 同一语义）。
-func registerStaticDataLoaders(tplReg *sticker.TemplateRegistry, worksReg *worksindex.Registry) {
-	renderx.RegisterPaths("/templates/:id", templatePaths(tplReg))
-	renderx.RegisterLoader("/templates/:id", templateDetailLoader(tplReg))
-	renderx.RegisterLoader("/templates", templateListLoader(tplReg))
+func registerStaticDataLoaders(tplSrc sticker.TemplateSource, worksReg *worksindex.Registry) {
+	renderx.RegisterPaths("/templates/:id", templatePaths(tplSrc))
+	renderx.RegisterLoader("/templates/:id", templateDetailLoader(tplSrc))
+	renderx.RegisterLoader("/templates", templateListLoader(tplSrc))
 	renderx.RegisterLoader("/gallery", galleryListLoader(worksReg))
 	renderx.RegisterPaths("/gallery/:id", galleryPaths(worksReg))
 	renderx.RegisterLoader("/gallery/:id", galleryDetailLoader(worksReg))
-	renderx.RegisterLoader("/", homeLoader(tplReg, worksReg))
+	renderx.RegisterLoader("/", homeLoader(tplSrc, worksReg))
 	// 缓存失效传播：模板/作品内容变化时连带失效引用它们的首页与 gallery 列表。
 	renderx.RegisterDep("/", "/templates/:id")
 	renderx.RegisterDep("/", "/gallery/:id")
@@ -249,9 +249,9 @@ func worksDTOs(items []worksindex.Item) []map[string]any {
 	return out
 }
 
-func templatePaths(tplReg *sticker.TemplateRegistry) renderx.PathsFn {
+func templatePaths(tplSrc sticker.TemplateSource) renderx.PathsFn {
 	return func(ctx context.Context) ([]renderx.PagePath, error) {
-		tpls := tplReg.List()
+		tpls := tplSrc.List()
 		out := make([]renderx.PagePath, 0, len(tpls))
 		for _, t := range tpls {
 			out = append(out, renderx.PagePath{Params: renderx.Params{"id": t.ID}})
@@ -260,9 +260,9 @@ func templatePaths(tplReg *sticker.TemplateRegistry) renderx.PathsFn {
 	}
 }
 
-func templateDetailLoader(tplReg *sticker.TemplateRegistry) renderx.LoaderFn {
+func templateDetailLoader(tplSrc sticker.TemplateSource) renderx.LoaderFn {
 	return func(ctx context.Context, p renderx.Params) (any, error) {
-		t, ok := tplReg.Get(p["id"])
+		t, ok := tplSrc.Get(p["id"])
 		if !ok {
 			return nil, fmt.Errorf("sticker: template %q: %w", p["id"], renderx.ErrPageNotFound)
 		}
@@ -270,9 +270,9 @@ func templateDetailLoader(tplReg *sticker.TemplateRegistry) renderx.LoaderFn {
 	}
 }
 
-func templateListLoader(tplReg *sticker.TemplateRegistry) renderx.LoaderFn {
+func templateListLoader(tplSrc sticker.TemplateSource) renderx.LoaderFn {
 	return func(ctx context.Context, _ renderx.Params) (any, error) {
-		return map[string]any{"templates": templateDTOs(tplReg.List())}, nil
+		return map[string]any{"templates": templateDTOs(tplSrc.List())}, nil
 	}
 }
 
@@ -306,10 +306,10 @@ func galleryDetailLoader(worksReg *worksindex.Registry) renderx.LoaderFn {
 // homeLoader 首页 Loader（docs/12 §2.4 精选区）：6 模板卡 + 4 作品卡共用一份
 // 数据。目录/产物缺失时 works 为空数组——首页作品块降级「Coming soon」占位
 // （组件侧同样兜底：Loader 未接线的 dev 直开也不炸）。
-func homeLoader(tplReg *sticker.TemplateRegistry, worksReg *worksindex.Registry) renderx.LoaderFn {
+func homeLoader(tplSrc sticker.TemplateSource, worksReg *worksindex.Registry) renderx.LoaderFn {
 	return func(ctx context.Context, _ renderx.Params) (any, error) {
 		return map[string]any{
-			"templates": templateDTOs(tplReg.List()),
+			"templates": templateDTOs(tplSrc.List()),
 			"works":     worksDTOs(worksReg.List()),
 		}, nil
 	}

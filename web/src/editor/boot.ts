@@ -1,37 +1,35 @@
 /**
- * 编辑器启动入口（计划 08「编辑器/引擎参数化」§3 步骤 5 + 2026-11-08 多文档库
- * 启动路由）。
+ * 编辑器启动入口（计划 08「编辑器/引擎参数化」§3 步骤 5 + 2026-11-10 启动协议
+ * id 化：URL 语义上移 React 壳，boot 参数化）。
  *
- * 为什么独立 boot：main.ts 工厂化后模块加载零副作用——入口时序收口于此模块：
- * 读 URL 参数 → 拉取并规范化项目文档 → createEditor(resolved, session)。
+ * 为什么独立 boot：main.ts 工厂化后模块加载零副作用——启动时序收口于此模块：
+ * 拉取并规范化项目文档 → createEditor(resolved, session)。
  * 【2026-11-08 并入 tool-site web】独立页的模块尾自执行改为导出函数，由
  * React 壳（pages/EditorPage.tsx）在注入属主骨架后调用；isAlive 护栏挡
  * StrictMode 双挂载/路由切换下的异步竞态（两个 boot 抢同一副活节点 →
  * 事件双绑定）。
  *
- * URL 参数约定与优先级（多文档库设计定稿）：
- *  - ?doc=<id>            最高优先级：打开库内文档（persistence 记录）。恢复走
- *                         与 ?project= 完全同链路（normalizeProject → 工厂尾部
- *                         applyProject），session 全套透传（归属/标题/建档时间）。
- *  - ?project=<url>       项目文档 URL（缺省 /projects/demo.json——demo 兼作
- *                         契约样例，见计划 §3 步骤 7）；
- *  - ?shell=<name>（兼容）旧壳参数别名 → /shells/<name>.json。【2026-11-06
- *                         grep 确认】E2E 回归脚本（tmp/sticker_verify、
- *                         tmp/gesture_verify）均未使用该参数，保留只为不破坏
- *                         可能存在的历史书签/外链——成本仅一行映射，删之无益。
+ * 【2026-11-10 不再读 location.search】URL 解析全部上移 pages/EditorPage.tsx
+ * ——全站编辑器入口 id 化（?template=<模板id> / ?task=<生成任务id> /
+ * ?doc=<本地库id>；?project= 与 ?shell= 随之退役，旧壳的 ?shell= 兼容分支
+ * 一并删除不背兼容；ADR：docs/adr-themes-db-2026-11-10.md）。boot 改吃显式
+ * 入参 initialDoc：内核对「文档从哪来」（URL / 场景库 / 缺省 demo）零 URL
+ * 感知，任何宿主（React 壳 / 测试 / 未来入口）同构可启。param → initialDoc
+ * 映射表是 EditorPage 的职责，见其头注。
  *
- * 恢复语义（多文档库设计 §五）：?project= / ?shell= 显式给参时**跳过** lastDocId
- * 恢复（显式意图优先——用户点名了模板就别"好心"打开旧文档）；无参启动才读
- * META_LAST_DOC_ID 尝试恢复最近在编文档。
+ * 恢复语义（多文档库设计 §五，原样保留）：initialDoc 显式给参时**跳过**
+ * lastDocId 恢复（显式意图优先——用户点名了文档就别"好心"打开旧文档）；
+ * 无参启动才读 META_LAST_DOC_ID 尝试恢复最近在编文档。
  *
  * 失败路径分层（链接腐烂是常态，错误卡只留给最终失败）：
- *  - ?doc= / lastDocId 恢复失败（记录不存在 / 记录损坏 / IDB unavailable）：
- *    console.error 后**静默回落**模板路径（缺省 demo）——不弹红色错误卡；
+ *  - initialDoc library / lastDocId 恢复失败（记录不存在 / 记录损坏 / IDB
+ *    unavailable）：console.error 后**静默回落**模板路径（缺省 demo）——不弹
+ *    红色错误卡；
  *  - 模板路径（含回落后的缺省 demo）仍失败：往 #stage（缺失回落 body）写中文
  *    错误提示并停——宁可大声失败也不白屏（错误含字段路径/HTTP 状态与 url，
  *    可直接定位）。
  */
-import { loadProjectDoc, normalizeProject, resolveProjectUrl } from './project';
+import { loadProjectDoc, normalizeProject } from './project';
 // precheckSceneDoc 与 createEditor 同向 import（./main 模块层导出，无环）——
 // P1-3：恢复路径深层预检升级为 applyProject 同款全链深检，与导入入库共用
 import { createEditor, precheckSceneDoc, type EditorApi, type EditorOptions } from './main';
@@ -39,6 +37,15 @@ import { META_LAST_DOC_ID, openPersistence, type SceneDocRecord } from './persis
 
 /** 缺省项目文档：demo 即现役数据 + 契约样例（计划 08 §3 步骤 7） */
 export const DEFAULT_PROJECT_URL = '/projects/demo.json';
+
+/**
+ * 启动文档（2026-11-10 参数化：URL 语义归 React 壳，boot 只认这一联合类型）。
+ * kind:'url'       —— 项目文档 URL 直开（模板会话：未入库草稿，首编辑才建档）。
+ * kind:'library'   —— 场景库（IndexedDB persistence）显式按 docId 打开。
+ */
+export type InitialDoc =
+  | { kind: 'url'; url: string }
+  | { kind: 'library'; docId: string };
 
 /**
  * 模板路径启动：loadProjectDoc → createEditor（模板会话）。模板加载 = 未入库
@@ -77,7 +84,7 @@ async function bootTemplate(
       'max-width:560px;margin:48px auto;padding:20px 24px;background:#FFFFFF;' +
       'border:2px solid #E8E8E8;border-radius:16px;color:#333333;' +
       'font:700 14px/1.7 "Baloo 2","Nunito","PingFang SC","Microsoft YaHei",sans-serif;';
-    box.textContent = `项目加载失败：${msg}（${projectUrl}）。请检查 ?project= 参数或项目 JSON 是否有效。`;
+    box.textContent = `项目加载失败：${msg}（${projectUrl}）。请检查链接参数对应的文档是否存在，或项目 JSON 是否有效。`;
     host.appendChild(box);
     return null;
   }
@@ -117,7 +124,7 @@ async function tryOpenStoredDoc(
     // 编辑器（指针事件双响应）；只 loadScene 不够（放过 required 违例的
     // 僵尸档，P1-3）。预检放行的记录在工厂尾部 applyProject 再跑一次全链：
     // 幂等、ms 级，重复执行是可接受的代价（取舍见 precheckSceneDoc 头注）。
-    // 恢复走与 ?project= 完全同链路：normalizeProject → createEditor（尾部
+    // 恢复与模板启动同链路：normalizeProject → createEditor（尾部
     // applyProject）；session 全套透传，编辑器从此归属这条记录（保活/标题/
     // lastDocId 都跟它走）。
     return createEditor(resolved, {
@@ -150,14 +157,15 @@ export function labelFromProjectUrl(projectUrl: string): string {
   return label !== '' ? label : projectUrl; // 极端（路径为 /）：退回 URL 本身可辨认
 }
 
-/** boot 启动选项（2026-11-08 React 壳接线）：isAlive 卸载护栏见模块头。 */
+/** boot 启动选项（2026-11-08 React 壳接线；2026-11-10 initialDoc 参数化）：
+ * isAlive 卸载护栏见模块头。 */
 export interface BootOptions {
   /** 返回 false = 本轮挂载已被拆除/替换，放弃启动（不绑事件、不动 DOM）。 */
   isAlive?: () => boolean;
-  /** 跳过 ?doc=/lastDocId 恢复，强制按此模板 URL 启动（?task= 生成等待页：
-   *  旧壳行为对齐——生成期间展示缺省 demo，产物终态后 applyProject 热切换，
-   *  不让"上次编到一半的旧文档"在等待页里诈尸）。 */
-  forceTemplateUrl?: string;
+  /** 显式启动文档（param → initialDoc 映射在 EditorPage）：url=模板直开 /
+   * library=库内点名；undefined=无显式意图 → lastDocId 恢复，不成落 demo。
+   * 显式给参（两种 kind 都是）一律跳过 lastDocId 恢复——见模块头恢复语义。 */
+  initialDoc?: InitialDoc;
   /** 导出前置门（2026-11-08 导出登录软门）：透传给 createEditor → 导出坞
    *  主按钮点击时最先调用，返回 false 中止本次导出。门只做裁决，登录 UI
    *  （SignInModal）由 React 壳负责——vanilla 编辑器层零 auth 依赖。 */
@@ -173,62 +181,43 @@ export interface BootOptions {
  */
 export async function boot(opts: BootOptions = {}): Promise<EditorApi | null> {
   const { isAlive } = opts;
-  // 宿主能力回调打包：boot 五个启动分支统一经 editorOpts 透传给 createEditor
+  // 宿主能力回调打包：启动分支统一经 editorOpts 透传给 createEditor
   // （2026-11-08 云保存接线起从单字段参数升级为整包——字段再增不再动签名）。
   const editorOpts: EditorOptions = {
     ...(opts.onExportGate !== undefined ? { onExportGate: opts.onExportGate } : {}),
     ...(opts.onCloudSave !== undefined ? { onCloudSave: opts.onCloudSave } : {}),
   };
-  if (opts.forceTemplateUrl !== undefined) {
-    return bootTemplate(opts.forceTemplateUrl, isAlive, editorOpts);
-  }
-  const params = new URLSearchParams(location.search);
-  const docParam = params.get('doc');
-  const projectParam = params.get('project');
-  const shellParam = params.get('shell');
-  // 空串视同未填（?doc= 写了但没值 → 不做半截恢复；与完全不带 ?doc= 一样落到
-  // 下面第 2 步的 lastDocId 恢复、不成再走模板——行为如此且合理，注释与之一致）
-  const hasDocParam = docParam !== null && docParam !== '';
-  const hasProjectParam = projectParam !== null && projectParam !== '';
-  const hasShellParam = shellParam !== null && shellParam !== '';
 
-  /* —— 1. ?doc=<id>：显式打开库内文档（最高优先级） —— */
-  if (hasDocParam) {
-    const restored = await tryOpenStoredDoc(docParam, isAlive, editorOpts);
+  /* —— 1. initialDoc 显式给参：按 kind 分派（跳过 lastDocId 恢复） —— */
+  const initialDoc = opts.initialDoc;
+  if (initialDoc !== undefined) {
+    if (initialDoc.kind === 'url') {
+      return bootTemplate(initialDoc.url, isAlive, editorOpts);
+    }
+    // library：显式点名库内文档。恢复失败静默回落缺省 demo（不弹错误卡）；
+    // 显式点名失败**不**尝试 lastDocId——用户点名的是这一份，回落"另一份旧
+    // 文档"比回落 demo 更吓人（原 ?doc= 语义原样保留）。
+    const restored = await tryOpenStoredDoc(initialDoc.docId, isAlive, editorOpts);
     if (restored) return restored;
-    // 恢复失败静默回落缺省 demo（不弹错误卡）；显式 ?doc= 失败**不**尝试
-    // lastDocId——用户点名的是这一份，回落"另一份旧文档"比回落 demo 更吓人
     return bootTemplate(DEFAULT_PROJECT_URL, isAlive, editorOpts);
   }
 
-  /* —— 2. 无显式模板参数：尝试 lastDocId 恢复（?project=/?shell= 显式给参时
-   *    跳过——显式意图优先，见模块头恢复语义） —— */
-  if (!hasProjectParam && !hasShellParam) {
-    let lastId: string | null = null;
-    try {
-      const raw = await openPersistence().getMeta(META_LAST_DOC_ID);
-      // meta 值类型归存储层 unknown：非字符串（脏数据）按"没有"处理
-      lastId = typeof raw === 'string' ? raw : null;
-    } catch (e) {
-      // 库不可用：恢复不可能，直接走模板路径（unavailable 降级契约同款）
-      console.warn('[boot] 场景库不可用，跳过上次文档恢复', e);
-    }
-    if (lastId !== null) {
-      const restored = await tryOpenStoredDoc(lastId, isAlive, editorOpts);
-      if (restored) return restored;
-    }
-    // lastDocId 指向的记录没了/坏了：静默落缺省 demo（同 ?doc= 腐烂语义）
+  /* —— 2. 无显式意图：尝试 lastDocId 恢复最近在编文档 —— */
+  let lastId: string | null = null;
+  try {
+    const raw = await openPersistence().getMeta(META_LAST_DOC_ID);
+    // meta 值类型归存储层 unknown：非字符串（脏数据）按"没有"处理
+    lastId = typeof raw === 'string' ? raw : null;
+  } catch (e) {
+    // 库不可用：恢复不可能，直接走模板路径（unavailable 降级契约同款）
+    console.warn('[boot] 场景库不可用，跳过上次文档恢复', e);
   }
+  if (lastId !== null) {
+    const restored = await tryOpenStoredDoc(lastId, isAlive, editorOpts);
+    if (restored) return restored;
+  }
+  // lastDocId 指向的记录没了/坏了：静默落缺省 demo（同 library 腐烂语义）
 
-  /* —— 3. 模板路径（?project= > ?shell= > 缺省 demo） ——
-   * shell 名 encodeURIComponent 防路径注入（原 loadShellParam 同款处理）；
-   * 空串视同未填。模板加载仍失败才见错误卡（bootTemplate 内）。
-   * project 裸文件名（不含 /）经 resolveProjectUrl 补 /projects/ 前缀——
-   * `?project=mini.json` 这类最自然的外链写法此前会 fetch 到 SPA fallback。 */
-  const projectUrl = hasProjectParam
-    ? resolveProjectUrl(projectParam)
-    : hasShellParam
-      ? `/shells/${encodeURIComponent(shellParam)}.json`
-      : DEFAULT_PROJECT_URL;
-  return bootTemplate(projectUrl, isAlive, editorOpts);
+  /* —— 3. 缺省 demo —— */
+  return bootTemplate(DEFAULT_PROJECT_URL, isAlive, editorOpts);
 }

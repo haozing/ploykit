@@ -54,8 +54,16 @@ export const MOCK_TEMPLATES: TemplateInfo[] = [
  * landing page 的内容深度要求（SEO 审计 C 项：薄页 → ≥3 段支撑内容）。
  */
 export const TEMPLATE_DESCRIPTIONS: Record<string, string> = {
+  room_shell_A:
+    'A sunlit watercolor cottage garden in soft green and warm cream — a two-wall, one-floor isometric room ready to bloom. Drag the 30 included stickers into place: potted flowers and trailing ivy climb the walls, light oak and wicker furniture leans into the corner, picnic rugs and a stepping-stone path lie flat on the floor. Print the finished scene at home or share it as an image.',
   room_shell_B:
     'A warm wooden cabin in cream-and-brown tones — a two-wall, one-floor isometric room that is ready to furnish. Drag the 30 included stickers into place: beds and bookshelves lean on the walls, rugs lie flat on the floor, and every piece snaps into perspective. Print the finished scene at home or share it as an image.',
+  room_shell_nativity:
+    'A gentle wooden nativity stable in honey-brown and straw gold — a two-wall, one-floor isometric room ready for the Christmas story. Drag the 30 included stickers into place: the manger and Star of Bethlehem, the Holy Family, sheep, donkey and ox, oil lamps and golden hay. Print the finished scene at home or share it as an image.',
+  room_shell_gingerbread:
+    'A cozy gingerbread cottage in baked brown and icing white — a candy kitchen waiting to be decorated. Drag the 30 included stickers into place: gingerbread men, candy canes, gumdrops, peppermint swirls, sugar snow and a candy stove. Print the finished scene at home or share it as an image.',
+  room_shell_dino:
+    'A friendly dinosaur kids room in soft sage green — a two-wall, one-floor isometric room with a painted dino mural over the corner. Drag the 30 included stickers into place: a plush brontosaurus, a hatching egg lamp, a volcano night light, footprint rugs and wooden dino toys. Print the finished scene at home or share it as an image.',
 };
 
 /** 取模板正文文案：命中文案表用长文，否则给通用兜底（含模板名）。 */

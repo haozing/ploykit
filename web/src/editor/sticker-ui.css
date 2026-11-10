@@ -30,6 +30,8 @@
 #panel #asset-grid {
   flex: 1 1 auto;
   min-height: 0;
+  min-width: 0; /* flex 子项缺省 min-width:auto——不加这行网格缩不下去，横向溢出 */
+
   overflow-y: auto;
   padding-right: 4px;
   scrollbar-width: thin;

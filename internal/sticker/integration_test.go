@@ -3,6 +3,7 @@ package sticker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -172,17 +173,18 @@ func newStickerEnv(t *testing.T, genOnCall func(n int, prompt, dedupeKey string)
 	env.styleGen = newFakeStyleGen(t)
 	env.llm = &fakeLLM{}
 	env.d = &Deps{
-		Pool:       pool,
-		Quota:      quota.NewService(pool),
-		Hub:        hub,
-		Store:      store,
-		Templates:  testRegistry(),
-		StyleCards: testStyleCards(),
-		StyleGen:   env.styleGen,
-		LLM:        env.llm,
-		Gen:        env.gen,
-		Cutter:     env.cut,
-		Docs:       FakeProjectDocBuilder{},
+		Pool:         pool,
+		Quota:        quota.NewService(pool),
+		Hub:          hub,
+		Store:        store,
+		Templates:    testRegistry(),
+		TemplatesDir: filepath.Join("testdata", "templates"),
+		StyleCards:   testStyleCards(),
+		StyleGen:     env.styleGen,
+		LLM:          env.llm,
+		Gen:          env.gen,
+		Cutter:       env.cut,
+		Docs:         FakeProjectDocBuilder{},
 	}
 	return env
 }
@@ -656,4 +658,117 @@ func TestIntegrationSheetModeCappedAt10(t *testing.T) {
 	require.NoError(t, e.pool.QueryRow(ctx,
 		`SELECT status FROM quota_reservation WHERE idempotency_key = $1`, taskID).Scan(&status))
 	assert.Equal(t, "released", status, "capped → Release")
+}
+
+// createTaskWithTheme 带绑定主题创建任务（Phase 2：body.themeId；guard/sink 由
+// 用例自行接线到 env.d）。
+func (e *stickerEnv) createTaskWithTheme(t *testing.T, templateID, themeID string) string {
+	t.Helper()
+	w := httptest.NewRecorder()
+	body := fmt.Sprintf(`{"templateId":%q,"themeId":%q}`, templateID, themeID)
+	r := httptest.NewRequest("POST", "/api/v1/generations", strings.NewReader(body))
+	e.d.create(w, r, e.principal())
+	require.Equal(t, 202, w.Code, "body=%s", w.Body.String())
+	var resp createResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	return resp.TaskID
+}
+
+// TestIntegrationThemeBindingAndWriteBack：themeId 全链路（迁移 1018，契约
+// model.go「generations API 增补」/「管线回写」）——create 落 generations.theme_id
+// （guard 校验本工作区 source=user 行）→ EvTaskCreated payload 带 themeId →
+// claim 读出 theme_id（1010 SD 函数增补列）→ BuildProjectDoc 成功后经 sink 回写
+// （theme_doc_written ok=true）→ 不绑定主题的经典任务不回写。
+func TestIntegrationThemeBindingAndWriteBack(t *testing.T) {
+	e := newStickerEnv(t, nil)
+	ctx := context.Background()
+
+	const themeID = "thm-user-1"
+	guard := &themeGuardStub{owned: map[string]string{themeID: e.wsID}}
+	sink := &themeDocSinkStub{}
+	e.d.ThemeGuard = guard
+	e.d.ThemeDocSink = sink
+
+	taskID := e.createTaskWithTheme(t, "room_shell_B", themeID)
+
+	// 行落库：theme_id 原样落 generations（迁移 1018 列）。
+	var rowTheme string
+	require.NoError(t, e.pool.QueryRow(ctx,
+		`SELECT COALESCE(theme_id,'') FROM generations WHERE id = $1`, taskID).Scan(&rowTheme))
+	assert.Equal(t, themeID, rowTheme)
+	// EvTaskCreated payload 带 themeId。
+	var payload []byte
+	require.NoError(t, e.pool.QueryRow(ctx,
+		`SELECT payload FROM generation_events WHERE task_id = $1 AND type = $2 ORDER BY id LIMIT 1`,
+		taskID, EvTaskCreated).Scan(&payload))
+	var ev map[string]any
+	require.NoError(t, json.Unmarshal(payload, &ev))
+	assert.Equal(t, themeID, ev["themeId"], "task_created payload 带 themeId")
+
+	// 执行：claim（1010 函数增补 theme_id 列）→ 引擎 → 回写。
+	require.NoError(t, e.d.runTask(ctx, taskID))
+
+	require.Len(t, sink.calls, 1, "BuildProjectDoc 成功后回写恰好一次")
+	assert.Equal(t, themeID, sink.calls[0].themeID)
+	assert.NotEmpty(t, sink.calls[0].doc, "回写文档非空")
+	assert.Contains(t, string(sink.calls[0].doc), "scene", "回写的是 ProjectDoc JSON")
+
+	// theme_doc_written 事件（ok=true，payload 含 themeId）。
+	require.NoError(t, e.pool.QueryRow(ctx,
+		`SELECT payload FROM generation_events WHERE task_id = $1 AND type = $2 ORDER BY id DESC LIMIT 1`,
+		taskID, EvThemeDocWritten).Scan(&payload))
+	require.NoError(t, json.Unmarshal(payload, &ev))
+	assert.Equal(t, themeID, ev["themeId"])
+	assert.Equal(t, true, ev["ok"])
+
+	// 任务本身 done（回写不影响终态）。
+	var status string
+	require.NoError(t, e.pool.QueryRow(ctx,
+		`SELECT status FROM generations WHERE id = $1`, taskID).Scan(&status))
+	assert.Equal(t, StatusDone, status)
+
+	// 对照：经典任务（不带 themeId）→ 不回写、无 theme_doc_written。
+	classicID := e.createTask(t, "room_shell_B")
+	require.NoError(t, e.d.runTask(ctx, classicID))
+	assert.Len(t, sink.calls, 1, "经典任务不回写")
+	var nEvents int
+	require.NoError(t, e.pool.QueryRow(ctx,
+		`SELECT count(*) FROM generation_events WHERE task_id = $1 AND type = $2`,
+		classicID, EvThemeDocWritten).Scan(&nEvents))
+	assert.Equal(t, 0, nEvents)
+}
+
+// TestIntegrationThemeWriteBackFailureBestEffort：sink 失败 = best-effort——
+// theme_doc_written 失败事件（ok=false）+ log 告警，任务终态照常 done（契约：
+// 回写失败不影响任务终态）。
+func TestIntegrationThemeWriteBackFailureBestEffort(t *testing.T) {
+	e := newStickerEnv(t, nil)
+	ctx := context.Background()
+
+	const themeID = "thm-user-2"
+	e.d.ThemeGuard = &themeGuardStub{owned: map[string]string{themeID: e.wsID}}
+	e.d.ThemeDocSink = &themeDocSinkStub{err: errors.New("db write failed")}
+
+	taskID := e.createTaskWithTheme(t, "room_shell_B", themeID)
+	require.NoError(t, e.d.runTask(ctx, taskID))
+
+	var status string
+	require.NoError(t, e.pool.QueryRow(ctx,
+		`SELECT status FROM generations WHERE id = $1`, taskID).Scan(&status))
+	assert.Equal(t, StatusDone, status, "回写失败不影响任务终态")
+
+	var payload []byte
+	require.NoError(t, e.pool.QueryRow(ctx,
+		`SELECT payload FROM generation_events WHERE task_id = $1 AND type = $2 ORDER BY id DESC LIMIT 1`,
+		taskID, EvThemeDocWritten).Scan(&payload))
+	var ev map[string]any
+	require.NoError(t, json.Unmarshal(payload, &ev))
+	assert.Equal(t, themeID, ev["themeId"])
+	assert.Equal(t, false, ev["ok"], "失败事件 ok=false")
+	assert.NotEmpty(t, ev["reason"], "失败事件带 reason")
+
+	// 配额照常结算（终态未被回写失败牵连）。
+	require.NoError(t, e.pool.QueryRow(ctx,
+		`SELECT status FROM quota_reservation WHERE idempotency_key = $1`, taskID).Scan(&status))
+	assert.Equal(t, "settled", status)
 }

@@ -273,8 +273,10 @@ type RunInput struct {
 	TaskID      string
 	WorkspaceID string
 	StyleID     string
-	// Styled 本任务为风格化任务（S0 风格壳成功）：宫格/补采 prompt 用 styled
-	// 变体（调色锚定风格参考图，docs/10 v2）。默认路径恒 false。
+	// ThemeID 是任务绑定的用户主题 id（2026-11-10 Phase 2，契约 model.go
+	// 「管线回写」：claim 行的 theme_id 经编排器透传，BuildProjectDoc 成功后由
+	// 编排器凭它直写 themes 行）。空 = 经典路径（不绑定主题，无回写）。
+	ThemeID  string
 	Styled   bool
 	Template Template
 	// TemplateJSON 是 ProjectDocBuilder 的第二输入：模板 projectDocBase 指向的
@@ -533,6 +535,11 @@ func (e *Engine) Run(ctx context.Context, in RunInput) (RunOutcome, error) {
 
 	if out.OK > 0 && e.Docs != nil {
 		if doc, err := e.Docs.BuildProjectDoc(manifest, in.TemplateJSON); err != nil {
+			// e2e T3：此失败曾静默进 out.Errors（DB/日志无痕迹），任务 done 但
+			// 编辑器「任务失败」只能靠端点 404 反推——落一行 WARN。
+			if e.Log != nil { // 域 Logger 只有 Printf（sticker.go:104）——前缀标级别
+				e.Log.Printf("[WARN] sticker: project doc build failed task_id=%s err=%v", in.TaskID, err)
+			}
 			out.Errors = append(out.Errors, "project_doc_build_failed: "+err.Error())
 		} else {
 			out.ProjectDoc = doc

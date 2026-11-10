@@ -85,8 +85,10 @@ export function GalleryPage({ works }: { works?: WorkListItem[] }) {
             className="mt-8 rounded-2xl border-2 border-dashed p-10 text-center"
             style={{ borderColor: 'var(--mk-accent)', background: 'var(--mk-accent-soft)' }}
           >
+            {/* 2026-11-09 QA（Agent E）：去 🖼 emoji 图标——全站禁 emoji 当图标
+                （tmp/home-restyle-spec.md §1 禁令），文案原句保留。 */}
             <p className="mk-heading text-xl" style={{ color: 'var(--mk-accent-deep)' }}>
-              🖼 The gallery is being stocked
+              The gallery is being stocked
             </p>
             <p className="mx-auto mt-3 max-w-md text-sm" style={{ color: 'var(--mk-ink)' }}>
               Curated sticker room scenes are being finished, printed and

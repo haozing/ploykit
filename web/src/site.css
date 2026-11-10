@@ -1,31 +1,57 @@
 /* ============================================================
-   营销页设计 tokens 与组件类（docs/12 §4 风格基线）。
+   营销页设计 tokens 与组件类（基线：黑白「贴纸手账」sticker-sheet zine）。
+
+   2026-11-09 演进：原「灰线奶油风」（docs/12 §4）整体升级为「墨线纸面
+   贴纸手账风」。理由：灰线 #e8e8e8 + 奶油大底是通用 AI 落地页脸，没有
+   记忆点；新基线 = 暖白纸面 + 点阵纹理（贴纸收藏册页）+ 墨线 #1f1f1f
+   描边 + 硬偏移阴影（3px 3px 0，一律无 blur，影子承担深度）+ 唯一橙色
+   点睛——页面彩色只允许来自贴纸图。随之退役：灰线 #e8e8e8、软灰次级
+   #9b9b9b、奶油大底（--mk-accent-soft 降级为 pill/badge/marker/表头
+   局部填充）、一切装饰性渐变（radial-gradient 1px 点阵纹理是唯一例外
+   ——那是纹理不是装饰渐变）。
 
    来源：编辑器白净主题 :root（apps/editor/index.html）。**只增不改**——
    本文件不触碰 index.css 里任何 ploykit 既有变量与既有页面样式；所有
    token 与类名都加 `mk-`（marketing）前缀防冲突（token 亦然：:root 已有
    ploykit 的 --accent（oklch 中性色），营销橙必须另起 --mk-accent）。
 
-   规则（docs/12 §4）：禁止新色相 / 直角卡片 / 系统字体——首页是编辑器的
-   门厅，不是另一个产品。字体 1:1 沿用编辑器的 Baloo 2 + Nunito（Google
-   Fonts，与编辑器同一 css2 链接；隐私页第三方处理器清单如实收录）。
+   规则（docs/12 §4 + 2026-11-09 spec §1/§5）：禁止新色相（黑白是中性色）/
+   直角卡片（圆角 12–16px 语言保留）/ 系统字体（Baloo 2 + Nunito 1:1 不变）/
+   模糊阴影 / 装饰性渐变——首页是编辑器的门厅，不是另一个产品。本次是同一
+   基因（厚底/圆角/玩感）的墨线化升级，类名一个不删，其他页面自动继承。
+
+   2026-11-09 精雕轮（五透镜审计裁决 v2，增量）：焦点环统一墨色 outline
+   （橙环在纸面仅 2.1:1，不达非文本 3:1；墨线 >15:1）；影子立 far/mid/near
+   三档 token；徽章尺寸系统 + hero 大徽章；FAQ hover 反馈与展开淡入；
+   触屏 reveal 常显兜底；新增 --mk-blue-ink / --mk-accent-ink 两枚 AA
+   深色（替换小字链接/软底小字里不达标的浅色）；删死反馈 brightness
+   与全仓 0 消费的 .mk-cutline / .mk-btn-blue；文件末尾补
+   prefers-reduced-motion 全局兜底。
    ============================================================ */
 
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@700;800;900&display=swap');
 
 :root {
-  --mk-accent: #ff9838;      /* 主橙（CTA 厚底） */
+  --mk-paper: #fffdf9;       /* 纸面底（暖白收藏册页） */
+  --mk-accent: #ff9838;      /* 主橙（CTA 厚底；页面唯一彩色点睛） */
   --mk-accent-deep: #d97b1c; /* 主橙厚底 */
-  --mk-accent-soft: #fff1dd; /* 内容层奶油底（精选区 / gallery 墙 / hero 展示区） */
-  --mk-line: #e8e8e8;        /* 2px 描边 / 分隔线 */
-  --mk-ink: #333333;         /* 正文墨色 */
-  --mk-ink-soft: #9b9b9b;    /* 次级文字 */
-  --mk-blue: #4cb8b3;        /* 次级 CTA / 标签 */
+  --mk-accent-soft: #fff1dd; /* 橙浅填充（pill/badge/marker/表头局部；奶油大底已退役） */
+  --mk-ink: #1f1f1f;         /* 墨色：正文 / 描边 / 硬阴影（原 #333 升格） */
+  --mk-ink-soft: #6f6a63;    /* 次级文字（暖灰，白底 AA 达标；淘汰 #9b9b9b） */
+  --mk-line: #1f1f1f;        /* 墨线（语义升级：原 #e8e8e8 灰线；2px 描边 / 分隔线） */
+  --mk-dot: #efe9dd;         /* 点阵色（收藏册页上的点） */
+  --mk-blue: #4cb8b3;        /* 次级 CTA / 标签（罕见次级，克制使用） */
   --mk-blue-deep: #379a95;
+  --mk-blue-ink: #2c7d78;    /* teal 链接色（2026-11-09 精雕轮：白底 4.87:1 达 AA；deep 3.38:1 降级为大字/装饰） */
+  --mk-accent-ink: #b26213;  /* 小号橙字（2026-11-09 精雕轮：白底 4.52:1 达 AA，软橙底小字亦大幅优于 accent-deep） */
+  --mk-shadow-far: 2px 2px 0 var(--mk-ink);  /* 影三档·远影：小徽章/姓名条（2026-11-09 精雕轮） */
+  --mk-shadow-mid: 3px 3px 0 var(--mk-ink);  /* 影三档·中影：默认档（各组件现状 3px 硬影不动） */
+  --mk-shadow-near: 5px 5px 0 var(--mk-ink); /* 影三档·近影：hero 主贴纸（使用方挂 var(--mk-shadow-near)） */
+  --mk-rot-l0: rotate(-0.75deg); /* 微旋档（2026-11-09 精雕轮：FAQ 整叠等场景，比 -1.5deg 更收敛） */
   --mk-font-fun: 'Baloo 2', 'Nunito', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
-/* ---- 药丸角标（Free 徽标 / tags chip；复用编辑器 asset-count 的圆语言） ---- */
+/* ---- 药丸角标（Free 徽标 / tags chip；墨线白底随 --mk-line 自动升级） ---- */
 .mk-pill {
   display: inline-flex;
   align-items: center;
@@ -44,7 +70,9 @@
 .mk-pill-free {
   border-color: var(--mk-accent);
   background: var(--mk-accent-soft);
-  color: var(--mk-accent-deep);
+  /* 2026-11-09 精雕轮（裁决 7 跨页面）：软橙底小字换 AA 深橙，
+     原 --mk-accent-deep 在 #fff1dd 上仅约 2.8:1 不达标 */
+  color: var(--mk-accent-ink);
 }
 .mk-pill-blue {
   border-color: var(--mk-blue);
@@ -53,7 +81,8 @@
 }
 
 /* ---- 厚底按钮（编辑器按钮语言 1:1 放大 padding）：
-        2px 描边 + 4px border-bottom 厚底 + hover 上浮 + active 压平回弹 ---- */
+        2px 墨线描边 + 4px border-bottom 厚底（厚底语言保留）+
+        hover 上浮 + active 压平回弹 ---- */
 .mk-btn {
   display: inline-flex;
   align-items: center;
@@ -71,15 +100,15 @@
   color: var(--mk-ink);
   text-decoration: none;
   cursor: pointer;
+  /* 2026-11-09 精雕轮：删 filter 死反馈——hover brightness(1.03) 视觉上
+     几乎不可感知却多占一帧过滤，transition 里的 filter 项一并移除 */
   transition:
     transform 0.1s ease,
     border-bottom-width 0.08s ease,
-    border-color 0.1s ease,
-    filter 0.1s ease;
+    border-color 0.1s ease;
 }
 .mk-btn:hover {
   transform: translateY(-2px);
-  filter: brightness(1.03);
 }
 .mk-btn:active {
   transform: translateY(1px);
@@ -95,13 +124,7 @@
   background: var(--mk-accent);
   border-color: var(--mk-accent);
   border-bottom-color: var(--mk-accent-deep);
-  color: #fff;
-}
-.mk-btn-blue {
-  background: var(--mk-blue);
-  border-color: var(--mk-blue);
-  border-bottom-color: var(--mk-blue-deep);
-  color: #fff;
+  color: var(--mk-ink); /* 橙底墨字（2026-11-09 弃白字：墨字对比 7.6:1，白字不达标） */
 }
 .mk-btn-ghost {
   background: #fff;
@@ -113,36 +136,54 @@
   border-color: var(--mk-accent);
 }
 .mk-btn-sm {
-  padding: 0.375rem 1rem;
+  /* 2026-11-09 精雕轮：0.375→0.563rem，热区抬到 ≈44px（触屏可达；
+     裁决 7：站头/gallery/详情页等跨页随动，QA 六页回归兜底） */
+  padding: 0.563rem 1rem;
   font-size: 0.875rem;
   border-radius: 12px;
 }
-
-/* ---- 奶油底内容层（精选区 / 作品墙 / hero 展示区） ---- */
-.mk-soft {
-  background: var(--mk-accent-soft);
+/* 主钮大档（2026-11-09 精雕轮新增）：hero 主 CTA 与收底 CTA 挂，
+   厚底语言与基础档一致，只放大 padding/字号 */
+.mk-btn-lg {
+  padding: 0.9rem 2.25rem;
+  font-size: 1.125rem;
+  border-radius: 16px;
 }
 
-/* ---- 卡片（统一 2px 描边 + 厚底 + hover 上浮描边变橙；圆角 16px 基） ---- */
+/* ---- 内容层底 + 点阵纸面（2026-11-09：奶油大底退役，改纸面白 + 点阵
+        册页纹理。精雕轮 2026-11-09：.mk-soft 与 .mk-paper-dots 声明逐字
+        相同，合并为一条规则去重；radial-gradient 在此仅作点阵纹理，
+        禁挪用作装饰渐变） ---- */
+.mk-soft,
+.mk-paper-dots {
+  background-color: var(--mk-paper);
+  background-image: radial-gradient(var(--mk-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* ---- 卡片（2026-11-09 墨线化：2px 墨线 + 硬偏移阴影；深度线索由影子
+        承担，原 4px 厚 border-bottom 退役、描边回到均匀 2px。
+        hover 影子长出来 = 贴纸被拿起，active 压进影子里） ---- */
 .mk-card {
   background: #fff;
   border: 2px solid var(--mk-line);
-  border-bottom-width: 4px;
   border-radius: 16px;
   overflow: hidden;
+  box-shadow: 3px 3px 0 var(--mk-ink);
   transition:
     transform 0.1s ease,
-    border-color 0.1s ease,
-    border-bottom-width 0.08s ease;
+    box-shadow 0.1s ease;
 }
 a.mk-card:hover,
 a.mk-card:focus-visible {
-  transform: translateY(-3px);
-  border-color: var(--mk-accent);
+  /* 2026-11-09 精雕轮：-1/-3 改 -2/-2——卡位移走 2px 阶梯（与按钮统一），
+     影子 3px→5px 绝对锚定（-2+5=3，影子在页面上原地不动，卡从影子里拿起） */
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0 var(--mk-ink);
 }
 a.mk-card:active {
-  transform: translateY(1px);
-  border-bottom-width: 2px;
+  transform: translate(1px, 1px);
+  box-shadow: 2px 2px 0 var(--mk-ink);
 }
 
 /* ---- 卡片 hover 浮现层（gallery 卡的「Edit this style」） ---- */
@@ -153,6 +194,13 @@ a.mk-card:active {
 a.mk-card:hover .mk-hover-reveal,
 a.mk-card:focus-visible .mk-hover-reveal {
   opacity: 1;
+}
+/* 触屏没有 hover（2026-11-09 精雕轮）：coarse pointer 下 reveal 常显，
+   否则 gallery 卡上的按钮对触屏用户永久不可达 */
+@media (hover: none) and (pointer: coarse) {
+  .mk-hover-reveal {
+    opacity: 1;
+  }
 }
 
 /* ---- 贴纸轻晃（模板卡 hover，wiggle ±3.5deg 一次性 0.5s） ---- */
@@ -175,12 +223,13 @@ a.mk-card:focus-visible .mk-hover-reveal {
   letter-spacing: -0.01em;
 }
 
-/* ---- FAQ 折叠条（原生 details，零 JS） ---- */
+/* ---- FAQ 折叠条（原生 details，零 JS；墨线卡随 --mk-line 自动升级） ---- */
 .mk-faq {
   border: 2px solid var(--mk-line);
   border-radius: 16px;
   background: #fff;
   padding: 0;
+  overflow: hidden; /* 2026-11-09 精雕轮：summary hover 底色不溢出圆角 */
 }
 .mk-faq summary {
   cursor: pointer;
@@ -189,6 +238,11 @@ a.mk-card:focus-visible .mk-hover-reveal {
   font-family: var(--mk-font-fun);
   font-weight: 700;
   color: var(--mk-ink);
+  transition: background-color 0.12s ease; /* 2026-11-09 精雕轮：hover 反馈有过渡 */
+}
+.mk-faq summary:hover {
+  /* 2026-11-09 精雕轮：整条 summary 可点，hover 给「贴纸被摸到」的软橙反馈 */
+  background: var(--mk-accent-soft);
 }
 .mk-faq summary::-webkit-details-marker {
   display: none;
@@ -206,6 +260,119 @@ a.mk-card:focus-visible .mk-hover-reveal {
   padding: 0 1.25rem 1rem;
   color: var(--mk-ink);
   line-height: 1.7;
+}
+/* 展开内容淡入（2026-11-09 精雕轮：答案轻落 4px 不「蹦」；
+   reduced-motion 兜底见文件末尾） */
+.mk-faq[open] > div {
+  animation: mk-faq-in 0.16s ease;
+}
+@keyframes mk-faq-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---- 站头/页脚导航链接（2026-11-09 精雕轮新增，SiteChrome 消费）：
+        透明虚线当「底稿」占位，hover / 键盘聚焦时显橙——手绘虚线语言，
+        且聚焦反馈不依赖 outline（outline 由下方焦点环统一兜） ---- */
+.mk-nav-link {
+  text-decoration: underline dashed transparent;
+  text-underline-offset: 4px;
+  transition: text-decoration-color 0.12s ease;
+}
+.mk-nav-link:hover,
+.mk-nav-link:focus-visible {
+  text-decoration-color: var(--mk-accent);
+}
+
+/* ============================================================
+   贴纸手账 utilities（2026-11-09 新增；类名/值是 spec §3.1 契约，
+   首页与站头站脚按名消费——勿在此之外另造装饰类）
+
+   虚线双轨定规（2026-11-09 精雕轮成文）：**盒框虚线 = CSS
+   border-dashed**（Tailwind border-dashed 直接管），**裁切母题
+   （剪刀 + 走刀虚线）= SVG CutLine（7 6 节距）**——两条轨不相混，
+   故删除无人消费的 .mk-cutline（精雕轮全仓复核 0 引用）。
+   ============================================================ */
+
+/* ---- 点阵纸面 .mk-paper-dots：2026-11-09 精雕轮与上方 .mk-soft 合并
+        为同一条规则（声明逐字未变，见「内容层底」节），此处仅留契约注记 ---- */
+
+/* ---- 模切贴纸白框：任意矩形图包一层即成贴纸
+        （白底 padding 6px + 2px 墨线 + radius 14px + 3px 3px 0 硬影） ---- */
+.mk-sticker {
+  background: #fff;
+  padding: 6px;
+  border: 2px solid var(--mk-line);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--mk-ink);
+}
+
+/* ---- 和纸胶带：绝对定位小条，左上角 inset 由使用方给 ---- */
+.mk-tape {
+  position: absolute;
+  width: 72px;
+  height: 22px;
+  background: rgba(255, 152, 56, 0.3);
+}
+
+/* ---- 圆形贴纸徽章尺寸系统（2026-11-09 精雕轮）：基础档自带 padding +
+        min 尺寸——单字徽章（步骤序号 / Free）不再裸依赖使用方给宽高、
+        自动成圆；hero 大徽章另挂 .mk-badge-round--lg ---- */
+.mk-badge-round {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3em 0.6em;
+  min-width: 2.1rem;
+  min-height: 2.1rem;
+  font-family: var(--mk-font-fun);
+  font-weight: 800;
+  font-size: 0.8125rem;
+  line-height: 1;
+  color: var(--mk-ink);
+  background: var(--mk-accent);
+  border: 2px solid var(--mk-line);
+  border-radius: 999px;
+  box-shadow: 3px 3px 0 var(--mk-ink);
+}
+.mk-badge-round--lg {
+  font-size: 1.05rem;
+  padding: 0.5em 0.95em;
+}
+
+/* ---- 荧光笔高亮（纯色块非渐变；包 span 强调关键词用） ---- */
+.mk-marker {
+  background: var(--mk-accent-soft);
+  border-radius: 6px;
+  padding: 0 0.15em;
+}
+
+/* ---- 贴纸旋转抖动（不对称拼贴的错落语言）；
+        l0 微旋档 2026-11-09 精雕轮新增（与 token 同名，FAQ 整叠等收敛场景） ---- */
+.mk-rot-l0 { transform: var(--mk-rot-l0); }
+.mk-rot-l1 { transform: rotate(-1.5deg); }
+.mk-rot-r1 { transform: rotate(1.5deg); }
+.mk-rot-l2 { transform: rotate(-3deg); }
+.mk-rot-r2 { transform: rotate(3deg); }
+
+/* ---- 透明贴纸专用：影随 alpha 轮廓（灵魂细节）。
+        透明 PNG 禁用 box-shadow / 边框包裹——那会暴露矩形底 ---- */
+.mk-float-sticker {
+  filter: drop-shadow(3px 3px 0 rgba(31, 31, 31, 0.85));
+  transition: transform 0.18s ease, filter 0.18s ease;
+}
+/* hover 彩蛋（2026-11-09 精雕轮）：贴纸被「按回纸面」——旋转归零、
+   影子挪远一点；本条特异性高于 mk-rot-* 的 rotate，贴纸会先摆正再拿影。
+   影子仍 blur=0 硬偏移；reduced-motion 兜底见文件末尾 */
+.mk-float-sticker:hover {
+  transform: rotate(0deg);
+  filter: drop-shadow(6px 8px 0 rgba(31, 31, 31, 0.85));
 }
 
 /* ---- 法务/文档页正文排版（privacy/terms；平实语气，无花活） ---- */
@@ -228,7 +395,9 @@ a.mk-card:focus-visible .mk-hover-reveal {
   padding-left: 1.25rem;
 }
 .mk-prose a {
-  color: var(--mk-blue-deep);
+  /* 2026-11-09 精雕轮（裁决 7 跨页面）：deep 3.38:1 不达 AA，
+     换 --mk-blue-ink 4.87:1（privacy/terms 正文链接随动） */
+  color: var(--mk-blue-ink);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -248,4 +417,169 @@ a.mk-card:focus-visible .mk-hover-reveal {
 .mk-prose th {
   background: var(--mk-accent-soft);
   font-family: var(--mk-font-fun);
+}
+
+/* ============================================================
+   可访问性兜底（2026-11-09 精雕轮）
+   ============================================================ */
+
+/* ---- 焦点环统一墨线（裁决 1）：橙环在纸面仅 2.1:1，不达非文本 3:1，
+        墨线 >15:1；3px 实线 + offset 3px，不被旋转/负 margin 吃掉。
+        2026-11-09 QA 迭代1：站头/站脚链接（header/footer a，含品牌字标）
+        补入——原清单只覆盖 main 侧，键盘 Tab 到 nav 链接只剩 UA 默认淡灰
+        半透明环，纸面上对比不足（走查实测 oklab 0.708/50%）；墨环随动。 ---- */
+.mk-btn:focus-visible,
+.mk-faq summary:focus-visible,
+.group:focus-visible,
+a.mk-card:focus-visible,
+main a:focus-visible,
+header a:focus-visible,
+footer a:focus-visible {
+  outline: 3px solid var(--mk-ink);
+  outline-offset: 3px;
+}
+
+/* ---- reduced-motion 全局兜底：偏好弱动效的用户拿静态完成态；
+        覆盖上文全部过渡 / hover 位移动效 / wiggle / FAQ 淡入 /
+        漂浮贴纸彩蛋（2026-11-09 精雕轮） ---- */
+@media (prefers-reduced-motion: reduce) {
+  .mk-btn,
+  .mk-card,
+  .mk-hover-reveal,
+  .mk-float-sticker {
+    transition: none;
+  }
+  .mk-btn:hover,
+  .mk-btn:active,
+  a.mk-card:hover,
+  a.mk-card:focus-visible {
+    transform: none;
+  }
+  .mk-wiggle-hover:hover .mk-wiggle {
+    animation: none;
+  }
+  .mk-faq[open] > div {
+    animation: none;
+  }
+  .mk-float-sticker:hover {
+    transform: none;
+    filter: none;
+  }
+}
+
+/* ============================================================
+   自定义主题面板（2026-11-10 新增；/templates「Make your own theme」
+   区块，CustomThemePanel.tsx 消费。只增不改——全部 mk- 前缀，沿用上文
+   token：墨线 2px / 硬影 / accent-soft 局部填充；无动画无 transition，
+   不触发 reduced-motion 负担。移动端 <720px 由组件内 Tailwind 响应式
+   原子类负责（flex-wrap / sm: 断点），此处只管控件本体外观。
+   ============================================================ */
+
+/* ---- 主题描述输入框：纸面白 + 2px 墨线 + 圆角 12px（小控件档）；
+        focus 走全局墨线焦点环同款 outline（3px 实线 offset，见上
+        「焦点环统一墨线」节——textarea 不在那份选择器清单里，就地补） ---- */
+.mk-theme-input {
+  width: 100%;
+  resize: vertical;
+  min-height: 4.5rem;
+  padding: 0.625rem 0.875rem;
+  border: 2px solid var(--mk-line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--mk-ink);
+  font-family: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.mk-theme-input::placeholder {
+  color: var(--mk-ink-soft);
+  opacity: 0.7;
+}
+.mk-theme-input:focus-visible {
+  outline: 3px solid var(--mk-ink);
+  outline-offset: 3px;
+}
+
+/* ---- 示例 chips：药丸按钮（mk-pill 家族的 button 形）——白底墨线药丸，
+        hover 转橙边橙底提示「点我填入」，无位移（非 CTA，只做可点暗示） ---- */
+.mk-theme-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  border: 2px solid var(--mk-line);
+  background: #fff;
+  font-family: var(--mk-font-fun);
+  font-weight: 700;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--mk-ink-soft);
+  cursor: pointer;
+  text-align: left;
+}
+.mk-theme-chip:hover {
+  border-color: var(--mk-accent);
+  background: var(--mk-accent-soft);
+  color: var(--mk-accent-ink);
+}
+.mk-theme-chip:focus-visible {
+  outline: 3px solid var(--mk-ink);
+  outline-offset: 3px;
+}
+
+/* ---- 错误行（创建/列表/行内错误共用）：深红墨字 + 浅红底条。
+        色相纪律例外说明：错误语义是功能色不是装饰色，取纸面系里对比
+        达标的暗红（白底 ≈7:1），不引入新装饰色相 ---- */
+.mk-theme-error {
+  color: #a13232;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.mk-theme-error-link {
+  color: var(--mk-blue-ink);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---- 提示条（未登录引导 / fallback 兜底说明）：软橙浅底 + 橙细线，
+        与 mk-pill-free 同族但为块级容器（不做描边卡，降一级） ---- */
+.mk-theme-note {
+  border: 2px solid var(--mk-accent);
+  border-radius: 12px;
+  background: var(--mk-accent-soft);
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--mk-ink);
+}
+
+/* ---- 新建成功高亮：静态描边 + 浅橙底 6s（组件侧 setTimeout 撤销）；
+        无动画——reduced-motion 用户无感知差异 ---- */
+.mk-theme-new {
+  outline: 3px solid var(--mk-accent);
+  outline-offset: 3px;
+  background: var(--mk-accent-soft);
+}
+
+/* ---- prompt 原文块：等宽小字 + 纸面浅底（复述后端装配产物，供进阶
+        用户核对/复制；不设 user-select 限制——可复制是特性） ---- */
+.mk-theme-prompt {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  background: var(--mk-paper);
+  border: 2px solid var(--mk-dot);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--mk-ink);
+}
+
+/* ---- 图纸 class 小注（details summary 内的弱化括号注） ---- */
+.mk-theme-sheet-class {
+  font-weight: 400;
+  font-size: 0.75rem;
+  color: var(--mk-ink-soft);
 }

@@ -6,8 +6,9 @@
  * 接口可传），换项目只能刷新页面。现在全部启动逻辑收进
  * `createEditor(resolved: ResolvedProject): EditorApi`：模块级单例（store/DOM
  * 句柄/事件绑定/调试钩子）全部变工厂局部，闭包函数（手势/指针/历史）原样内移
- * ——行为零变化；单实例即可（用户裁决：多项目用 iframe 各带 ?project=）。
- * 项目文档来源与解析在 boot.ts（?project= → fetchProjectDoc → createEditor），
+ * ——行为零变化；单实例即可（用户裁决：多项目用 iframe 各带独立入口）。
+ * 项目文档来源与解析在 boot.ts（2026-11-10 起 React 壳解析 URL → 显式
+ * initialDoc → loadProjectDoc/createEditor；boot 不再读 location.search），
  * 启动与运行时热切换共用 applyProject（换一份 ResolvedProject 即换一个编辑器）。
  *
  * 架构纪律（铁律 2）：壳持有 Scene + lastValid 快照，每帧把指针事件组装
@@ -1057,10 +1058,12 @@ export function createEditor(
   }
 
   /**
-   * 抹掉 URL 里的文档路由参数（波 2 遗留裁决项，用户已批继续）：?project= /
-   * ?shell= / ?doc= 三个显式参数的优先级高于 lastDocId 恢复（boot.ts 恢复语义
-   * ——显式给参时跳过恢复）。不在打开文档后抹掉它们，F5 永远弹回参数指向的
-   * 旧档；抹掉后无参启动走 lastDocId，恰好落在刚打开的这一档。实现：重建
+   * 抹掉 URL 里的文档路由参数（波 2 遗留裁决项，用户已批继续；2026-11-10 键位
+   * 随全站 id 化更新——?project=/?shell= 退役删牌，?template=/?task= 补入，
+   * ?doc= 沿用）。解析虽已上移 pages/EditorPage.tsx，恢复语义不变：显式参数
+   * 经 initialDoc 进 boot 时跳过 lastDocId 恢复。不在打开文档后抹掉它们，F5
+   * 永远弹回参数指向的旧档（?template= 弹回 pristine 模板、?task= 重跑任务
+   * 通道）；抹掉后无参启动走 lastDocId，恰好落在刚打开的这一档。实现：重建
    * URLSearchParams 逐项拷贝、跳过三键——其余无关 query 参数原样保留（含重复
    * 键序）；hash 原样保留；三个键都不在时不动 URL（避免无谓的 history 替换）。
    */
@@ -1068,7 +1071,7 @@ export function createEditor(
     const kept = new URLSearchParams();
     let changed = false;
     for (const [key, value] of new URLSearchParams(window.location.search)) {
-      if (key === 'project' || key === 'shell' || key === 'doc') {
+      if (key === 'template' || key === 'task' || key === 'doc') {
         changed = true;
         continue;
       }

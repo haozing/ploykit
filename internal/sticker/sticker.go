@@ -54,15 +54,27 @@ type Storage interface {
 // Gen/Cutter/Docs 是生成管线端口（未接真实现时由 fake.go 占位）。
 // 方法都定义在 *Deps 上；零值 Deps 可安全注册路由（契约测试挂载）。
 type Deps struct {
-	Pool      *pgxpool.Pool
-	Authz     *authz.Authorizer
-	Quota     QuotaPort
-	Hub       HubPort
-	Store     Storage
-	Templates *TemplateRegistry
-	Gen       SheetGenerator
-	Cutter    StickerCutter
-	Docs      ProjectDocBuilder
+	Pool  *pgxpool.Pool
+	Authz *authz.Authorizer
+	Quota QuotaPort
+	Hub   HubPort
+	Store Storage
+	// Templates 是模板数据端口（2026-11-10 真源迁 theme 域 DB，装配侧用
+	// theme.Registry 适配；先例 ChatJSONClient）。nil 安全降级为「模板不存在」。
+	Templates TemplateSource
+	// ThemeGuard 是 create 的 themeId 校验端口（2026-11-10 Phase 2，契约
+	// model.go「generations API 增补」；cmd/app 用 theme.Store 适配）。nil +
+	// 请求带非空 themeId = 装配缺口 → 500 防御（正常装配不出现）。
+	ThemeGuard ThemeGuard
+	// ThemeDocSink 是管线完成后的编辑器文档回写端口（Phase 2「管线回写」）。
+	// nil = 回写关闭（经典任务/测试壳零值安全）。
+	ThemeDocSink ThemeDocSink
+	// TemplatesDir 是模板二进制资产根目录（assets/templates/<id>/，id 键控，
+	// 见 theme/model.go）：参考图/风格壳回退的磁盘解析根。空 = 关闭磁盘回退。
+	TemplatesDir string
+	Gen          SheetGenerator
+	Cutter       StickerCutter
+	Docs         ProjectDocBuilder
 	// StyleGen 是 S0/S2 风格化生图端口（docs/10 v2；pipeline.StyleService 满足）。
 	// nil = 无风格化通道：S0/S2 跳过，styleId 任务回退模板壳与静态参考。
 	StyleGen StyleImageGen
@@ -148,11 +160,10 @@ type FaceProgress struct {
 // Mount 挂载路由（URL 与 docs/09 §6 逐字符一致）。注：贴纸文件路由的
 // {face}-{idx}.png 因 Go ServeMux 通配符必须独占整段，注册为 {file} 并在
 // handler 内解析——对外 URL 形状不变。
+// GET /api/v1/templates 已移交 theme 域（2026-11-10 模板真源迁 DB，本域不再
+// 拥有模板面），此处只保留生成任务面。
 func Mount(mux webx.Router, d *Deps, wsMW func(http.Handler) http.Handler) {
 	d.ensure()
-	// GET /api/v1/templates 是公开面（§6 仅 POST /generations 标注登录态；
-	// 模板选择页/落地页需要匿名可读），不走 wsMW/authz。
-	mux.HandleFunc("GET /api/v1/templates", d.listTemplates)
 
 	// authz 门（§6 POST 标注登录态 + workspace 面）。nil Authz 时退化为直通
 	// （契约测试用零值 Deps 挂载：路由集必须完整登记，校验留给真实装配）。
@@ -219,6 +230,7 @@ func (d *Deps) create(w http.ResponseWriter, r *http.Request, p *webx.Principal)
 		StyleID    string `json:"styleId"`
 		StyleBrief string `json:"styleBrief"`
 		Brief      string `json:"brief"`
+		ThemeID    string `json:"themeId"`
 	}
 	if !webx.DecodeJSON(w, r, &req) {
 		return
@@ -248,6 +260,23 @@ func (d *Deps) create(w http.ResponseWriter, r *http.Request, p *webx.Principal)
 	ctx := r.Context()
 	taskID := ids.NewV7().String()
 
+	// themeId 校验（2026-11-10 Phase 2，契约 model.go「generations API 增补」）：
+	// 非空时须指向本工作区 source=user 的 themes 行（guard 错误一律 400，不泄露
+	// 存在性/成因）；不通过则不触 quota。装配缺口（nil guard + 非空 themeId）
+	// 是配置错误，按 500 防御。空 themeId = 经典路径（不绑定主题，行为不变）。
+	themeID := strings.TrimSpace(req.ThemeID)
+	if themeID != "" {
+		if d.ThemeGuard == nil {
+			webx.ErrInternal(w)
+			return
+		}
+		if terr := d.ThemeGuard.ValidateForGeneration(ctx, id.WorkspaceID, themeID); terr != nil {
+			webx.WriteError(w, http.StatusBadRequest, "E_INVALID_THEME",
+				"theme not available for generation", nil)
+			return
+		}
+	}
+
 	// quota 预扣（§5.7）：Reserve(wsID, "generations_monthly", 1, taskID, {TTL:1h})，
 	// 幂等键 = taskID（同任务重放不重复扣）。
 	res, err := d.Quota.Reserve(ctx, p.WorkspaceID, QuotaKeyGenerations, 1, taskID, ReserveOpts{TTL: ReserveTTL})
@@ -263,7 +292,7 @@ func (d *Deps) create(w http.ResponseWriter, r *http.Request, p *webx.Principal)
 		return
 	}
 
-	if insertErr := d.insertTask(ctx, id, taskID, p.WorkspaceID, tpl, styleID, styleSource, styleBriefCol, res.ReservationID); insertErr != nil {
+	if insertErr := d.insertTask(ctx, id, taskID, p.WorkspaceID, tpl, styleID, styleSource, styleBriefCol, themeID, res.ReservationID); insertErr != nil {
 		// 预扣已成功但任务没建出来：立刻返还，不留悬挂预留（TTL 兜底之外的快路径）。
 		if _, rerr := d.Quota.ReleaseReservation(ctx, res.ReservationID, 1, releaseIDemKey+taskID); rerr != nil {
 			d.log().Warn("sticker: release reservation after insert failure",
@@ -275,6 +304,7 @@ func (d *Deps) create(w http.ResponseWriter, r *http.Request, p *webx.Principal)
 
 	d.recordEvent(ctx, p.WorkspaceID, taskID, EvTaskCreated, map[string]any{
 		"templateId": tpl.ID, "styleId": styleID, "styleSource": styleSource,
+		"themeId": themeID,
 	})
 	d.Enqueue(taskID)
 
@@ -306,13 +336,14 @@ func (d *Deps) template(id string) (Template, bool) {
 // 不动），sheet 列存 1..N，expected=Count——每张 Count 个槽位。
 // docs/10 v2（迁移 1013）：style_id（default|卡id|custom）+ style_source
 // （template|preset:<id>|custom）+ style_brief（JSON{style,brief}，空 = NULL）。
+// Phase 2（迁移 1018）：theme_id 绑定用户主题（空 = NULL；worker 认领后凭它回写）。
 func (d *Deps) insertTask(ctx context.Context, id pg.Identity, taskID, wsID string, tpl Template,
-	styleID, styleSource, styleBrief string, reservationID string) error {
+	styleID, styleSource, styleBrief, themeID string, reservationID string) error {
 	return pg.WithTenant(ctx, d.Pool, id, func(ctx context.Context, tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO generations (id, workspace_id, template_id, style_id, style_source, style_brief, status, reservation_id)
-			VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7, $8)`,
-			taskID, wsID, tpl.ID, styleID, styleSource, styleBrief, StatusPending, reservationID); err != nil {
+			INSERT INTO generations (id, workspace_id, template_id, style_id, style_source, style_brief, theme_id, status, reservation_id)
+			VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8, $9)`,
+			taskID, wsID, tpl.ID, styleID, styleSource, styleBrief, themeID, StatusPending, reservationID); err != nil {
 			return err
 		}
 		if len(tpl.Sheets) > 0 {
@@ -660,15 +691,5 @@ func (d *Deps) ProtectUploads(next http.Handler) http.Handler {
 	})
 }
 
-// listTemplates 处理 GET /api/v1/templates（§6 输出 schema；目录缺失返回空列表）。
-func (d *Deps) listTemplates(w http.ResponseWriter, _ *http.Request) {
-	tpls := []templateListDTO{}
-	if d.Templates != nil {
-		for _, t := range d.Templates.List() {
-			tpls = append(tpls, templateListDTO{
-				ID: t.ID, Name: t.Name, PreviewURL: t.PreviewURL, Faces: t.Faces,
-			})
-		}
-	}
-	webx.WriteJSON(w, http.StatusOK, map[string]any{"templates": tpls})
-}
+// listTemplates 处理器已随 GET /api/v1/templates 移交 theme 域
+// （2026-11-10 模板真源迁 DB：theme.Mount 的公开模板面接管，DTO 契约不变）。

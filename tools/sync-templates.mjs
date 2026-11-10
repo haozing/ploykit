@@ -1,22 +1,27 @@
 #!/usr/bin/env node
 /**
- * 把已上架模板的伺服资产从 assets/templates/ 同步到 web/public/templates/。
+ * 把已上架模板的盘上 blob（shell/og/pack/refs）导出为 web/public/templates/
+ * 静态伺服缓存。
  *
- * 背景：模板资产两份目录——assets/templates/<id>/ 是 Go 注册表的数据源
- * （cmd/app/main.go 的 STICKER_TEMPLATES_DIR），web/public/templates/<id>/ 是
- * 浏览器静态伺服源（vite 会把 web/public 整体打进 dist）。两份历来靠手工
- * 拷贝，是模板扩产的最大机械卡点；本脚本把这一步自动化，并接进 Makefile
- * 的 build 链（vite build 之前），漏拷在构建期即暴露。
+ * 2026-11-10 角色重定义（模板域 DB 化，docs/adr-themes-db-2026-11-10.md）：
+ * 模板结构 JSON（template.json / project.template.json / mount_points.json）
+ * 真源已迁 themes 表（internal/theme/model.go 契约），运行时统一走
+ * /api/v1/templates* 端点——JSON 不再进入公共伺服面，白名单已剔除 *.json。
+ * 种子侧（启动期 SeedBuiltin）直接读 assets/templates/<id>/ 原文，不经本
+ * 脚本。源侧仍为 assets/templates/<id>/（blob 真源留盘、id 键控）；Phase 3
+ * 计划把导出源反转为 DB→文件（按 themes 行投影 blob），届时本脚本再改。
+ *
+ * 旧残留：web/public/templates/<id>/ 下历史导出的 *.json 仍在盘上（git 层
+ * 已退跟踪）。本脚本保持幂等覆盖语义、不删目标侧多余文件——需要干净可以
+ * 手动删除这些 JSON（运行时零消费，删除不影响任何链路）。
  *
  * 同步规则：
  *   - 遍历 assets/templates/ 一级子目录；template.json 含 "status":"draft"
- *     的模板跳过（与 Go 注册表 templates.go 的拒收口径一致：draft 未上架，
- *     绝不伺服）。
- *   - 白名单同步——只拷伺服侧需要的文件（见 SERVE_FILES/SERVE_DIRS），
- *     不拷生成管线内部文件（如 mount_points.json：仅 Go 管线从 assets 侧
- *     读取，现状 public 侧也确实没有它）。
+ *     的模板跳过（与 themes 表 published 口径一致：draft 未上架，绝不伺服）。
+ *     draft 判定仍读源侧 template.json——只读不拷。
+ *   - 白名单同步——只拷伺服侧需要的二进制 blob（见 SERVE_FILES/SERVE_DIRS）。
  *   - 白名单内但源侧不存在的文件按 missing 提示跳过（可选资产，如新模板
- *     尚无白膜壳 shell_white.png），上架完整性由 Go 注册表校验把关。
+ *     尚无白膜壳 shell_white.png），上架完整性由种子通道把关（internal/theme/seed.go：draft 跳过 + id/name/双文件校验）。
  *   - 目标缺失→拷入；内容不同（size 或 sha256）→覆盖；相同→跳过。
  *     不用 mtime 判断：git checkout / 跨机拷贝会扰动 mtime，hash 才幂等。
  *
@@ -33,22 +38,21 @@ const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 const SRC_ROOT = join(repoRoot, 'assets', 'templates')
 const DST_ROOT = join(repoRoot, 'web', 'public', 'templates')
 
-// 伺服侧文件白名单（相对模板目录，调研自 web/public/templates/room_shell_B/
-// 现状 + 前端引用）：
-//   template.json         模板定义（现状 public 已伺服，前端 mock 的数据事实源）
-//   project.template.json 编辑器深链拉取（TemplateLandingPage 的 /editor?project=）
+// 伺服侧 blob 白名单（相对模板目录；2026-11-10 起剔除全部 *.json——模板
+// 结构 JSON 真源在 themes 表，运行时走 /api/v1/templates*，public 不伺服
+// JSON；mount_points.json 历来不拷：仅 Go 管线从 assets 侧读取）：
 //   shell.png             模板预览图（previewUrl，落地页/首页直接 <img>）
 //   shell_white.png       白膜壳（可选资产；Go 管线从 assets 侧读，public 留一份）
 //   og.jpg                og:image 分享卡（多页面 SEO 引用）
 //   refs/                 图纸参考图目录（template.json sheets[].refs 相对引用）
+//   pack/                 贴纸包切件（project_doc assets[].src 引用，
+//                         2026-11-10 五套贴纸包烘焙——编辑器侧边栏货架图源）
 const SERVE_FILES = [
-  'template.json',
-  'project.template.json',
   'shell.png',
   'shell_white.png',
   'og.jpg',
 ]
-const SERVE_DIRS = ['refs']
+const SERVE_DIRS = ['refs', 'pack']
 
 let copied = 0
 let overwrote = 0

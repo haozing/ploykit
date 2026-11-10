@@ -33,8 +33,8 @@ import (
 const DefaultClaimLease = 15 * time.Minute
 
 // claim 是 claimTask 的返回（认领成功后的任务上下文）。styleSource/styleText/
-// brief 是 docs/10 v2 的风格与主题输入（认领后按租户通道回读 generations 行；
-// 1010 SD 函数的返回形状不动）。
+// brief 是 docs/10 v2 的风格与主题输入（认领后按租户通道回读 generations 行）；
+// themeID 是 Phase 2 的绑定主题（迁移 1018：1010 SD 函数的返回形状增补一列）。
 type claim struct {
 	wsID          string
 	templateID    string
@@ -43,6 +43,7 @@ type claim struct {
 	styleText     string // 自定义风格原文（custom 时非空）
 	brief         string // 内容主题（S1 规划输入，可空）
 	reservationID string
+	themeID       string // 绑定用户主题 id（空 = 经典路径，不回写）
 }
 
 // runTask 认领并执行一个生成任务（worker 唯一入口）。
@@ -64,10 +65,10 @@ func (d *Deps) runTask(ctx context.Context, taskID string) error {
 func (d *Deps) claimTask(ctx context.Context, taskID string) (claim, bool, error) {
 	var c claim
 	err := d.Pool.QueryRow(ctx, `
-		SELECT workspace_id::text, template_id, style_id, reservation_id
+		SELECT workspace_id::text, template_id, style_id, reservation_id, COALESCE(theme_id, '')
 		FROM app.sticker_claim_generation($1, $2, $3)`,
 		taskID, d.workerID(), d.claimLease()).
-		Scan(&c.wsID, &c.templateID, &c.styleID, &c.reservationID)
+		Scan(&c.wsID, &c.templateID, &c.styleID, &c.reservationID, &c.themeID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return claim{}, false, nil
 	}
@@ -150,10 +151,10 @@ func (d *Deps) execute(ctx context.Context, taskID string, c claim) error {
 	// P1-6：ProjectDocBuilder 的第二输入是 projectDocBase 指向的
 	// project.template.json（壳图 + 七点几何），不是 template.json
 	// （pipeline/projectdoc.Build 的输入 schema 如此）。
-	tplJSON, hasDocBase := d.Templates.ProjectDocBaseRaw(c.templateID)
-	if !hasDocBase {
-		tplJSON = nil // 引擎按 project_doc_build_failed 收尾，不让任务悬死
-	}
+	var tplJSON []byte
+	if rawDoc, hasDocBase := d.Templates.ProjectDocRaw(c.templateID); hasDocBase {
+		tplJSON = rawDoc
+	} // 缺它引擎按 project_doc_build_failed 收尾，不让任务悬死
 
 	// v2 阶段：S0 风格壳（含 S2 样本与 S3 参考路由；模板风格时为无操作）。
 	doneS0 := d.stageSpan(taskID, "S0_style_shell")
@@ -184,6 +185,7 @@ func (d *Deps) execute(ctx context.Context, taskID string, c claim) error {
 		TaskID:       taskID,
 		WorkspaceID:  c.wsID,
 		StyleID:      c.styleID,
+		ThemeID:      c.themeID,
 		Template:     tpl,
 		TemplateJSON: tplJSON,
 		Slots: map[string]int{
@@ -243,8 +245,50 @@ func (d *Deps) execute(ctx context.Context, taskID string, c claim) error {
 	if d.Log != nil {
 		eng.Log = Slog(d.Log)
 	}
-	_, err = eng.Run(ctx, in)
+	out, err := eng.Run(ctx, in)
+	// Phase 2 主题回写（契约 model.go「管线回写」）：eng.Run 内 BuildProjectDoc
+	// 成功（out.ProjectDoc 非空）且任务绑定主题时直写 themes 行。best-effort——
+	// 失败只告警 + 失败事件，不改任务终态/返回值（引擎终态已落库）。
+	d.writeBackThemeDoc(ctx, c.wsID, taskID, in.ThemeID, out)
 	return err
+}
+
+// writeBackThemeDoc 是 Phase 2 的管线回写（2026-11-10，契约 model.go
+// 「管线回写」段）：BuildProjectDoc 成功（out.ProjectDoc != nil——引擎只在
+// OK>0 且组装成功时产出）且 RunInput.ThemeID 非空时，把编辑器文档经
+// ThemeDocSink 直写 themes 行（source=user 的 review 行闭环到「可晋升」）。
+// best-effort 语义：sink 为 nil（测试壳/未装配）或无绑定主题时跳过；写失败
+// log.Warn + theme_doc_written 失败事件，不影响任务终态；成功发
+// theme_doc_written 事件（payload 含 themeId）。
+func (d *Deps) writeBackThemeDoc(ctx context.Context, wsID, taskID, themeID string, out RunOutcome) {
+	if themeID == "" || out.ProjectDoc == nil {
+		return
+	}
+	// 终态门（e2e T5/T3：capped/failed 任务可能产出残缺文档——回写会让审核面
+	// 亮「Scene ready」误导晋升，且并发任务 last-write-wins 会用残稿覆盖完稿）。
+	// 只回写 done/partial；capped/failed 记 WARN 供排障。
+	if out.Status != StatusDone && out.Status != StatusPartial {
+		d.log().Warn("sticker: theme doc write-back skipped (non-usable terminal state)",
+			"task_id", taskID, "theme_id", themeID, "status", out.Status)
+		d.recordEvent(ctx, wsID, taskID, EvThemeDocWritten, map[string]any{
+			"themeId": themeID, "ok": false, "reason": "terminal state " + out.Status,
+		})
+		return
+	}
+	if d.ThemeDocSink == nil {
+		return
+	}
+	if err := d.ThemeDocSink.SetProjectDoc(ctx, themeID, out.ProjectDoc); err != nil {
+		d.log().Warn("sticker: theme project doc write-back failed",
+			"task_id", taskID, "theme_id", themeID, "err", err)
+		d.recordEvent(ctx, wsID, taskID, EvThemeDocWritten, map[string]any{
+			"themeId": themeID, "ok": false, "reason": err.Error(),
+		})
+		return
+	}
+	d.recordEvent(ctx, wsID, taskID, EvThemeDocWritten, map[string]any{
+		"themeId": themeID, "ok": true,
+	})
 }
 
 // claimLost 心跳 + 取消检测（服务通道，租户 GUC 作用域内）：原子续租并回读
@@ -268,16 +312,18 @@ func (d *Deps) claimLost(ctx context.Context, id pg.Identity, taskID string) boo
 }
 
 // resolveSheetRefs 把模板 sheets 的相对参考图解析为绝对路径（2026-11-11 图纸
-// 化契约：GenerateSheet 收解析后的 Refs）。解析结果与 Sheets 同序对齐；注册
-// 时已校验存在，此处个别缺失仅告警跳过（少一张参考好过任务中断）。
-// Sheets 切片先与注册器缓存隔离（浅拷贝值数组即可：后续阶段对 Refs/Items
-// 的改写都是整字段赋值，不触碰共享底层数组——v2 S3 参考路由依赖可变性）。
+// 化契约：GenerateSheet 收解析后的 Refs）。解析根 = Deps.TemplatesDir（资产
+// 磁盘真源 assets/templates/<id>/，theme/model.go id 键控约定）；解析结果与
+// Sheets 同序对齐；上架时已校验存在，此处个别缺失仅告警跳过（少一张参考好
+// 过任务中断）。Sheets 切片先与模板源缓存隔离（浅拷贝值数组即可：后续阶段
+// 对 Refs/Items 的改写都是整字段赋值，不触碰共享底层数组——v2 S3 参考路由
+// 依赖可变性）。
 func (d *Deps) resolveSheetRefs(tpl *Template) {
-	if d.Templates == nil || len(tpl.Sheets) == 0 {
+	if d.TemplatesDir == "" || len(tpl.Sheets) == 0 {
 		return
 	}
 	tpl.Sheets = append([]SheetSpec(nil), tpl.Sheets...)
-	paths, ok := d.Templates.SheetRefPaths(tpl.ID)
+	paths, ok := SheetRefPaths(*tpl, d.TemplatesDir, d.log())
 	if !ok {
 		return
 	}

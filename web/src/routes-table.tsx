@@ -173,6 +173,9 @@ const AdminGroup = {
   Settings: lazyPage('AdminSettings', () =>
     import('./routes-admin').then((m) => ({ default: m.AdminSettings })),
   ),
+  ThemeReview: lazyPage('AdminThemeReview', () =>
+    import('./routes-admin').then((m) => ({ default: m.AdminThemes })),
+  ),
 };
 
 const AccountIndex = lazyPage('AccountIndex', () =>
@@ -215,7 +218,9 @@ export function buildRouteTable(auth: AuthRouteSpecs) {
     '/templates/:id': { component: TemplateLandingPage, render: 'static' },
     // 作品 gallery 两页（docs/12 §5）：列表 + 详情，克隆 '/templates' 模式
     // （Loader 读 /assets/works 静态精选目录；未知 slug → 诚实 404）。
-    // 详情主 CTA 是 remix 链路：/editor?project=<projectDocUrl>，编辑器零改码。
+    // 详情主 CTA 是 remix 链路：works.ts remixEditorUrl(projectDocUrl, remixTemplateId)
+    // 三级换算（显式 remixTemplateId → /editor?template=<id>；generations 形 →
+    // /editor?task=<taskId>；其余降级 /editor 直开），编辑器零改码。
     '/gallery': { component: GalleryPage, render: 'static' },
     '/gallery/:id': { component: GalleryDetailPage, render: 'static' },
     // 独立工具 landing page（docs/12 §1：sticker maker online 词簇头）。
@@ -277,6 +282,10 @@ export function buildRouteTable(auth: AuthRouteSpecs) {
     '/admin/audit': { component: AdminGroup.Audit },
     '/admin/sso': { component: AdminGroup.SSO },
     '/admin/settings': { component: AdminGroup.Settings },
+    // 自定义主题审核面（internal/theme Phase 2/3 契约）：产品域 admin 端点
+    // /api/v1/admin/themes*，与框架 /api/admin/* 互不相干；沿用 AdminGroup
+    // 同一 chunk + RequirePlatformAdmin 门（见 routes-admin.tsx）。
+    '/admin/themes': { component: AdminGroup.ThemeReview },
 
     '/*': { component: CatchAll }, // 兜底回首页（'/*' 过 Go 投影校验）
   },

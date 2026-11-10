@@ -7,15 +7,19 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 
 	"myproduct/internal/pipeline/prompt"
 )
 
-// 背景模板注册器（docs/09 §4.2 / §6）：扫盘 example/assets/templates/*/template.json，
-// 校验后驻内存缓存。模板目录尚无实体文件时返回空列表（不 panic、不报错）——
-// 模板入库是内容运营动作（room_shell_B 补齐七点后上架），不是部署动作。
-// 1003_templates 迁移按任务要求不建：模板用文件注册器，不走 DB。
+// 模板数据面（2026-11-10 架构重构，契约 internal/theme/model.go）：模板 JSON
+// 真源已从文件迁 DB（internal/theme 统一域）。本包只定义消费端端口
+// TemplateSource（ports-and-adapters，先例 ChatJSONClient）与 Template 形状 +
+// 纯校验/适配函数；数据从哪来（theme.Registry 的 DB 行、prerender CLI 的
+// assets 目录、测试 fake）由装配方适配，sticker 不再知道文件系统布局。
+//
+// Template 原字段（faces/sheets/items/refs…）是管线/plan/orchestrator/engine
+// 的消费形状，保持不动；投影自 theme.Theme.Manifest（builtin = template.json
+// 原文，反序列化即得本形状）。
 
 // Face 是三面常量：贴纸只在这三个面上生成（§5.2/§5.8）。
 const (
@@ -109,113 +113,48 @@ func validSheetOrientation(s string) bool {
 	return false
 }
 
-// cachedTemplate 缓存模板定义、template.json 原始字节与 projectDocBase 适配
-// 后的 ProjectDocBuilder 输入字节（见 ProjectDocBaseRaw / adaptProjectDocBase）。
-type cachedTemplate struct {
-	tpl     Template
-	raw     []byte
-	docBase []byte
-	path    string
+// TemplateSource 是模板数据的消费端端口（2026-11-10 起真源 = theme 域 DB，
+// 具体实现在装配侧：cmd/app 用 theme.Registry 适配；prerender CLI 用 assets
+// 目录适配；测试用 fake）。nil Deps.Templates 安全（Get/List 调用方各自降级）。
+type TemplateSource interface {
+	// Get 按 id 取模板（含 Sheets/Items 等管线消费字段）；第二个返回值指出
+	// 是否存在。
+	Get(id string) (Template, bool)
+	// List 返回全部已上架模板（公开列表/SEO paths 数据源，稳定顺序）。
+	List() []Template
+	// ProjectDocRaw 返回模板 projectDocBase 指向文档适配后的 ProjectDocBuilder
+	// 输入字节（P1-6：壳图 + 顶层七点的平铺形状，见 AdaptProjectDocBase）；
+	// 不存在/形状不合法 → ok=false。
+	ProjectDocRaw(id string) (json.RawMessage, bool)
 }
 
-// TemplateRegistry 是模板的文件注册器：目录扫描 + 内存缓存。
-// 并发安全；目录不存在/为空/含坏文件都降级为「跳过 + 告警日志」。
-type TemplateRegistry struct {
-	dir string
-	log *slog.Logger
-
-	mu     sync.RWMutex
-	cache  []cachedTemplate
-	byID   map[string]cachedTemplate
-	loaded bool
-}
-
-// NewTemplateRegistry 建注册器。dir 为模板根目录（约定
-// example/assets/templates，可由 STICKER_TEMPLATES_DIR 覆盖）。
-func NewTemplateRegistry(dir string, log *slog.Logger) *TemplateRegistry {
+// SheetRefPaths 把模板 sheets 的相对参考图解析为绝对路径（与 Sheets 同序
+// 对齐）。二进制资产（参考图 PNG）真源仍在磁盘 assets/templates/<id>/
+// （theme/model.go 的 id 键控约定），相对模板自身目录解析、缺失回退模板根
+// 目录——与 ValidateTemplate 的存在性校验同口径。引擎把解析结果灌回
+// RunInput.Template.Sheets[i].Refs 后交给 GenerateSheet（2026-11-11 图纸化
+// 契约：双参考 = 白膜在前、彩图在后，hiapi i2i 多参考图）。
+// 无图纸模板返回 (nil, false)；个别参考运行期缺失只告警跳过该参考（少一张
+// 参考图好过整任务中断）。
+func SheetRefPaths(tpl Template, root string, log *slog.Logger) ([][]string, bool) {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &TemplateRegistry{dir: dir, log: log}
-}
-
-// Dir 返回模板根目录。
-func (r *TemplateRegistry) Dir() string { return r.dir }
-
-// List 返回全部合法模板（首次调用时懒加载扫描；之后走内存缓存）。
-// 目录不存在时返回空切片，绝不 panic（运行时目录缺失是合法状态）。
-func (r *TemplateRegistry) List() []Template {
-	r.ensure()
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	out := make([]Template, len(r.cache))
-	for i, c := range r.cache {
-		out[i] = c.tpl
-	}
-	return out
-}
-
-// Get 按 id 取模板；第二个返回值指出是否存在。原始文件字节经 Raw 一起给出。
-func (r *TemplateRegistry) Get(id string) (Template, bool) {
-	r.ensure()
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	c, ok := r.byID[id]
-	return c.tpl, ok
-}
-
-// Raw 返回模板 template.json 的原始字节。
-func (r *TemplateRegistry) Raw(id string) ([]byte, bool) {
-	r.ensure()
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	c, ok := r.byID[id]
-	return c.raw, ok
-}
-
-// ProjectDocBaseRaw 返回模板 projectDocBase 文件适配后的 ProjectDocBuilder
-// 输入字节（P1-6）：ProjectDocBuilder（pipeline/projectdoc.Build）的第二输入
-// 契约是「壳图 + 顶层七点」的平铺形状；projectDocBase 文件的作者形状是编辑器
-// ProjectDoc（background + scene.scene.geometry.points 七点），扫描时统一适配
-// （adaptProjectDocBase），平铺形状原样透传。约定 projectDocBase 指向模板自身
-// 目录内的文件（取其文件名挂到模板目录下解析，绝不越出模板目录）。
-func (r *TemplateRegistry) ProjectDocBaseRaw(id string) ([]byte, bool) {
-	r.ensure()
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	c, ok := r.byID[id]
-	if !ok || c.docBase == nil {
+	if root == "" || len(tpl.Sheets) == 0 {
 		return nil, false
 	}
-	return c.docBase, true
-}
-
-// SheetRefPaths 返回模板图纸的参考图绝对路径（与 Sheets 同序对齐；相对模板
-// 自身目录解析、缺失回退模板根目录——与 validateTemplate 的存在性校验同口径）。
-// 引擎把解析结果灌回 RunInput.Template.Sheets[i].Refs 后交给 GenerateSheet
-// （2026-11-11 图纸化契约：双参考 = 白膜在前、彩图在后，hiapi i2i 多参考图）。
-func (r *TemplateRegistry) SheetRefPaths(id string) ([][]string, bool) {
-	r.ensure()
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	c, ok := r.byID[id]
-	if !ok || len(c.tpl.Sheets) == 0 {
-		return nil, false
-	}
-	dir := filepath.Dir(c.path)
-	out := make([][]string, len(c.tpl.Sheets))
-	for i, sp := range c.tpl.Sheets {
+	dir := filepath.Join(root, tpl.ID)
+	out := make([][]string, len(tpl.Sheets))
+	for i, sp := range tpl.Sheets {
 		for _, ref := range sp.Refs {
 			if strings.Contains(ref, "://") {
 				out[i] = append(out[i], ref) // 远端参考原样透传
 				continue
 			}
-			p, ok := resolveRefPath(ref, dir, r.dir)
+			p, ok := resolveRefPath(ref, dir, root)
 			if !ok {
-				// 注册时已校验存在；运行期被删属环境损坏，丢弃该参考并告警
-				//（少一张参考图好过整任务中断）。
-				r.log.Warn("sticker template sheet ref missing at resolve time",
-					"template", id, "sheet", sp.ID, "ref", ref)
+				log.Warn("sticker template sheet ref missing at resolve time",
+					"template", tpl.ID, "sheet", sp.ID, "ref", ref)
 				continue
 			}
 			out[i] = append(out[i], p)
@@ -224,11 +163,14 @@ func (r *TemplateRegistry) SheetRefPaths(id string) ([][]string, bool) {
 	return out, true
 }
 
-// adaptProjectDocBase 把 projectDocBase 文件字节适配成 pipeline/projectdoc
+// AdaptProjectDocBase 把 projectDocBase 文档字节适配成 pipeline/projectdoc
 // Build 的输入形状：{ id?, background, points, projectionMode, assetsBase }。
 // 编辑器 ProjectDoc 形状（七点在 scene.scene.geometry.points）展开到顶层；
 // 已是平铺形状（顶层 points）原样返回。两种形状都认不得 → (nil, false)。
-func adaptProjectDocBase(raw []byte) ([]byte, bool) {
+//
+// 纯函数（无 IO）：装配侧数据源（theme.Registry 的 project_doc 列、prerender
+// 的文件、测试）读出原始字节后调用本函数完成形状适配。
+func AdaptProjectDocBase(raw []byte) ([]byte, bool) {
 	var doc struct {
 		ID             string          `json:"id"`
 		Background     json.RawMessage `json:"background"`
@@ -279,96 +221,16 @@ type xyPoint struct {
 	Y float64 `json:"y"`
 }
 
-// Reload 重新扫盘（模板上架/热更后调用；测试用它注入 fixture）。
-func (r *TemplateRegistry) Reload() {
-	r.mu.Lock()
-	r.loaded = false
-	r.mu.Unlock()
-	r.ensure()
-}
-
-func (r *TemplateRegistry) ensure() {
-	r.mu.RLock()
-	if r.loaded {
-		r.mu.RUnlock()
-		return
-	}
-	r.mu.RUnlock()
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.loaded { // 双检：并发首调只扫一次
-		return
-	}
-	r.cache, r.byID = r.scan()
-	r.loaded = true
-}
-
-// scan 扫描 dir 下一级子目录的 template.json。缺失目录 = 空模板集。
-func (r *TemplateRegistry) scan() ([]cachedTemplate, map[string]cachedTemplate) {
-	out := []cachedTemplate{}
-	byID := map[string]cachedTemplate{}
-
-	entries, err := os.ReadDir(r.dir)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			r.log.Warn("sticker templates dir unreadable; serving empty template list", "dir", r.dir, "err", err)
-		}
-		return out, byID
-	}
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		path := filepath.Join(r.dir, e.Name(), "template.json")
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			r.log.Warn("sticker template skipped: template.json unreadable", "path", path, "err", err)
-			continue
-		}
-		var tpl Template
-		if err := json.Unmarshal(raw, &tpl); err != nil {
-			r.log.Warn("sticker template skipped: template.json invalid", "path", path, "err", err)
-			continue
-		}
-		if err := validateTemplate(&tpl, filepath.Join(r.dir, e.Name()), r.dir); err != nil {
-			r.log.Warn("sticker template skipped: invalid definition", "path", path, "err", err)
-			continue
-		}
-		if _, dup := byID[tpl.ID]; dup {
-			r.log.Warn("sticker template skipped: duplicate id", "id", tpl.ID)
-			continue
-		}
-		// projectDocBase 文件随模板一起缓存并适配为 ProjectDocBuilder 输入形状
-		// （P1-6）：读不到/两种形状都认不得 = 编辑器 ProjectDoc 组装没有合法
-		// 输入，模板不注册（带路径大声告警，绝不带病上架）。
-		docBase, err := os.ReadFile(filepath.Join(r.dir, e.Name(), filepath.Base(strings.TrimPrefix(tpl.ProjectDocBase, "/"))))
-		if err != nil {
-			r.log.Warn("sticker template skipped: projectDocBase unreadable", "path", path, "base", tpl.ProjectDocBase, "err", err)
-			continue
-		}
-		adapted, ok := adaptProjectDocBase(docBase)
-		if !ok {
-			r.log.Warn("sticker template skipped: projectDocBase shape unrecognized (needs background + seven points)", "path", path, "base", tpl.ProjectDocBase)
-			continue
-		}
-		c := cachedTemplate{tpl: tpl, raw: raw, docBase: adapted, path: path}
-		out = append(out, c)
-		byID[tpl.ID] = c
-	}
-	return out, byID
-}
-
-// validateTemplate 校验 §4.2 schema 的硬约束：id/name 非空、非 draft（P1-7：
+// ValidateTemplate 校验 §4.2 schema 的硬约束：id/name 非空、非 draft（P1-7：
 // room_shell_A 等未补齐七点的草稿不进 List/RegisterPaths/API）、三面齐全且
 // slots>0、projectDocBase 非空（缺它编辑器 ProjectDoc 组装无输入）。
 // faces 只认 left|right|floor（多余面名拒绝，避免 manifest 面序漂移）。
 //
-// 可选 refRoots 是图纸参考图的存在性校验根目录（按序取第一个命中者；scan 传
-// 模板自身目录在前、模板根目录兜底）。不给目录（单测直调）只做结构校验。
-// 有 Sheets 时（2026-11-11 图纸化契约）逐张校验：len(Items)==Count、
+// 可选 refRoots 是图纸参考图的存在性校验根目录（按序取第一个命中者；文件
+// 数据源传模板自身目录在前、模板根目录兜底）。不给目录（单测直调）只做结构
+// 校验。有 Sheets 时（2026-11-11 图纸化契约）逐张校验：len(Items)==Count、
 // class/orientation 合法、Refs 文件存在。
-func validateTemplate(t *Template, refRoots ...string) error {
+func ValidateTemplate(t *Template, refRoots ...string) error {
 	if strings.TrimSpace(t.ID) == "" {
 		return fmt.Errorf("id is required")
 	}
@@ -464,12 +326,4 @@ func resolveRefPath(ref string, roots ...string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// templateListDTO 是 GET /api/v1/templates 的输出 schema（§6，逐字段一致）。
-type templateListDTO struct {
-	ID         string                  `json:"id"`
-	Name       string                  `json:"name"`
-	PreviewURL string                  `json:"previewUrl"`
-	Faces      map[string]TemplateFace `json:"faces"`
 }

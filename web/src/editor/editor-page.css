@@ -70,17 +70,17 @@
   display: flex; align-items: center; gap: 6px;
 }
 /* 物品库：一排三个的白卡缩略图（2px 描边 + 厚底） */
-.ls-editor #asset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.ls-editor #asset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; } /* minmax(0,·)：列可收缩到内容以下，长物品名（Brontosaurus）不再撑出横向滑条 */
 .ls-editor .asset-card {
   background: var(--card); border: 2px solid var(--line); border-bottom-width: 4px;
   border-radius: var(--radius); padding: 6px 4px 5px; cursor: pointer; text-align: center;
-  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0;
   transition: transform .1s, border-color .1s, border-bottom-width .1s;
 }
 .ls-editor .asset-card:hover { transform: translateY(-3px); border-color: var(--accent); }
 .ls-editor .asset-card:active { transform: translateY(2px); border-bottom-width: 2px; }
 .ls-editor .asset-card img { width: 100%; height: 54px; object-fit: contain; }
-.ls-editor .asset-card span { font-size: 11px; color: var(--ink-soft); font-weight: 700; }
+.ls-editor .asset-card span { font-size: 11px; color: var(--ink-soft); font-weight: 700; overflow-wrap: anywhere; }
 
 .ls-editor .panel-action {
   background: var(--card); color: var(--ink-soft); border: 2px solid var(--line);

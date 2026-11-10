@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { SITE_NAME_EN } from '../lib/site';
-import { paperPrintLabel, type WorkDetail } from '../lib/works';
+import { paperPrintLabel, remixEditorUrl, type WorkDetail } from '../lib/works';
+import { jsonLd } from '../lib/jsonld';
 
 /**
  * 作品详情页 /gallery/:id（docs/12 §5.1 样板间位 + §5.3 内容清单）。
@@ -14,8 +15,13 @@ import { paperPrintLabel, type WorkDetail } from '../lib/works';
  * 与 null 同样处理）。
  *
  * remix 链路（docs/12 §5.4 匿名分叉）：主 CTA「🎨 Edit this style」→
- * `/editor?project=<projectDocUrl>`——编辑器 ?project= 直开链路现成可用，
- * 编辑器侧零改码；谱系（origin 记录）由编辑器自动保留。
+ * remixEditorUrl(work.projectDocUrl, work.remixTemplateId)——2026-11-10 全站
+ * id 化三级判定：显式 remixTemplateId（数据侧声明的模板基底，静态精选形的
+ * 正规通道）→ `/editor?template=<id>`（编辑器从 /api/v1/templates/<id>/
+ * project_doc 加载贴近作品基调的素材包）；generations 形 projectDocUrl →
+ * `/editor?task=<taskId>`（既有进度通道，终态热切换，谱系 origin 由编辑器
+ * 自动保留）；两者皆无 → 降级 `/editor` 直开 demo（works.ts remixEditorUrl
+ * 头注有完整裁决）。
  *
  * SEO（docs/12 §3）：body 内联 JSON-LD ImageObject + BreadcrumbList（head
  * 栅栏禁 script，TemplateLandingPage 同款做法）。
@@ -52,7 +58,7 @@ function WorkJsonLd({ work }: { work: WorkDetail }) {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }}
+      dangerouslySetInnerHTML={{ __html: jsonLd(data) }}
     />
   );
 }
@@ -148,9 +154,12 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
           </div>
         )}
 
-        {/* 主/次 CTA（remix 链路：?project= 直开，编辑器零改码） */}
+        {/* 主/次 CTA（remix 链路：id 化入口，works.ts remixEditorUrl 裁决） */}
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <a href={`/editor?project=${work.projectDocUrl}`} className="mk-btn mk-btn-primary">
+          <a
+            href={remixEditorUrl(work.projectDocUrl, work.remixTemplateId)}
+            className="mk-btn mk-btn-primary"
+          >
             🎨 Edit this style
           </a>
           {/* 下载素材包：占位（发布/打包管线 V1.1 开放前不可下载，如实标注） */}

@@ -30,9 +30,9 @@
  * aspectPx 手填占位即可：编辑器加载时按 trimSprite 实测校正（main.ts applyProject
  * 的 aspectPx 校正段；node 侧无位图，按常见家具比例给值）。
  *
- * remix 链路（docs/12 §5.4/§5.6）：index.json 的 projectDocUrl 直接喂
- * /editor?project=<projectDocUrl> 即可打开编辑（含 '/' 原 fetch，编辑器零改码）；
- * 常驻契约验证在 tests/works.test.ts。
+ * remix 链路（docs/12 §5.4/§5.6）：index.json 的 projectDocUrl 经 works.ts
+ * remixEditorUrl 换算成 /editor 入口（2026-11-10 全站 id 化：静态精选形无任务
+ * id → 降级 /editor 直开）；常驻契约验证在 tests/works.test.ts。
  */
 import './helpers/mock-dom'; // 必须最先：先装 window/document，再加载应用模块
 import { describe, expect, it } from 'vitest';

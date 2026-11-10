@@ -61,17 +61,20 @@ type Print struct {
 
 // Work is one <slug>/index.json (gallery detail page content).
 type Work struct {
-	Slug          string    `json:"slug"`
-	Title         string    `json:"title"`
-	Author        string    `json:"author"`
-	Tags          []string  `json:"tags"`
-	RemixCount    int       `json:"remixCount"`
-	DerivedFrom   *string   `json:"derivedFrom"` // direct parent slug; null = original
-	ProjectDocURL string    `json:"projectDocUrl"`
-	FullImage     string    `json:"fullImage"`
-	ProductImage  string    `json:"productImage,omitempty"`
-	Stickers      []Sticker `json:"stickers"`
-	Print         *Print    `json:"print,omitempty"`
+	Slug          string   `json:"slug"`
+	Title         string   `json:"title"`
+	Author        string   `json:"author"`
+	Tags          []string `json:"tags"`
+	RemixCount    int      `json:"remixCount"`
+	DerivedFrom   *string  `json:"derivedFrom"` // direct parent slug; null = original
+	ProjectDocURL string   `json:"projectDocUrl"`
+	// RemixTemplateID 是作品数据侧显式声明的 remix 基底模板 id（?template= 协议，
+	// 2026-11-10 works remix 恢复）；空 = 前端按 projectDocUrl 形状降级判定。
+	RemixTemplateID string    `json:"remixTemplateId,omitempty"`
+	FullImage       string    `json:"fullImage"`
+	ProductImage    string    `json:"productImage,omitempty"`
+	Stickers        []Sticker `json:"stickers"`
+	Print           *Print    `json:"print,omitempty"`
 }
 
 // Registry reads a works catalog from any fs.FS (disk dir via os.DirFS, or the

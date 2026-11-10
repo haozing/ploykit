@@ -20,8 +20,9 @@ import type { AssetPreset } from './preset';
 
 /* ==================== 契约类型 ==================== */
 
-/** 背景图 + 画布绘制矩形（沿用 ShellDoc.background 形状——main.ts 的 ?shell=
- *  加载链路已验证该形状可走通，见计划 §1 侦查结论） */
+/** 背景图 + 画布绘制矩形（沿用 ShellDoc.background 形状——原 main.ts ?shell=
+ *  加载链路已验证该形状可走通，见计划 §1 侦查结论；该参数已随 2026-11-10
+ *  全站 id 化退役） */
 export interface ProjectBackground {
   src: string;
   x: number;
@@ -60,8 +61,8 @@ export interface ProjectAssetDef {
 }
 
 /** 项目文档：文件形状即此接口。assets 可省略 = 空货架（旧 shells/*.json 即此
- *  形状，?project=/shells/roomA.json 仍可加载）；scene 保持 unknown——深层
- *  形状由引擎契约（Scene JSON v3）定义，本模块不做二手定义。 */
+ *  形状）；scene 保持 unknown——深层形状由引擎契约（Scene JSON v3）定义，
+ *  本模块不做二手定义。 */
 export interface ProjectDoc {
   background: ProjectBackground;
   assetsBase?: string;
@@ -273,7 +274,10 @@ export function normalizeProject(doc: unknown): ResolvedProject {
  * 与未派生形状，投影回去是有损的，不能当快照基底。
  */
 export async function loadProjectDoc(url: string): Promise<{ raw: unknown; resolved: ResolvedProject }> {
-  const res = await fetch(url);
+  // no-cache：project.template.json 更新（贴纸包/背景换版）后，裸刷新不能被
+  // HTTP 缓存钉在旧 JSON 上（2026-11-10 用户实测踩坑——模板 doc 是低频改写、
+  // 高频读取的锚点文件，每次都带条件请求校验，代价可忽略）。
+  const res = await fetch(url, { cache: 'no-cache' });
   if (!res.ok) {
     throw new Error(`项目文档加载失败：HTTP ${res.status}（${url}）`);
   }
@@ -282,26 +286,9 @@ export async function loadProjectDoc(url: string): Promise<{ raw: unknown; resol
 }
 
 /**
- * 拉取项目文档并规范化（只取 resolved 的旧入口）。【2026-11-08】主体已上移
- * loadProjectDoc（多文档库要同时拿 raw + resolved 两份），本函数保留为薄包装
- * ——兼容既有调用方/历史外链脚本（?project= 时代的入口签名），避免为一次
- * 返回值形状变化制造无谓破坏；新代码一律走 loadProjectDoc。
+ * 【2026-11-10 删除退役】fetchProjectDoc（loadProjectDoc 的 resolved-only 薄
+ * 包装，零调用方）与 resolveProjectUrl（?project= 裸名补 /projects/ 前缀）
+ * 随 ?project= 退役一并移除——全站编辑器入口 id 化（?template=/?task=/?doc=，
+ * EditorPage 是唯一 URL 语义层），任意 URL 直开通道不复存在，函数失去存在
+ * 理由（回归锚 tests/editor/project-param.test.ts 同批删除）。
  */
-export async function fetchProjectDoc(url: string): Promise<ResolvedProject> {
-  return (await loadProjectDoc(url)).resolved;
-}
-
-/**
- * ?project= 参数 → 文档 URL（2026-11-08 走查修复）：裸文件名自动补 /projects/
- * 前缀。此前 `?project=mini.json` 被原样当 URL fetch → 命中 /mini.json → vite
- * SPA fallback 返回 HTML → JSON 解析失败弹「项目加载失败」——外部分享链接最
- * 容易写出的形态反而是坏的。补全规则（保守，只救"明确是裸名"的形态）：
- * - 含 `/`（绝对路径 / 相对路径 / 完整 URL）：原样返回，调用方语义不变；
- * - 否则视作项目名：补 /projects/ 前缀，缺 .json 扩展名时补上
- *   （`mini.json` → /projects/mini.json，`mini` → /projects/mini.json）。
- */
-export function resolveProjectUrl(param: string): string {
-  if (param.includes('/')) return param;
-  const withExt = param.endsWith('.json') ? param : `${param}.json`;
-  return `/projects/${withExt}`;
-}

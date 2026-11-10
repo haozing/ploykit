@@ -41,6 +41,10 @@ const (
 	EvSheetPlanned       = "sheet_planned"        // payload: face(=sheet.ID), count
 	EvPlanFallback       = "plan_fallback"        // payload: reason
 	EvStickersNamed      = "stickers_named"       // payload: face(=sheet.ID), recognized, total
+
+	// ---- Phase 2 主题回写事件（2026-11-10，契约 model.go「管线回写」）----
+	// EvThemeDocWritten payload: themeId, ok(bool), reason(失败时)
+	EvThemeDocWritten = "theme_doc_written"
 )
 
 // HubPort 是 wsx 广播的最小端口（*wsx.Hub 满足）。

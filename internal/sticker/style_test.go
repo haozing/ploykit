@@ -273,12 +273,13 @@ func shellDeps(t *testing.T, gen StyleImageGen, llmC ChatJSONClient) (*Deps, *hu
 	require.NoError(t, err)
 	hub := &hubStub{}
 	d := &Deps{
-		Store:      store,
-		Hub:        hub,
-		Templates:  testRegistry(),
-		StyleCards: testStyleCards(),
-		StyleGen:   gen,
-		LLM:        llmC,
+		Store:        store,
+		Hub:          hub,
+		Templates:    testRegistry(),
+		TemplatesDir: filepath.Join("testdata", "templates"),
+		StyleCards:   testStyleCards(),
+		StyleGen:     gen,
+		LLM:          llmC,
 	}
 	return d, hub, store
 }
@@ -398,8 +399,9 @@ func TestRunStyleStagesRoutesRefsAndBackground(t *testing.T) {
 	d, hub, store := shellDeps(t, gen, &fakeLLM{})
 	tpl, _ := testRegistry().Get("sheet_room")
 	d.resolveSheetRefs(&tpl)
-	tplJSON, ok := testRegistry().ProjectDocBaseRaw("sheet_room")
+	rawDoc, ok := testRegistry().ProjectDocRaw("sheet_room")
 	require.True(t, ok)
+	tplJSON := []byte(rawDoc)
 
 	ctx := context.Background()
 	c := presetClaim("ws1", "ocean")
@@ -446,8 +448,9 @@ func TestRunStyleStagesSampleFailureKeepsTemplateRefs(t *testing.T) {
 	d, hub, _ := shellDeps(t, gen, &fakeLLM{})
 	tpl, _ := testRegistry().Get("sheet_room")
 	d.resolveSheetRefs(&tpl)
-	tplJSON, ok := testRegistry().ProjectDocBaseRaw("sheet_room")
+	rawDoc, ok := testRegistry().ProjectDocRaw("sheet_room")
 	require.True(t, ok)
+	tplJSON := []byte(rawDoc)
 	orig := append([]byte(nil), tplJSON...)
 	wantRefs := make([][]string, len(tpl.Sheets))
 	for i, sp := range tpl.Sheets {

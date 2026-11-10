@@ -1,8 +1,17 @@
 package sticker
 
+// 模板数据面测试（2026-11-10 重构后）：文件版 TemplateRegistry 已删，真源 =
+// theme 域 DB（internal/theme）。本文件覆盖三块仍然属于本包的契约：
+//  1. TemplateSource 端口的测试 fake（fileSource）——生产适配在装配侧
+//    （cmd/app 走 theme.Registry、cmd/render 走 assets 目录），fake 用同一
+//    fixture 目录保真（sheet_room 五图纸/真实参考图文件），供 style/
+//    integration/rls/routes 测试共用；
+//  2. Template 形状的纯校验（ValidateTemplate：draft 拒收、projectDocBase
+//     必填、图纸定义词表）；
+//  3. AdaptProjectDocBase 字节适配（编辑器形状 → ProjectDocBuilder 平铺输入）。
+
 import (
 	"encoding/json"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,11 +21,80 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func testRegistry() *TemplateRegistry {
-	return NewTemplateRegistry(filepath.Join("testdata", "templates"), nil)
+// fileSource 是 TemplateSource 的目录扫描 fake（仅测试基建）：扫
+// dir/<子目录>/template.json，ValidateTemplate 通过者驻内存（跳过即拒收，
+// 与上架口径一致）。projectDocBase 文件按需读取并经 AdaptProjectDocBase
+// 适配——与生产适配器（theme.Registry 投影 + 同一纯函数）同一语义。
+type fileSource struct {
+	dir  string
+	tpls []Template
+	byID map[string]Template
 }
 
-func TestTemplateRegistryScan(t *testing.T) {
+// testRegistry 是全部 sticker 测试共用的模板源 fixture（testdata/templates：
+// room_shell_B / small_room / sheet_room 合法；bad_slots/broken/draft_room/
+// no_base 被拒收）。返回端口类型，Deps.Templates 直接收用。
+func testRegistry() TemplateSource {
+	return newFileSource(filepath.Join("testdata", "templates"))
+}
+
+func newFileSource(dir string) *fileSource {
+	s := &fileSource{dir: dir, byID: map[string]Template{}}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return s // 目录缺失 = 空模板集（运行时合法状态，绝不 panic）
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name(), "template.json"))
+		if err != nil {
+			continue
+		}
+		var tpl Template
+		if err := json.Unmarshal(raw, &tpl); err != nil {
+			continue
+		}
+		if err := ValidateTemplate(&tpl, filepath.Join(dir, e.Name()), dir); err != nil {
+			continue
+		}
+		if _, dup := s.byID[tpl.ID]; dup {
+			continue
+		}
+		s.tpls = append(s.tpls, tpl)
+		s.byID[tpl.ID] = tpl
+	}
+	return s
+}
+
+func (s *fileSource) Get(id string) (Template, bool) {
+	tpl, ok := s.byID[id]
+	return tpl, ok
+}
+
+func (s *fileSource) List() []Template {
+	return append([]Template(nil), s.tpls...)
+}
+
+func (s *fileSource) ProjectDocRaw(id string) (json.RawMessage, bool) {
+	tpl, ok := s.byID[id]
+	if !ok {
+		return nil, false
+	}
+	raw, err := os.ReadFile(filepath.Join(s.dir, id,
+		filepath.Base(strings.TrimPrefix(tpl.ProjectDocBase, "/"))))
+	if err != nil {
+		return nil, false
+	}
+	adapted, ok := AdaptProjectDocBase(raw)
+	if !ok {
+		return nil, false
+	}
+	return json.RawMessage(adapted), true
+}
+
+func TestTemplateSourceScan(t *testing.T) {
 	r := testRegistry()
 	tpls := r.List()
 	require.Len(t, tpls, 3, "合法模板 3 个；bad_slots（slots=0）与 broken（坏 JSON）被跳过")
@@ -41,20 +119,16 @@ func TestTemplateRegistryScan(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, 6, small.Faces[FaceFloor].Slots)
 
-	// Get / Raw（ProjectDocBuilder 的 templateJSON 输入）
 	got, ok := r.Get("room_shell_B")
 	require.True(t, ok)
 	assert.Equal(t, tpl.ID, got.ID)
-	raw, ok := r.Raw("room_shell_B")
-	require.True(t, ok)
-	require.NoError(t, json.Unmarshal(raw, &got))
-	_, ok = r.Raw("nope")
+	_, ok = r.Get("nope")
 	assert.False(t, ok)
 }
 
-// TestTemplateRegistrySheetMode 图纸化模板（2026-11-11 契约）：五张图纸注册、
-// 校验与参考图绝对路径解析。
-func TestTemplateRegistrySheetMode(t *testing.T) {
+// TestTemplateSourceSheetMode 图纸化模板（2026-11-11 契约）：五张图纸注册、
+// 校验与参考图绝对路径解析（解析走 Deps.TemplatesDir 生产路径 resolveSheetRefs）。
+func TestTemplateSourceSheetMode(t *testing.T) {
 	r := testRegistry()
 	tpl, ok := r.Get("sheet_room")
 	require.True(t, ok, "sheet_room（5 图纸）应注册")
@@ -76,25 +150,30 @@ func TestTemplateRegistrySheetMode(t *testing.T) {
 	}
 	assert.Equal(t, 30, total, "5 张 × 6 件 = 30 件")
 
-	// Refs 解析为绝对路径（相对模板自身目录），双参考顺序保持。
-	paths, ok := r.SheetRefPaths("sheet_room")
-	require.True(t, ok)
-	require.Len(t, paths, 5)
-	for i, p := range paths {
-		require.Len(t, p, len(tpl.Sheets[i].Refs), "sheet %s 参考数应一致", tpl.Sheets[i].ID)
-		for _, ref := range p {
+	// Refs 解析为绝对路径（相对模板自身目录 = TemplatesDir/<id>），双参考顺序保持。
+	orig, _ := r.Get("sheet_room")
+	d := &Deps{TemplatesDir: filepath.Join("testdata", "templates")}
+	d.resolveSheetRefs(&tpl)
+	require.Len(t, tpl.Sheets, 5)
+	for i, sp := range tpl.Sheets {
+		require.Len(t, sp.Refs, len(orig.Sheets[i].Refs), "sheet %s 参考数应一致", sp.ID)
+		for _, ref := range sp.Refs {
 			assert.True(t, filepath.IsAbs(ref), "参考图应解析为绝对路径: %s", ref)
 		}
 	}
-	assert.Contains(t, paths[0][0], "sheet_room", "相对模板自身目录解析")
-	assert.True(t, strings.HasSuffix(filepath.ToSlash(paths[4][1]), "gen_fs_4.png"),
+	assert.Contains(t, tpl.Sheets[0].Refs[0], "sheet_room", "相对模板自身目录解析")
+	assert.True(t, strings.HasSuffix(filepath.ToSlash(tpl.Sheets[4].Refs[1]), "gen_fs_4.png"),
 		"地毯参考用验收过的正俯视地毯 gen_fs_4")
-	_, ok = r.SheetRefPaths("room_shell_B")
-	assert.False(t, ok, "无图纸模板没有参考解析")
+
+	// 无图纸模板：resolveSheetRefs 不改写任何 refs（no-op）。
+	base, _ := r.Get("room_shell_B")
+	fresh, _ := r.Get("room_shell_B")
+	d.resolveSheetRefs(&base)
+	assert.Equal(t, fresh, base, "无图纸模板解析应为 no-op")
 }
 
-// TestTemplateRegistrySkipsBadSheets 图纸定义不合法的模板整目录拒收。
-func TestTemplateRegistrySkipsBadSheets(t *testing.T) {
+// TestTemplateSkipsBadSheets 图纸定义不合法的模板整目录拒收。
+func TestTemplateSkipsBadSheets(t *testing.T) {
 	cases := []struct {
 		name string
 		body string
@@ -122,91 +201,26 @@ func TestTemplateRegistrySkipsBadSheets(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(sub, "template.json"), []byte(tc.body), 0o644))
 		tpl := Template{}
 		require.NoError(t, json.Unmarshal([]byte(tc.body), &tpl))
-		err := validateTemplate(&tpl, sub)
+		err := ValidateTemplate(&tpl, sub)
 		require.Error(t, err, "%s 应拒收", tc.name)
 		t.Logf("%s rejected: %v", tc.name, err)
 	}
 }
 
-func TestTemplateRegistryCache(t *testing.T) {
-	r := testRegistry()
-	require.Len(t, r.List(), 3)
-
-	// 新增模板目录后，缓存仍然生效；Reload 后可见。
-	newDir := filepath.Join("testdata", "templates", "hot_added")
-	require.NoError(t, os.MkdirAll(newDir, 0o755))
-	t.Cleanup(func() { _ = os.RemoveAll(newDir) })
-	body := `{"id":"hot_added","name":"热加","previewUrl":"/p.png","projectDocBase":"/p.json",
-		"faces":{"left":{"slots":2},"right":{"slots":2},"floor":{"slots":2}}}`
-	require.NoError(t, os.WriteFile(filepath.Join(newDir, "template.json"), []byte(body), 0o644))
-	// P1-6：projectDocBase 文件随模板一起注册（缺它/形状不合法则模板不上架）。
-	// 编辑器 ProjectDoc 形状（七点在 scene.scene.geometry.points）。
-	require.NoError(t, os.WriteFile(filepath.Join(newDir, "p.json"), []byte(`{
-		"background": {"src": "/p.png", "x": 0, "y": 0, "w": 10, "h": 10},
-		"scene": {"schemaVersion": 3, "scene": {"id": "sc_tpl_hot", "projectionMode": "perspective",
-			"geometry": {"points": {
-				"pInnerTop": {"x": 1, "y": 2}, "pInnerBottom": {"x": 1, "y": 2},
-				"pOuterLeftTop": {"x": 1, "y": 2}, "pOuterLeftBottom": {"x": 1, "y": 2},
-				"pOuterRightTop": {"x": 1, "y": 2}, "pOuterRightBottom": {"x": 1, "y": 2},
-				"pNearCenter": {"x": 1, "y": 2}}},
-			"items": [], "recycleBin": {"entries": []}}}}`), 0o644))
-
-	assert.Len(t, r.List(), 3, "内存缓存生效（扫盘只发生在首调/Reload）")
-	r.Reload()
-	require.Len(t, r.List(), 4, "Reload 后新模板可见")
-	base, ok := r.ProjectDocBaseRaw("hot_added")
-	require.True(t, ok, "projectDocBase 原始字节应随模板缓存")
-	assert.Contains(t, string(base), `"background"`)
-	_, ok = r.ProjectDocBaseRaw("nope")
-	assert.False(t, ok)
-}
-
-func TestTemplateRegistryMissingDir(t *testing.T) {
+func TestTemplateSourceMissingDir(t *testing.T) {
 	// 运行时目录不存在是合法状态：空列表，不 panic（部署早期/模板未上架）。
-	r := NewTemplateRegistry(filepath.Join("testdata", "definitely-missing"), nil)
+	r := newFileSource(filepath.Join("testdata", "definitely-missing"))
 	assert.Empty(t, r.List())
 	_, ok := r.Get("room_shell_B")
 	assert.False(t, ok)
-}
-
-func TestListTemplatesHandler(t *testing.T) {
-	d := &Deps{Templates: testRegistry()}
-	w := httptest.NewRecorder()
-	req := httptest.NewRequest("GET", "/api/v1/templates", nil)
-	d.listTemplates(w, req)
-	require.Equal(t, 200, w.Code)
-
-	var body struct {
-		Templates []struct {
-			ID         string `json:"id"`
-			Name       string `json:"name"`
-			PreviewURL string `json:"previewUrl"`
-			Faces      map[string]struct {
-				Slots int `json:"slots"`
-			} `json:"faces"`
-		} `json:"templates"`
-	}
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-	require.Len(t, body.Templates, 3)
-	first := body.Templates[0]
-	assert.Equal(t, "room_shell_B", first.ID)
-	assert.Equal(t, 18, first.Faces["left"].Slots)
-	assert.NotContains(t, w.Body.String(), "projectDocBase", "§6 输出 schema 只含 id/name/previewUrl/faces")
-}
-
-func TestListTemplatesNilRegistry(t *testing.T) {
-	d := &Deps{}
-	w := httptest.NewRecorder()
-	req := httptest.NewRequest("GET", "/api/v1/templates", nil)
-	d.listTemplates(w, req)
-	require.Equal(t, 200, w.Code)
-	assert.JSONEq(t, `{"templates":[]}`, w.Body.String())
+	_, ok = r.ProjectDocRaw("room_shell_B")
+	assert.False(t, ok)
 }
 
 func TestValidateTemplateRejectsDraft(t *testing.T) {
 	// P1-7：status "draft" 拒收——room_shell_A（七点未补齐）不进
 	// List/RegisterPaths/API，杜绝编辑器拿不完整模板建任务。
-	err := validateTemplate(&Template{
+	err := ValidateTemplate(&Template{
 		ID: "draft", Name: "n", Status: "draft", ProjectDocBase: "/x/project.json",
 		Faces: map[string]TemplateFace{FaceLeft: {18}, FaceRight: {18}, FaceFloor: {18}},
 	})
@@ -216,15 +230,15 @@ func TestValidateTemplateRejectsDraft(t *testing.T) {
 func TestValidateTemplateRequiresProjectDocBase(t *testing.T) {
 	// P1-6 姊妹约束：非 draft 但缺 projectDocBase 的模板同样拒收（编辑器
 	// ProjectDoc 组装无输入，注册即带病上架）。
-	err := validateTemplate(&Template{
+	err := ValidateTemplate(&Template{
 		ID: "no_base", Name: "n",
 		Faces: map[string]TemplateFace{FaceLeft: {18}, FaceRight: {18}, FaceFloor: {18}},
 	})
 	require.ErrorContains(t, err, "projectDocBase")
 }
 
-func TestTemplateRegistrySkipsDraftTemplate(t *testing.T) {
-	// 扫盘口径：draft_room / no_base fixture 均不上架（警告 + 跳过）。
+func TestTemplateSourceSkipsDraftTemplate(t *testing.T) {
+	// 上架口径：draft_room / no_base fixture 均不上架（跳过）。
 	r := testRegistry()
 	ids := map[string]bool{}
 	for _, tpl := range r.List() {
@@ -233,4 +247,56 @@ func TestTemplateRegistrySkipsDraftTemplate(t *testing.T) {
 	assert.False(t, ids["draft_room"], "draft 模板不注册")
 	assert.False(t, ids["no_base"], "缺 projectDocBase 的模板不注册")
 	assert.True(t, ids["room_shell_B"] && ids["small_room"], "合法模板仍在")
+}
+
+func TestProjectDocRawAdaptsEditorShape(t *testing.T) {
+	// P1-6：ProjectDocRaw 输出是 ProjectDocBuilder 的平铺输入（七点展开到
+	// 顶层），不是编辑器 ProjectDoc 原文。
+	r := testRegistry()
+	raw, ok := r.ProjectDocRaw("room_shell_B")
+	require.True(t, ok, "projectDocBase 适配字节应可取")
+	type xy struct {
+		X float64 `json:"x"`
+		Y float64 `json:"y"`
+	}
+	var flat struct {
+		Background json.RawMessage `json:"background"`
+		Points     map[string]xy   `json:"points"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &flat))
+	assert.NotEmpty(t, flat.Background)
+	assert.Len(t, flat.Points, 7, "七点展开到顶层")
+	assert.NotContains(t, string(raw), `"scene"`, "编辑器嵌套形状不应透传")
+	_, ok = r.ProjectDocRaw("nope")
+	assert.False(t, ok)
+}
+
+func TestAdaptProjectDocBaseShapes(t *testing.T) {
+	editor := `{
+		"background": {"src": "/p.png", "x": 0, "y": 0, "w": 10, "h": 10},
+		"scene": {"schemaVersion": 3, "scene": {"id": "sc_tpl_hot", "projectionMode": "perspective",
+			"geometry": {"points": {
+				"pInnerTop": {"x": 1, "y": 2}, "pInnerBottom": {"x": 1, "y": 2},
+				"pOuterLeftTop": {"x": 1, "y": 2}, "pOuterLeftBottom": {"x": 1, "y": 2},
+				"pOuterRightTop": {"x": 1, "y": 2}, "pOuterRightBottom": {"x": 1, "y": 2},
+				"pNearCenter": {"x": 1, "y": 2}}},
+			"items": [], "recycleBin": {"entries": []}}}}`
+	adapted, ok := AdaptProjectDocBase([]byte(editor))
+	require.True(t, ok, "编辑器形状（七点在 scene.scene.geometry.points）应适配")
+	var flat map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(adapted, &flat))
+	assert.Contains(t, flat, "background")
+	assert.Contains(t, flat, "points")
+	assert.Contains(t, flat, "projectionMode")
+	assert.NotContains(t, flat, "scene", "嵌套 scene 展开后不保留")
+
+	flatDoc := `{"background":{"src":"/b.png"},"points":{"pInnerTop":{"x":1,"y":2},"pInnerBottom":{"x":1,"y":2},"pOuterLeftTop":{"x":1,"y":2},"pOuterLeftBottom":{"x":1,"y":2},"pOuterRightTop":{"x":1,"y":2},"pOuterRightBottom":{"x":1,"y":2},"pNearCenter":{"x":1,"y":2}}}`
+	passthrough, ok := AdaptProjectDocBase([]byte(flatDoc))
+	require.True(t, ok, "已是平铺形状的原样透传")
+	assert.JSONEq(t, flatDoc, string(passthrough))
+
+	_, ok = AdaptProjectDocBase([]byte(`{"background":{"src":"/b.png"}}`))
+	assert.False(t, ok, "缺七点 = 草稿，拒收")
+	_, ok = AdaptProjectDocBase([]byte(`not json`))
+	assert.False(t, ok, "坏 JSON 拒收")
 }

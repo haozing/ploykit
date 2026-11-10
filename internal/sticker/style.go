@@ -309,12 +309,13 @@ func (d *Deps) whiteObjectRef(tpl Template) (string, bool) {
 	return "", false
 }
 
-// templateDir 返回模板所在目录（模板注册器根目录 + 模板 id）；注册器缺失返回空。
+// templateDir 返回模板所在目录（模板资产根目录 TemplatesDir + 模板 id，id 键
+// 控约定见 theme/model.go）；TemplatesDir 未装配返回空（磁盘回退全关）。
 func (d *Deps) templateDir(tplID string) string {
-	if d.Templates == nil || d.Templates.Dir() == "" {
+	if d.TemplatesDir == "" {
 		return ""
 	}
-	return filepath.Join(d.Templates.Dir(), tplID)
+	return filepath.Join(d.TemplatesDir, tplID)
 }
 
 // styleCard 取预设卡（卡集缺失 = 无预设风格面）。

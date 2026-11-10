@@ -5,6 +5,7 @@ import {
   DEFAULT_PROJECT_URL,
   boot,
   labelFromProjectUrl,
+  type InitialDoc,
 } from '../editor/boot';
 import { loadProjectDoc } from '../editor/project';
 import type { EditorApi, EditorSessionPatch } from '../editor/main';
@@ -31,16 +32,23 @@ const SignInModal = lazy(() =>
  *      #library-drawer-root）写入 host（innerHTML，非 React 子树）：编辑器核心
  *      直接操作这些节点并在其上挂监听，由本组件在卸载时整体拆除
  *      （replaceChildren），React 虚拟 DOM 不追踪它们，两侧互不踩脚；
- *   3. 启动链路走 editor/boot（原独立页启动入口，同一实现零分叉——?doc= 库内
- *      文档、lastDocId 恢复、?project=/?shell= 模板、缺省 demo 的全套语义与
- *      降级路径都收口在 boot 内；isAlive 护栏挡 StrictMode 双挂载竞态）：
- *        ?task=<taskId>  任务模式：boot({ forceTemplateUrl: demo }) 先以缺省
- *                        demo 场景启动（不做 lastDocId 恢复——旧壳行为对齐，
- *                        别让旧文档在等待页诈尸），进度卡 2s 轮询 + WS 加速
- *                        对账，终态后取任务产出的 ProjectDoc 走
- *                        EditorApi.applyProject(resolved, session) 热切换填充
- *                        侧边栏（docs/09 §4.3 / D5：编辑器核心零改码）；
- *        其余参数         与独立页逐字一致（见 boot 模块头注释）。
+ *   3. 启动链路走 editor/boot（原独立页启动入口，同一实现零分叉；isAlive 护栏
+ *      挡 StrictMode 双挂载竞态）。【2026-11-10 本组件是全站唯一的 URL 语义层
+ *      ——boot 参数化后不再读 location.search；入口 id 化（?project=/?shell=
+ *      退役，ADR：docs/adr-themes-db-2026-11-10.md），param → initialDoc
+ *      映射表（多参同现是病态输入，按表序首个命中者独占）：
+ *        ?template=<id>  → {kind:'url', url:'/api/v1/templates/<id>/project_doc'}
+ *                          模板直开（模板会话=未入库草稿，首编辑才建档）；
+ *        ?task=<taskId>  → {kind:'url', url:demo} 任务模式：先以缺省 demo 场景
+ *                          启动（不做 lastDocId 恢复——旧壳行为对齐，别让旧文
+ *                          档在等待页诈尸），进度卡 2s 轮询 + WS 加速对账，终态
+ *                          后取任务产出的 ProjectDoc 走 EditorApi.applyProject
+ *                          （resolved, session）热切换填充侧边栏
+ *                          （docs/09 §4.3 / D5：编辑器核心零改码）；
+ *        ?doc=<id>       → {kind:'library', docId} 本地库显式打开（boot 内
+ *                          恢复失败静默回落 demo，不试 lastDocId——点名语义）；
+ *        无参            → initialDoc undefined：lastDocId 恢复最近在编文档，
+ *                          不成落 demo。]
  *   4. 卸载兜底：EditorApi.flushNow() 直通落盘（编辑器的 500ms debounce 保活
  *      在 SPA 路由切换时不触发 pagehide，不补这一刀会丢最后一次编辑）。
  *
@@ -187,14 +195,35 @@ export function EditorPage() {
     // 编辑器属主骨架：每次挂载全新节点（旧实例的节点级监听随旧节点消亡）。
     host.innerHTML = EDITOR_HOST_HTML;
 
-    const taskParam = new URLSearchParams(window.location.search).get('task');
-    if (taskParam) setTaskId(taskParam);
+    // URL 语义解析（本组件是全站唯一 URL 层，boot 不再读 location.search——
+    // 见头注映射表）：空串视同未填（写了参数没给值 = 参数不存在）。
+    const params = new URLSearchParams(window.location.search);
+    const templateParam = params.get('template');
+    const taskParam = params.get('task');
+    const docParam = params.get('doc');
+
+    let initialDoc: InitialDoc | undefined;
+    if (templateParam !== null && templateParam !== '') {
+      // 模板直开走新 API 端点（GET /api/v1/templates/{id}/project_doc，公开
+      // 无登录——原 /templates/<id>/project.template.json 静态文件退役）。
+      initialDoc = {
+        kind: 'url',
+        url: `/api/v1/templates/${encodeURIComponent(templateParam)}/project_doc`,
+      };
+    } else if (taskParam !== null && taskParam !== '') {
+      setTaskId(taskParam);
+      // 任务等待期先以 demo 启动（显式 initialDoc ⇒ boot 跳过 lastDocId 恢复
+      // ——别让旧文档在等待页诈尸），产物终态由 applyProjectDoc 热切换。
+      initialDoc = { kind: 'url', url: DEFAULT_PROJECT_URL };
+    } else if (docParam !== null && docParam !== '') {
+      initialDoc = { kind: 'library', docId: docParam };
+    }
 
     let alive = true;
     (async () => {
       const api = await boot({
         isAlive: () => alive,
-        forceTemplateUrl: taskParam ? DEFAULT_PROJECT_URL : undefined,
+        initialDoc,
         // 导出前置门：已登录放行；匿名弹登录并中止本次导出（不做自动续导——
         // 登录成功关弹层后用户再点一次导出即可，保持最小）
         onExportGate: () => {

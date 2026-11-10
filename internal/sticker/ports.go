@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
+
 	"myproduct/internal/providers/llm"
 )
 
@@ -83,3 +85,21 @@ const (
 // ErrCountMismatch 是件数校验失败的哨兵错误（该张重 roll 的信号，§5.3 第 2 条）。
 // 真实现（pipeline/cutout.ErrCountMismatch）以 errors.Is 汇合到本哨兵即可。
 var ErrCountMismatch = errors.New("sticker: sheet component count mismatch")
+
+// ---- Phase 2 主题绑定端口（2026-11-10，契约 internal/theme/model.go
+// 「generations API 增补」与「管线回写」两段；consumer-side 接口，照
+// TemplateSource 先例——sticker 不 import theme，装配侧适配 theme.Store）----
+
+// ThemeGuard 校验 themeId 可用于本次生成（create 的非空 themeId 走它）：
+// 真实现（cmd/app themeGuard 适配 theme.Store）要求行命中 + workspace_id==wsID
+// + source=='user'；不满足返回错误（路由层统一映射 400 E_INVALID_THEME）。
+type ThemeGuard interface {
+	ValidateForGeneration(ctx context.Context, wsID uuid.UUID, themeID string) error
+}
+
+// ThemeDocSink 回写编辑器文档（worker 侧 BuildProjectDoc 成功后直写 themes 行，
+// 用户主题闭环到「可晋升」）。真实现 = theme.Store.SetProjectDoc 直通适配。
+// best-effort 调用点：失败只 log.Warn + 失败事件，不影响任务终态。
+type ThemeDocSink interface {
+	SetProjectDoc(ctx context.Context, themeID string, doc []byte) error
+}

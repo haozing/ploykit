@@ -7,6 +7,7 @@ package main
 // probing, no repo-specific file list).
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -42,6 +43,7 @@ import (
 	"myproduct/cmd/internal/worksindex"
 	"myproduct/internal/sticker"
 	"myproduct/internal/task"
+	"myproduct/internal/theme"
 	"myproduct/internal/works"
 )
 
@@ -66,15 +68,31 @@ var productOnlyRoutes = map[string]bool{
 	"GET /api/v1/templates":                         true,
 	"GET /editor":                                   true, // P1-10 CSR 壳页深链豁免（挂 renderx 之前）
 	// works 用户作品域（docs/12 §5.3，迁移 1014）：
-	"GET /api/v1/gallery":                          true, // 公开面（无会话）
-	"GET /api/v1/works/{id}":                       true, // 可选会话面（public 游客可读）
-	"GET /api/v1/works/{id}/project_doc.json":      true, // 可选会话面（编辑器裸 fetch 加载端点）
-	"POST /api/v1/works":                           true, // 登录 + workspace 面（public 请求强制 in_review）
-	"PATCH /api/v1/works/{id}":                     true, // 仅作者工作区
-	"POST /api/v1/works/{id}/remix":                true, // 登录 + workspace 面（幂等限频）
-	"PUT /api/v1/works/{id}/like":                  true, // 幂等收藏
-	"DELETE /api/v1/works/{id}/like":               true, // 幂等取消收藏
-	"POST /api/v1/works/{id}/reports":              true, // 公开举报面（限频 1/min/IP）
+	"GET /api/v1/gallery":                     true, // 公开面（无会话）
+	"GET /api/v1/works/{id}":                  true, // 可选会话面（public 游客可读）
+	"GET /api/v1/works/{id}/project_doc.json": true, // 可选会话面（编辑器裸 fetch 加载端点）
+	"POST /api/v1/works":                      true, // 登录 + workspace 面（public 请求强制 in_review）
+	"PATCH /api/v1/works/{id}":                true, // 仅作者工作区
+	"POST /api/v1/works/{id}/remix":           true, // 登录 + workspace 面（幂等限频）
+	"PUT /api/v1/works/{id}/like":             true, // 幂等收藏
+	"DELETE /api/v1/works/{id}/like":          true, // 幂等取消收藏
+	"POST /api/v1/works/{id}/reports":         true, // 公开举报面（限频 1/min/IP）
+	// 用户自定义主题域（迁移 1016，全端点登录 + workspace 面，docs/template-themes-art-prompt-2026-11-09.md §5.6）。
+	"POST /api/v1/themes":        true,
+	"GET /api/v1/themes":         true,
+	"GET /api/v1/themes/{id}":    true,
+	"DELETE /api/v1/themes/{id}": true,
+	// 模板真源迁 DB（2026-11-10，契约 internal/theme/model.go）：公开模板面
+	// 由 theme.Mount 提供（原 sticker 域的 GET /api/v1/templates 处理器拆除，
+	// 端点本身不变，见上）；详情与 project_doc 两条为新面。
+	"GET /api/v1/templates/{id}":             true,
+	"GET /api/v1/templates/{id}/project_doc": true,
+	// 审核面（Phase 2，契约 internal/theme/model.go「Phase 2/3 契约增补」）：
+	// 登录 + PlatformAdminGuard 平台管理员身份门的跨工作区管理面（不挂 wsMW），由 theme.Mount
+	// 追加登记。
+	"GET /api/v1/admin/themes":               true,
+	"GET /api/v1/admin/themes/{id}":          true,
+	"POST /api/v1/admin/themes/{id}/promote": true,
 }
 
 // passthrough mirrors main.go's identity/schedule middleware shape for Mounts
@@ -152,6 +170,10 @@ func mountProductionRoutes(mux *webx.Mux) {
 	// (Mount only builds handler closures; Templates nil-degrades to an empty
 	// list, the job queue is lazily created).
 	sticker.Mount(mux, &sticker.Deps{}, passthrough)
+
+	// theme domain (迁移 1016): zero-value Deps is registration-safe the same
+	// way (handlers are closures; validation runs before any Pool dereference).
+	theme.Mount(mux, &theme.Deps{}, passthrough)
 
 	// works domain (docs/12 §5.3): zero-value Deps is registration-safe the
 	// same way (handlers are closures; the rate limiter is lazily created in
@@ -321,7 +343,7 @@ func TestStaticDataRoutesContract(t *testing.T) {
 	renderx.ResetForTest()
 	t.Cleanup(renderx.ResetForTest)
 
-	tplReg := sticker.NewTemplateRegistry(t.TempDir(), slog.Default())
+	tplReg := emptyTemplateSource{}
 	worksReg := worksindex.NewFS(fstest.MapFS{
 		"index.json": {Data: []byte(`{"works":[{"slug":"demo","title":"Demo","author":"a","tags":[],"remixCount":0,"cover":"/c.webp"}]}`)},
 		// 详情条目：Get 要求 projectDocUrl 非空（remix CTA 契约）。
@@ -362,3 +384,17 @@ func TestStaticDataRoutesContract(t *testing.T) {
 	require.ErrorIs(t, err, renderx.ErrPageNotFound,
 		"未知 slug 必须走 renderx.ErrPageNotFound（诚实 404）")
 }
+
+// emptyTemplateSource 是路由契约测试用的空模板源：模板真源迁 DB 后
+// （sticker.NewTemplateRegistry 已删），生产面是 main.go 装配的 theme.Registry
+// 适配器；本契约只钉 loader 注册形状与返回键（templates 为空数组是合法态），
+// 内容语义归 internal/theme 自己的测试。
+type emptyTemplateSource struct{}
+
+func (emptyTemplateSource) Get(string) (sticker.Template, bool) {
+	return sticker.Template{}, false
+}
+
+func (emptyTemplateSource) List() []sticker.Template { return nil }
+
+func (emptyTemplateSource) ProjectDocRaw(string) (json.RawMessage, bool) { return nil, false }

@@ -37,22 +37,35 @@ backend:
 frontend:
 	cd web && npx vite --port 5173
 
-# 模板资产同步：assets/templates/<id>/（Go 注册表数据源）→ web/public/templates/<id>/
-# （浏览器静态伺服源）。只同步已上架模板（status=draft 跳过），白名单文件集，
-# 内容相同（sha256）不重拷。build 已内嵌本步骤，此 target 供手动补拷/预检。
+# 模板 blob 资产同步：assets/templates/<id>/（盘上 blob 真源）→ web/public/templates/<id>/
+# （静态伺服缓存）。模板结构 JSON 不再伺服（真源在 themes 表，运行时走
+# /api/v1/templates*，见 docs/adr-themes-db-2026-11-10.md）。只同步已上架模板
+# （status=draft 跳过），白名单 blob 集，内容相同（sha256）不重拷。
+# build 已内嵌本步骤，此 target 供手动补拷/预检。
 sync-templates:
 	node tools/sync-templates.mjs
 
 build:
-	# 模板资产同步须在 vite build 之前：vite 会把 web/public 整体打进 dist，
+	# 模板 blob 资产同步须在 vite build 之前：vite 会把 web/public 整体打进 dist，
 	# 先同步防漏拷（draft 模板自动跳过，详见 tools/sync-templates.mjs 头注释）。
 	node tools/sync-templates.mjs
 	cd web && npm run build
+	# Phase 3 导出链（docs/adr-themes-db-2026-11-10.md）：prerender 前把 themes
+	# 表已发布行导出为 JSON 快照（data/theme-export/<id>/{template,project.template}.json），
+	# 幂等覆盖。需 DB：与下方 warm 同一依赖（make db-up 且迁移已应用）。
+	DATABASE_URL=$${DATABASE_URL:-postgres://pk:pk@localhost:5439/pk?sslmode=disable} \
+	go run ./cmd/themeexport -out data/theme-export
 	# P1-8：prerender 必须拿到 og:* 绝对化基址（缺失即 exit 1 硬失败）；
 	# 本地构建回落 http://localhost:8080，发布构建请显式传真实站点 origin。
 	# warm 清单（docs/12 落地轮）：'/' 与 '/gallery'、'/gallery/:id' 有 Loader
 	# （首页精选区/gallery 数据源）——不在 warm 里会被静默跳过构建期预渲染
 	# （renderx：有 Loader 未 warm = 首访运行期渲染）。
+	# 2026-11-10 模板域 DB 化（docs/adr-themes-db-2026-11-10.md）：warm 页面
+	# （/templates、/templates/:id、/gallery* 等 Loader）现在读 themes 表——
+	# 模板 JSON 不再来自文件注册表。构建期模板数据由 cmd/render 多根查找供给
+	# （data/theme-export 快照优先、assets/templates 种子回退，见上一步
+	# themeexport）。本地构建需先 make db-up 且迁移已应用，否则快照导出与
+	# warm prerender 以空数据降级（模板页预渲染产物为空壳）。
 	PUBLIC_BASE_URL=$${PUBLIC_BASE_URL:-http://localhost:8080} \
 	go run ./cmd/render prerender --warm=/,/templates,/templates/:id,/gallery,/gallery/:id
 	node tools/precompress.mjs web/dist

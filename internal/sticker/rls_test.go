@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -85,15 +86,16 @@ func newRLSRolePool(t *testing.T, admin *pgxpool.Pool) *pgxpool.Pool {
 // rlsDeps 用探针角色连接池装配一份 Deps（worker 身份可指定）。
 func rlsDeps(e *stickerEnv, rpool *pgxpool.Pool, workerID string) *Deps {
 	return &Deps{
-		Pool:      rpool,
-		Quota:     quota.NewService(rpool),
-		Hub:       e.hub,
-		Store:     e.store,
-		Templates: testRegistry(),
-		Gen:       &fakeGen{},
-		Cutter:    &fakeCut{},
-		Docs:      FakeProjectDocBuilder{},
-		WorkerID:  workerID,
+		Pool:         rpool,
+		Quota:        quota.NewService(rpool),
+		Hub:          e.hub,
+		Store:        e.store,
+		Templates:    testRegistry(),
+		TemplatesDir: filepath.Join("testdata", "templates"),
+		Gen:          &fakeGen{},
+		Cutter:       &fakeCut{},
+		Docs:         FakeProjectDocBuilder{},
+		WorkerID:     workerID,
 	}
 }
 

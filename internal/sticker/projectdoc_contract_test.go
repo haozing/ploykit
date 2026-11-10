@@ -116,12 +116,15 @@ func TestProjectDocRealBuildPassesNormalizeContract(t *testing.T) {
 	// （assets/templates/room_shell_B 的 projectDocBase）→ 按 project.ts
 	// normalizeProject 规则可过（P1-6 修正点：ProjectDocBuilder 的第二输入是
 	// projectDocBase，不是 template.json）。
-	r := NewTemplateRegistry("../../assets/templates", nil)
-	base, ok := r.ProjectDocBaseRaw("room_shell_B")
+	r := newFileSource("../../assets/templates")
+	base, ok := r.ProjectDocRaw("room_shell_B")
 	require.True(t, ok, "真模板 room_shell_B 应有 projectDocBase 文件")
 	assert.Contains(t, string(base), `"pInnerTop"`, "projectDocBase 应是壳图+七点几何形状")
 	_, ok = r.Get("room_shell_A")
-	assert.False(t, ok, "真模板 room_shell_A（draft）不注册（P1-7）")
+	assert.True(t, ok, "真模板 room_shell_A 已补齐七点并上架（published），应注册")
+	draftSkip := testRegistry()
+	_, ok = draftSkip.Get("draft_room")
+	assert.False(t, ok, "draft 模板不注册（P1-7，fixture 口径）")
 
 	out := runEngineForDoc(t)
 	doc, err := pipeline.ProjectDocService{}.BuildProjectDoc(out.Manifest, base)
@@ -172,7 +175,7 @@ func TestFakeProjectDocPassesNormalizeContract(t *testing.T) {
 func runEngineForDocSheets(t *testing.T) (RunOutcome, []byte) {
 	t.Helper()
 	in := sheetTestInput(t)
-	base, ok := testRegistry().ProjectDocBaseRaw(in.Template.ID)
+	base, ok := testRegistry().ProjectDocRaw(in.Template.ID)
 	require.True(t, ok, "sheet_room fixture 应有 projectDocBase")
 	out, _ := runEngine(t, &fakeGen{}, &fakeCut{}, in)
 	require.NotNil(t, out.Manifest)

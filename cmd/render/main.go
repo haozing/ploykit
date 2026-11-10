@@ -162,11 +162,19 @@ func main() {
 
 	// 贴纸模板页（docs/09 §4.1）：prerender CLI 维护独立注册表，Paths/Loader
 	// 必须与 cmd/app/renderx.go 同步注册（漂移由下方 Reconcile 把关）。
-	tplDir := os.Getenv("STICKER_TEMPLATES_DIR")
-	if tplDir == "" {
-		tplDir = "assets/templates"
+	// 构建期多根查找（Phase 3 导出链，docs/adr-themes-db-2026-11-10.md）：
+	// data/theme-export 快照优先（make build 在本步骤前经 cmd/themeexport 从
+	// themes 表导出，与运行期 DB 数据同源），assets/templates 种子回退（快照
+	// 缺该主题时兜底）；快照目录不存在 = 合法（该根静默跳过）。
+	assetsDir := os.Getenv("STICKER_TEMPLATES_DIR")
+	if assetsDir == "" {
+		assetsDir = "assets/templates"
 	}
-	tplReg := sticker.NewTemplateRegistry(tplDir, log)
+	snapshotDir := os.Getenv("THEME_EXPORT_DIR")
+	if snapshotDir == "" {
+		snapshotDir = filepath.Join("data", "theme-export")
+	}
+	tplReg := newDirTemplateSource([]string{snapshotDir, assetsDir}, log)
 	templateDTO := func(t sticker.Template) map[string]any {
 		return map[string]any{"id": t.ID, "name": t.Name, "previewUrl": t.PreviewURL, "faces": t.Faces}
 	}
@@ -259,8 +267,8 @@ func main() {
 		// og:locale=en_US、JSON-LD inLanguage=en），html lang 声明必须一致。
 		// 中文模板落地页（TemplateLandingPage）是次面；per-route lang 需框架
 		// 能力（renderx Lang 是全局参数），勿在产品里绕过。
-		Lang:       "en",
-		Registry:   reg,
+		Lang:     "en",
+		Registry: reg,
 	})
 	if err != nil {
 		log.Error("预渲染失败（G5：构建失败即发布失败）", "err", err)

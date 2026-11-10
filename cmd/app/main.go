@@ -118,6 +118,7 @@ import (
 	"myproduct/internal/providers/llm"
 	"myproduct/internal/sticker"
 	"myproduct/internal/task"
+	"myproduct/internal/theme"
 	"myproduct/internal/works"
 )
 
@@ -575,16 +576,24 @@ func main() {
 	// 云端项目保存域（2026-11-08 产品目标）：读本人项目 / 保存与删除——
 	// 全端点私有面，读与写同权重门。
 	authzCatalog.Register(projects.PermProjectsRead, projects.PermProjectsWrite)
+	// 用户自定义主题域（迁移 1016）：创建主题（LLM 分析，消耗配额）/ 查询与删除。
+	// 审核面不走 authz 角色：个人工作区 Owner ≠ 全局运营权（按角色授予即提权
+	// ——theme.Mount 的 admin 端点挂 adminhttp.PlatformAdminGuard 身份级门，
+	// 与 UI RequirePlatformAdmin 同源；2026-11-10 Phase 2 e2e 修正）。
+	authzCatalog.Register(theme.PermThemesRead, theme.PermThemesCreate)
 	roles := authz.DefaultRoles().Clone()
 	roles.Grant(authz.RoleOwner, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage",
 		sticker.PermGenerationsRead, sticker.PermGenerationsCreate, works.PermWorksWrite,
-		projects.PermProjectsRead, projects.PermProjectsWrite)
+		projects.PermProjectsRead, projects.PermProjectsWrite,
+		theme.PermThemesRead, theme.PermThemesCreate)
 	roles.Grant(authz.RoleAdmin, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage",
 		sticker.PermGenerationsRead, sticker.PermGenerationsCreate, works.PermWorksWrite,
-		projects.PermProjectsRead, projects.PermProjectsWrite)
+		projects.PermProjectsRead, projects.PermProjectsWrite,
+		theme.PermThemesRead, theme.PermThemesCreate)
 	roles.Grant(authz.RoleMember, "tasks:read", "tasks:write",
 		sticker.PermGenerationsRead, sticker.PermGenerationsCreate, works.PermWorksWrite,
-		projects.PermProjectsRead, projects.PermProjectsWrite)
+		projects.PermProjectsRead, projects.PermProjectsWrite,
+		theme.PermThemesRead, theme.PermThemesCreate)
 	authorizer := authz.New(authzCatalog, roles, authz.WithProvider(authzpg.New(pool)))
 
 	workspaces := workspaceapp.NewWorkspaceService(wsRepo, authorizer, mailer, auditor, workspaceapp.WorkspaceConfig{MaxPerUser: 5}, now)
@@ -686,6 +695,10 @@ func main() {
 				{Key: "tasks_monthly", Amount: 5},
 				// 贴纸生成配额（§5.7）：dev 租户每月 5 次；正式套餐限额走 plan.limits。
 				{Key: sticker.QuotaKeyGenerations, Amount: 5},
+				// 用户自定义主题配额（迁移 1016）不走 provisioning Credit：建档期
+				// grant 只覆盖建档当月，存量工作区（含 dev 租户）拿不到 → Reserve
+				// 恒 402。改由 create 路径按月惰性授予（internal/theme/routes.go
+				// lazyGrant），额度同 generations 的 5 次/月（DefaultMonthlyThemeQuota）。
 			},
 			Log: log,
 		}),
@@ -1279,10 +1292,23 @@ func main() {
 		}
 	}
 
+	// 模板真源（2026-11-10 架构重构，契约 internal/theme/model.go）：JSON 真源
+	// 迁 DB（themes 表）。启动期把 assets/templates 种子幂等导入（ON CONFLICT
+	// DO NOTHING——DB 即真源，重启不改写已存在行；要重种子手动删行），种子失败
+	// 只告警不阻断启动（DB 空表 = 空模板面，与旧「目录缺失返回空列表」同口径）。
+	templatesDir := env("STICKER_TEMPLATES_DIR", "assets/templates")
+	themeStore := theme.NewStore(pool)
+	if err := theme.SeedBuiltinFromDir(ctx, themeStore, templatesDir, log); err != nil {
+		log.Warn("theme: builtin seed failed; templates may be empty until reseed",
+			"dir", templatesDir, "err", err)
+	}
+	themeRegistry := theme.NewRegistry(themeStore)
+	tplSrc := newThemeTemplateSource(themeRegistry)
+
 	// 风格化流水线（docs/10 v2）：LLM（DeepSeek 文本/视觉）+ 风格壳/样本生图 +
 	// 风格卡注册表。LLM/StyleGen 任一未就绪 → 相关阶段自动跳过（nil = 默认
 	// 路径：经典模板风格 + 静态清单，行为与 v2 之前完全一致）。
-	styleCards := sticker.NewStyleCards(env("STICKER_TEMPLATES_DIR", "assets/templates"), log)
+	styleCards := sticker.NewStyleCards(templatesDir, log)
 	var llmClient sticker.ChatJSONClient
 	if llmC, lerr := llm.NewFromEnv(); lerr != nil {
 		log.Warn("DEEPSEEK_API_KEY 未配置：动态规划/识图命名停用（风格化阶段退化）", "err", lerr.Error())
@@ -1297,21 +1323,28 @@ func main() {
 		styleGen = pipeline.StyleService{Client: styleC, WorkDir: workDir}
 	}
 	stkDeps := &sticker.Deps{
-		Pool:       pool,
-		Authz:      authorizer,
-		Quota:      quotaSvc,
-		Hub:        hub,
-		Store:      uploadsStore,
-		Templates:  sticker.NewTemplateRegistry(env("STICKER_TEMPLATES_DIR", "assets/templates"), log),
-		Gen:        stkGen,
-		Cutter:     stkCutter,
-		Docs:       stkDocs,
-		StyleGen:   styleGen,
-		LLM:        llmClient,
-		StyleCards: styleCards,
-		Log:        log,
-		WorkerID:   workerID,
-		ClaimLease: claimLease,
+		Pool:         pool,
+		Authz:        authorizer,
+		Quota:        quotaSvc,
+		Hub:          hub,
+		Store:        uploadsStore,
+		Templates:    tplSrc,
+		TemplatesDir: templatesDir, // 二进制资产（参考图/壳图）仍在磁盘 id 键控目录
+		// Phase 2 主题绑定（2026-11-10，契约 internal/theme/model.go）：create
+		// 的 themeId 校验与 worker 的 ProjectDoc 回写共用同一 themeStore——
+		// create 非空 themeId 经 guard 校验（本工作区 source=user），管线
+		// BuildProjectDoc 成功后经 sink 直写 themes 行（review → 可晋升）。
+		ThemeGuard:   newThemeGuard(themeStore),
+		ThemeDocSink: newThemeDocSink(themeStore),
+		Gen:          stkGen,
+		Cutter:       stkCutter,
+		Docs:         stkDocs,
+		StyleGen:     styleGen,
+		LLM:          llmClient,
+		StyleCards:   styleCards,
+		Log:          log,
+		WorkerID:     workerID,
+		ClaimLease:   claimLease,
 	}
 
 	// P1-1：/uploads/gen/ 前缀挂会话 + workspace 拥有校验——贴纸/manifest/
@@ -1322,6 +1355,21 @@ func main() {
 	sticker.Mount(mux, stkDeps, wsMW)
 	// 决策 D6：生成任务用 workers 常驻 goroutine 池自管，**不进 River 队列**。
 	wk.Add(stkDeps.Worker())
+
+	// ===== 主题域（2026-11-10 统一模板域，契约 internal/theme/model.go）=====
+	// Store/Registry 在上方贴纸装配段建好（种子 → Registry → sticker 适配器）；
+	// 这里挂 HTTP 面：公开模板面（GET /api/v1/templates*，自本日起由 theme 域
+	// 提供，sticker 域旧处理器已拆）+ 工作区主题面（分析→建行→增删查）。
+	// LLM 复用贴纸域的 DeepSeek 客户端（nil = 词表兜底，创建仍可用，不 500）。
+	themeDeps := &theme.Deps{
+		Authz:    authorizer,
+		Store:    themeStore,
+		Registry: themeRegistry,
+		Quota:    quotaSvc,
+		LLM:      llmClient,
+		Log:      log,
+	}
+	theme.Mount(mux, themeDeps, wsMW)
 
 	// ===== 用户作品域（docs/12 §5.2 表结构 / §5.3 端点，迁移 1014）=====
 	// 产物与 gen/ 共用 uploadsStore（works/{id}/ key 布局）；域内公开面
@@ -1435,7 +1483,9 @@ func main() {
 	// surface by bot class × serving tier × status class. No PII, no per-request
 	// storage — the tier comes from renderx's X-Renderx-Tier response header.
 	trafficMW := mnt.Traffic(metrics.TrafficConfig{Header: renderx.HeaderTier})
-	renderH, engPool, renderOK, err := renderxHandler(ctx, mux, pool, env("RENDERX_CACHE_DIR", "renderx-cache"), trafficMW)
+	// renderx 数据源：/templates* loader 与首页精选区走同一份模板真源
+	//（theme Registry 适配器，上方装配），输出 DTO 形状不变（前端零感知）。
+	renderH, engPool, renderOK, err := renderxHandler(ctx, mux, pool, env("RENDERX_CACHE_DIR", "renderx-cache"), tplSrc, trafficMW)
 	if err != nil {
 		log.Error("renderx init", "err", err)
 		os.Exit(1)
@@ -1571,6 +1621,10 @@ func main() {
 	chainInner := webx.Timeouts(5*time.Second, map[string]time.Duration{
 		"/ws":  0,
 		"/mcp": 0,
+		// 用户自定义主题创建 = 同步 DeepSeek 30 件规划（20-60s 量级，1+2 次重试
+		// 最坏 3 倍），5s 默认必掐断；GET/DELETE 同前缀放宽无副作用（毫秒级完成，
+		// 上限只框最坏情形）。见 middleware 注释：middle tier 走 overrides 表。
+		"/api/v1/themes": 90 * time.Second,
 	})(
 		webx.CORS([]string{frontendOrigin}, true)(
 			csrfMW(

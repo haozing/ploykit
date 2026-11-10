@@ -16,6 +16,7 @@ import {
 } from '@ploykit/ui';
 import { RequirePlatformAdmin, userPanelItems } from './shell';
 import { NavVisibilityCard } from './pages/admin/NavVisibilityCard';
+import { ThemeReviewPage } from './pages/admin/ThemeReviewPage';
 
 /**
  * 平台管理控制台：一个 chunk，只有平台管理员会下载。
@@ -94,4 +95,10 @@ export function AdminSettings() {
       <AdminComplianceCard />
     </AdminSettingsPage>,
   );
+}
+
+export function AdminThemes() {
+  // 自定义主题审核面（internal/theme Phase 2/3 契约）：纯产品页，不镶框架卡，
+  // adminPage() 双门（RequirePlatformAdmin + AdminShell）照旧。
+  return adminPage(<ThemeReviewPage />);
 }
