@@ -111,8 +111,7 @@
   overscroll-behavior: contain; /* 触屏 P0：画布区滚动链隔离——拖拽画布不带走整页 */
 }
 .ls-editor #stage canvas {
-  display: block; cursor: pointer; border-radius: 20px; outline: 2px solid var(--line); outline-offset: -2px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .07);
+  display: block; cursor: pointer; /* 用户反馈 2026-11-10：外框/投影/圆角全去，画布与页面齐平 */
   /* 触屏 P0（配合事件层 pointer 手势）：canvas 上禁掉浏览器默认触摸行为——
    * 拖拽/双指缩放不被页面前进后退、长按呼出系统菜单（iOS callout）接管。
    * 不动 viewport meta（保留整页双指缩放的可访问性），只在画布局部声明。 */

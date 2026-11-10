@@ -62,7 +62,6 @@ const EDITOR_HOST_HTML = `
 <div id="main">
   <div id="panel">
     <div id="asset-grid"></div>
-    <h3>✨ 摆放</h3>
     <div class="io-row">
       <button class="panel-action" id="btn-layer-top">📌 置顶</button>
       <button class="panel-action" id="btn-layer-bottom">📉 置底</button>
