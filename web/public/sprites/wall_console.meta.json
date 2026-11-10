@@ -1,9 +1,0 @@
-{
-  "assetId": "asset_wall_console",
-  "mountType": "wall",
-  "pxW": 832,
-  "pxH": 1248,
-  "source": "generated",
-  "prompt": "Create a single isometric 2.5D game asset: a long low wall console table in the style of a slim Chinese altar table, one wide horizontal wooden tabletop slab spanning the full width at the top with its top surface clearly visible, two short square legs near the left and right ends directly under the tabletop, the table stands at waist height and is three times wider than it is tall, one shallow drawer line on the front edge under the tabletop, low-saturation warm wood material with flat soft shading matching the reference style, light from upper left, clean crisp edges, game UI sprite texture quality, single object centered, no background, no shadow, no text",
-  "cuts": "direct-alpha"
-}

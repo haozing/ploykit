@@ -1,9 +1,0 @@
-{
-  "assetId": "asset_chair",
-  "mountType": "floor",
-  "pxW": 1024,
-  "pxH": 1024,
-  "source": "generated",
-  "prompt": "Create a single isometric 2.5D game asset: a dining chair with a backrest, same isometric camera angle and same flat shading style as the reference stool image, visible top surface, low-saturation warm wood frame with a plain wooden or soft fabric seat, light from upper left, clean crisp edges, game UI sprite texture quality, single object centered, no background, no shadow, no text",
-  "cuts": "direct-alpha"
-}

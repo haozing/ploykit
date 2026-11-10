@@ -23,3 +23,5 @@ web/ck*.txt
 web/cookies.txt
 .vite/
 .zcode/
+tmp/
+web/public/templates/
