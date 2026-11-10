@@ -1,0 +1,94 @@
+{
+  "id": "room_shell_dino",
+  "name": "Dino Kids Room Sticker Scene",
+  "status": "published",
+  "previewUrl": "/templates/room_shell_dino/shell.png",
+  "projectDocBase": "/templates/room_shell_dino/project.template.json",
+  "faces": {
+    "left": { "slots": 18 },
+    "right": { "slots": 18 },
+    "floor": { "slots": 18 }
+  },
+  "sheets": [
+    {
+      "id": "wall_left_furniture",
+      "label": "A面靠立家具",
+      "class": "billboard",
+      "orientation": "wall_left",
+      "count": 6,
+      "refs": ["refs/cabinet_wall_left.png", "refs/style_interior.jpg"],
+      "items": [
+        "wooden bed with dinosaur footprint quilt",
+        "low bookshelf filled with dinosaur picture books",
+        "tall wardrobe with painted fern leaves",
+        "rounded egg chair in sage green fabric",
+        "wooden toy chest with a brontosaurus cutout",
+        "wooden bench with a plush dinosaur cushion"
+      ]
+    },
+    {
+      "id": "wall_right_furniture",
+      "label": "B面靠立家具",
+      "class": "billboard",
+      "orientation": "wall_right",
+      "count": 6,
+      "refs": ["refs/desk_wall_right.png", "refs/style_interior.jpg"],
+      "items": [
+        "wooden writing desk with a dinosaur drawing",
+        "low cupboard with sage green doors",
+        "small nightstand with an egg-shaped knob",
+        "wooden chair with a plush stegosaurus cushion",
+        "open toy shelf with wooden dinosaur figures",
+        "wooden stool with carved dino feet"
+      ]
+    },
+    {
+      "id": "wall_decor",
+      "label": "A面墙上装饰",
+      "class": "wall_decor",
+      "orientation": "wall_left",
+      "count": 6,
+      "refs": ["refs/frame_wall_left.png", "refs/style_interior.jpg"],
+      "items": [
+        "framed painting of friendly dinosaurs",
+        "round wall clock with a green dino face",
+        "hanging pterodactyl mobile with felt wings",
+        "wall decal trail of green dinosaur footprints",
+        "small wall shelf with three dino eggs",
+        "arched window with a green fern hills view in a warm wood frame"
+      ]
+    },
+    {
+      "id": "free_standing",
+      "label": "屋中立式小件",
+      "class": "billboard",
+      "orientation": "center",
+      "count": 6,
+      "refs": ["refs/style_interior.jpg"],
+      "items": [
+        "chubby plush brontosaurus with a smiling face",
+        "hatching dinosaur egg lamp with a baby dino",
+        "small volcano lava lamp with orange bubbles",
+        "potted fern plant in a terracotta pot",
+        "woven basket with wooden dinosaur toys",
+        "stack of dinosaur picture books"
+      ]
+    },
+    {
+      "id": "rug_floor",
+      "label": "地面毯类",
+      "class": "rug_floor",
+      "orientation": "flat_top",
+      "count": 6,
+      "refs": ["refs/style_interior.jpg"],
+      "items": [
+        "round woven rug with a dinosaur footprint border",
+        "giant footprint shaped rug in moss green",
+        "round plush shag rug in sage green",
+        "play mat with a prehistoric jungle and volcano print",
+        "oval rug with a fern leaf pattern",
+        "checkered rug in sage and sand tones"
+      ]
+    }
+  ]
+}

@@ -1,14 +1,95 @@
 {
+  "_note": "第五套主题模板：水彩阳光小屋/花园布景（ThemePack 非 storybook 画风首例）。sheets.refs 全部只挂主题风格参考（本壳 ref1024）——A 无白膜角度裁切可继承，bg-only refs 是 nativity sheet4/5 实证过的合法形态；水彩风贴纸 prompt 尾巴不含厚墨线（style_phrase 参数化活案例，见 docs/template-themes §2 裁决 1）。七点为本壳绘制地标精测值（tmp/measure_shells2.py + tmp/derive_room_shell_A.py），crop=不透明 bbox 自动推导。",
   "id": "room_shell_A",
-  "name": "小屋 A",
-  "status": "draft",
-  "missing": ["sevenPoints"],
+  "name": "Garden Cottage Sticker Scene",
+  "status": "published",
   "previewUrl": "/templates/room_shell_A/shell.png",
-  "projectDocBase": null,
-  "geometry": null,
+  "projectDocBase": "/templates/room_shell_A/project.template.json",
   "faces": {
     "left": { "slots": 18 },
     "right": { "slots": 18 },
     "floor": { "slots": 18 }
-  }
+  },
+  "sheets": [
+    {
+      "id": "wall_left_furniture",
+      "label": "A面靠立家具",
+      "class": "billboard",
+      "orientation": "wall_left",
+      "count": 6,
+      "refs": ["refs/style_shell_ref1024.jpg"],
+      "items": [
+        "tall light oak plant shelf with three tiers of potted flowers",
+        "wooden potting bench with a lower shelf and tool hooks",
+        "cottage wardrobe with latticed door panels",
+        "garden dresser with two drawers and flower knobs",
+        "wooden ladder shelf with trailing ivy",
+        "pine window bench with a woven seat cushion"
+      ]
+    },
+    {
+      "id": "wall_right_furniture",
+      "label": "B面靠立家具",
+      "class": "billboard",
+      "orientation": "wall_right",
+      "count": 6,
+      "refs": ["refs/style_shell_ref1024.jpg"],
+      "items": [
+        "white painted writing desk with a drawer and a flower vase",
+        "low cupboard with latticed doors",
+        "wooden chair with a flower-carved backrest",
+        "small round side table with turned legs",
+        "garden tool rack with a hanging trowel and hand fork",
+        "woven basket cabinet with two sliding doors"
+      ]
+    },
+    {
+      "id": "wall_decor",
+      "label": "A面墙上装饰",
+      "class": "wall_decor",
+      "orientation": "wall_left",
+      "count": 6,
+      "refs": ["refs/style_shell_ref1024.jpg"],
+      "items": [
+        "round boxwood wreath with a gingham ribbon bow",
+        "hanging garland of pink roses and daisies",
+        "framed botanical print of pressed flowers",
+        "hanging terracotta wall planter with trailing ivy",
+        "small round wall mirror with a twig frame",
+        "wooden wall peg rail with carved flower finials"
+      ]
+    },
+    {
+      "id": "free_standing",
+      "label": "屋中立式小件",
+      "class": "billboard",
+      "orientation": "center",
+      "count": 6,
+      "refs": ["refs/style_shell_ref1024.jpg"],
+      "items": [
+        "woven wicker picnic basket with a folded checkered blanket",
+        "striped garden parasol with a wooden pole and scalloped edge",
+        "wooden picnic table with attached benches",
+        "copper watering can with a long spout",
+        "wooden wheelbarrow filled with daisies",
+        "large terracotta pot with a small lemon tree"
+      ]
+    },
+    {
+      "id": "rug_floor",
+      "label": "地面毯类",
+      "class": "rug_floor",
+      "orientation": "flat_top",
+      "count": 6,
+      "refs": ["refs/style_shell_ref1024.jpg"],
+      "items": [
+        "round lawn-green rug with scattered white daisies",
+        "flower meadow rug with poppies and cornflowers",
+        "checkered picnic blanket in red and cream",
+        "round jute braided rug in natural tan",
+        "stepping stone path mat with rounded pebble shapes",
+        "striped porch rug in sky blue and cream"
+      ]
+    }
+  ]
 }

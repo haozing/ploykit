@@ -1,0 +1,240 @@
+{
+  "background": {
+    "src": "/templates/room_shell_gingerbread/shell.png",
+    "x": 0,
+    "y": 0,
+    "w": 1280,
+    "h": 720,
+    "crop": [
+      51.7,
+      0,
+      1046.2,
+      864
+    ]
+  },
+  "assets": [
+    {
+      "id": "piece-01",
+      "label": "Gingerbread Cupboard",
+      "src": "/templates/room_shell_gingerbread/pack/piece-01.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-02",
+      "label": "Brick Oven",
+      "src": "/templates/room_shell_gingerbread/pack/piece-02.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-03",
+      "label": "Marshmallow Bench",
+      "src": "/templates/room_shell_gingerbread/pack/piece-03.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-04",
+      "label": "Wafer Wardrobe",
+      "src": "/templates/room_shell_gingerbread/pack/piece-04.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-05",
+      "label": "Chocolate Cabinet",
+      "src": "/templates/room_shell_gingerbread/pack/piece-05.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-06",
+      "label": "Gumdrop Stool",
+      "src": "/templates/room_shell_gingerbread/pack/piece-06.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-07",
+      "label": "Candy Jar Cupboard",
+      "src": "/templates/room_shell_gingerbread/pack/piece-07.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-08",
+      "label": "Gingerbread Desk",
+      "src": "/templates/room_shell_gingerbread/pack/piece-08.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-09",
+      "label": "Waffle Nightstand",
+      "src": "/templates/room_shell_gingerbread/pack/piece-09.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-10",
+      "label": "Shortbread Pantry",
+      "src": "/templates/room_shell_gingerbread/pack/piece-10.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-11",
+      "label": "Pretzel Chair",
+      "src": "/templates/room_shell_gingerbread/pack/piece-11.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-12",
+      "label": "Peppermint Table",
+      "src": "/templates/room_shell_gingerbread/pack/piece-12.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-13",
+      "label": "Candy Cane Mirror",
+      "src": "/templates/room_shell_gingerbread/pack/piece-13.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-14",
+      "label": "Gingerbread Plaque",
+      "src": "/templates/room_shell_gingerbread/pack/piece-14.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-15",
+      "label": "Peppermint Clock",
+      "src": "/templates/room_shell_gingerbread/pack/piece-15.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-16",
+      "label": "Gingerbread Window",
+      "src": "/templates/room_shell_gingerbread/pack/piece-16.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-17",
+      "label": "Gumdrop Wreath",
+      "src": "/templates/room_shell_gingerbread/pack/piece-17.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-18",
+      "label": "Candy Garland",
+      "src": "/templates/room_shell_gingerbread/pack/piece-18.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-19",
+      "label": "Gingerbread Cookie",
+      "src": "/templates/room_shell_gingerbread/pack/piece-19.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-20",
+      "label": "Candy Cane Teapot",
+      "src": "/templates/room_shell_gingerbread/pack/piece-20.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-21",
+      "label": "Hot Cocoa Pot",
+      "src": "/templates/room_shell_gingerbread/pack/piece-21.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-22",
+      "label": "Peppermint Lollipop",
+      "src": "/templates/room_shell_gingerbread/pack/piece-22.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-23",
+      "label": "Gumdrop Jar",
+      "src": "/templates/room_shell_gingerbread/pack/piece-23.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-24",
+      "label": "Sugar Cookie Stack",
+      "src": "/templates/room_shell_gingerbread/pack/piece-24.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-25",
+      "label": "Licorice Rope Rug",
+      "src": "/templates/room_shell_gingerbread/pack/piece-25.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-26",
+      "label": "Peppermint Rug",
+      "src": "/templates/room_shell_gingerbread/pack/piece-26.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-27",
+      "label": "Chocolate Patchwork Rug",
+      "src": "/templates/room_shell_gingerbread/pack/piece-27.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-28",
+      "label": "Icing Snow Doormat",
+      "src": "/templates/room_shell_gingerbread/pack/piece-28.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-29",
+      "label": "Wafer Checkered Rug",
+      "src": "/templates/room_shell_gingerbread/pack/piece-29.png",
+      "wpx": 200
+    },
+    {
+      "id": "piece-30",
+      "label": "Gumdrop Dot Rug",
+      "src": "/templates/room_shell_gingerbread/pack/piece-30.png",
+      "wpx": 200
+    }
+  ],
+  "scene": {
+    "schemaVersion": 3,
+    "scene": {
+      "id": "sc_tpl_room_shell_gingerbread",
+      "projectionMode": "perspective",
+      "geometry": {
+        "points": {
+          "pInnerTop": {
+            "x": 535.0,
+            "y": -8.6
+          },
+          "pInnerBottom": {
+            "x": 537.2,
+            "y": 238.3
+          },
+          "pOuterLeftTop": {
+            "x": 209.6,
+            "y": 161.0
+          },
+          "pOuterLeftBottom": {
+            "x": 210.7,
+            "y": 475.5
+          },
+          "pOuterRightTop": {
+            "x": 1070.4,
+            "y": 147.0
+          },
+          "pOuterRightBottom": {
+            "x": 1070.4,
+            "y": 445.4
+          },
+          "pNearCenter": {
+            "x": 705.5,
+            "y": 711.6
+          }
+        }
+      },
+      "items": [],
+      "recycleBin": {
+        "entries": []
+      }
+    }
+  }
+}

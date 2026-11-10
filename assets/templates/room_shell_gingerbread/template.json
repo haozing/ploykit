@@ -1,0 +1,94 @@
+{
+  "id": "room_shell_gingerbread",
+  "name": "Gingerbread House Sticker Scene",
+  "status": "published",
+  "previewUrl": "/templates/room_shell_gingerbread/shell.png",
+  "projectDocBase": "/templates/room_shell_gingerbread/project.template.json",
+  "faces": {
+    "left": { "slots": 18 },
+    "right": { "slots": 18 },
+    "floor": { "slots": 18 }
+  },
+  "sheets": [
+    {
+      "id": "wall_left_furniture",
+      "label": "A面靠立家具",
+      "class": "billboard",
+      "orientation": "wall_left",
+      "count": 6,
+      "refs": ["refs/cabinet_wall_left.png", "refs/style_interior.jpg"],
+      "items": [
+        "gingerbread brick oven with white icing mortar lines",
+        "tall gingerbread cupboard with candy cane handles",
+        "gingerbread bench with marshmallow cushion",
+        "wafer cookie wardrobe with piped icing trim",
+        "chocolate bar side cabinet with gumdrop knobs",
+        "round gumdrop stool with sugar dusted top"
+      ]
+    },
+    {
+      "id": "wall_right_furniture",
+      "label": "B面靠立家具",
+      "class": "billboard",
+      "orientation": "wall_right",
+      "count": 6,
+      "refs": ["refs/desk_wall_right.png", "refs/style_interior.jpg"],
+      "items": [
+        "gingerbread writing desk with scalloped icing trim",
+        "low candy jar cupboard with round gumdrop knobs",
+        "waffle cookie nightstand with one drawer",
+        "pretzel rod chair with twisted armrests",
+        "shortbread pantry cupboard with piped icing edges",
+        "peppermint candy side table with candy stick legs"
+      ]
+    },
+    {
+      "id": "wall_decor",
+      "label": "A面墙上装饰",
+      "class": "wall_decor",
+      "orientation": "wall_left",
+      "count": 6,
+      "refs": ["refs/frame_wall_left.png", "refs/style_interior.jpg"],
+      "items": [
+        "candy cane framed oval mirror",
+        "gingerbread man wall plaque with icing bow",
+        "peppermint swirl wall clock",
+        "wreath of gumdrops and holly leaves",
+        "arched gingerbread window with peppermint candy panes and a snowy forest view",
+        "garland of gumdrops and candy dots"
+      ]
+    },
+    {
+      "id": "free_standing",
+      "label": "屋中立式小件",
+      "class": "billboard",
+      "orientation": "center",
+      "count": 6,
+      "refs": ["refs/plant_center.png", "refs/bear_center.png", "refs/style_interior.jpg"],
+      "items": [
+        "gingerbread man cookie with icing buttons and a smile",
+        "teapot with a candy cane handle",
+        "hot cocoa pot with marshmallows",
+        "glass jar filled with gumdrops",
+        "peppermint lollipop in a small pot",
+        "stack of frosted sugar cookies"
+      ]
+    },
+    {
+      "id": "rug_floor",
+      "label": "地面毯类",
+      "class": "rug_floor",
+      "orientation": "flat_top",
+      "count": 6,
+      "refs": ["refs/style_interior.jpg"],
+      "items": [
+        "round peppermint swirl rug",
+        "braided licorice rope rug",
+        "chocolate bar patchwork rug",
+        "icing snow doormat with a piped border",
+        "wafer cookie checkered rug",
+        "round rug with a gumdrop dot pattern"
+      ]
+    }
+  ]
+}
