@@ -93,13 +93,15 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
    * 收在 cute-icons.ts 单一来源（画布四钮共用同一套）。静态骨架里的 emoji
    * 文本在此原位替换（insertAdjacentHTML 前插图标、emoji 留在原位会重复，
    * 故首个文本节点同步清洗）。#btn-library 归 libraryDrawer 域，仅动图标。 */
-  const ACTION_ICONS: ReadonlyArray<readonly [HTMLButtonElement, CuteIconName]> = [
-    [btnLayerTop, 'pin-top'],
-    [btnLayerBottom, 'pin-bottom'],
-    [btnFlip, 'flip'],
-    [btnDelete, 'trash'],
-    [document.getElementById('btn-library') as HTMLButtonElement, 'library'],
-  ];
+  const ACTION_ICONS = ([
+    btnLayerTop ? [btnLayerTop, 'pin-top'] : null,
+    btnLayerBottom ? [btnLayerBottom, 'pin-bottom'] : null,
+    btnFlip ? [btnFlip, 'flip'] : null,
+    btnDelete ? [btnDelete, 'trash'] : null,
+    document.getElementById('btn-library') ? [document.getElementById('btn-library') as HTMLButtonElement, 'library'] : null,
+  ] as ReadonlyArray<readonly [HTMLButtonElement, CuteIconName] | null>).filter(
+    (e): e is readonly [HTMLButtonElement, CuteIconName] => e !== null,
+  );
   for (const [btn, name] of ACTION_ICONS) {
     if (btn === null) continue; // 骨架缺钮（并行改动）防御
     btn.classList.add('has-icon');
@@ -178,10 +180,12 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
   };
   renderAssets(opts.assets);
 
-  btnLayerTop.addEventListener('click', () => cb.onLayerRequest(false));
-  btnLayerBottom.addEventListener('click', () => cb.onLayerRequest(true));
-  btnFlip.addEventListener('click', () => cb.onFlipRequest());
-  btnDelete.addEventListener('click', () => cb.onDelete());
+  // io-row 五钮已从骨架移除（用户反馈 2026-11-10）——判空守卫，缺钮跳过监听
+  //（功能承接：选中态浮动工具条 + 快捷键 F/Delete；场景库走 doc-label 药丸）
+  btnLayerTop?.addEventListener('click', () => cb.onLayerRequest(false));
+  btnLayerBottom?.addEventListener('click', () => cb.onLayerRequest(true));
+  btnFlip?.addEventListener('click', () => cb.onFlipRequest());
+  btnDelete?.addEventListener('click', () => cb.onDelete());
 
   return {
     notify(msg) {

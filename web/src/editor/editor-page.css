@@ -106,7 +106,7 @@
  * 恒 = 设计画布 1280×720 × 等比 scale）。描边用 outline（不占布局），指针
  * 换算原点与 getBoundingClientRect 精确对齐。 */
 .ls-editor #stage {
-  flex: 1; position: relative; min-width: 0; padding: 12px 16px 16px 0;
+  flex: 1; position: relative; min-width: 0; padding: 0; /* 用户反馈 2026-11-10：内边距归零，画布吃满 stage */
   display: grid; place-items: center;
   overscroll-behavior: contain; /* 触屏 P0：画布区滚动链隔离——拖拽画布不带走整页 */
 }
@@ -208,7 +208,7 @@
     order: 1;
     flex: 1;
     min-height: 0;
-    padding: 8px 8px 4px; /* 桌面左贴面板的 0 内边距改四周对称居中 */
+    padding: 0; /* 同上：移动端也归零 */
   }
 
   /* 货架置底：横向货架 + 横滚卡片（3 列 grid 定义在窄屏作废） */

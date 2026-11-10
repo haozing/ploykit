@@ -62,13 +62,9 @@ const EDITOR_HOST_HTML = `
 <div id="main">
   <div id="panel">
     <div id="asset-grid"></div>
-    <div class="io-row">
-      <button class="panel-action" id="btn-layer-top">📌 置顶</button>
-      <button class="panel-action" id="btn-layer-bottom">📉 置底</button>
-      <button class="panel-action" id="btn-flip" title="水平镜像翻转 (F)">⇋ 翻转</button>
-      <button class="panel-action" id="btn-delete" title="删除选中物品 (Delete)">🗑 删除</button>
-      <button class="panel-action" id="btn-library">🗂 我的场景</button>
-    </div>
+    <!-- io-row 五钮已移除（用户反馈 2026-11-10）：置顶/置底/翻转/删除由选中态
+         浮动工具条（overlay-actions）与快捷键（F/Delete）承接，「我的场景」由
+         状态栏场景名药丸（doc-label 点击）承接——panel.ts 各钮已判空守卫。 -->
   </div>
   <div id="stage">
     <canvas id="cv"></canvas>
