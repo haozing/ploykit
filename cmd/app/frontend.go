@@ -65,7 +65,11 @@ func frontendHandler() http.Handler {
 		cached = webx.AssetCache(cached)
 	}
 	fileServer := cached
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// HTMLNoCache: 壳文档（含 FileServer 直出的 HTML）一律可重验证。发版
+	// 轮换 hashed chunk 后，被启发式缓存的旧壳引用已删除的资产，首次动态
+	// import 直接死掉。包在这一层，mux 直挂、renderx SPA 委托、csrShell
+	// 三类挂载点共享同一份策略。
+	return webx.HTMLNoCache(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
 		if strings.HasPrefix(p, "/api") || strings.HasPrefix(p, "/auth") ||
 			strings.HasPrefix(p, "/webhook") || p == "/healthz" {
@@ -86,5 +90,5 @@ func frontendHandler() http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		data, _ := fs.ReadFile(sub, "index.html")
 		w.Write(data)
-	})
+	}))
 }

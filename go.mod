@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/google/uuid v1.6.0
-	github.com/haozing/ploykit v0.24.1
+	github.com/haozing/ploykit v0.25.1
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/riverqueue/river v0.49.0
@@ -88,5 +88,5 @@ require (
 )
 
 // 【2026-11-08 迁移为独立产品仓库（shuijing 同款模式）】：框架走正式版本依赖
-// （github.com/haozing/ploykit v0.24.1，从远端 tag 拉取），不再 fork 克隆/
+// （github.com/haozing/ploykit v0.25.1，从远端 tag 拉取），不再 fork 克隆/
 // replace 本地路径。需本地框架联调时按 E1 惯例临时加回 replace。
