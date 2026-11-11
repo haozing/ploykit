@@ -1,8 +1,15 @@
 # 编辑器触摸交互与图片加载调研报告（10-agent 汇编）
 
-日期：2026-11-11 · 范围：web/src/editor/（vanilla TS Canvas2D）· 只调研未改码
-方法：10 个并行只读 agent，结论均带 file:line 证据（原文见会话记录，本档为汇编裁决版）
+日期：2026-11-11 · 范围：web/src/editor/（vanilla TS Canvas2D）
+方法：10 个并行只读 agent，结论均带 file:line 证据（本档为汇编裁决版）
 背景基线：HEAD = e956646（画布重标定，宽恒 960 每文档房间等比）+ 55e6256（部署加固）
+
+**落地状态（同日实施）**：
+- 快赢批 ✅ commit `de81c28`：①返回首页钮 ②/templates+ /sprites 7天TTL ③死重4.3MB（shell_white×2/​_contact_sheet/favicon 512→64）④卡片 lazy+decoding、壳图 onerror+失败即落定、setRoomShell 同 src 热换参。
+- 触摸/手势批 ✅ commit `d4b9088`：⑤clampViewPan ⑥连放全下线+触屏双tap随机加件同禁+落点换算视口感知修复 ⑦货架纵向 grid+卡片 pan-y+长按提起拖放 ⑧空白短拖 pan+长按移动背景（blit 偏移通道+同src热换参+单级 undo toast）+contextmenu 拦截。
+- 性能批（WebP 主菜）✅ commit `af11699`：内置模板 180 张 PNG→WebP q80（**46.06→5.58MB，-87.9%**，public 50→7.2MB）+ normalizeProject 旧档 .png→.webp 迁移 + Go 生图管线 webp 兼容（i2i 参考/解码器注册）+ **自定义主题产物缓存 60s→24h**（重开编辑器免重拉 7MB）。**用户「创建时直接转换」裁决**：服务端有损编码被 CGO=0 封死，纯 Go 仅 nativewebp 无损 VP8L（~-20%，性价比不足未采）；彻底方案=wasm-libwebp（wazero 已在库内被 blog 使用，后续小项目）。⚠️ 部署需生产 DB 重种子。
+- 验证：web 全量 413 测（+5 钳制）+ Go 20 包全绿 + tsc 零错。
+- **剩余未做**：initSprites 按需加载（懒加载主菜）/ trimSprite 出同步批 / img.decode()、触摸目标 6 处补齐（view-pill/doc-label/exdock-tab/exdock-refresh/lib-import/lib-btn）、浮动工具条 coarse 让位加大、横屏 <720 画布过小分档、mini 三张字节级重复与 demo.json 7 个死 gg 引用清理、gen 产物 VP8L/wasm-libwebp（可选）。
 
 ---
 
