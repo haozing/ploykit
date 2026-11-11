@@ -31,6 +31,21 @@
  *   时调 handle.updateCounts(count) 直推 billboard 数，面板驱动主按钮禁用态
  *   （真源仍在壳；详见返回的 ExportDockHandle）。
  *
+ * 预览自动刷新协议（【2026-11-11 素材包预览自动刷新】ExportDockHandle.notifySceneChanged）：
+ *   预览是纯本地渲染（api.renderProductSheet → renderProductSheetPreview，无网络
+ *   无登录门），自动刷新不受登录态影响。壳侧（main.renderFrame →
+ *   notifyStickerCountChanged 的分件签名变化分支）在场景变化时调
+ *   handle.notifySceneChanged()，坞内消化四件事：
+ *     1. 防抖 700ms——连续编辑只刷最后一次（AUTO_REFRESH_DEBOUNCE_MS，尾沿触发）；
+ *     2. 仅展开时真刷——关闭中只记脏标记（previewDirty），下次展开立即补刷
+ *        （不走防抖，flushPreviewDirty）；
+ *     3. 生成中跳过——busy 防重入，自动刷新绝不与手动生成并发：在途时记脏，
+ *        生成结束（handleGenerate finally）再补一刷；
+ *     4. 陈旧结果丢弃——双层令牌：坞级 loadGeneration 只认最新一次 load 恢复
+ *        刷新钮态，slot 级 slotToken 只认每格最新一次请求（慢渲染返回时若已有
+ *        更新请求，旧结果静默丢弃）。
+ *   手动「刷新」钮语义不变：立即、绕过防抖（顺带取消挂起的自动刷）。
+ *
  * E2E 钩子（与 export-dock.css 头注释一致）：
  *   - 抽屉拉手          id="btn-export-dock"（❮/❯ 尖角随开合换向）
  *   - 面板容器          id="export-dock-panel"，data-open="true|false"
@@ -59,7 +74,8 @@ export interface ExportDockApi {
   /** 生成素材包 ZIP 并触发浏览器下载；返回文件清单供展示 */
   generateAndDownload(): Promise<{ files: { name: string; bytes: number }[]; zipName: string }>;
   /** 成品套图预览（单张排版图 + 每张贴纸 dataURL/格位——划过放大热区层用；
-   *  scale=1，实现较慢可接受——挂载时调一次 + 手动刷新按钮） */
+   *  scale=1，实现较慢可接受——挂载时调一次 + 手动刷新钮 + 场景变化自动刷新
+   *  （notifySceneChanged，坞内防抖 700ms），见文件头「预览自动刷新协议」） */
   renderProductSheet(): Promise<{
     url: string;
     h: number;
@@ -89,12 +105,21 @@ export interface ExportDockHandle {
    *  billboard 数变化时调用，驱动主按钮禁用态。内部逻辑照旧——0 张禁用引导、
    *  生成中（busy）不抢按钮态；数据也可随时经 api.getStickerCount 复核。 */
   updateCounts(count: number): void;
+  /** 场景变化通知（【2026-11-11 素材包预览自动刷新】）：壳侧在场景编辑后调用
+   *  （推荐接线：main.renderFrame → notifyStickerCountChanged 的 lastStickerSig
+   *  变化分支，紧邻 dockHandle.updateCounts）。坞内防抖 700ms 自动刷新套图
+   *  预览；关闭中/生成中只记脏标记（下次展开 / 生成结束补刷）；陈旧结果由
+   *  双层令牌丢弃。手动「刷新」钮语义不变（立即、绕过防抖）。 */
+  notifySceneChanged(): void;
 }
 
 /* ==================== 常量 ==================== */
 
 /** 默认导出倍率：2×（当前文档画布 × 2） */
 const DEFAULT_SCALE = 2;
+
+/** 自动刷新防抖窗口：连续编辑合并为最后一次刷新（尾沿触发，见文件头「预览自动刷新协议」） */
+const AUTO_REFRESH_DEBOUNCE_MS = 700;
 
 /** 倍率档位：当前文档画布 × scale（与引擎 StickerExportOptions.scale 同语义）。
  *  【2026-11-10 画布参数化】res 小字随当前文档画布现算（designCanvas()）——
@@ -114,7 +139,7 @@ const PAPER_OPTIONS: ReadonlyArray<{
   name: string;
   desc: string;
 }> = [
-  { id: '', name: '工厂素材包', desc: '不选纸张' },
+  { id: '', name: 'Factory pack', desc: 'No sheet' },
   { id: 'a4', name: 'A4', desc: '210×297mm' },
   { id: 'a3', name: 'A3', desc: '297×420mm' },
   { id: 'letter', name: 'US Letter', desc: '215.9×279.4mm' },
@@ -162,14 +187,18 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
   let paper = DEFAULT_PAPER; // 当前纸张，''=工厂素材包（api.onChangePaper）
   let boardMm = 300; // 当前板宽 mm（由纸张推导；工厂默认 300=manifest mm 桶）
   let previewRequested = false; // 预览是否已请求过（挂载时调一次，之后靠「刷新」）
+  // 【2026-11-11 素材包预览自动刷新】运行时态（见文件头「预览自动刷新协议」）：
+  let previewDirty = false; // 收到场景变化但还没刷成（关闭中/生成中挂起——补刷依据）
+  let autoRefreshTimer: number | undefined; // 防抖定时器 id（尾沿触发；undefined=无挂起）
+  let loadGeneration = 0; // 坞级请求世代号：只认最新一次 load 恢复刷新钮态（陈旧收尾不动钮）
 
   /* ---- 右缘抽屉拉手（2026-11-06 用户裁决：竖排文字 → 贴边拉手 + 方向尖角；
    *  收起时 ❮＝点开、展开时 ❯＝点收，语义走 title/aria-label） ---- */
   const tab = el('button', 'exdock-tab', '❮');
   tab.type = 'button';
   tab.id = 'btn-export-dock';
-  tab.title = '展开 / 收起「导出素材包」面板';
-  tab.setAttribute('aria-label', '导出素材包');
+  tab.title = 'Toggle the Export Sticker Pack panel';
+  tab.setAttribute('aria-label', 'Export Sticker Pack');
   tab.setAttribute('aria-controls', 'export-dock-panel');
   tab.setAttribute('aria-expanded', 'false');
 
@@ -177,28 +206,29 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
   const panel = el('aside', 'exdock-panel');
   panel.id = 'export-dock-panel';
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', '导出素材包');
+  panel.setAttribute('aria-label', 'Export Sticker Pack');
   panel.setAttribute('data-open', 'false');
 
   const head = el('header', 'exdock-head');
-  const title = el('h2', 'exdock-title', '导出素材包');
+  const title = el('h2', 'exdock-title', 'Export Sticker Pack');
   const closeBtn = el('button', 'exdock-close', '×');
   closeBtn.type = 'button';
-  closeBtn.title = '收起面板';
-  closeBtn.setAttribute('aria-label', '收起导出面板');
+  closeBtn.title = 'Collapse panel';
+  closeBtn.setAttribute('aria-label', 'Collapse export panel');
   head.append(title, closeBtn);
 
   const body = el('div', 'exdock-body');
 
-  /* ---- 套图预览（挂载即调一次 + 手动刷新）：单张「成品套图」＝基准成品式
-   *  三段排版（上成品大图 / 中尺寸标注 / 下贴纸切割总览），两张竖排并一张。
-   *  【2026-11-06 用户裁决】节标题「🖨 套图预览」与卡下图注已删——只留图 + 刷新 ---- */
+  /* ---- 套图预览（挂载即调一次 + 手动刷新 + 场景变化自动刷新）：单张「成品套图」
+   *  ＝基准成品式三段排版（上成品大图 / 中尺寸标注 / 下贴纸切割总览），两张竖排
+   *  并一张。【2026-11-06 用户裁决】节标题「🖨 套图预览」与卡下图注已删——只留
+   *  图 + 刷新。【2026-11-11】自动刷新见文件头「预览自动刷新协议」 ---- */
   const previewSec = el('section', 'exdock-sec');
   const previewHead = el('div', 'exdock-sec-head');
-  const refreshBtn = el('button', 'exdock-refresh', '↻ 刷新');
+  const refreshBtn = el('button', 'exdock-refresh', '↻ Refresh');
   refreshBtn.type = 'button';
   refreshBtn.id = 'btn-export-refresh'; // E2E 钩子（2026-11-06 补）
-  refreshBtn.title = '重新生成预览';
+  refreshBtn.title = 'Regenerate preview';
 
   /** 套图预览数据（url + 画布高 + 每贴纸 dataURL/格位——悬浮放大热区层用） */
   interface SheetPreview {
@@ -252,7 +282,7 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
           spot.style.top = `${offY + st.y * k}px`;
           spot.style.width = `${st.w * k}px`;
           spot.style.height = `${st.h * k}px`;
-          spot.title = '预览放大';
+          spot.title = 'Zoom preview';
           let raf = 0;
           const placeZoom = (): void => {
             cancelAnimationFrame(raf);
@@ -315,30 +345,61 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
           if (token !== slotToken) return;
           skeleton.hidden = true;
           msg.hidden = false;
-          msg.textContent = '生成失败，点「刷新」重试';
+          msg.textContent = 'Generation failed — click Refresh to retry';
         }
       },
     };
     return slot;
   }
   const productSlot = makePreviewSlot(
-    '成品套图（上：房间成品大图 · 中：尺寸标注 · 下：贴纸切割总览）',
+    'Product sheet (top: room render · middle: size annotations · bottom: sticker cut overview)',
     () => api.renderProductSheet(),
   );
   previewHead.append(refreshBtn);
   previewSec.append(previewHead, productSlot.item);
 
-  /** 拉取预览（竞态由 slot 独立令牌兜底；挂载即调一次，之后靠「刷新」） */
+  /** 拉取预览（竞态由坞级世代号 + slot 独立令牌双层兜底；挂载即调一次，之后靠
+   *  「刷新」钮与场景变化自动刷新）。发起即视为追平脏标记——加载途中若又有场景
+   *  变化，壳会再走 notifySceneChanged → 防抖补刷。 */
   async function loadPreview(): Promise<void> {
     previewRequested = true;
+    previewDirty = false;
+    const gen = ++loadGeneration;
     refreshBtn.disabled = true;
     try {
       await productSlot.load();
     } finally {
-      refreshBtn.disabled = false;
+      if (gen === loadGeneration) refreshBtn.disabled = false; // 旧请求收尾不抢新请求的钮态
     }
   }
+
+  /* ---- 预览自动刷新（【2026-11-11】notifySceneChanged 的坞内消化，见文件头协议）---- */
+  /** 取消挂起的自动刷（手动刷新/重新调度/收起前调用，防旧定时器空放） */
+  function cancelAutoRefresh(): void {
+    if (autoRefreshTimer !== undefined) {
+      window.clearTimeout(autoRefreshTimer);
+      autoRefreshTimer = undefined;
+    }
+  }
+  /** 场景变化入口：只记脏 + 展开且空闲时才排防抖刷；触发瞬间再复核（窗口期内
+   *  可能翻转为关闭/生成中——此时不动，退回脏标记路径等补刷） */
+  function scheduleAutoRefresh(): void {
+    previewDirty = true;
+    if (!open || busy) return;
+    cancelAutoRefresh();
+    autoRefreshTimer = window.setTimeout(() => {
+      autoRefreshTimer = undefined;
+      if (!open || busy) return;
+      void loadPreview();
+    }, AUTO_REFRESH_DEBOUNCE_MS);
+  }
+  /** 脏标记补刷（展开 / 生成结束时调用）：打开且空闲才真刷，否则留脏等下次 */
+  function flushPreviewDirty(): void {
+    if (!previewDirty || !open || busy) return;
+    void loadPreview(); // loadPreview 内清脏
+  }
   refreshBtn.addEventListener('click', () => {
+    cancelAutoRefresh(); // 手动语义不变：立即刷、绕过防抖，顺带取消挂起的自动刷
     void loadPreview();
   });
 
@@ -347,10 +408,10 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
   function applyCountState(n: number): void {
     if (n <= 0) {
       mainBtn.disabled = true;
-      mainBtn.title = '先从左侧添加贴纸';
+      mainBtn.title = 'Add stickers from the shelf first';
     } else if (!busy) {
       mainBtn.disabled = false;
-      mainBtn.title = '生成素材包 ZIP 并下载';
+      mainBtn.title = 'Generate sticker pack ZIP and download';
     }
   }
   function refreshCount(): void {
@@ -359,17 +420,21 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
 
   /* 【波次2】常开坞的主按钮态实时刷新：壳（main.renderFrame）在 billboard 数
    * 变化时经返回句柄的 updateCounts 直推（取代旧 'ls-sticker-count' 事件监听
-   * ——window 全局副作用拆除，数据流点对点可追溯）。 */
+   * ——window 全局副作用拆除，数据流点对点可追溯）。
+   * 【2026-11-11】自动刷新入口同句柄：notifySceneChanged → scheduleAutoRefresh。 */
   const handle: ExportDockHandle = {
     updateCounts(count: number): void {
       applyCountState(count);
+    },
+    notifySceneChanged(): void {
+      scheduleAutoRefresh();
     },
   };
 
   /* ---- 导出倍率（回调桥：见文件头「倍率回调协议」） ---- */
   const scaleSec = el('section', 'exdock-sec');
   const scaleHead = el('div', 'exdock-sec-head');
-  const scaleLabel = el('span', 'exdock-label', '📐 导出倍率');
+  const scaleLabel = el('span', 'exdock-label', '📐 Export scale');
   scaleHead.append(scaleLabel);
   const scaleRow = el('div', 'exdock-scales');
   const scalePairs: { input: HTMLInputElement; optEl: HTMLLabelElement; scale: number }[] = [];
@@ -464,7 +529,7 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
    *  裁剪线、板宽=纸张横放可印区宽（resolvePrintLayout 真源，背景自动 fit 单页）。 */
   const paperSec = el('section', 'exdock-sec');
   const paperHead = el('div', 'exdock-sec-head');
-  paperHead.append(el('span', 'exdock-label', '📄 打印纸张'));
+  paperHead.append(el('span', 'exdock-label', '📄 Paper'));
   const paperPick = buildRadioCards({
     groupName: 'exdock-paper',
     dataAttr: 'paper',
@@ -501,10 +566,10 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
 
   /* ---- 主按钮 + 文件清单 ---- */
   const foot = el('div', 'exdock-foot');
-  const mainBtn = el('button', 'exdock-main', '📦 下载素材包');
+  const mainBtn = el('button', 'exdock-main', '📦 Download Sticker Pack');
   mainBtn.type = 'button';
   mainBtn.id = 'btn-export-pack';
-  mainBtn.title = '生成素材包 ZIP 并下载';
+  mainBtn.title = 'Generate sticker pack ZIP and download';
   const fileList = el('div', 'exdock-files');
   fileList.id = 'export-file-list';
   fileList.setAttribute('aria-live', 'polite');
@@ -514,19 +579,19 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
    *  行为/导出协议不变；选中非空纸张时提示 ZIP 会含该纸张的打印排版页） */
   function refreshPaperHint(): void {
     if (paper === '') {
-      mainBtn.title = '生成素材包 ZIP 并下载';
+      mainBtn.title = 'Generate sticker pack ZIP and download';
       return;
     }
     const picked = PAPER_OPTIONS.find((o) => o.id === paper);
-    mainBtn.title = `生成素材包 ZIP 并下载（含 ${picked?.name ?? paper} 打印排版页）`;
+    mainBtn.title = `Generate sticker pack ZIP and download (includes ${picked?.name ?? paper} print sheet)`;
   }
 
   /** 文件清单分组小标题（【2026-11-08 print-pack 波次2】纸张模式 ZIP 按
    *  docs/11 §3.7 分文件夹——home-print/ 纸张页族 + factory/ 工厂对接件；键为
    *  ZIP 内顶层目录名，值是展示文案。纯展示分组，文件名/协议零改动） */
   const FILE_GROUP_CAPTIONS: Record<string, string> = {
-    'home-print': '🏠 家用打印页',
-    factory: '🏭 工厂对接件',
+    'home-print': '🏠 Home print sheets',
+    factory: '🏭 Factory files',
   };
   /** 文件的顶层目录名（'home-print/page-1.png' → 'home-print'；根级文件 → null） */
   function topFolderOf(name: string): string | null {
@@ -545,10 +610,10 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
     let total = 0;
     for (const f of files) total += f.bytes;
     const zipRow = el('div', 'exdock-file exdock-file-zip');
-    zipRow.title = `${zipName}（共 ${files.length} 个文件 · ${formatSize(total)}）`;
+    zipRow.title = `${zipName} (${files.length} files · ${formatSize(total)})`;
     zipRow.append(
       el('span', 'exdock-file-name', zipName),
-      el('span', 'exdock-file-size', `${files.length} 个文件 · ${formatSize(total)}`),
+      el('span', 'exdock-file-size', `${files.length} files · ${formatSize(total)}`),
     );
     fileList.appendChild(zipRow);
     let lastGroup: string | null = null;
@@ -581,19 +646,20 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
     busy = true;
     mainBtn.disabled = true;
     mainBtn.classList.add('is-loading');
-    mainBtn.textContent = '正在生成…';
+    mainBtn.textContent = 'Generating…';
     fileList.replaceChildren();
     try {
       const result = await api.generateAndDownload();
       renderFileList(result.files, result.zipName);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      api.notify(`素材包生成失败：${msg}`);
+      api.notify(`Sticker pack generation failed: ${msg}`);
     } finally {
       busy = false;
       mainBtn.classList.remove('is-loading');
-      mainBtn.textContent = '📦 下载素材包';
+      mainBtn.textContent = '📦 Download Sticker Pack';
       refreshCount(); // 恢复与贴纸数一致的禁用态
+      flushPreviewDirty(); // 生成中若记了脏（自动刷新被 busy 挡下）——补一刷
     }
   }
   mainBtn.addEventListener('click', () => {
@@ -615,7 +681,9 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
     if (next) {
       refreshCount(); // 展开时实时刷新贴纸数
       if (!previewRequested) void loadPreview(); // 预览只在首次展开调一次
+      else flushPreviewDirty(); // 关闭期间记的脏——下次打开即刷（立即，不走防抖）
     } else {
+      cancelAutoRefresh(); // 收起即取消挂起的自动刷（脏标记保留，展开时补刷）
       tab.focus();
     }
   }

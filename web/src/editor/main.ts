@@ -396,7 +396,7 @@ export function precheckSceneDoc(resolved: ResolvedProject): void {
   const faces = deriveFaces(scene.geometry, scene.projectionMode);
   const violations = validateRequired(scene, faces);
   if (violations.length > 0) {
-    throw new Error(`required 违例 ${violations.length} 条（首条：${violations[0]!.message}）`);
+    throw new Error(`required violations: ${violations.length} (first: ${violations[0]!.message})`);
   }
 }
 
@@ -670,7 +670,7 @@ export function createEditor(
     id: session?.docId ?? null,
     rawDoc: session?.rawDoc ?? null,
     origin: session?.origin ?? { kind: 'blank' },
-    title: session?.title ?? '未命名场景',
+    title: session?.title ?? 'Untitled scene',
     createdAt: session?.createdAt ?? null,
     thumb: session?.thumb,
   };
@@ -702,7 +702,7 @@ export function createEditor(
       return;
     }
     if (code === 'quota') {
-      panel.notify('本地存储已满，请导出素材包或删除旧场景');
+      panel.notify('Local storage is full — export a sticker pack or delete old scenes');
       return;
     }
     console.warn('[main] 场景库操作失败（best-effort 跳过）', e);
@@ -944,18 +944,18 @@ export function createEditor(
       // 失败要 reject 交抽屉 reportFail 行内展示（P2 修复）：静默 resolve 会让
       // 抽屉当成功关抽屉，用户零反馈。库层分诊（降级 warn/quota notify）已在
       // handleStorageFailure 各就各位，这里补面向用户的中文原因
-      throw new Error(`读取场景记录失败：${e instanceof Error ? e.message : String(e)}`);
+      throw new Error(`Failed to read the scene record: ${e instanceof Error ? e.message : String(e)}`);
     }
     if (rec === null) {
       // 列表快照与库脱节（记录在别处被删）：刷新列表纠正，不装成功
-      panel.notify('该场景已不存在');
+      panel.notify('This scene no longer exists');
       drawerHandle.refresh();
       return;
     }
     try {
       await openRecord(rec);
     } catch (e) {
-      panel.notify(`打开失败（保留当前场景）：${e instanceof Error ? e.message : String(e)}`);
+      panel.notify(`Failed to open (kept the current scene): ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
   }
@@ -999,7 +999,7 @@ export function createEditor(
       docState.id = null;
       docState.createdAt = null;
       docState.origin = { kind: 'blank' };
-      docState.title = '未命名场景';
+      docState.title = 'Untitled scene';
       // 缩略图随归属作废（P2 修复）：留着它，下次草稿门建档/保活会把已删档的
       // 旧缩略图写进新档（docState 是落库唯一真源，归属切换必须整体替换）
       docState.thumb = undefined;
@@ -1008,7 +1008,7 @@ export function createEditor(
       // 未命名记录——用户刚删完，不该无操作再生一条
       cancelPendingFlush();
       docDirty = false;
-      panel.notify('已删除当前场景，画布内容转为未保存草稿');
+      panel.notify('Scene deleted — the canvas is now an unsaved draft');
     }
     drawerHandle.refresh();
   }
@@ -1022,7 +1022,7 @@ export function createEditor(
     await flushNow();
     const r = await ensureDocRecord();
     if (r === null) {
-      throw new Error('本地存储不可用，无法云端保存');
+      throw new Error('Local storage unavailable — cannot save to cloud');
     }
     await opts.onCloudSave({ docId: r.id, title: docState.title, doc: snapshotDoc() });
   }
@@ -1171,11 +1171,11 @@ export function createEditor(
     if (rec === null) {
       // 列表快照与库脱节（记录在别处被删）：拒绝并先刷新列表纠正
       drawerHandle.refresh();
-      throw new Error('该场景已不存在，无法复制');
+      throw new Error('This scene no longer exists and cannot be duplicated');
     }
     try {
       await db.createDoc({
-        title: `${rec.title} 副本`,
+        title: `${rec.title} copy`,
         origin: rec.origin,
         doc: rec.doc,
         ...(rec.thumb !== undefined ? { thumb: rec.thumb } : {}),
@@ -1220,7 +1220,7 @@ export function createEditor(
     }
     if (rec === null) {
       drawerHandle.refresh();
-      throw new Error('该场景已不存在，无法导出');
+      throw new Error('This scene no longer exists and cannot be exported');
     }
     const blob = new Blob([buildSceneEnvelopeText(rec.title, rec.doc)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1245,7 +1245,7 @@ export function createEditor(
    *  handleStorageFailure。 */
   async function importDocFromLibrary(file: File): Promise<void> {
     if (!file.name.toLowerCase().endsWith('.json')) {
-      throw new Error('只支持 .json 文件');
+      throw new Error('Only .json files are supported');
     }
     let parsed: unknown;
     try {
@@ -1295,7 +1295,7 @@ export function createEditor(
     } catch (e) {
       // 理论边角：试载双闸已过，applyProject 的 deriveFaces/required 失败面极
       // 小；万一中招——记录已入库、画布保留当前场景，如实提示不装成功
-      panel.notify(`导入的场景已入库但打开失败（保留当前场景）：${e instanceof Error ? e.message : String(e)}`);
+      panel.notify(`Imported scene was saved but failed to open (kept the current scene): ${e instanceof Error ? e.message : String(e)}`);
       drawerHandle.refresh();
       return;
     }
@@ -1586,15 +1586,22 @@ export function createEditor(
   function notifyStickerCountChanged(): void {
     const counts: Record<string, number> = {};
     let billboardCount = 0;
+    /* 【2026-11-13 预览自动刷新】签名从"分件计数"扩展为"逐件特征"（assetId/
+     * wPx/翻转/旋转）——套图预览的排版与格位随尺寸/翻转/旋转变化，不只是数量；
+     * 位置不入签名（素材包是切割总览排版，与画布摆位无关）。 */
+    const traits: string[] = [];
     for (const it of store.scene.items) {
       if (it.renderMode === 'billboard') billboardCount += 1;
       counts[it.assetId] = (counts[it.assetId] ?? 0) + 1;
+      const wpx = it.renderMode === 'billboard' ? it.wPx : Math.round(it.w * 1000); // decal 用 UV 宽（×1e3 取整入签名）
+      traits.push(`${it.id}:${it.assetId}:${wpx}:${it.renderMode === 'billboard' && it.flipX === true ? 1 : 0}:${it.rotationDeg ?? 0}`);
     }
-    const sig = Object.keys(counts).sort().map((k) => `${k}:${String(counts[k]!)}`).join(',');
+    const sig = Object.keys(counts).sort().map((k) => `${k}:${String(counts[k]!)}`).join(',') + '|' + traits.sort().join(';');
     if (sig !== lastStickerSig) {
       lastStickerSig = sig;
       panel.updateCounts(counts);
       dockHandle?.updateCounts(billboardCount);
+      dockHandle?.notifySceneChanged(); // 【2026-11-13】素材包预览自动刷新（坞内防抖 700ms）
     }
   }
 
@@ -2612,7 +2619,7 @@ export function createEditor(
    *  拖拽位置（v 深浅）不再影响它与同面它物的先后。一条 undo 命令。 */
   function onSetZBias(back: boolean): void {
     if (store.selectedIds.size !== 1) {
-      panel.notify('置顶/置底需要先选中一件（单击物品）');
+      panel.notify('Select an item first (click it) to bring to front / send to back');
       return;
     }
     const id = [...store.selectedIds][0]!;
@@ -2624,12 +2631,12 @@ export function createEditor(
       items: before.items.map((it) => (it.id === id ? { ...it, zBias: back ? -64 : 64 } : it)),
     };
     if (!commitStatic(sceneNew)) {
-      panel.notify('层级调整被 required 断言拒绝');
+      panel.notify('Layer change was rejected by validation');
       return;
     }
     store.history = pushHistory(store.history, before);
     void onCommittedForPersist(); // 【多文档库】提交点挂钩
-    panel.notify(back ? '已置于底层' : '已置于顶层');
+    panel.notify(back ? 'Sent to back' : 'Brought to front');
   }
 
   /** 「⇋ 翻转」（【K 2026-11-05 镜像翻转】：单选 billboard flipX 取反，一条 undo
@@ -2637,14 +2644,14 @@ export function createEditor(
    *  （铁律 2 零改动）——非 billboard/多选时提示不生效。快捷键 F 同入口。 */
   function onFlip(): void {
     if (store.selectedIds.size !== 1) {
-      panel.notify('翻转需要先选中一件（单击物品）');
+      panel.notify('Select an item first (click it) to flip');
       return;
     }
     const id = [...store.selectedIds][0]!;
     const item = store.scene.items.find((it) => it.id === id);
     if (item === undefined) return;
     if (item.renderMode !== 'billboard') {
-      panel.notify('翻转仅支持自由贴纸物品（贴面物不支持镜像）');
+      panel.notify('Flip is only available for free stickers (not face-mounted items)');
       return;
     }
     const flippingTo = item.flipX !== true; // false/缺省 → true；true → false（剥键）
@@ -2657,7 +2664,7 @@ export function createEditor(
       }
       return { ...it, flipX: true };
     });
-    panel.notify(flippingTo ? '已水平镜像翻转' : '已取消镜像翻转');
+    panel.notify(flippingTo ? 'Flipped horizontally' : 'Flip canceled');
   }
 
   /** ⧉ 复制选中物品（2026-11-13 用户裁决：工具条磁铁开关换复制钮）：
@@ -2731,7 +2738,7 @@ export function createEditor(
     }));
     const withBin: Scene = { ...scene, recycleBin: { entries: [...scene.recycleBin.entries, ...entries] } };
     if (!commitStatic(withBin)) {
-      panel.notify('删除被 required 断言拒绝');
+      panel.notify('Delete was rejected by validation');
       return;
     }
     store.history = pushHistory(store.history, before); // 提交型操作（成功后入栈）
@@ -3018,7 +3025,7 @@ export function createEditor(
       void awaitSprites(sceneSpriteIds).then(correctAspectsFromMeasured);
       renderFrame();
     } catch (e) {
-      panel.notify(`项目加载失败（保留原场景）：${(e as Error).message}`);
+      panel.notify(`Failed to load project (kept the current scene): ${(e as Error).message}`);
       throw e;
     }
   }
