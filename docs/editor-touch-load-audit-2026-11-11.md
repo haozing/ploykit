@@ -7,9 +7,12 @@
 **落地状态（同日实施）**：
 - 快赢批 ✅ commit `de81c28`：①返回首页钮 ②/templates+ /sprites 7天TTL ③死重4.3MB（shell_white×2/​_contact_sheet/favicon 512→64）④卡片 lazy+decoding、壳图 onerror+失败即落定、setRoomShell 同 src 热换参。
 - 触摸/手势批 ✅ commit `d4b9088`：⑤clampViewPan ⑥连放全下线+触屏双tap随机加件同禁+落点换算视口感知修复 ⑦货架纵向 grid+卡片 pan-y+长按提起拖放 ⑧空白短拖 pan+长按移动背景（blit 偏移通道+同src热换参+单级 undo toast）+contextmenu 拦截。
+- **剩余清单批 ✅ commit `ff591c0`（三 agent 并行）**：textures 按需加载重构（initSprites 纯注册+ensureSprite 单张拉取/单张 trimSprite=同步批冻结根治/decode() 优先轨；场景子集 ensure+导出 gate 收窄；货架 IO 300px 近视口加载；新增 8 测）、触摸目标 6 处补齐、工具条 coarse 让位（gap 24dpX/48 中心距/删除钮移尾）、横屏矮窗分档、mini 去重 -501KB、gesture.json 7 死引用清（审计"demo.json 死引用"实为 gesture.json 误记，demo 44/44 对账全绿）。
+- **全量部署 ✅ 2026-11-11 11:30**：五 commit 上线（de81c28/d4b9088/af11699/5694c79/ff591c0），生产 DB 已重种子（webp src），二进制 134→91MB。线上验证：模板页 embed 层+webp 引用 ✓、shell.webp 200+7 天 TTL ✓、旧 .png 404 ✓、壳页 no-cache ✓、哈希链全 200 ✓、healthz ✓。
+- **审计清单至此清零**（唯一留档待办：gen 产物有损 WebP=wasm-libwebp 小项目，见 §2.5 裁决）。
 - 性能批（WebP 主菜）✅ commit `af11699`：内置模板 180 张 PNG→WebP q80（**46.06→5.58MB，-87.9%**，public 50→7.2MB）+ normalizeProject 旧档 .png→.webp 迁移 + Go 生图管线 webp 兼容（i2i 参考/解码器注册）+ **自定义主题产物缓存 60s→24h**（重开编辑器免重拉 7MB）。**用户「创建时直接转换」裁决**：服务端有损编码被 CGO=0 封死，纯 Go 仅 nativewebp 无损 VP8L（~-20%，性价比不足未采）；彻底方案=wasm-libwebp（wazero 已在库内被 blog 使用，后续小项目）。⚠️ 部署需生产 DB 重种子。
 - 验证：web 全量 413 测（+5 钳制）+ Go 20 包全绿 + tsc 零错。
-- **剩余未做**：initSprites 按需加载（懒加载主菜）/ trimSprite 出同步批 / img.decode()、触摸目标 6 处补齐（view-pill/doc-label/exdock-tab/exdock-refresh/lib-import/lib-btn）、浮动工具条 coarse 让位加大、横屏 <720 画布过小分档、mini 三张字节级重复与 demo.json 7 个死 gg 引用清理、gen 产物 VP8L/wasm-libwebp（可选）。
+- ~~剩余未做~~ → 已全部由 `ff591c0` 承接（见上）；留档待办仅 gen 产物有损 WebP（wasm-libwebp 小项目，可选）。
 
 ---
 
