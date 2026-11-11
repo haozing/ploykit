@@ -12,17 +12,31 @@
  * 死代码（计划 §1 侦查结论），sprite 未命中由消费方（renderer/export）自行
  * 回落色块。
  *
- * 加载约定（语义沿用旧版）：
- *  - initSprites 可重入：项目热切换再次调用时先清全部缓存，再按新清单并行加载；
- *  - 同源 <img> 加载（src 由项目文档给出）；单件 8s 超时 + 失败仅剔除该 id
- *    （console.warn 留痕），不阻塞其余 id——消费方按 getTexture 未命中自动回落
- *    色块（2026-11-05 修复"色块房间"的教训保留：个别请求挂起绝不拖死整批
- *    allSettled）；
+ * 加载约定（【2026-11-11 按需加载】语义更新——audit docs/editor-touch-load-
+ * audit-2026-11-11.md §2.3 A/B/E + §2.4 P1；降级/超时/剔除语义沿用旧版）：
+ *  - initSprites(assets) 只注册清单**不拉取**：id→src 记入注册表，清空全部缓存
+ *    （位图/宽高比/缩略图/在途请求）并推进世代号，随后立即返回——可重入语义
+ *    保留（旧项目任何异步尾巴都不得渗进新项目）；真正的网络拉取由
+ *    ensureSprite(id) 按需触发（首屏=画布引用 + 货架近视口，不再 30-44 张
+ *    全量并行）；
+ *  - ensureSprite(id)：复用 loadOneSprite 的 8s 超时/onerror 剔除语义，**单张**
+ *    落定后立即做该张的 trimSprite（自然的分块——旧版加载尾期整批同步像素
+ *    扫描冻结主线程的病根拔除）；同 id 并发去重；世代号不匹配的结果丢弃；
+ *    失败不致命：console.warn 留痕剔除该 id——消费方按 getTexture 未命中自动
+ *    回落色块（2026-11-05 修复"色块房间"的教训保留：个别请求挂起绝不拖死
+ *    其余 id）；
  *  - trimSprite 裁边实测：透明留白裁到内容 bbox（用户反馈"图片边太大"），实测
  *    宽高比存 spriteAspectCache（billboard aspectPx 的真值来源——实测值永远比
  *    手填值可信）；
- *  - texturesReady() 渐进接入：不 await 首帧（未就绪时先画色块，就绪后
- *    renderFrame 自然替换），也可 await 阻塞至就绪。
+ *  - texturesReady()：resolve 条件=「已请求（ensureSprite 过）的全部 id 落定」
+ *    （成功+失败都算落定）；未请求任何 id 时立即 resolve（未喂清单即就绪的
+ *    旧契约保留）；可重复调用。指定子集等待用 awaitSprites(ids)（场景引用
+ *    gate 用它收窄——audit §2.4 P1/H：未引用 sprite 的超时不拖住导出）；
+ *  - loadOneSprite 优先 img.decode()（§2.3 E）：兑现=像素已在解码管线就绪，
+ *    首次 drawImage/getImageData 不再吃主线程同步解码；不支持/失败回落
+ *    onload/onerror 老轨。渐进接入三原则不变：首帧不等图（未就绪先画色块，
+ *    就绪后 renderFrame 自然替换）、失败不致命、getThumbUrl 对未请求 id 恒
+ *    reject（调用方先 ensure 再取）。
  *
  * 货架缩略图（getThumbUrl）：运行时一次性烘焙，取代退役的离线脚本
  * （scripts/bake_sticker_thumbs.py + public/sprites/gen_thumbs/）——离线产物
@@ -99,76 +113,137 @@ function trimSprite(img: HTMLImageElement): {
 }
 
 /** sprite 位图缓存：assetId → 已加载位图（仅成功者入表；值多为 trimSprite 裁边
- *  产物 canvas，裁边失败时为原图 <img>） */
+ *  产物 canvas，裁边失败时为原图 <img>）。【2026-11-11 按需加载】仅含「已
+ *  ensure 过且成功」的 id——未请求 id 恒未命中，getTexture 回落色块语义不变 */
 const spriteCache = new Map<string, HTMLImageElement | HTMLCanvasElement>();
 
 /** sprite 内容宽高比缓存（裁边后实测；billboard 的 aspectPx 真值来源） */
 const spriteAspectCache = new Map<string, number>();
 
-/** 当前项目的加载单例：null=未启动；非 null=进行中/已完成（initSprites 重入即换新） */
-let spriteLoadPromise: Promise<Map<string, HTMLImageElement | HTMLCanvasElement>> | null = null;
+/** 注册清单：assetId → src（initSprites 注入登记，ensureSprite 按此拉取）。
+ *  空表=未喂清单（无东西可拉，texturesReady 即就绪）。 */
+const spriteDefs = new Map<string, string>();
+
+/** 按需请求表：assetId → 落定 promise（永不 reject；initSprites 重入清空）。
+ *  双职责：同 id 并发去重 + texturesReady/awaitSprites 的等待对象快照源。 */
+const spriteRequests = new Map<string, Promise<void>>();
 
 /** 单张加载超时（ms）：个别请求在弱网/后台页可能永久挂起——超时按失败剔除，
  *  绝不拖死整批 allSettled（2026-11-05 修复"色块房间"）。 */
 const SPRITE_LOAD_TIMEOUT_MS = 8000;
 
 /** 单个 <img> 加载（resolve=成功；reject=网络/解码失败/超时）。src 由项目文档
- *  给出（assetsBase+id 派生或显式写明）——本模块不再假设任何路径前缀。 */
+ *  给出（assetsBase+id 派生或显式写明）——本模块不再假设任何路径前缀。
+ *  【2026-11-11 decode() 预解码】环境支持时优先 img.decode()（audit §2.3 E）：
+ *  兑现=像素已在解码管线就绪，首次 drawImage/getImageData 不再吃主线程同步
+ *  解码；拒绝（加载/解码失败）按 onerror 语义剔除。无 decode（旧环境/测试
+ *  mock）回落 onload/onerror 老轨。decode 分支下不另挂 onload 放行：缓存
+ *  命中时 onload 早于 decode 兑现，若由 onload 放行会把同步解码重新带回
+ *  首次绘制。先设 src 再调 decode——浏览器与测试 mock（微任务 FIFO）都保证
+ *  decode 兑现时图已载入。 */
 function loadOneSprite(assetId: string, src: string): Promise<[string, HTMLImageElement]> {
   return new Promise((resolve, reject) => {
     let settled = false;
+    let timer = 0;
     const img = new Image();
     img.decoding = 'async';
     const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
+      if (timer !== 0) window.clearTimeout(timer);
       if (ok) resolve([assetId, img]);
       else reject(new Error(`sprite 加载失败/超时: ${assetId} → ${src}`));
     };
-    img.onload = () => finish(true);
-    img.onerror = () => finish(false);
-    window.setTimeout(() => finish(false), SPRITE_LOAD_TIMEOUT_MS);
+    timer = window.setTimeout(() => finish(false), SPRITE_LOAD_TIMEOUT_MS);
     img.src = src; // 同源（Vite public/ 静态目录），无需 crossOrigin
+    let viaDecode = false;
+    if (typeof img.decode === 'function') {
+      try {
+        img.decode().then(() => finish(true), () => finish(false));
+        viaDecode = true;
+      } catch { /* decode 同步抛（非常规环境）：回落老轨 */ }
+    }
+    if (!viaDecode) {
+      img.onload = () => finish(true);
+      img.onerror = () => finish(false);
+    }
   });
 }
 
+/** E2E 探针 __spriteDebug 的运行计数（requested/settled/ok 随按需拉取推进） */
+function bumpSpriteDebug(patch: { requested?: boolean; ok?: boolean }): void {
+  const d = (window as any).__spriteDebug;
+  if (d == null || typeof d !== 'object') return;
+  if (patch.requested === true) d.requested = (d.requested ?? 0) + 1;
+  if (patch.ok !== undefined) {
+    d.settled = (d.settled ?? 0) + 1;
+    if (patch.ok) d.ok = (d.ok ?? 0) + 1;
+  }
+}
+
 /**
- * 按注入清单加载全部 sprite（可重入）：项目热切换再次调用时先清光上一份项目的
- * 全部痕迹（位图/宽高比/加载单例/缩略图烘焙缓存与队列），再按新清单并行加载——
- * 旧项目任何异步尾巴都不得渗进新项目。成功的入 spriteCache 供 getTexture 同步
- * 查询；失败者 console.warn 留痕并剔除（消费方回落色块）。
- *
- * 防陈旧填充：加载在途时项目又切走（快速连切），旧批结果落定后按世代号放弃
- * 入表——不然旧像素会顶着新 id 混进缓存。
+ * 注册清单（可重入，**不拉取**）：项目热切换再次调用时先清光上一份项目的全部
+ * 痕迹（清单/位图/宽高比/在途请求/缩略图烘焙缓存与队列），再按新清单登记
+ * id→src，随后立即返回——旧项目任何异步尾巴都不得渗进新项目（在途
+ * ensureSprite 的结果按世代号丢弃入表，防旧像素顶着新 id 混进缓存）。
+ * 真正的拉取由 ensureSprite 按需触发：main.applyProject 对场景引用 id 批量
+ * ensure（画布贴纸立即加载），panel 货架卡进近视口懒 ensure（audit §2.3 A）。
  */
 export function initSprites(assets: readonly SpriteDef[]): Promise<void> {
   spriteCache.clear();
   spriteAspectCache.clear();
   clearThumbCaches();
-  const gen = ++bakeGeneration;
-  spriteLoadPromise = (async () => {
-    const loaded = new Map<string, HTMLImageElement | HTMLCanvasElement>();
-    const results = await Promise.allSettled(assets.map((def) => loadOneSprite(def.id, def.src)));
-    (window as any).__spriteDebug = { settled: results.length, ok: results.filter(r => r.status === 'fulfilled').length };
-    if (gen !== bakeGeneration) return loaded; // 加载期间项目又切走了：新批 initSprites 已接管，本批结果作废
-    for (const r of results) {
-      if (r.status === 'fulfilled') {
-        const [id, img] = r.value;
+  spriteRequests.clear();
+  spriteDefs.clear();
+  ++bakeGeneration; // 在途 ensure 的旧世代结果作废（见 ensureSprite 的世代检查）
+  for (const def of assets) spriteDefs.set(def.id, def.src);
+  /* E2E 探针（语义随按需加载推进为运行计数）：registered=本批清单条数，
+   * requested=ensureSprite 去重后请求过的 id 数，settled/ok=落定/成功计数。
+   * 旧版一次性 {settled, ok} 全批快照退役——全量批已不存在。 */
+  (window as any).__spriteDebug = { registered: spriteDefs.size, requested: 0, settled: 0, ok: 0 };
+  return Promise.resolve();
+}
+
+/**
+ * 按需拉取单张 sprite（audit §2.3 A 主菜）：注册清单取 src → loadOneSprite
+ * （8s 超时/onerror 剔除/decode 预解码语义都在那）→ **单张落定后立即
+ * trimSprite**（每张自成一个分块——旧版"allSettled 后一个同步 for 循环整批
+ * 全分辨率像素扫描"的加载尾期主线程冻结随之消失，§2.3 B）→ 入
+ * spriteCache/spriteAspectCache。约定：
+ *  - 同 id 并发去重：首个请求入 spriteRequests 表，后续调用复用同一 promise；
+ *  - 落定 promise 永不 reject：失败（超时/网络/未注册）console.warn 留痕后
+ *    按"落定"处理——消费方 getTexture/getSpriteAspect 未命中自然回落色块，
+ *    texturesReady/awaitSprites 也不会被个别失败拖挂；
+ *  - 世代号不匹配（请求在途时项目热切换）：结果丢弃不入表、不留痕；
+ *  - 未注册 id（清单未喂或不在清单）：与单张加载失败同语义（warn 剔除）。
+ */
+export function ensureSprite(assetId: string): Promise<void> {
+  const inflight = spriteRequests.get(assetId);
+  if (inflight !== undefined) return inflight;
+  const gen = bakeGeneration;
+  const src = spriteDefs.get(assetId);
+  bumpSpriteDebug({ requested: true });
+  const job = (src === undefined
+    ? Promise.reject(new Error(`sprite 未注册（清单未喂或 id 不在清单）: ${assetId}`))
+    : loadOneSprite(assetId, src).then(([id, img]) => {
+        if (gen !== bakeGeneration) return; // 请求在途时项目又切走了：结果作废
         /* 裁边（用户反馈"图片边太大"）：透明留白裁到内容 bbox，缓存改存裁后
          * canvas；内容宽高比存 aspectCache 供场景校正 aspectPx。 */
         const trimmed = trimSprite(img);
         const bmp = trimmed?.canvas ?? img;
-        loaded.set(id, bmp);
         spriteCache.set(id, bmp);
         if (trimmed) spriteAspectCache.set(id, trimmed.aspect);
-      } else {
-        // 单张失败不致命：剔除该 id，消费方回落色块（防御性降级）
-        console.warn('[textures]', r.reason instanceof Error ? r.reason.message : String(r.reason));
-      }
+        bumpSpriteDebug({ ok: true });
+      })
+  ).catch((err: unknown) => {
+    // 单张失败不致命：剔除该 id（新世代下才留痕/计数），消费方回落色块
+    if (gen === bakeGeneration) {
+      console.warn('[textures]', err instanceof Error ? err.message : String(err));
+      bumpSpriteDebug({ ok: false });
     }
-    return loaded;
-  })();
-  return spriteLoadPromise.then(() => undefined);
+  });
+  spriteRequests.set(assetId, job);
+  return job;
 }
 
 /** 同步查询真实 sprite（renderer.drawItem 每帧调用；未命中/未加载 → null） */
@@ -182,11 +257,25 @@ export function getSpriteAspect(assetId: string): number | null {
   return spriteAspectCache.get(assetId) ?? null;
 }
 
-/** 全部 sprite 加载落定（成功+失败都算就绪）后 resolve；壳启动渐进接入用。
- *  与旧版的差别只在"清单从哪来"：旧版自带写死清单可自启动；参数化后必须先
- *  有 initSprites 喂清单——未喂时没有在途加载，空货架视作即就绪。 */
+/** 已请求的全部 sprite 落定（成功+失败都算落定）后 resolve；壳启动渐进接入用。
+ *  快照语义：只等调用时刻已在 spriteRequests 表里的请求，此后新 ensure 的 id
+ *  不纳入（可重复调用互不干扰）。未请求任何 id（含未喂清单）→ 立即 resolve
+ *  ——旧契约"未喂清单时即就绪"原样保留（export.smoke 等测试依赖此语义）。 */
 export function texturesReady(): Promise<void> {
-  return spriteLoadPromise !== null ? spriteLoadPromise.then(() => undefined) : Promise.resolve();
+  return awaitSprites(spriteRequests.keys());
+}
+
+/** 等指定 id 子集落定（**不触发新拉取**——未请求过的 id 视作即落定）。场景
+ *  子集 gate（applyProject 的 aspectPx 校正、export 的前置等待）用它把"全清单
+ *  落定"收窄为"实际引用落定"（audit §2.4 P1/H：未引用 sprite 的 8s 超时不
+ *  拖住导出；调用方负责先对子集 ensureSprite）。 */
+export function awaitSprites(ids: Iterable<string>): Promise<void> {
+  const jobs: Promise<void>[] = [];
+  for (const id of ids) {
+    const job = spriteRequests.get(id);
+    if (job !== undefined) jobs.push(job);
+  }
+  return jobs.length === 0 ? Promise.resolve() : Promise.all(jobs).then(() => undefined);
 }
 
 /* ==================== 货架缩略图：运行时一次性烘焙 ==================== */

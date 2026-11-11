@@ -18,6 +18,14 @@
  * 可见性契约（壳侧裁决，本层只认 update(null|layout)）：单选显示，无选择/
  * 多选/pinch 会话传 null 隐藏；物品拖拽与四角手势期间保持可见但 setPassive
  * （与四角钮同款让路）。
+ *
+ * 【2026-11-11 触屏 coarse 让位】(a) ANCHOR_GAP_DPX 触屏加大到 24 设计 px
+ * （手机画布 scale≈0.29 时原 8 设计 px 仅 ≈2.3 CSS px——工具条贴死物品顶边，
+ * 指腹直接盖住物品本体）；(b) 删除钮从最左移到条尾（误触即破坏且撤销入口
+ * 远在状态栏，拉开指距降误触）；(c) 条内钮距的 coarse 放宽在 editor-page.css
+ * （gap 12→16，中心距 48 达 Android 48dp 基线；条宽变化由首显量宽自适应）。
+ * coarse 判定 matchMedia 一次性（模块加载时）——混合设备插拔不跟随，跨端
+ * 切换由刷新兜底。
  */
 import { cuteIcon } from './cute-icons';
 import type { Vec2 } from './constraints';
@@ -66,12 +74,22 @@ const ICON: Record<OverlayActionKind, string> = {
   snap: cuteIcon('magnet'),
 };
 
-/** 按钮顺序（删除在前——高频破坏性操作靠左；吸附开关压尾） */
-const KINDS: readonly OverlayActionKind[] = ['delete', 'flip', 'top', 'bottom', 'snap'];
+/** 按钮顺序（2026-11-11 触屏审计：翻转/置顶/置底高频整理钮居前，吸附随后；
+ *  删除压尾——原在最左时误触即破坏（撤销入口远在状态栏），移到条尾拉开指距） */
+const KINDS: readonly OverlayActionKind[] = ['flip', 'top', 'bottom', 'snap', 'delete'];
+
+/** 一次性判定粗指针（触屏）主输入：模块加载时求值。node 测试环境无 window /
+ *  老浏览器无 matchMedia 均安全回落桌面档（typeof 守卫，不抛错） */
+const COARSE_POINTER =
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(pointer: coarse)').matches;
 
 /** 锚点（设计域 AABB 顶边中点，含旋钮行让位）→ 工具条底边中心（stage px）的
- *  额外间距（设计 px × scale；给四角钮腿行/物品顶边留呼吸位） */
-const ANCHOR_GAP_DPX = 8;
+ *  额外间距（设计 px × scale；给四角钮腿行/物品顶边留呼吸位）。
+ *  桌面 8；coarse 触屏 24——手机 scale≈0.29 时 8 设计 px 仅 ≈2.3 CSS px
+ *  （条贴死物品顶边、指腹盖物品），24×0.29 ≈ 7px 仍保守不顶飞工具条。 */
+const ANCHOR_GAP_DPX = COARSE_POINTER ? 24 : 8;
 /** clamp 边距（stage px）：不贴 host 边缘 */
 const BAR_MARGIN = 4;
 

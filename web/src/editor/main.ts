@@ -135,7 +135,7 @@ import { createOverlayButtons } from './overlay-buttons';
 import { actionsAnchorOf, createOverlayActions } from './overlay-actions';
 // 2026-11-11：playStickerPop 已随连放下线移除——声音反馈集中在 panel.ts（点击/拖放落件）
 import { createPanel, type PanelAsset, type PanelHandle } from './panel';
-import { getSpriteAspect, initSprites, texturesReady } from './textures';
+import { awaitSprites, ensureSprite, getSpriteAspect, initSprites } from './textures';
 import {
   loadProjectDoc,
   normalizeProject,
@@ -2731,6 +2731,12 @@ export function createEditor(
   function addItemAt(assetId: string, p: Vec2): void {
     const preset = catalog.get(assetId); // 【波次2】目录来自项目文档（assetOf 写死查库已删）
     if (preset === undefined) return;
+    /* 【2026-11-11 按需加载】新落件立即拉取本张 sprite：未 ensure 过的 id
+     * （如双击空白随机加件——货架卡可能从未进过视口）首次上画布会一直停在
+     * 色块。已 ensure 过则去重空转（textures.ensureSprite 契约）。落定后的
+     * aspectPx 实测校正由 correctAspectsFromMeasured 兜（addItemAt 当时
+     * getSpriteAspect 可能未就绪，先用手填值占位）。 */
+    void ensureSprite(assetId).then(correctAspectsFromMeasured);
     const before = store.scene;
     let next: SceneItem;
     if (preset.renderMode === 'billboard') {
@@ -2809,6 +2815,37 @@ export function createEditor(
    * 正式载入链之外再刷货架目录/卡片/贴图批。启动（createEditor 尾部）与运行时
    * 热切换（EditorApi.applyProject）共用——贴图常换 = 再次 applyProject 即换。 */
 
+  /** 【裁边校正】对场景中 billboard 物品做一次 aspectPx 校正（手填值→sprite
+   *  裁边实测值）+ 重渲一帧。幂等（差值 <1e-3 跳过）：applyProject 的场景子集
+   *  落定批与 addItemAt 的单张 ensure 落定后都可安全重跑。仅校正内存态场景
+   *  （不写 undo 栈：视觉校正不是用户命令）。 */
+  function correctAspectsFromMeasured(): void {
+    let patched = 0;
+    store.scene = {
+      ...store.scene,
+      items: store.scene.items.map((it) => {
+        if (it.renderMode !== 'billboard') return it;
+        const measured = getSpriteAspect(it.assetId);
+        if (measured === null || Math.abs((it.aspectPx ?? 0) - measured) < 1e-3) return it;
+        patched++;
+        return { ...it, aspectPx: measured };
+      }),
+    };
+    if (patched > 0) {
+      // 静止帧断言通过才替换（校正后位姿不变，只改显示比例字段，required 无感）
+      const r = runPipeline(
+        {
+          scene: store.scene, faces: store.faces, drag: null,
+          options: { snapEnabled },
+        },
+        store.lastValid,
+      );
+      store.scene = r.scene;
+      store.lastValid = r.lastValid;
+    }
+    renderFrame();
+  }
+
   /**
    * 把一份规范化项目文档落到编辑器：场景走正式载入链（loadScene 形状校验+迁移
    * → deriveFaces 构造性校验 → validateRequired 必选断言 → runPipeline 取首帧
@@ -2886,53 +2923,35 @@ export function createEditor(
         drawerHandle.setDocTitle(session.docId !== null ? docState.title : null);
         if (session.docId !== null) void dbSetMetaSafe(META_LAST_DOC_ID, session.docId);
       }
-      /* A2 真实 sprite 渐进接入（原启动逻辑原样内移，随项目文档参数化）：
-       * 渐进策略（择一说明）：不阻塞首帧——首帧立即渲染（真实 sprite 未就绪时
-       * renderer.drawItem 自动回落 preset 色块，画面已完整可用）；texturesReady()
-       * 落定（成功/失败都算）后重渲一帧，命中 sprite 的物品被真实 PNG 自然替换。
-       * 相比 await 阻塞启动，此策略无白屏/黑屏期，失败时无需任何额外回滚逻辑。
-       * initSprites 可重入（textures.ts 契约）：热切换重调即清旧重载新清单。
-       * 【顺序约束】initSprites 必须先于 panel.setAssets——货架卡的缩略图烘焙
-       * 链是 texturesReady().then(getThumbUrl)，texturesReady 只认"最近一次
-       * initSprites 的在途批"（未喂清单时即就绪返回）：先喂清单再重建卡片，
-       * 卡片链才能挂上新批、烘好即换白边缩略图；顺序颠倒会让烘焙链空转 reject
-       * （卡片永远停在原图，白边常驻失效）。 */
+      /* A2 真实 sprite 渐进接入（原启动逻辑原样内移，随项目文档参数化；
+       * 【2026-11-11 按需加载】initSprites 只注册清单不再整批拉取——真正的
+       * 拉取分两路：① 下方对**场景实际引用的 assetId 集合**批量 ensureSprite
+       * （画布上已有的贴纸立即加载，不能等用户滚货架）；② 货架卡片进近视口
+       * 懒 ensure（panel.ts 的 IntersectionObserver）。渐进策略不变：不阻塞
+       * 首帧——首帧立即渲染（真实 sprite 未就绪时 renderer.drawItem 自动回落
+       * preset 色块，画面已完整可用），ensure 落定后重渲一帧自然替换；失败时
+       * 无需任何额外回滚逻辑。initSprites 可重入（textures.ts 契约）：热切换
+       * 重调即清旧重登记。
+       * 【顺序约束】initSprites 必须先于 ensureSprite/panel.setAssets——注册
+       * 表是拉取的前提；货架卡的缩略图链是 ensureSprite(id).then(getThumbUrl)，
+       * 先注册再重建卡片，卡片链才能挂上新批、烘好即换白边缩略图。 */
       (window as any).__texturesCall = Date.now();
       void initSprites(next.assets.map((a) => ({ id: a.assetId, src: a.src })));
+      // 场景实际引用的 assetId 集合：画布上的贴纸立即加载（不等用户滚货架）
+      const sceneSpriteIds = [...new Set(store.scene.items.map((it) => it.assetId))];
+      for (const id of sceneSpriteIds) void ensureSprite(id);
       // 货架卡片热切换重建（panel.ts 契约：setAssets 全量替换卡组，与启动
       // opts.assets 同一条卡片生成路径；缩略图烘焙链挂上上方 initSprites 新批）
       panel.setAssets(toPanelAssets(next.assets));
       /* 【裁边校正】textures.ts 加载期已把每张 sprite 裁到内容 bbox（用户反馈
        * "图片边太大"），裁后实测宽高比存 getSpriteAspect——落定后对场景中
        * billboard 物品做一次 aspectPx 校正（手填值→实测值），保证"内容不变形"。
-       * 仅校正内存态场景（不写 undo 栈：视觉校正不是用户命令）；用户此后拖拽
-       * 出的新物品在 addItemAt 处同样以实测值覆盖。 */
-      void texturesReady().then(() => {
-        let patched = 0;
-        store.scene = {
-          ...store.scene,
-          items: store.scene.items.map((it) => {
-            if (it.renderMode !== 'billboard') return it;
-            const measured = getSpriteAspect(it.assetId);
-            if (measured === null || Math.abs((it.aspectPx ?? 0) - measured) < 1e-3) return it;
-            patched++;
-            return { ...it, aspectPx: measured };
-          }),
-        };
-        if (patched > 0) {
-          // 静止帧断言通过才替换（校正后位姿不变，只改显示比例字段，required 无感）
-          const r = runPipeline(
-            {
-              scene: store.scene, faces: store.faces, drag: null,
-              options: { snapEnabled },
-            },
-            store.lastValid,
-          );
-          store.scene = r.scene;
-          store.lastValid = r.lastValid;
-        }
-        renderFrame();
-      });
+       * 【2026-11-11 收窄】等待对象从"全清单落定"（texturesReady 全批语义）
+       * 收窄为"场景引用子集落定"（awaitSprites，audit §2.4 P1）——未引用
+       * sprite 的加载/超时不再拖住校正帧。仅校正内存态场景（不写 undo 栈：
+       * 视觉校正不是用户命令）；用户此后拖拽出的新物品在 addItemAt 处同样
+       * 以实测值覆盖。 */
+      void awaitSprites(sceneSpriteIds).then(correctAspectsFromMeasured);
       renderFrame();
     } catch (e) {
       panel.notify(`项目加载失败（保留原场景）：${(e as Error).message}`);

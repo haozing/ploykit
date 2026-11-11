@@ -170,6 +170,15 @@ export class MockImage {
       this.onload?.();
     });
   }
+
+  /** decode() 预解码轨（2026-11-11 按需加载 audit §2.3 E）：textures.loadOneSprite
+   *  优先 img.decode()——mock 里以微任务兑现（内存纯色板无真实解码）。调用方
+   *  先设 src 再调 decode（微任务 FIFO 保证兑现时 natural 尺寸已就位）。 */
+  decode(): Promise<void> {
+    return new Promise((resolve) => {
+      queueMicrotask(() => resolve());
+    });
+  }
 }
 
 export class MockBlob {

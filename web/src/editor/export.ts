@@ -55,7 +55,7 @@ import {
 } from './constraints';
 import type { AssetPreset } from './preset';
 import { designCanvas } from './constraints';
-import { getTexture, texturesReady } from './textures';
+import { awaitSprites, getTexture } from './textures';
 import { drawFrame, drawShellBackground, roomShellReady, type RenderExtras } from './renderer';
 import { buildZip } from './export-zip';
 // die-cut 包边核心（轮廓膨胀法）抽到共享模块 ./diecut——货架白边缩略图的运行时
@@ -203,9 +203,15 @@ export async function buildStickerExportBundle(
   // 导出与屏幕同源，不再引用写死画布）。
   const cv = designCanvas();
   const backdropTol = resolveBackdropTolerance(opts.backdropTolerance);
-  // sprite / 壳图均为异步加载：全部落定（成功+失败都算就绪）后再渲染，
-  // 保证 getTexture/drawShellBackground 与屏幕就绪态一致
-  await Promise.all([texturesReady(), roomShellReady()]);
+  // sprite / 壳图均为异步加载：落定（成功+失败都算就绪）后再渲染，保证
+  // getTexture/drawShellBackground 与屏幕就绪态一致。
+  // 【2026-11-11 按需加载·audit H】贴图等待从"全清单落定"（texturesReady
+  // 全批语义）收窄为"本场景 items 实际引用子集"（awaitSprites）：未用 sprite
+  // 的 8s 超时不再拖住导出。纯等待不触发新拉取——场景 id 已由 main.applyProject
+  // 批量 ensure（含此后 addItemAt 新落件的单张 ensure）；未请求过的 id 视作即
+  // 落定（如测试不喂清单 → 色块轨，契约与旧版一致）。
+  const sceneSpriteIds = new Set(scene.items.map((it) => it.assetId));
+  await Promise.all([awaitSprites(sceneSpriteIds), roomShellReady()]);
 
   // 一帧管线（与壳 initStore/runFrame 同式）：packet.items 数组序=绘制序（远→近）
   const result = runPipeline(
@@ -638,7 +644,10 @@ export async function renderProductSheetPreview(
   catalog: CatalogLookup,
   backdropTolerance?: number,
 ): Promise<ProductSheetPreview> {
-  await Promise.all([texturesReady(), roomShellReady()]);
+  // 【2026-11-11 按需加载·audit H】同 buildStickerExportBundle：等待收窄为
+  // 场景引用子集（成功+失败都算落定；未请求过的 id 视作即落定，不触发拉取）。
+  const sceneSpriteIds = new Set(scene.items.map((it) => it.assetId));
+  await Promise.all([awaitSprites(sceneSpriteIds), roomShellReady()]);
   const result = runPipeline(
     { scene, faces, drag: null, options: { snapEnabled: true } },
     { seq: 0, scene } satisfies Snapshot,

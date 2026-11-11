@@ -1,33 +1,76 @@
 {
-  "background": { "src": "/sprites/room_shell_B.png", "x": 0, "y": 0, "w": 1280, "h": 720, "crop": [93.6, 24, 951.6, 805] },
+  "background": {
+    "src": "/sprites/room_shell_B.png",
+    "x": 0,
+    "y": 0,
+    "w": 1280,
+    "h": 720,
+    "crop": [
+      93.6,
+      24,
+      951.6,
+      805
+    ]
+  },
   "assetsBase": "/sprites/gen/",
   "assets": [
-    { "id": "gg0", "label": "风景画框", "wpx": 80 },
-    { "id": "gg1", "label": "圆形挂钟", "wpx": 75 },
-    { "id": "gg2", "label": "壁挂花架", "wpx": 90 },
-    { "id": "gg3", "label": "编织挂毯", "wpx": 85 },
-    { "id": "asset_cup", "label": "杯子", "wpx": 75, "src": "/sprites/gen/gen_ad_1.png" },
-    { "id": "gg5", "label": "圆壁镜", "wpx": 75 },
-    { "id": "gg6", "label": "绿植花环", "wpx": 70 },
-    { "id": "gg7", "label": "陶瓶干花", "wpx": 60 },
-    { "id": "asset_rug", "label": "地毯", "renderMode": "decal", "mountType": "floor", "w": 0.26, "h": 0.16, "src": "/sprites/gen/gen_fs_4.png" }
+    {
+      "id": "asset_cup",
+      "label": "杯子",
+      "wpx": 75,
+      "src": "/sprites/gen/gen_ad_1.png"
+    },
+    {
+      "id": "asset_rug",
+      "label": "地毯",
+      "renderMode": "decal",
+      "mountType": "floor",
+      "w": 0.26,
+      "h": 0.16,
+      "src": "/sprites/gen/gen_fs_4.png"
+    }
   ],
   "scene": {
     "schemaVersion": 3,
     "scene": {
       "id": "sc_gesture_fixture",
       "projectionMode": "perspective",
-      "geometry": { "points": {
-        "pInnerTop": { "x": 537.5, "y": -8.6 },
-        "pInnerBottom": { "x": 539.6, "y": 238.3 },
-        "pOuterLeftTop": { "x": 219.8, "y": 161.0 },
-        "pOuterLeftBottom": { "x": 220.9, "y": 475.5 },
-        "pOuterRightTop": { "x": 1060.2, "y": 147.0 },
-        "pOuterRightBottom": { "x": 1060.2, "y": 445.4 },
-        "pNearCenter": { "x": 703.9, "y": 711.6 }
-      }},
+      "geometry": {
+        "points": {
+          "pInnerTop": {
+            "x": 537.5,
+            "y": -8.6
+          },
+          "pInnerBottom": {
+            "x": 539.6,
+            "y": 238.3
+          },
+          "pOuterLeftTop": {
+            "x": 219.8,
+            "y": 161.0
+          },
+          "pOuterLeftBottom": {
+            "x": 220.9,
+            "y": 475.5
+          },
+          "pOuterRightTop": {
+            "x": 1060.2,
+            "y": 147.0
+          },
+          "pOuterRightBottom": {
+            "x": 1060.2,
+            "y": 445.4
+          },
+          "pNearCenter": {
+            "x": 703.9,
+            "y": 711.6
+          }
+        }
+      },
       "items": [],
-      "recycleBin": { "entries": [] }
+      "recycleBin": {
+        "entries": []
+      }
     }
   }
 }

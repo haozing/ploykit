@@ -24,7 +24,7 @@
  */
 import { designCanvas, type Vec2 } from './constraints';
 import { cuteIcon, type CuteIconName } from './cute-icons';
-import { getThumbUrl, texturesReady } from './textures';
+import { ensureSprite, getThumbUrl } from './textures';
 import { playStickerPop } from './sounds';
 import './sticker-ui.css';
 
@@ -141,14 +141,26 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
   /**
    * 重建货架：清空 #asset-grid 按注入清单重生成卡片。启动与项目热切换共用
    * 同一条路径（热切换 = setAssets 再跑一遍），不设第二种卡片生成分支。
+   * 【2026-11-11 按需加载】缩略图换装链（原 texturesReady 全批等待）改为
+   * **近视口懒触发**：单例 IntersectionObserver（本组卡片共用一个，root=
+   * #asset-grid、rootMargin 300px 预取余量）进近视口才 ensureSprite+烘焙换装
+   * ——首屏网络/解码预算只花在可见项上（audit §2.3 A）。环境无
+   * IntersectionObserver（测试 mock/旧宿主）退回立即触发（与旧全量链等价）。
    */
+  let lazyObserver: IntersectionObserver | null = null;
   const renderAssets = (assets: readonly PanelAsset[]): void => {
-    // 热切换：上一份项目的卡片与全部引用（角标/幽灵取图）整体作废——旧项目的
-    // 缩略图不能顶替新项目同 id 的图（不同数据可能同 id）
+    // 热切换：上一份项目的卡片与全部引用（角标/幽灵取图/懒加载观察）整体作废
+    // ——旧项目的缩略图不能顶替新项目同 id 的图（不同数据可能同 id）。
+    // disconnect 后不再派发新回调；迟到的换装闭包引用旧 img（已被
+    // replaceChildren 摘除、脱离文档树），换 src 无副作用。
+    lazyObserver?.disconnect();
+    lazyObserver = null;
     assetGrid.replaceChildren();
     countBadges.clear();
     thumbUrls.clear();
     cards.clear();
+    // 卡片 → 换装触发器：observer 回调按 entry.target 反查；降级路径直接全量触发
+    const lazySwaps = new Map<Element, () => void>();
     for (const asset of assets) {
       const card = document.createElement('button');
       card.type = 'button';
@@ -156,8 +168,8 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
       const img = document.createElement('img');
       // 渐进显示：先显素材原图（烘焙是异步重活，货架第一时间可用），烘好即换。
       // 【2026-11-11 加载优化】lazy+async 解码：视口外的卡不抢首屏 decode 预算
-      //（营销页 15 处同款先例；与 2.4 报告一致——省的是解码/绘制，网络字节
-      // 由 initSprites 全量批决定，懒加载主菜在按需加载批）。
+      //（营销页 15 处同款先例；网络字节由下方 ensureSprite 按需批决定——
+      // 同 URL 命中浏览器缓存，不双拉）。
       img.loading = 'lazy';
       img.decoding = 'async';
       img.src = asset.src;
@@ -175,18 +187,41 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
         toDesignClient,
       });
       assetGrid.appendChild(card);
-      // 缩略图换装：先等 texturesReady（全部 sprite 落定）再烘——getThumbUrl 对
-      // 未加载 id 是 reject 语义，不先等会把"还在加载"误判成"没有素材"。
-      // 单件加载失败的 id 烘焙仍会 reject：catch 后保留原图展示（防御性降级，
-      // 失败静默不刷 unhandledrejection）。热切换竞态天然无害：旧 promise 迟到
-      // 时旧卡片已被 replaceChildren 摘除，img 脱离文档树，换 src 无副作用。
-      void texturesReady()
-        .then(() => getThumbUrl(asset.assetId))
-        .then((url) => {
-          thumbUrls.set(asset.assetId, url);
-          img.src = url;
-        })
-        .catch(() => undefined);
+      lazySwaps.set(card, () => {
+        // 缩略图换装链（2026-11-11 由 texturesReady 全批收窄为单卡按需）：
+        // 先 ensureSprite（拉取+单张裁边，spriteCache 就位——bakeThumb 的像素
+        // 来源）再烘——getThumbUrl 对未加载 id 是 reject 语义，不先等会把
+        // "还在加载"误判成"没有素材"。单件加载失败的 id 烘焙仍会 reject：
+        // catch 后保留原图展示（防御性降级，失败静默不刷 unhandledrejection）。
+        void ensureSprite(asset.assetId)
+          .then(() => getThumbUrl(asset.assetId))
+          .then((url) => {
+            thumbUrls.set(asset.assetId, url);
+            img.src = url;
+          })
+          .catch(() => undefined);
+      });
+    }
+    if (typeof IntersectionObserver === 'function') {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            observer.unobserve(entry.target); // 一卡一触发：离开视口不再重复 ensure
+            const swap = lazySwaps.get(entry.target);
+            if (swap !== undefined) {
+              lazySwaps.delete(entry.target);
+              swap();
+            }
+          }
+        },
+        { root: assetGrid, rootMargin: '300px' },
+      );
+      lazyObserver = observer;
+      for (const el of lazySwaps.keys()) observer.observe(el);
+    } else {
+      for (const swap of lazySwaps.values()) swap();
+      lazySwaps.clear();
     }
   };
   renderAssets(opts.assets);

@@ -252,6 +252,18 @@
   }
 }
 
+/* ---------- 横屏矮窗分档（<720 宽且 <480 高；2026-11-11 触屏审计） ----------
+   手机横屏（iPhone SE 667×375）：38dvh 货架 ≈142px + 状态栏 52px 把画布挤到
+   仅 ~181px 高。货架降到 30dvh（横屏一排半卡即可），画布让回 ~30px。
+   只压 max-height，其余布局不动（货架列表内部自有纵向滚动）。必须放在上面
+   <720 块之后——同特异性，靠源序压过 38dvh。 */
+@media (max-width: 719.98px) and (max-height: 480px) {
+  .ls-editor #panel {
+    max-height: 30vh;      /* dvh 兜底同上 */
+    max-height: 30dvh;
+  }
+}
+
 /* ---------- 窄屏状态栏收缩（<480px：360px 机型防溢出） ---------- */
 @media (max-width: 479.98px) {
   .ls-editor #statusbar { gap: 6px; padding-left: 10px; padding-right: 10px; }
@@ -267,6 +279,18 @@
   /* 撤销/重做 38px → 44px 热区（视觉 38px 不变；相邻钮中心距 48px，44 不重叠） */
   .ls-editor .round-btn { position: relative; }
   .ls-editor .round-btn::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
+  }
+  /* 视图%药丸（2026-11-11 触摸目标补齐）：高 ~30px 不足 44，同款伪元素热区
+     （命中区 = 药丸盒 ∪ 热区盒，宽向本体 min-width 64px 已够）。邻钮不撞：
+     左 doc-label（同为 44 热区）中心距 = 药丸半宽(≥40) + 状态栏 gap(6~10)
+     + 32 ≥ 78px；右是非交互弹性占位 span */
+  .ls-editor #view-pill { position: relative; }
+  .ls-editor #view-pill::after {
     content: '';
     position: absolute;
     inset: 50% auto auto 50%;
@@ -356,7 +380,7 @@
 .ls-editor #stage .oa-layer.is-passive .oa { pointer-events: none; }
 .ls-editor #stage .oa-bar {
   position: absolute; left: 0; top: 0;
-  display: flex; gap: 12px; /* coarse 44px 热区不叠的最小间距（32px 钮外扩 6px） */
+  display: flex; gap: 12px; /* 桌面紧凑距；coarse 放宽到 16px（见文末热区块） */
   padding: 5px 8px;
   background: rgba(255, 255, 255, .92);
   border: 2px solid var(--line);
@@ -391,9 +415,12 @@
 .ls-editor #stage .oa-snap.is-on:hover { background: var(--accent-deep); }
 
 /* ---------- 触屏热区（coarse：32px 视觉钮 → 44px 命中区） ----------
-   伪元素扩热区照 .ob 写法（不占布局）；条内钮中心距 = 32+12(gap) = 44px，
-   44px 热区恰好相切不重叠。 */
+   伪元素扩热区照 .ob 写法（不占布局）。【2026-11-11 coarse 让位】gap 12→16：
+   原中心距 32+12 = 44px 时 44px 热区相切零余量（贴边即误触邻钮）；放宽后
+   中心距 48px 达 Android 48dp 基线，热区间留 4px 空隙。条宽随之 +16px——
+   首显量宽（overlay-actions barSize）自适应，clamp 兜住不越界。 */
 @media (pointer: coarse) {
+  .ls-editor #stage .oa-bar { gap: 16px; }
   .ls-editor #stage .oa::after {
     content: '';
     position: absolute;

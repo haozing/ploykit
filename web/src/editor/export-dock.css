@@ -518,20 +518,35 @@ body.exdock-open #main {
     padding-top: calc(16px + env(safe-area-inset-top, 0px));    /* 刘海让位 */
     padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); /* 手势条让位 */
   }
-  /* 满屏面板的左缘即屏缘：拉手停靠位改从左缘计（12px 屏缘余量 + 36px 拉手宽，
-     避开 iOS 左缘返回手势区；fine 指针窄窗拉手 26px 宽同样落在此位） */
+  /* 满屏面板的左缘即屏缘：拉手停靠位改从左缘计（12px 屏缘余量 + 拉手宽，
+     避开 iOS 左缘返回手势区；fine 指针窄窗拉手 26px、coarse 44px——后者由
+     文末 coarse 复合查询块外移到 56px，此 48px 值只服务 fine 窄窗） */
   #export-dock-root .exdock-tab.is-parked { right: calc(100vw - 48px); }
 }
 
 /* ---------- 触屏热区（pointer: coarse 只命中触屏，桌面零变化） ---------- */
 @media (pointer: coarse) {
-  /* 拉手 26px 宽太窄且贴死屏缘（iOS 边缘返回手势区）→ 加宽 36px、离缘 12px；
-     不再贴平后补回右侧描边，恢复整钮圆角 */
+  /* 拉手 26px 宽太窄且贴死屏缘（iOS 边缘返回手势区）→ 加宽到 44px（2026-11-11
+     触摸目标补齐：原 36px 仍不足 44pt 基线。取实宽而非伪元素热区——拉手是
+     " grips 视觉可供性"本体，加宽看得见摸得着，伪元素热区只扩命中不扩握持感）、
+     离缘 12px；不再贴平后补回右侧描边，恢复整钮圆角 */
   #export-dock-root .exdock-tab {
-    width: 36px;
+    width: 44px;
     right: 12px;
     border-right: 2px solid var(--line);
     border-radius: 14px;
+  }
+  /* 「↻ 刷新」字钮高 ~22px 不足 44（2026-11-11 触摸目标补齐）：伪元素热区。
+     邻钮无撞：上方 × 钮虽同为 44 热区但隔面板 gap 12px 且不同列（节标题已删，
+     刷新独占 sec-head 落在左端、× 在头行右端——水平不相交）；下方预览卡为
+     非按钮容器（卡内热区层再 inset 5px），44 外扩 ~11px 不及 */
+  #export-dock-root .exdock-refresh { position: relative; }
+  #export-dock-root .exdock-refresh::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
   }
   /* × 钮 30px → 44px 热区（视觉 30px 不变；面板头部独居无邻钮，44 不重叠） */
   #export-dock-root .exdock-close { position: relative; }
@@ -542,4 +557,12 @@ body.exdock-open #main {
     width: 44px; height: 44px;
     transform: translate(-50%, -50%);
   }
+}
+
+/* 拉手 coarse 加宽到 44 后，窄屏模态停靠位同步外移 48→56（= 44 钮宽 + 12px
+   左缘余量，避开 iOS 左缘返回手势区——上面 <900 块的 48px 是按 36px 钮宽推的）。
+   复合查询限定 coarse + 窄屏：不压 iPad 粗指针横屏（≥900px 桌面式坞）的
+   is-parked 停靠位。 */
+@media (pointer: coarse) and (max-width: 899.98px) {
+  #export-dock-root .exdock-tab.is-parked { right: calc(100vw - 56px); }
 }
