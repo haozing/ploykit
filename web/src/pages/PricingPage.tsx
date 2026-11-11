@@ -5,8 +5,8 @@ import { SITE_NAME_EN } from '../lib/site';
 /**
  * /pricing（docs/12 §7.2 结构：先骨头后肉）。
  *
- * 现状唯一真档位 = 免费（如实卡：无限玩 / 本地保存 / 导出三件套 / 无账号 /
- * 水印现状如实——当前导出无水印，若有变化先改此页）。三个 Coming soon 占位
+ * 现状唯一真档位 = 免费（如实卡：无限玩 / 本地保存无账号 / 导出素材包需
+ * 免费账号 / 水印现状如实——当前导出无水印，若有变化先改此页）。三个 Coming soon 占位
  * 卡（credit packs / theme packs 买断 $2.9–4.9 对 $15 实体书降维 / Pro 订阅
  * 商用授权）——占位卡标 Coming soon，除文档点名的主题包价格带外不放假价格。
  * FAQ 三问：现在收费吗 / 水印能去吗 / 商用授权。
@@ -51,7 +51,7 @@ const COMING_SOON = [
 const FAQ = [
   {
     q: 'Do I have to pay anything now?',
-    a: 'No. The free tier is the whole product today: unlimited play, local saving, and the full export bundle, with no account required. Nothing on this page is purchasable yet — the "coming soon" cards are plans we are working toward, not offers.',
+    a: 'No. Playing is free with no account: unlimited play and local saving, right in your browser. Exporting your sticker pack needs a free account — it takes one click to sign up. Nothing on this page is purchasable yet — the "coming soon" cards are plans we are working toward, not offers.',
   },
   {
     q: 'Is there a watermark? Can it be removed?',
@@ -67,7 +67,7 @@ export function PricingPage() {
   useSEO({
     title: `Pricing — Free Today · ${SITE_NAME_EN}`,
     description:
-      'Sticker Scene Maker pricing: the free tier is the whole product today — unlimited play, local saving, full print-ready exports, no account. Paid tiers are marked coming soon.',
+      'Sticker Scene Maker pricing: play free in your browser with no account — exporting your sticker pack takes a free, one-click sign-up. Paid tiers are marked coming soon.',
     canonical: '/pricing',
     ogSiteName: SITE_NAME_EN,
     ogLocale: 'en_US',
@@ -99,7 +99,7 @@ export function PricingPage() {
                 $0
               </span>
               <span className="text-sm" style={{ color: 'var(--mk-ink-soft)' }}>
-                {' '}forever, no account
+                {' '}forever — free to play, no credit card
               </span>
             </p>
             <ul className="mt-5 space-y-2 text-sm" style={{ color: 'var(--mk-ink)' }}>

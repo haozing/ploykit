@@ -2,7 +2,16 @@ import { useState } from 'react';
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { SITE_NAME_EN } from '../lib/site';
-import { paperPrintLabel, remixEditorUrl, type WorkDetail } from '../lib/works';
+import {
+  absoluteUrl,
+  paperPrintLabel,
+  remixEditorUrl,
+  WORK_FULL_HEIGHT,
+  WORK_FULL_WIDTH,
+  WORK_PRODUCT_HEIGHT,
+  WORK_PRODUCT_WIDTH,
+  type WorkDetail,
+} from '../lib/works';
 import { jsonLd } from '../lib/jsonld';
 
 /**
@@ -29,8 +38,16 @@ import { jsonLd } from '../lib/jsonld';
 
 const BOARD_WIDTHS_DEFAULT = [300, 420, 500, 600];
 
-/** 详情 JSON-LD：ImageObject（成品）+ BreadcrumbList（首页→列表→本页）。 */
+/** 详情 JSON-LD：ImageObject（成品）+ BreadcrumbList（首页→列表→本页）。
+ *  schema.org 要求 contentUrl/thumbnail/item 为绝对可达 URL（相对路径不合
+ *  规范，site-audit-2026-11-13 P1-2）——统一走 works.ts absoluteUrl。
+ *  顶层 width/height/encodingFormat 语义上描述 contentUrl 指向的成品大图
+ *  （full.webp 1280×1201 WebP）；刀线成品图（product.png 900×695）以嵌套
+ *  ImageObject 挂在 schema.org 的 thumbnail 属性上，尺寸/格式随图声明，
+ *  缺省回退主图同值。 */
 function WorkJsonLd({ work }: { work: WorkDetail }) {
+  const thumb = work.productImage ?? work.fullImage;
+  const isProduct = !!work.productImage;
   const data = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -38,19 +55,31 @@ function WorkJsonLd({ work }: { work: WorkDetail }) {
         '@type': 'ImageObject',
         name: `${work.title} · ${SITE_NAME_EN} sticker scene`,
         description: `A finished 2.5D sticker room scene by ${work.author}, openable and editable in the free ${SITE_NAME_EN} editor.`,
-        contentUrl: work.fullImage,
-        thumbnailUrl: work.productImage ?? work.fullImage,
-        width: 1280,
-        height: 720,
-        encodingFormat: 'image/png',
+        contentUrl: absoluteUrl(work.fullImage),
+        thumbnailUrl: absoluteUrl(thumb),
+        thumbnail: {
+          '@type': 'ImageObject',
+          url: absoluteUrl(thumb),
+          width: isProduct ? WORK_PRODUCT_WIDTH : WORK_FULL_WIDTH,
+          height: isProduct ? WORK_PRODUCT_HEIGHT : WORK_FULL_HEIGHT,
+          encodingFormat: isProduct ? 'image/png' : 'image/webp',
+        },
+        width: WORK_FULL_WIDTH,
+        height: WORK_FULL_HEIGHT,
+        encodingFormat: 'image/webp',
         inLanguage: 'en',
       },
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Home', item: '/' },
-          { '@type': 'ListItem', position: 2, name: 'Gallery', item: '/gallery' },
-          { '@type': 'ListItem', position: 3, name: work.title, item: `/gallery/${work.slug}` },
+          { '@type': 'ListItem', position: 1, name: 'Home', item: absoluteUrl('/') },
+          { '@type': 'ListItem', position: 2, name: 'Gallery', item: absoluteUrl('/gallery') },
+          {
+            '@type': 'ListItem',
+            position: 3,
+            name: work.title,
+            item: absoluteUrl(`/gallery/${work.slug}`),
+          },
         ],
       },
     ],
@@ -80,8 +109,10 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
     ogLocale: 'en_US',
     ogImage: seoReady ? work.fullImage : '/templates/room_shell_B/og.jpg',
     ogImageAlt: seoReady ? `${work.title} — finished sticker scene` : `${SITE_NAME_EN} gallery`,
-    ogImageWidth: 1200,
-    ogImageHeight: 630,
+    // og:image:width/height 与实际产出图一致（P2）：有作品时是 1280×1201 的
+    // full.webp；空态兜底是模板 og.jpg（1200×630）。两者不同，条件声明。
+    ogImageWidth: seoReady ? WORK_FULL_WIDTH : 1200,
+    ogImageHeight: seoReady ? WORK_FULL_HEIGHT : 630,
   });
 
   // 空态：Loader 显式 null（下架/查无此行）或未接线。早退必须在全部 hooks
@@ -160,21 +191,19 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
             href={remixEditorUrl(work.projectDocUrl, work.remixTemplateId)}
             className="mk-btn mk-btn-primary"
           >
-            🎨 Edit this style
-          </a>
+            Edit this style          </a>
           {/* 下载素材包：占位（发布/打包管线 V1.1 开放前不可下载，如实标注） */}
           <span
             className="mk-btn mk-btn-ghost"
             aria-disabled="true"
             title="Asset-pack downloads open together with public publishing"
           >
-            ⬇ Download asset pack — coming soon
+            Download asset pack — coming soon
           </span>
         </div>
         <p className="mt-2 text-xs" style={{ color: 'var(--mk-ink-soft)' }}>
-          “Edit this style” opens this exact arrangement in the editor — every
-          sticker, wall and rug already placed. Make it yours and export your own
-          print pack.
+          “Edit this style” opens this room in the editor with the same sticker
+          pack — arrange your own version, then export your own print pack.
         </p>
 
         {/* 成品大图 + 成品/套图视图切换（有 productImage 才出现切换） */}
@@ -186,10 +215,10 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
                 ? `${work.title} — die-cut sticker sheet view`
                 : `${work.title} — finished sticker scene, full view`
             }
-            width={1280}
-            height={720}
+            width={WORK_FULL_WIDTH}
+            height={WORK_FULL_HEIGHT}
             loading="eager"
-            className="w-full rounded-2xl border-2 border-white object-cover"
+            className="aspect-[1280/1201] w-full rounded-2xl border-2 border-white object-cover"
           />
           {sheetImage && (
             <div
@@ -220,7 +249,7 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
             </div>
           )}
           <figcaption className="mt-2 text-center text-xs" style={{ color: 'var(--mk-ink-soft)' }}>
-            Full scene render (1280×720) — what you get on paper, at 16:9 fixed ratio.
+            Full scene render — exactly what the editor canvas shows.
           </figcaption>
         </figure>
 
@@ -259,7 +288,13 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
           </div>
           <ul className="mt-3 space-y-1 text-sm" style={{ color: 'var(--mk-ink)' }}>
             <li>
-              <strong>Print route:</strong> {paperPrintLabel(work.print?.paperPrintRoute)}
+              <strong>Print route:</strong>{' '}
+              {/* works.ts paperPrintLabel 的 default 分支会兜底成 "Print at home
+                  on A4"——manifest 未声明路线时不该指名纸张，页面侧先拦住未声明
+                  的情形给中性表述；已声明路线仍走 works.ts 的语义文案。 */}
+              {work.print?.paperPrintRoute
+                ? paperPrintLabel(work.print.paperPrintRoute)
+                : 'Print at home — export pages are sized for typical home printing'}
             </li>
             <li>
               <strong>Die-cut white edge:</strong>{' '}

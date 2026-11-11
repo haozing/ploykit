@@ -20,11 +20,11 @@ const OAUTH_LABELS: Record<string, string> = {
 
 export function Login() {
   useSEO({
-    title: '登录 · MyProduct',
-    description: '登录你的账号',
+    title: 'Sign In · Sticker Scene Maker',
+    description: 'Sign in to your Sticker Scene Maker account',
     canonical: '/login',
-    ogSiteName: 'MyProduct',
-    ogLocale: 'zh_CN',
+    ogSiteName: 'Sticker Scene Maker',
+    ogLocale: 'en_US',
   });
   const { data: cfg } = useSiteConfig();
   const oauthProviders: OAuthProviderOption[] = (

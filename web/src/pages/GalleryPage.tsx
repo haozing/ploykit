@@ -1,12 +1,17 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { SITE_NAME_EN } from '../lib/site';
-import type { WorkListItem } from '../lib/works';
+import {
+  WORK_FULL_HEIGHT,
+  WORK_FULL_WIDTH,
+  type WorkListItem,
+} from '../lib/works';
 
 /**
  * 作品列表页 /gallery（docs/12 §1 轻配词：sticker room scene / miniature
  * sticker scene；§5.2 布局裁定：统一卡片网格 4/3/2 列，不用瀑布流——作品
- * 封面统一 16:9，瀑布流的唯一优势不存在）。
+ * 封面统一源图真实比例 1280×1201（site-audit-2026-11-13 P1-1：曾误用
+ * aspect-video 强裁 16:9 丢 44% 画面），瀑布流的唯一优势不存在）。
  *
  * render: 'static' + Go Loader（renderx.go / cmd/render 双处注册，返回
  * { works }）：数据源 /assets/works/index.json（官方精选模式，docs/12
@@ -26,8 +31,10 @@ export function GalleryPage({ works }: { works?: WorkListItem[] }) {
     ogLocale: 'en_US',
     ogImage: list[0]?.cover ?? '/templates/room_shell_B/og.jpg',
     ogImageAlt: list[0] ? `${list[0].title} — sticker scene cover` : `${SITE_NAME_EN} gallery`,
-    ogImageWidth: 1200,
-    ogImageHeight: 630,
+    // og:image:width/height 必须与实际产出图一致（P2）：有作品时是 1280×1201
+    // 的 full.webp；空列表兜底是模板 og.jpg（1200×630）。两者不同，条件声明。
+    ogImageWidth: list[0] ? WORK_FULL_WIDTH : 1200,
+    ogImageHeight: list[0] ? WORK_FULL_HEIGHT : 630,
   });
 
   return (
@@ -36,8 +43,8 @@ export function GalleryPage({ works }: { works?: WorkListItem[] }) {
       <main className="mx-auto max-w-5xl px-6 py-12">
         <h1 className="mk-heading text-3xl sm:text-4xl">Sticker scene gallery</h1>
         <p className="mt-3 text-lg" style={{ color: 'var(--mk-ink-soft)' }}>
-          Finished miniature sticker scenes — rooms that were arranged, exported
-          and printed with the free editor. Open any scene and keep editing it in
+          Finished miniature sticker scenes — rooms that were arranged and
+          exported with the free editor. Open any scene and keep editing it in
           your own style: one click loads the original layout, no sign-up.
         </p>
 
@@ -50,13 +57,13 @@ export function GalleryPage({ works }: { works?: WorkListItem[] }) {
                     <img
                       src={w.cover}
                       alt={`${w.title} — sticker room scene by ${w.author}`}
-                      width={1280}
-                      height={720}
+                      width={WORK_FULL_WIDTH}
+                      height={WORK_FULL_HEIGHT}
                       loading="lazy"
-                      className="aspect-video w-full object-cover"
+                      className="aspect-[1280/1201] w-full object-cover"
                     />
                     <span className="mk-hover-reveal mk-btn mk-btn-primary mk-btn-sm absolute right-2 bottom-2">
-                      ✂ Edit this style
+                      Edit this style
                     </span>
                   </div>
                   <div className="px-3 py-2.5">
@@ -91,8 +98,8 @@ export function GalleryPage({ works }: { works?: WorkListItem[] }) {
               The gallery is being stocked
             </p>
             <p className="mx-auto mt-3 max-w-md text-sm" style={{ color: 'var(--mk-ink)' }}>
-              Curated sticker room scenes are being finished, printed and
-              photographed right now. In the meantime, every room template is
+              Curated sticker room scenes are being arranged and exported with
+              the free editor right now. In the meantime, every room template is
               open in the editor — you can make the first scene yourself.
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">

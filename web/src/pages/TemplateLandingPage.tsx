@@ -51,7 +51,7 @@ const HOW_TO_STEPS = [
 const LANDING_FAQ = [
   {
     q: 'Is this template really free?',
-    a: 'Yes — the template, its 30 stickers, and the editor are free with no sign-up. Your scene is saved in your own browser.',
+    a: 'Yes — playing the template, its 30 stickers, and the editor is free with no sign-up. Your scene is saved in your own browser. Exporting your sticker pack requires a free account — it takes one click to sign up.',
   },
   {
     q: 'Can I print my scene?',
@@ -163,7 +163,8 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
           Open in the editor — Free
         </a>
         <p className="mt-2 text-sm text-muted-foreground">
-          Instant, no sign-up, no waiting — the template loads as-is.
+          Instant, no sign-up to play, no waiting — the template loads as-is.
+          Exporting your sticker pack takes a free account.
         </p>
       </div>
 
@@ -235,7 +236,8 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
                 thumbnailUrl: ogImage,
                 width: 1152,
                 height: 864,
-                encodingFormat: 'image/png',
+                // shell.webp 实为 WebP（P1-4：原误标 image/png）
+                encodingFormat: 'image/webp',
                 inLanguage: 'en',
               },
               {

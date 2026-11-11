@@ -1,6 +1,7 @@
 /**
  * 作品（gallery）DTO 与契约类型（docs/12 §5.3/§5.6）。
  *
+ *
  * 数据源是静态 JSON（无后端过渡期的「官方精选」模式）：列表 =
  * `/assets/works/index.json`，单条详情 = `/assets/works/<slug>/index.json`
  * （复用导出 manifest 的素材清单 + 打印信息）。文件由发布脚本/主线拷入，
@@ -12,6 +13,26 @@
  * 注册）的返回值直接展开为组件 props（rendering.md §4.4）。
  */
 
+/** 作品源图的真实像素尺寸（site-audit-2026-11-13 P1-1/P1-2：full.webp
+ *  由导出管线产出近方形 1280×1201，不是旧注所写的 16:9；product.png
+ *  900×695。列表卡 aspect 类、img width/height、JSON-LD 与 og:image 尺寸
+ *  声明统一引用此处，勿再散落硬编码）。 */
+export const WORK_FULL_WIDTH = 1280;
+export const WORK_FULL_HEIGHT = 1201;
+export const WORK_PRODUCT_WIDTH = 900;
+export const WORK_PRODUCT_HEIGHT = 695;
+
+/** JSON-LD / og:url 需要的站点绝对地址（canonical 已由 SSR 拼好，本常量
+ *  只服务 body 内联结构化数据与分享卡尺寸语义）。 */
+export const SITE_URL = 'https://www.stickerscenemaker.com';
+
+/** 相对路径 → 站点绝对 URL（JSON-LD contentUrl / BreadcrumbList item 等
+ *  schema.org 要求可达 URL 的字段专用；已绝对的原样返回）。 */
+export function absoluteUrl(path: string): string {
+  if (/^https?:\/\//.test(path)) return path;
+  return `${SITE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
+}
+
 /** /assets/works/index.json 的一条作品元数据（列表卡与首页精选卡共用）。 */
 export interface WorkListItem {
   /** URL slug：/gallery/<slug>，同时是 /assets/works/<slug>/ 目录名。 */
@@ -21,7 +42,7 @@ export interface WorkListItem {
   author: string;
   tags: string[];
   remixCount: number;
-  /** 封面图（1280×720 的 full.png 缩 720w WebP，保透明）。 */
+  /** 封面图（full.webp 缩版 WebP，1280×1201 近方形，保透明）。 */
   cover: string;
   /** 来源模板 id（谱系展示用，可选）。 */
   templateId?: string;
@@ -72,7 +93,7 @@ export interface WorkDetail {
    *  GET /api/v1/templates/<id>/project_doc 加载贴近作品基调的基底场景）；
    *  缺省时按 projectDocUrl 形态降级判定（works.ts remixEditorUrl 头注）。 */
   remixTemplateId?: string;
-  /** 成品大图（1280×720）。 */
+  /** 成品大图（1280×1201 近方形 WebP）。 */
   fullImage: string;
   /** 产品图（刀线成品视角，可选——缺省时成品/套图切换降级为单视图）。 */
   productImage?: string;

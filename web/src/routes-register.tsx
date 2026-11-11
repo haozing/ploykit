@@ -16,11 +16,11 @@ import { useSEO } from '@ploykit/hooks';
  */
 export function RegisterPage() {
   useSEO({
-    title: '创建账号 · MyProduct',
-    description: '创建你的 MyProduct 账号',
+    title: 'Create Account · Sticker Scene Maker',
+    description: 'Create your free Sticker Scene Maker account',
     canonical: '/register',
-    ogSiteName: 'MyProduct',
-    ogLocale: 'zh_CN',
+    ogSiteName: 'Sticker Scene Maker',
+    ogLocale: 'en_US',
   });
   return <RegisterPageBase />;
 }
