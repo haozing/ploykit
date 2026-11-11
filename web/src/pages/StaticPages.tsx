@@ -1,11 +1,14 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteHeader } from '../components/SiteChrome';
+import { SITE_NAME_EN, SITE_NAV_FOOTER } from '../lib/site';
 
 /**
- * 静态内容页：文档、关于。
+ * 静态内容页：Docs / About（P0-1/P1-5/P1-6/P2-8/P2-9 审计整页重写轮）。
  *
- * （docs/12 落地轮：定价页迁往 pages/PricingPage.tsx 英文全节重写；本文件
- * 只保留 Docs/About 两页原样。）
+ * 旧版是 ploykit 模板残留（MyProduct 任务管理话术 + /register /blog 死链 +
+ * hello@example.com 占位 + "zero JavaScript" 不实句），本轮为 Sticker Scene
+ * Maker 全新撰写：使命/教程文案全部来自编辑器真实交互（货架拖拽、工具条、
+ * 缩放平移、场景库、导出三件套），未上线功能如实标注。
  *
  * 页面保持 `render: 'static'`（构建期预渲染，SEO 首字节不依赖浏览器），但
  * 2026-10-27 GA4 全站统计批撤掉了原先的 `hydrate: 'none'`——页面本身仍是
@@ -13,66 +16,80 @@ import { SiteHeader } from '../components/SiteChrome';
  * gtag.js（管理台 ga4_measurement_id 配置后生效）。这是刻意取舍：全站
  * 统计的价值 > 每页各省一份共享入口 JS。
  *
- * 通用判据不变（与 docs/rendering.md §2.1 一致）：关掉 JavaScript 打开这
- * 一页，用户该做的事还能做完 ⇒ 就该是 `hydrate: 'none'`。本页组是判据的
- * 已知例外——"该做的事"里现在包含了"被统计"。
+ * 视觉：对齐全站 mk-* 主题（site.css「贴纸手账」token）——正文用 mk-prose
+ * 容器类（标题/正文/链接色全部走 --mk-ink / --mk-blue-ink，与 privacy/terms
+ * 同谱），不再使用 shadcn token（text-foreground / text-muted-foreground /
+ * text-primary / border-border）。页脚导航换全站 SITE_NAV_FOOTER
+ * （lib/site.ts，与 SiteChrome 站脚同源），删除文件内私有 SITE_NAV。
  */
 
 const SHELL = 'mx-auto max-w-3xl px-6 py-16';
 
 /**
- * 内容页 og:image（P2 审计修复补齐）：三页此前没有 og:image，社交分享卡无图。
- * 暂用首页同款 1200×630 模板预览图；等各页专属分享图出图后替换各自路径即可。
+ * 内容页 og:image（沿用既有约定）：暂用首页同款 1200×630 模板预览图；
+ * 等各页专属分享图出图后替换各自路径即可。
  */
 const CONTENT_OG_IMAGE = '/templates/room_shell_B/og.jpg';
 
-/** 内容页的跨页导航。三者互为入口，否则用户到了 /pricing 就出不去。 */
-const SITE_NAV = [
-  { to: '/', label: 'Home' },
-  { to: '/pricing', label: 'Pricing' },
-  { to: '/docs', label: 'Docs' },
-  { to: '/about', label: 'About' },
-];
+/** 正文链接（mk-prose a 已带 --mk-blue-ink 下划线语言，这里只补 hover 强化）。 */
+const LINK_CLS = 'hover:opacity-80';
 
 function PageTitle({ children }: { children: React.ReactNode }) {
-  return <h1 className="text-4xl font-bold tracking-tight text-foreground">{children}</h1>;
+  return <h1 className="mk-heading text-4xl" style={{ color: 'var(--mk-ink)' }}>{children}</h1>;
 }
 
-/** 内容页页脚：全站导航 + 版权。渲染成真 <a href>（零 JS 页面靠它导航）。 */
+function Lede({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="mt-3 text-base" style={{ color: 'var(--mk-ink-soft)' }}>
+      {children}
+    </p>
+  );
+}
+
+/** 内容页页脚：全站 footer 导航 + 版权。渲染成真 <a href>（预渲染 HTML 直接可用）。 */
 function SiteFooter() {
   return (
-    <footer className="mt-16 border-t border-border pt-6 text-sm text-muted-foreground">
-      <nav className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        {SITE_NAV.map((l) => (
-          <a key={l.to} href={l.to} className="hover:text-foreground hover:underline">
+    <footer className="mt-16 border-t-2 pt-6" style={{ borderColor: 'var(--mk-line)' }}>
+      <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        {SITE_NAV_FOOTER.map((l) => (
+          <a
+            key={l.to}
+            href={l.to}
+            className="text-sm no-underline hover:underline"
+            style={{ color: 'var(--mk-ink-soft)' }}
+          >
             {l.label}
           </a>
         ))}
       </nav>
-      <p className="mt-4">© 2026 MyProduct. All rights reserved.</p>
+      <p className="mt-4 text-sm" style={{ color: 'var(--mk-ink-soft)' }}>
+        © 2026 {SITE_NAME_EN}. All rights reserved.
+      </p>
     </footer>
   );
 }
 
+/** 文档/关于页正文章节：mk-prose 容器（mk-ink 正文 + mk-blue-ink 链接语言）。 */
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-10">
-      <h2 className="text-xl font-semibold text-foreground">{title}</h2>
-      <div className="mt-3 space-y-3 text-base leading-7 text-muted-foreground">{children}</div>
+    <section className="mk-prose mt-10">
+      <h2>{title}</h2>
+      {children}
     </section>
   );
 }
 
-/** /docs —— 文档入口页。纯静态，零 JS。 */
+/** /docs —— 贴纸编辑器使用教程。纯静态，构建期预渲染。 */
 export function Docs() {
   useSEO({
-    title: 'Docs · MyProduct',
-    description: 'Quick start, workspace management, tasks, and notifications in MyProduct.',
+    title: `Docs · ${SITE_NAME_EN}`,
+    description:
+      'How to use Sticker Scene Maker: pick a template, drag stickers onto your 2.5D room scene, arrange and zoom, save scenes in your browser, and export print-ready files.',
     canonical: '/docs',
-    ogSiteName: 'MyProduct',
+    ogSiteName: SITE_NAME_EN,
     ogLocale: 'en_US',
     ogImage: CONTENT_OG_IMAGE,
-    ogImageAlt: 'MyProduct product preview',
+    ogImageAlt: `${SITE_NAME_EN} product preview`,
     ogImageWidth: 1200,
     ogImageHeight: 630,
   });
@@ -81,44 +98,147 @@ export function Docs() {
       <SiteHeader />
       <main className={SHELL}>
       <PageTitle>Docs</PageTitle>
-      <p className="mt-3 text-lg text-muted-foreground">
-        From creating your first workspace to team collaboration, organized by topic.
-      </p>
+      <Lede>
+        A hands-on guide to the sticker scene editor: from picking your first
+        template to exporting files you can print or hand to a sticker factory.
+      </Lede>
       <Section title="Quick start">
         <ol className="list-decimal space-y-2 pl-5">
           <li>
-            Create an account on the <a href="/register" className="text-primary hover:underline">sign-up page</a>{' '}
-            (or sign in with a third-party provider).
+            Pick a theme on the <a href="/templates" className={LINK_CLS}>Templates</a> page —
+            each one is a ready-made 2.5D room with 30 AI-designed stickers (Garden
+            Cottage, Warm Cabin, Dino Kids Room, Gingerbread Kitchen, Nativity Scene).
           </li>
-          <li>A first workspace is created for you automatically; you can add more at any time.</li>
-          <li>Invite teammates: open "Workspace → Members" and invite by email or share a join code.</li>
-          <li>Create tasks in the workspace, assign owners, and set priorities and due dates.</li>
+          <li>
+            The scene opens in the <a href="/editor" className={LINK_CLS}>editor</a>: drag
+            stickers from the shelf onto the room to place them.
+          </li>
+          <li>
+            Arrange things — flip, duplicate, restack — and zoom or pan around the scene
+            as you go.
+          </li>
+          <li>
+            When it looks right, export: a sticker asset bundle, home-print pages, or a
+            factory die-cut PDF. See <a href="#exporting" className={LINK_CLS}>Exporting</a> below.
+          </li>
         </ol>
-      </Section>
-      <Section title="Workspaces and permissions">
         <p>
-          Each workspace has its own member list and roles. Roles decide what you can see:
-          members have read access, admins can invite people and change settings, and owners
-          can also transfer the workspace.
-        </p>
-        <p>
-          Access is controlled by fine-grained permission keys, so the sidebar only shows the
-          entries your current role allows — an item you cannot see is not hidden, you simply
-          do not have the permission.
+          Stuck for ideas? Browse finished rooms in the <a href="/gallery" className={LINK_CLS}>gallery</a>{' '}
+          for inspiration.
         </p>
       </Section>
-      <Section title="Notifications">
+      <Section title="Placing stickers">
         <p>
-          Notifications are delivered in-app and by email, and each type can be toggled
-          separately. Without SMTP configured, the email channel falls back to logging only
-          (dev-environment behavior) and starts delivering as soon as SMTP is set up.
+          Stickers live on the shelf beside the canvas. On a touchscreen, drag a sticker
+          straight up off the shelf and drop it anywhere on the scene. With a mouse,
+          simply click a sticker card and it lands on the canvas for you.
+        </p>
+        <p>
+          Want more copies of something? Select it and press the duplicate button (⧉) on
+          the toolbar — you get a same-size clone right next to the original.
         </p>
       </Section>
-      <Section title="Data export and deletion">
+      <Section title="Adjusting your scene">
         <p>
-          You can export your account and workspace data from "Settings → Profile". Deleting
-          your account clears sessions and personal data; shared content in workspaces is
-          handled according to workspace ownership.
+          With a sticker selected, the toolbar gives you flip (mirror it), duplicate,
+          bring to front, send to back, and delete. The same actions have keyboard
+          shortcuts — see the table at the end of this page.
+        </p>
+        <p>
+          As you drag, magnetic snap guides appear to help you line stickers up with
+          each other and the room, so rows and grids come out tidy without eyeballing
+          pixel positions.
+        </p>
+      </Section>
+      <Section title="Zoom and pan">
+        <ul>
+          <li>Zoom with the mouse wheel, or pinch with two fingers on a touchscreen.</li>
+          <li>The − / + buttons in the status bar step the zoom for you.</li>
+          <li>Pan by dragging empty canvas space with the left mouse button, or with two fingers.</li>
+          <li>When zoomed in, one finger drags the view; at 100% one finger moves stickers instead.</li>
+          <li>
+            At 100% view, press and hold the background to move the backdrop itself —
+            the editor confirms the gesture with a toast, and it is undoable like any
+            other edit.
+          </li>
+        </ul>
+      </Section>
+      <Section title="Saving your scenes">
+        <p>
+          Your scenes save automatically in your own browser (IndexedDB) as you work —
+          nothing is uploaded to a server. The scene library lets you keep several
+          scenes side by side: open the library to switch between them, duplicate a
+          scene, rename or delete one, and import or export scenes as JSON files.
+        </p>
+        <p>
+          Cloud saving is also available with a free account, so a scene can travel
+          between devices. Everything else keeps working without an account.
+        </p>
+      </Section>
+      <Section title="Exporting">
+        <p>
+          Exporting requires a free account (sign-in is only asked for at this step).
+          Three ways out, depending on what you want to do with your scene:
+        </p>
+        <ul>
+          <li>
+            <strong>Sticker asset bundle (ZIP)</strong> — the finished scene as PNG,
+            every sticker as an individual die-cut cutout, a sticker-sheet layout
+            overview, a manifest with print specs, and a README that explains the
+            contents.
+          </li>
+          <li>
+            <strong>Home print pages</strong> — A4 or A3 sheets with crop marks and a
+            widened white border, ready to print at home and cut with ordinary scissors.
+            A Letter size is provided alongside A-series paper.
+          </li>
+          <li>
+            <strong>Factory die-cut PDF</strong> — vector cut lines as a CutContour
+            spot color, the format commercial sticker printers expect. Background
+            boards are specified in 300 / 420 / 500 / 600&nbsp;mm sizes.
+          </li>
+        </ul>
+      </Section>
+      <Section title="Keyboard shortcuts">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Key</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Ctrl+Z</code> / <code>Ctrl+Y</code></td>
+              <td>Undo / redo</td>
+            </tr>
+            <tr>
+              <td><code>F</code></td>
+              <td>Flip the selected sticker</td>
+            </tr>
+            <tr>
+              <td><code>]</code> / <code>[</code></td>
+              <td>Bring to front / send to back</td>
+            </tr>
+            <tr>
+              <td><code>Delete</code> (or <code>Backspace</code>)</td>
+              <td>Delete the selection</td>
+            </tr>
+            <tr>
+              <td><code>Space</code> (hold)</td>
+              <td>Pan mode: hold and drag with the mouse</td>
+            </tr>
+            <tr>
+              <td><code>0</code></td>
+              <td>Reset the view to 100% / fit</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          That's the whole manual. Open a{' '}
+          <a href="/templates" className={LINK_CLS}>template</a> in the{' '}
+          <a href="/editor" className={LINK_CLS}>editor</a> and play — the fastest way
+          to learn this editor is to make something.
         </p>
       </Section>
       <SiteFooter />
@@ -127,16 +247,17 @@ export function Docs() {
   );
 }
 
-/** /about —— 关于页。纯静态，零 JS。 */
+/** /about —— 关于页。纯静态，构建期预渲染。 */
 export function About() {
   useSEO({
-    title: 'About · MyProduct',
-    description: 'What MyProduct is, who it is for, and how to reach us.',
+    title: `About · ${SITE_NAME_EN}`,
+    description:
+      'Sticker Scene Maker is a free 2.5D room sticker scene editor: no sign-up needed to play, scenes stay in your browser, and exports are print-ready — here is what it is and how it works.',
     canonical: '/about',
-    ogSiteName: 'MyProduct',
+    ogSiteName: SITE_NAME_EN,
     ogLocale: 'en_US',
     ogImage: CONTENT_OG_IMAGE,
-    ogImageAlt: 'MyProduct product preview',
+    ogImageAlt: `${SITE_NAME_EN} product preview`,
     ogImageWidth: 1200,
     ogImageHeight: 630,
   });
@@ -144,42 +265,87 @@ export function About() {
     <div>
       <SiteHeader />
       <main className={SHELL}>
-      <PageTitle>About MyProduct</PageTitle>
-      <p className="mt-3 text-lg text-muted-foreground">
-        Task management and team collaboration in one place.
-      </p>
-      <Section title="What we are building">
+      <PageTitle>About Sticker Scene Maker</PageTitle>
+      <Lede>
+        A free, playful sticker scene editor — design a 2.5D room out of stickers,
+        then print it, cut it, and stick it on a real wall.
+      </Lede>
+      <Section title="What is it?">
         <p>
-          Small teams rarely struggle from a lack of tools — they struggle from tools being
-          scattered: tasks live in one place, discussions in another, and each person's
-          progress stays in their own head. MyProduct brings it all together — workspaces,
-          tasks, members, and notifications in a single interface, so you stop shuttling
-          context across a dozen browser tabs.
+          Sticker Scene Maker is a free online editor for building 2.5D room scenes
+          from stickers. You start from one of five built-in themes — Garden Cottage,
+          Warm Cabin, Dino Kids Room, Gingerbread Kitchen, or Nativity Scene — each
+          with 30 AI-designed stickers on the shelf. Drag them into the room, arrange
+          them until it feels right, and export files you can print at home or send
+          to a sticker factory. Browse the <a href="/templates" className={LINK_CLS}>templates</a>{' '}
+          or look at finished rooms in the <a href="/gallery" className={LINK_CLS}>gallery</a>{' '}
+          to see what a scene can become.
+        </p>
+        <p>
+          There is no sign-up wall in front of the fun: open the{' '}
+          <a href="/editor" className={LINK_CLS}>editor</a> and start placing stickers
+          immediately. An account only becomes relevant when you want cloud saving or
+          file exports.
         </p>
       </Section>
-      <Section title="Design principles">
+      <Section title="Why free?">
         <p>
-          <strong className="text-foreground">Less, but clear, by default.</strong>{' '}
-          If one sentence explains it, we do not build a wizard; the sidebar only shows what
-          you are allowed to use.
-        </p>
-        <p>
-          <strong className="text-foreground">Your data stays in your workspace.</strong>{' '}
-          Workspaces are isolated from each other, and access is controlled by both roles
-          and fine-grained permission keys.
-        </p>
-        <p>
-          <strong className="text-foreground">Fast.</strong>{' '}
-          Public pages (home, pricing, docs, blog) ship with zero JavaScript — content is
-          just content.
+          Because the whole point of this tool is a printed sheet of stickers, and a
+          printed sheet of stickers should not sit behind a paywall. The editor, all
+          five themes, local scene saving, and the gallery are free to use. A free
+          account unlocks cloud saving and exports — it does not gate playing.
         </p>
       </Section>
-      <Section title="Contact us">
+      <Section title="How it works">
+        <ol className="list-decimal space-y-2 pl-5">
+          <li>
+            <strong>Pick a theme.</strong> Choose one of the five built-in rooms on
+            the <a href="/templates" className={LINK_CLS}>templates</a> page; it opens
+            in the editor with its 30-sticker shelf.
+          </li>
+          <li>
+            <strong>Drag stickers in.</strong> Pull stickers from the shelf onto the
+            scene (or click a card with a mouse), then flip, duplicate, and restack
+            with snap guides keeping things tidy.
+          </li>
+          <li>
+            <strong>Export and print.</strong> Download a print-ready bundle, home
+            print pages (A4/A3 with crop marks), or a factory die-cut PDF — cut with
+            household scissors, no sticker machine required.
+          </li>
+        </ol>
+      </Section>
+      <Section title="Our principles">
         <p>
-          For product questions, partnerships, or anything that feels off, reach us in your
-          workspace after you{' '}
-          <a href="/register" className="text-primary hover:underline">sign up</a>, or email
-          hello@example.com.
+          <strong>Honest about what's not shipped.</strong> AI custom prompts, photo
+          uploads, a commercial license, and sharing finished downloads are coming in
+          a future update — not today. We would rather tell you a feature doesn't
+          exist yet than dress up a waitlist.
+        </p>
+        <p>
+          <strong>Your scenes stay in your browser.</strong> Scenes save automatically
+          to your own browser (IndexedDB) on your device; they are not uploaded to a
+          server. Clearing the browser's site data removes them — your room, your
+          drawer.
+        </p>
+        <p>
+          <strong>Print-first, no sticker machine needed.</strong> Every export is
+          built for real-world cutting: home print pages with crop marks and a widened
+          white border for household scissors, and a factory PDF with CutContour cut
+          lines only when you want professional die-cutting.
+        </p>
+        <p>
+          <strong>Free to play.</strong> No account, no trial timer, no watermark on
+          your imagination — the editor opens straight onto a room you can start
+          sticking things into.
+        </p>
+      </Section>
+      <Section title="Contact">
+        <p>
+          Sticker Scene Maker is an independent product with no company backstory —
+          what you see is the whole team. There is no support inbox yet; when one
+          exists, it will be listed on this page and in the{' '}
+          <a href="/privacy" className={LINK_CLS}>privacy policy</a>.
         </p>
       </Section>
       <SiteFooter />
