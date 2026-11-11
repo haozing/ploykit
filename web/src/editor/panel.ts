@@ -14,11 +14,13 @@
  * CSS 零滤镜）；拖拽幽灵同源（优先烘焙版，未烘好退原图）。×N 角标由
  * updateCounts 直调驱动（ls-sticker-count 全局事件桥随计划 §5"事件总线改
  * 直接回调"退役）。
- * 【2026-11-09 P2.2 连放放置态（tap-to-place，触屏专属）】触屏卡片点击不再
- * 立即落件：改发 cb.onCardTap 意图（进/切/退放置态由 main 裁决，placeMode
- * 真源在壳），落件挪到画布 touch tap（连点连放）。面板只收 handle.setPlacing
- * 直刷 .is-placing 高亮 + 顶部提示条显隐。桌面鼠标/键盘 click 照旧立即落件
- * （零变化）；卡片拖入画布通道原样保留（suppressClick 协作不变）。
+ * 【2026-11-11 触屏交互改版（audit §四/§2.4，P2.2 连放下线】触屏加件唯一通道
+ * =长按卡片提起→拖到画布（长按与纵向滚动货架的手势仲裁；拖出阈值逻辑在
+ * wireAssetCard），卡片 touch click 不再有任何落件语义——轻点只闪一次
+ * "长按卡片并拖到画布" 提示条（原 P2.2 placeHint 元素转世，类名复用）。
+ * 桌面鼠标/键盘 click 照旧立即落件（零变化）。落点换算经注入的
+ * toDesignClient（视口感知——zoom/pan 后拖放不再错位；缺省回落纯 letterbox
+ * 逆变换，测试/旧宿主兼容）。
  */
 import { designCanvas, type Vec2 } from './constraints';
 import { cuteIcon, type CuteIconName } from './cute-icons';
@@ -27,15 +29,11 @@ import { playStickerPop } from './sounds';
 import './sticker-ui.css';
 
 export interface PanelCallbacks {
-  /** 物品库点击：按预设新增一件（main 决定落点/合法性） */
+  /** 物品库点击（桌面鼠标/键盘）：按预设新增一件（main 决定落点/合法性） */
   onAddAsset(assetId: string): void;
-  /** 物品库拖入画布（2026-11-06）：p=落手点 design 坐标（纯数据，面板只做
-   *  letterbox 逆变换；main 实现为 addItemAt——clamp/定面/管线提交/undo 全在那边） */
+  /** 物品库拖入画布（2026-11-06）：p=落手点 design 坐标（优先注入的视口感知
+   *  toDesignClient 换算；main 实现为 addItemAt——clamp/定面/管线提交/undo 全在那边） */
   onAddAssetAt(assetId: string, p: Vec2): void;
-  /** 触屏卡片点击（【P2.2 连放】）：不落件，改发"进/切/退放置态"意图——同卡
-   *  再点=退出、异卡=切换，main 裁决后经 handle.setPlacing 回刷高亮；落件由
-   *  画布 touch tap 完成（桌面鼠标/键盘 click 不走此路，照旧 onAddAsset） */
-  onCardTap(assetId: string): void;
   /** 层级一键置顶/置底（单选物品；zBias ±64） */
   onLayerRequest(back: boolean): void;
   /** 「⇋ 翻转」（【K 2026-11-05 镜像翻转】：单选 billboard flipX 取反，main 裁决） */
@@ -56,6 +54,11 @@ export interface PanelAsset {
 export interface PanelOptions {
   /** 初始货架清单（顺序即货架顺序；项目热切换经 api.setAssets 换） */
   readonly assets: readonly PanelAsset[];
+  /** client → design 换算（2026-11-11 视口感知修复）：由 main 注入，内含当前
+   *  zoom/pan 合成视图的逆变换——纯 letterbox 逆变换在缩放/平移后落点错位
+   *  （audit §四连带 bug）。面板不接收 view 本体（"视图数据不外泄面板"纪律，
+   *  panel.ts:236-238 既有裁定），只拿一个纯函数。缺省回落 letterbox 版。 */
+  readonly toDesignClient?: (x: number, y: number) => Vec2;
 }
 
 export interface PanelHandle {
@@ -70,11 +73,6 @@ export interface PanelHandle {
   /** 用量角标直刷（取代 ls-sticker-count 全局事件桥）：counts 为全量分件计数，
    *  面板只点亮自己卡上的 id。 */
   updateCounts(counts: Record<string, number>): void;
-  /** 连放放置态高亮直刷（【P2.2】）：assetId 卡挂 .is-placing（描边高亮+脉冲）
-   *  并点亮顶部提示条；null=退出（清高亮、藏提示）。placeMode 真源在 main，
-   *  面板无状态只渲染——退出通道（pinch/cancel/panDrag/applyProject）都在
-   *  main 侧，由它统一通知。 */
-  setPlacing(assetId: string | null): void;
 }
 
 /** 创建面板并绑定 DOM（index.html 中的静态骨架在此填充动态内容） */
@@ -113,25 +111,32 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
 
   // 用量角标（2026-11-06）：assetId → 卡上 <b.asset-count>，updateCounts 直调驱动
   const countBadges = new Map<string, HTMLElement>();
-  // 连放放置态（【P2.2】）：assetId → 卡片元素，setPlacing 直刷 .is-placing 用；
-  // 顶部提示条由面板自建（st-notify 已删、notify 只落 console——连放需要可见
-  // 反馈；本元素面板自管，不碰 React 骨架，main 经 setPlacing 驱动显隐）
   const cards = new Map<string, HTMLButtonElement>();
-  const placeHint = document.createElement('div');
-  placeHint.className = 'place-hint';
-  placeHint.textContent = '连放模式：点画布连续放置，再点卡片取消';
-  document.getElementById('panel')?.prepend(placeHint);
-  let placingId: string | null = null;
-  /** 放置态直刷：清旧卡高亮 → 挂新卡高亮 → 提示条显隐（幂等可重入） */
-  const applyPlacing = (assetId: string | null): void => {
-    if (placingId !== null) cards.get(placingId)?.classList.remove('is-placing');
-    placingId = assetId;
-    if (assetId !== null) cards.get(assetId)?.classList.add('is-placing');
-    placeHint.classList.toggle('on', assetId !== null);
+  // 触屏轻点提示条（2026-11-11：原 P2.2 placeHint 元素转世）——触屏点卡片已无
+  // 落件语义（连放下线），轻点只闪一次操作引导，2.6s 自隐。类名复用 .place-hint
+  //（CSS 零新增）；元素面板自管，不碰 React 骨架。
+  const dragHint = document.createElement('div');
+  dragHint.className = 'place-hint';
+  dragHint.textContent = '长按卡片并拖到画布放置';
+  document.getElementById('panel')?.prepend(dragHint);
+  let dragHintTimer = 0;
+  const flashDragHint = (): void => {
+    dragHint.classList.add('on');
+    window.clearTimeout(dragHintTimer);
+    dragHintTimer = window.setTimeout(() => dragHint.classList.remove('on'), 2600);
   };
   // 已烘焙缩略图登记：assetId → dataURL（getThumbUrl 成功后写入）——拖拽幽灵
   // 与卡片同源取图：优先烘焙版（白边常驻），未烘好退回素材原图
   const thumbUrls = new Map<string, string>();
+  /** 落点换算（2026-11-11 视口感知）：注入版优先（main 的合成视图逆变换——
+   *  zoom/pan 后不再错位）；缺省回落纯 letterbox 逆变换（测试/旧宿主）。 */
+  const toDesignClient: (x: number, y: number) => Vec2 =
+    opts.toDesignClient ??
+    ((x, y) => {
+      const cvEl = document.getElementById('cv');
+      if (cvEl === null) return { x: 0, y: 0 };
+      return clientToDesign(x, y, cvEl.getBoundingClientRect());
+    });
 
   /**
    * 重建货架：清空 #asset-grid 按注入清单重生成卡片。启动与项目热切换共用
@@ -144,7 +149,6 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
     countBadges.clear();
     thumbUrls.clear();
     cards.clear();
-    placingId = null; // 卡组重建=放置态高亮自然清零（main 在 applyProject 侧同帧退出 placeMode）
     for (const asset of assets) {
       const card = document.createElement('button');
       card.type = 'button';
@@ -166,7 +170,10 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
       card.append(img, label, count);
       countBadges.set(asset.assetId, count);
       cards.set(asset.assetId, card);
-      wireAssetCard(card, asset, cb, () => thumbUrls.get(asset.assetId));
+      wireAssetCard(card, asset, cb, () => thumbUrls.get(asset.assetId), {
+        onTouchTap: flashDragHint,
+        toDesignClient,
+      });
       assetGrid.appendChild(card);
       // 缩略图换装：先等 texturesReady（全部 sprite 落定）再烘——getThumbUrl 对
       // 未加载 id 是 reject 语义，不先等会把"还在加载"误判成"没有素材"。
@@ -221,16 +228,17 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
         badge.classList.toggle('on', n > 0); // 0 张不显示
       }
     },
-    setPlacing(assetId) {
-      applyPlacing(assetId);
-    },
   };
 }
 
-/* ==================== 物品库卡片：点击 + 拖放进画布（2026-11-06） ==================== */
+/* ==================== 物品库卡片：拖放进画布 + 触屏长按提起（2026-11-06 → 2026-11-11） ==================== */
 
-/** 拖拽判定阈值（px）：位移小于它算"按击"，保持原 click 语义——防手抖误入拖拽态 */
+/** 拖拽判定阈值（px，桌面鼠标/笔）：位移小于它算"按击"，保持原 click 语义——防手抖误入拖拽态 */
 const DRAG_THRESHOLD_PX = 6;
+/** 触屏长按提起时窗（ms）：按住此时长且位移 ≤ SLOP 判为"提起"意图 */
+const LONG_PRESS_MS = 400;
+/** 长按武装的取消位移阈（px）：先于时窗的大位移=滚动货架的意图，解除武装 */
+const LONG_PRESS_SLOP_PX = 10;
 
 /**
  * 指针 client 坐标 → 设计坐标（当前文档画布 letterbox 逆变换；与 main/
@@ -240,6 +248,8 @@ const DRAG_THRESHOLD_PX = 6;
  * DOM rect 这一份纯几何数据。
  * 【2026-11-10 画布参数化】设计画布 = designCanvas() 当前文档画布
  * （normalizeProject 注入，随项目热切换跟手）——不再引用写死画布。
+ * 【2026-11-11】本函数只是**缺省兜底**——正常运行时 main 注入视口感知的
+ * toDesignClient（zoom/pan 后纯 letterbox 逆变换落点错位，audit §四连带 bug）。
  */
 function clientToDesign(x: number, y: number, r: DOMRect): Vec2 {
   const cv = designCanvas();
@@ -250,9 +260,13 @@ function clientToDesign(x: number, y: number, r: DOMRect): Vec2 {
 }
 
 /**
- * 单卡接线：原 click（最近指针处新增）+ Pointer Events 拖放（落手点新增）。
- * 面板拖放是独立会话，不进画布手势状态机（store.state/gesture）——只在落手
- * 成功时调 cb.onAddAssetAt，main 里 addItemAt 自己走管线提交 + undo。
+ * 单卡接线：桌面 click（最近指针处新增）+ Pointer Events 拖放（落手点新增）；
+ * 【2026-11-11 触屏】拖放改**长按提起**进入（LONG_PRESS_MS 内位移 ≤ SLOP），
+ * 提起后 touchmove preventDefault 挡住货架滚动（卡片 CSS 在 coarse 指针下
+ * touch-action: pan-y——纵向滚动货架与拖向画布同轴，方向无法仲裁，只能按
+ * 时间仲裁；与画布"长按背景=移动背景"统一心智：长按=进入特殊模式）。
+ * 提起前的大位移=滚动，解除武装不拖拽；触屏轻点（<400ms 无位移）无落件
+ * 语义，只闪提示条（onTouchTap）。面板拖放是独立会话，不进画布手势状态机。
  *
  * 时序要点：button 的 click 在 pointerup 之后派发，所以"进过拖拽态"的会话
  * 要在 up 后吞掉第一次 click（suppressClick）；每个 gesture 从 pointerdown
@@ -263,6 +277,12 @@ function wireAssetCard(
   asset: PanelAsset,
   cb: PanelCallbacks,
   getThumbSrc: () => string | undefined,
+  extras: {
+    /** 触屏轻点（非拖拽会话的 click）：闪"长按拖到画布"提示条 */
+    onTouchTap(): void;
+    /** client → design（视口感知版，main 注入） */
+    toDesignClient(x: number, y: number): Vec2;
+  },
 ): void {
   /* 【2026-11-06 拖拽失效修复】卡片缩略图 <img> 默认 draggable=true——真实拖拽
    * 移动几 px 后浏览器接管为原生图片拖拽（dragstart），指针会话被打断收
@@ -274,17 +294,62 @@ function wireAssetCard(
   let activePointerId: number | null = null; // 本会话指针（多点触控首指优先）
   let startX = 0;
   let startY = 0;
-  /** 本会话指针类型（【P2.2】click 事件无 pointerType 字段，从同会话
-   *  pointerdown 带过来；初值 mouse=键盘触发 click（无指针会话）走桌面语义 */
+  /** 本会话指针类型（click 事件无 pointerType 字段，从同会话 pointerdown 带过来；
+   *  初值 mouse=键盘触发 click（无指针会话）走桌面语义 */
   let lastPointerType = 'mouse';
-  let dragging = false; // 是否已过阈值进入拖拽态
+  let dragging = false; // 已进入拖拽态（桌面=阈值位移，触屏=长按提起）
   let suppressClick = false; // 刚拖拽过→吞掉 up 后派发的 click
   let ghost: HTMLDivElement | null = null; // 幽灵预览（结束幂等移除，防泄漏）
+  // 【2026-11-11 长按提起】
+  let liftTimer = 0; // 武装中的长按计时器（0=未武装）
+  let lifted = false; // 长按已触发（本会话拖拽态的触屏来源）
+  let lastClient = { x: 0, y: 0 }; // 最近指针位（提起时刻幽灵起点）
 
-  /** 会话收尾：清光标/卡片态/幽灵。幂等可重入（up/cancel 都走这里） */
+  /** 幽灵创建（拖拽态入口，桌面/触屏共用）：卡片半透明 + 全局 grabbing + 预览图 */
+  const startGhost = (x: number, y: number): void => {
+    dragging = true;
+    suppressClick = true; // 进过拖拽态：up 后的 click 一律吞掉
+    card.classList.add('dragging-out'); // 卡片半透明="拖出中"
+    document.body.classList.add('asset-dragging'); // 全局 grabbing 光标
+    ghost = document.createElement('div');
+    ghost.className = 'asset-drag-ghost';
+    const gimg = document.createElement('img');
+    gimg.src = getThumbSrc() ?? asset.src; // 与卡片同源：优先烘焙 thumb
+    gimg.alt = '';
+    ghost.append(gimg);
+    document.body.appendChild(ghost);
+    moveGhost(x, y);
+  };
+  const moveGhost = (x: number, y: number): void => {
+    if (ghost !== null) {
+      // 左上角基准 + CSS transform 居中微抬：贴纸"捏在指尖"的观感
+      ghost.style.left = `${x}px`;
+      ghost.style.top = `${y}px`;
+    }
+  };
+  const cancelLiftArm = (): void => {
+    if (liftTimer !== 0) {
+      window.clearTimeout(liftTimer);
+      liftTimer = 0;
+    }
+  };
+
+  // 提起后挡货架滚动：touch-action: pan-y 允许浏览器纵向滚动，preventDefault
+  // 是 JS 侧唯一反制（非 passive 才能调）；未提起时放行（那是滚动手势）。
+  card.addEventListener(
+    'touchmove',
+    (ev) => {
+      if (lifted) ev.preventDefault();
+    },
+    { passive: false },
+  );
+
+  /** 会话收尾：清光标/卡片态/幽灵/长按武装。幂等可重入（up/cancel 都走这里） */
   const endSession = (): void => {
     dragging = false;
+    lifted = false;
     activePointerId = null;
+    cancelLiftArm();
     if (ghost !== null) {
       ghost.remove();
       ghost = null;
@@ -296,42 +361,49 @@ function wireAssetCard(
   card.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0) return; // 仅主指针主键（触屏/笔 button=0）
     activePointerId = e.pointerId;
-    lastPointerType = e.pointerType; // 【P2.2】记录指针类型，click 时分流触屏
+    lastPointerType = e.pointerType;
     startX = e.clientX;
     startY = e.clientY;
+    lastClient = { x: e.clientX, y: e.clientY };
     suppressClick = false; // 每个 gesture 重判（上次 pointercancel 不残留吞点击）
     // capture 挂在卡片上收齐后续 move/up——拖到画布/面板外也不丢事件，
     // 面板拖放完全不依赖 canvas 的监听（浏览器在 up/cancel 后隐式释放）
     try {
       card.setPointerCapture(e.pointerId);
     } catch { /* 指针已失效（如触屏被系统打断）：退化为"指针留在卡上才跟踪" */ }
+    // 【2026-11-11】触屏武装长按：到时未滚（位移 ≤ SLOP 由 move 解除）即提起
+    if (e.pointerType === 'touch') {
+      cancelLiftArm();
+      liftTimer = window.setTimeout(() => {
+        liftTimer = 0;
+        if (activePointerId === null || lifted || dragging) return; // 会话已终结
+        lifted = true;
+        startGhost(lastClient.x, lastClient.y);
+        try {
+          navigator.vibrate?.(10); // 触觉确认（best-effort，不支持则静默）
+        } catch { /* vibrate 权限/支持差异不致命 */ }
+      }, LONG_PRESS_MS);
+    }
   });
 
   card.addEventListener('pointermove', (e) => {
     if (e.pointerId !== activePointerId) return;
-    if (!dragging) {
-      // 阈值防误触：位移超阈值才进拖拽态，否则留给 click 语义
-      if (Math.hypot(e.clientX - startX, e.clientY - startY) < DRAG_THRESHOLD_PX) return;
-      dragging = true;
-      suppressClick = true; // 进过拖拽态：up 后的 click 一律吞掉
-      card.classList.add('dragging-out'); // 卡片半透明="拖出中"
-      document.body.classList.add('asset-dragging'); // 全局 grabbing 光标
-      // 幽灵预览：fixed 定位 + pointer-events:none，跟随指针且不拦任何事件。
-      // 与卡片同源取图：优先已烘焙 thumb（白边常驻），未烘好退回素材原图——
-      // 拖的永远是"货架上看得到的那一张"
-      ghost = document.createElement('div');
-      ghost.className = 'asset-drag-ghost';
-      const gimg = document.createElement('img');
-      gimg.src = getThumbSrc() ?? asset.src;
-      gimg.alt = '';
-      ghost.append(gimg);
-      document.body.appendChild(ghost);
+    lastClient = { x: e.clientX, y: e.clientY };
+    if (dragging) {
+      moveGhost(e.clientX, e.clientY);
+      return;
     }
-    if (ghost !== null) {
-      // 左上角基准 + CSS transform 居中微抬：贴纸"捏在指尖"的观感
-      ghost.style.left = `${e.clientX}px`;
-      ghost.style.top = `${e.clientY}px`;
+    if (e.pointerType === 'touch') {
+      // 触屏无阈值拖拽：位移超 slop = 滚动货架意图，解除长按武装（浏览器
+      // pan-y 接管滚动；本会话不进拖拽态，up 后 click 走 onTouchTap 或被吞）
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > LONG_PRESS_SLOP_PX) {
+        cancelLiftArm();
+      }
+      return;
     }
+    // 桌面阈值拖拽（零变化）：位移超阈值才进拖拽态，否则留给 click 语义
+    if (Math.hypot(e.clientX - startX, e.clientY - startY) < DRAG_THRESHOLD_PX) return;
+    startGhost(e.clientX, e.clientY);
   });
 
   const finish = (e: PointerEvent): void => {
@@ -350,21 +422,19 @@ function wireAssetCard(
     if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;
     // 贴纸"啵～"：与点击同款先响后贴（playStickerPop 内部全 try/catch）
     playStickerPop();
-    cb.onAddAssetAt(asset.assetId, clientToDesign(e.clientX, e.clientY, r));
+    cb.onAddAssetAt(asset.assetId, extras.toDesignClient(e.clientX, e.clientY));
   };
   card.addEventListener('pointerup', finish);
   card.addEventListener('pointercancel', finish);
 
   card.addEventListener('click', () => {
     if (suppressClick) {
-      suppressClick = false; // 刚拖拽过：吞掉本次 click（只吞一次）
+      suppressClick = false; // 刚拖拽过（含长按提起）：吞掉本次 click（只吞一次）
       return;
     }
-    // 【P2.2 连放】触屏卡片点击不落件：改走放置态意图（进/切/退由 main 裁决，
-    // 落件挪到画布 touch tap 连放）。与拖拽通道协作不变：拖拽过的会话已被上面
-    // suppressClick 吞掉，只有纯按击（位移 < DRAG_THRESHOLD_PX）才到这里。
+    // 【2026-11-11】触屏轻点无落件语义（连放下线）：只闪操作引导提示条
     if (lastPointerType === 'touch') {
-      cb.onCardTap(asset.assetId);
+      extras.onTouchTap();
       return;
     }
     // 桌面鼠标/键盘 click 照旧：点卡即落一件于最近指针位（零变化）

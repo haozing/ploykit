@@ -211,7 +211,10 @@
     padding: 0; /* 同上：移动端也归零 */
   }
 
-  /* 货架置底：横向货架 + 横滚卡片（3 列 grid 定义在窄屏作废） */
+  /* 货架置底：纵向多排货架（2026-11-11 audit §2.4——原横向单排 30 张要横滚
+   * 8.6 屏且卡片 touch-action:none 吞掉横滚手势，触屏几乎滑不动；改纵向
+   * 3 列 grid + 纵滚，与桌面同构。触屏滚动/长按提起的手势仲裁在
+   * sticker-ui.css（coarse touch-action: pan-y）+ panel.ts（长按提起）。） */
   .ls-editor #panel {
     order: 2;
     width: auto;
@@ -226,35 +229,20 @@
     overflow: hidden;
   }
   .ls-editor #panel #asset-grid {
-    display: flex;             /* 覆盖 3 列 grid：改横向货架 */
+    display: grid;              /* 纵向货架（覆盖桌面 3 列 grid 的滚动轴语义） */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     flex: 1 1 auto;
     min-height: 0;
     gap: 10px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scroll-snap-type: x proximity;
-    padding-right: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    align-content: start;
     -webkit-overflow-scrolling: touch; /* iOS 惯性滚动 */
-    scrollbar-width: none;             /* 横滚条压掉——边缘渐隐提示已够 */
+    scrollbar-width: none;             /* 滚动条压掉（触屏滚动 + content-visibility 兜底） */
   }
   .ls-editor #panel #asset-grid::-webkit-scrollbar { display: none; }
-  .ls-editor #panel .asset-card {
-    flex: 0 0 auto;
-    width: 92px;               /* 固定卡宽（≥44px 触屏目标），横排不折行 */
-    scroll-snap-align: start;
-  }
 
-  /* 摆放四钮 + 我的场景：2×2 网格改 wrap 两行（3+2），全可见不横滚 */
-  .ls-editor #panel .io-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .ls-editor #panel .io-row .panel-action {
-    flex: 1 1 30%;             /* 每行约 3 枚，「我的场景」自然换行可见 */
-    min-width: 0;
-    padding: 8px 4px;
-  }
+  /* 摆放四钮 io-row 规则已死（2026-11-10 五钮移除），随 2026-11-11 货架改版一并清除 */
 
   /* 状态栏让位刘海（固定 52px 高改最小高，内容下移 inset-top） */
   .ls-editor #statusbar {
@@ -286,6 +274,42 @@
     transform: translate(-50%, -50%);
   }
 }
+
+/* ---------- 背景移动单级撤销 toast（2026-11-11 触屏长按移动背景） ----------
+   main.ts 动态创建挂 #stage；不进主撤销栈（用户裁决），toast 内「撤销」回滚
+   到上一次位置（单级）。place-hint 视觉族（虚线橙框）。 */
+#stage .bg-undo-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .96);
+  border: 2px dashed var(--accent);
+  box-shadow: 0 3px 10px rgba(120, 80, 30, .2);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+}
+#stage .bg-undo-toast.on { display: flex; }
+#stage .bg-undo-toast button {
+  border: 2px solid var(--accent);
+  border-bottom-width: 4px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  padding: 3px 12px;
+  cursor: pointer;
+}
+#stage .bg-undo-toast button:active { transform: translateY(1px); }
 
 /* ============================================================
    【2026-11-09 P1 三件套】视图 % 药丸 + 浮动工具条

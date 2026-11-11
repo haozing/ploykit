@@ -137,14 +137,19 @@
   border-bottom-color: #c04848;
 }
 
-/* ---------- E. 物品库拖放 + 用量角标（2026-11-06） ---------- */
+/* ---------- E. 物品库拖放 + 用量角标（2026-11-06 → 2026-11-11 触屏长按） ---------- */
 
-/* 卡片升级为定位锚（角标 absolute 挂右上角）+ 触屏拖放铺路：
-   touch-action:none 禁掉卡片上的浏览器手势（滚动/长按菜单），
-   否则触摸拖拽会被系统接管收不到 pointermove */
+/* 卡片升级为定位锚（角标 absolute 挂右上角）。touch-action 分设备：
+   - 精确指针（鼠标/笔）保持 none——桌面拖放不受浏览器手势干扰；
+   - coarse（触屏）放开 pan-y——货架纵向滚动必须放行（原 none 吞掉一切触屏
+     滚动，触屏只能从卡片缝隙滑——audit §2.4 高严重度缺陷）；拖放改由
+     panel.ts 长按提起进入，提起后 touchmove preventDefault 反制滚动接管。 */
 #panel .asset-card {
   position: relative;
   touch-action: none;
+}
+@media (pointer: coarse) {
+  #panel .asset-card { touch-action: pan-y; }
 }
 /* 缩略图禁原生拖拽/选中（draggable=false 的 CSS 兜底；Safari 需 -webkit-user-drag）
    ——原生图片拖拽会接管手势打断 Pointer 会话（panel.ts wireAssetCard 同因注释） */
@@ -202,35 +207,8 @@
 body.asset-dragging,
 body.asset-dragging * { cursor: grabbing !important; }
 
-/* ============================================================
-   连放放置态（【P2.2 tap-to-place】2026-11-09，触屏专属）
-   ------------------------------------------------------------
-   点卡进入连放后该卡挂 .is-placing：橙色描边高亮 + box-shadow
-   脉冲呼吸（box-shadow 不占布局、不与 hover 的 transform/rotate
-   动效抢属性）；prefers-reduced-motion 下只留静态高亮。placeMode
-   真源在 main.ts，panel.ts setPlacing 直刷类名，本文件只管长相。
-   ============================================================ */
-#panel .asset-card.is-placing {
-  border-color: var(--accent);
-  border-bottom-color: var(--accent-deep);
-  background: var(--accent-soft);
-  animation: placing-pulse 1.2s ease-in-out infinite;
-}
-/* 放置中的贴纸保持微抬（与 hover 上浮同款，视觉上"这张卡已握在手里"） */
-#panel .asset-card.is-placing img {
-  transform: translateY(-3px) scale(1.03);
-}
-#panel .asset-card.is-placing span { color: var(--ink); }
-@keyframes placing-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 152, 56, .45); }
-  50%      { box-shadow: 0 0 0 7px rgba(255, 152, 56, 0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  #panel .asset-card.is-placing { animation: none; }
-}
-
-/* 连放模式提示条：panel 顶部轻提示（panel.ts 动态 prepend，默认隐藏；
-   st-notify 已删、notify 只落 console——连放需要可见反馈，此条自管显隐） */
+/* 触屏操作引导提示条（2026-11-11 转世：原 P2.2 连放提示条；连放下线后触屏
+   轻点卡片只闪一次"长按拖到画布"引导，panel.ts 动态 prepend，默认隐藏） */
 #panel .place-hint {
   display: none;
   flex: none;

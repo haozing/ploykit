@@ -61,16 +61,14 @@
  *  - 超采样量化两档 + backing 面积预算（旧 min(zoomK,2) 连续浮点，1<zoom<2
  *    区间逐滚轮事件重设 canvas.width + 重建 shellBlitCache）。
  *
- * 【2026-11-09 触屏 P2.2 tap-to-place 连放】（触屏专属，桌面鼠标零变化）：
- *  - 触屏卡片 click 不落件 → 进/切/退连放放置态（placeMode 真源在壳，panel
- *    经 onCardTap 上报意图、经 panel.setPlacing 收高亮直刷；首次进入不落件）；
- *  - 放置态下画布 touch tap（单指波次 up 且 down→up 位移 ≤ 8px、非 panDrag）
- *    = 落一件 placeMode 资产（addItemAt 同链路，落点=tap 设计坐标），落件后
- *    保持放置态连放；拖既有物品照常（超阈值=拖拽不落件）；双 tap 语义
- *    （空白随机新增/物品归零）在放置态禁用，并短路 Chromium 对连放双 tap 的
- *    合成 dblclick（防串台成随机件）；
- *  - pinch 会话 / pointercancel / panDrag / applyProject → 退出放置态（防状态
- *    串台）；undo 不退出；再点同卡退出。
+ * 【2026-11-11 触屏交互改版（audit docs/editor-touch-load-audit-2026-11-11.md，
+ * 用户裁决"只保留拖一个放一个"；桌面鼠标零变化）】：
+ *  - P2.2 tap-to-place 连放整体下线（placeMode/onCardTap/setPlacing/tapDown/
+ *    maybeTapPlace 全撤）：触屏加件唯一通道 = 长按卡片提起拖放（panel.ts）；
+ *  - 触屏双 tap 空白随机加件同禁（onDoubleClick fromTouch 参数分流；物品
+ *    角度归零保留）；
+ *  - 面板拖放落点换算改视口感知（panel toDesignClient 注入——纯 letterbox
+ *    逆变换在 zoom/pan 后错位的既有 bug 修复）。
  */
 import {
   applyH,
@@ -109,6 +107,7 @@ import {
 import { DEFAULT_CANVAS, makeInitialScene } from './preset';
 import {
   billboardRotatedCorners,
+  clampViewPan,
   clampZoom,
   composeZoomView,
   computeView,
@@ -118,6 +117,7 @@ import {
   overlayLayoutOf,
   setCatalog,
   setRoomShell,
+  setShellDragOffset,
   zoomAnchorPan,
   type OverlayButton,
   type RenderExtras,
@@ -133,7 +133,7 @@ import {
 } from './touch-gestures';
 import { createOverlayButtons } from './overlay-buttons';
 import { actionsAnchorOf, createOverlayActions } from './overlay-actions';
-import { playStickerPop } from './sounds';
+// 2026-11-11：playStickerPop 已随连放下线移除——声音反馈集中在 panel.ts（点击/拖放落件）
 import { createPanel, type PanelAsset, type PanelHandle } from './panel';
 import { getSpriteAspect, initSprites, texturesReady } from './textures';
 import {
@@ -487,16 +487,8 @@ export function createEditor(
   let zoomK = 1;
   let panX = 0;
   let panY = 0;
-  /** pan 手势在途（中键/空格拖拽；非 null 时指针事件不进引擎管线） */
+  /** pan 手势在途（中键/空格拖拽 + 触屏空白拖动；非 null 时指针事件不进引擎管线） */
   let panDrag: { lastX: number; lastY: number } | null = null;
-  /* ---- 【2026-11-09 P2.2 tap-to-place 连放放置态】真源在壳（面板只发意图）：
-   *  placeMode 非 null = 连放中（该资产在画布 touch tap 处连落）；null = 常规态。
-   *  进入/切换：触屏卡片 click（panel.onCardTap 上报）；退出通道：再点同卡 /
-   *  pinch 会话 / pointercancel / panDrag / applyProject（undo 不退出）。 */
-  let placeMode: string | null = null;
-  /** 连放 tap 判定的 down 位（client 域）：up 时位移 ≤ PLACE_TAP_DIST_PX 才算
-   *  tap=落件，超过=拖拽（拖既有物品照常提交，不落新件）。一次性消费。 */
-  let tapDown: { id: number; x: number; y: number } | null = null;
   /** 空格按住（pan 修饰键；keydown/keyup 维护，输入框焦点时忽略） */
   let spaceDown = false;
   /** 当前物理超采样档（applyViewport 按 zoom 量化维护 1|2；renderFrame 乘进 dpr） */
@@ -547,14 +539,22 @@ export function createEditor(
     return assets.map((a) => ({ assetId: a.assetId, label: a.label, src: a.src }));
   }
 
+  /** client → design（面板拖放落点换算，2026-11-11 视口感知修复）：经
+   *  eventToDesign 走当前合成视图逆变换——纯 letterbox 版在 zoom/pan 后落点
+   *  错位（audit §四连带 bug）。闭包读 let（canvasRect/view 随 resize/视口跟手）。 */
+  const clientToDesignView = (x: number, y: number): Vec2 =>
+    eventToDesign(
+      { clientX: x, clientY: y } as unknown as MouseEvent,
+      canvasRect ?? canvas.getBoundingClientRect(),
+      view,
+    );
+
   const panel: PanelHandle = createPanel({
     onAddAsset: addAssetFromLibrary,
     // 面板拖入画布落件（2026-11-06）：落手点 design 坐标直接给 addItemAt——
     // billboard clamp 画布内 / decal hitTestFace 定面+clamp 都在里面，
     // 且走管线提交（undo 可撤销），面板拖放不进画布手势状态机
     onAddAssetAt: addItemAt,
-    // 触屏卡片点击进/切/退连放放置态（【P2.2】）：桌面鼠标 click 仍走 onAddAsset
-    onCardTap: onCardTap,
     onLayerRequest: onSetZBias,
     onFlipRequest: onFlip,
     onDelete: () => onDelete(),
@@ -562,6 +562,7 @@ export function createEditor(
     // 初始货架（计划 §3 步骤 4：opts.assets 注入；热切换经 applyProject →
     // panel.setAssets 重建——同一条卡片生成路径，无第二种分支）
     assets: toPanelAssets(resolved.assets),
+    toDesignClient: clientToDesignView,
   });
 
   /* ==================== 导出素材包坞（2026-11-05 贴纸项目导出） ====================
@@ -1430,8 +1431,14 @@ export function createEditor(
    * 更高超采样无细节可捞）+ backing 面积预算（quantizeSupersample：iOS 单
    * canvas 16.77M 上限保护，超限降 ss 再降等效 dpr）。档位/等效 dpr 不变时
    * 不动 canvas.width（每次重设都清缓冲重分配 + renderer shellBlitCache
-   * 重建——旧 min(zoomK,2) 连续浮点在 1<zoom<2 区间逐滚轮事件重设，纯浪费）。 */
+   * 重建——旧 min(zoomK,2) 连续浮点在 1<zoom<2 区间逐滚轮事件重设，纯浪费）。
+   * 【2026-11-11 触摸批】pan 先经 clampViewPan 单点钳制——wheel/pinch/panDrag
+   * 三条输入路径全部经此（放大切断修复：内容矩形恒覆盖视口，位图边缘不再
+   * 裁掉房间图；zoom<1 内容居中）。 */
   function applyViewport(): void {
+    const clamped = clampViewPan(fitBase(), zoomK, panX, panY, canvas.clientWidth, canvas.clientHeight);
+    panX = clamped.panX;
+    panY = clamped.panY;
     view = composeZoomView(fitBase(), zoomK, panX, panY);
     const q = quantizeSupersample(zoomK, canvas.clientWidth, canvas.clientHeight, dprScale);
     if (q.ss !== supersample || q.dpr !== renderDpr) {
@@ -2006,11 +2013,6 @@ export function createEditor(
     // 触屏 move，按钮手势会冻在起始 pending 直到悬挂（铁律：会话=纯视图操作）。
     // touch 在工厂尾部才武装，但本回调只由按钮事件触发（createEditor 返回后），无 TDZ。
     if (touch.isLatched()) return;
-    // 【P2.2 连放】放置态四角钮让位（与 pinch latch 同款先例）：连放落件自动
-    // 选中 → 四角钮贴着刚落的件出现，紧随其后的连放 tap 极易撞上腿/旋钮——
-    // 放置态点钮一律无操作（不步进不缩放，该击交还画布 tap 判定自然落空），
-    // 防"连放两连点误触成缩放/旋转"。
-    if (placeMode !== null) return;
     if (store.modifiers.shift) return; // Shift=多选累积语义，按钮不参与（§5.4）
     const id = handleTargetId();
     if (id === null) return;
@@ -2673,8 +2675,9 @@ export function createEditor(
     store.selectedIds = new Set<string>();
   }
 
-  /** 双击空白：指针处新增随机物品；双击物品：角度归零（拒绝式，任务书 A） */
-  function onDoubleClick(p: Vec2): void {
+  /** 双击空白：指针处新增随机物品（仅桌面——触屏随机加件 2026-11-11 同禁，
+   *  用户裁决"只保留拖一个放一个"）；双击物品：角度归零（拒绝式，任务书 A）。 */
+  function onDoubleClick(p: Vec2, fromTouch = false): void {
     const drawOrder = computeDrawOrder(store.scene, store.faces);
     const hitId = hitTestItem(p, store.scene, drawOrder, store.faces);
     if (hitId !== null) {
@@ -2701,33 +2704,9 @@ export function createEditor(
       }
       return;
     }
-    addRandomItemAt(p);
-  }
-
-  /* ==================== 连放放置态（【P2.2 tap-to-place】，触屏专属） ====================
-   * 状态机：null → 点卡 A（触屏 click）→ A（进入，不落件等画布 tap）；A → 点卡
-   * B → B（切换）；A → 再点 A → null（退出）。落件在画布 touch tap 分支（见
-   * 事件绑定区 maybeTapPlace）；退出通道另有 pinch 会话 / pointercancel /
-   * panDrag / applyProject（防状态串台）；undo 不退出。面板高亮经 setPlacing
-   * 直刷，本壳是唯一真源。 */
-
-  /** 触屏卡片点击意图（panel.onCardTap）：同卡再点=退出，异卡=进入/切换 */
-  function onCardTap(assetId: string): void {
-    if (placeMode === assetId) {
-      exitPlaceMode();
-      return;
-    }
-    placeMode = assetId;
-    panel.setPlacing(assetId);
-    panel.notify('连放模式：点画布连续放置，再点卡片取消');
-  }
-
-  /** 退出连放放置态（幂等）：清壳态 + 面板高亮/提示条跟随熄灭 */
-  function exitPlaceMode(): void {
-    if (placeMode === null) return;
-    placeMode = null;
-    tapDown = null; // 在途 tap 判定一并作废（退出后 tap 恢复常规语义）
-    panel.setPlacing(null);
+    // 空白：桌面 dblclick 保留随机加件（能力入口）；触屏双 tap 无操作——
+    // 触屏加件唯一通道是长按卡片拖放（audit §四裁决）
+    if (!fromTouch) addRandomItemAt(p);
   }
 
   /* ==================== 物品库新增 ==================== */
@@ -2867,6 +2846,9 @@ export function createEditor(
       store.lastRender = result.render;
       store.drag = null;
       store.gesture = null; // 场景整体替换：进行中的手势会话必然失效（防御性清空）
+      // 【2026-11-11 空白手势】项目切换同理：在途背景拖拽/空白仲裁随旧背景作废
+      cancelBlankTouch();
+      cancelBgDrag();
       // 【多文档库】项目切换 = 新撤销时间线：无条件清空 undo/redo 栈。栈里的
       // 快照属于上一个项目（faceId/资产引用都可能已失效，跨项目恢复无意义）；
       // 启动首调时本就为空，无害。
@@ -2919,9 +2901,6 @@ export function createEditor(
       void initSprites(next.assets.map((a) => ({ id: a.assetId, src: a.src })));
       // 货架卡片热切换重建（panel.ts 契约：setAssets 全量替换卡组，与启动
       // opts.assets 同一条卡片生成路径；缩略图烘焙链挂上上方 initSprites 新批）
-      // 【P2.2】跨项目切换退出连放放置态（旧项目的 placeMode 资产未必还在新
-      // 货架；setPlacing(null) 先熄旧卡高亮/提示条，setAssets 随后重建卡组）
-      exitPlaceMode();
       panel.setAssets(toPanelAssets(next.assets));
       /* 【裁边校正】textures.ts 加载期已把每张 sprite 裁到内容 bbox（用户反馈
        * "图片边太大"），裁后实测宽高比存 getSpriteAspect——落定后对场景中
@@ -2987,15 +2966,12 @@ export function createEditor(
   /** 自实现双 tap 触发后的合成 dblclick 短路窗（performance.now() 时戳）：
    *  Chromium 对触屏双 tap 仍会补发 dblclick——不短路会双触发 onDoubleClick */
   let suppressDblclickUntil = 0;
-  /** 连放 tap 判定位移窗（【P2.2】CSS px）：down→up 位移 ≤ 此值算"轻点落件"，
-   *  超过=拖拽/平移不落件（放置态下拖既有物品照常，up 分支先收尾拖拽再判 tap） */
-  const PLACE_TAP_DIST_PX = 8;
 
   /** 双指进场时收尾在途单指会话（审计定稿语义，onSessionStart 钩子）：
    *  - 物品拖拽：有位移=就地提交（onPointerUp 内 dragChangedScene 裁决，正常
    *    up 语义；无位移=纯点击不入 undo 栈）；
    *  - 四角手势：提交 pending（pointerleave"等同松手"既有语义类推）；
-   *  - panDrag：清。收尾幂等（会话重开时通常无事可做）。 */
+   *  - panDrag / 空白手势（blankTouch/bgDrag）：清。收尾幂等（会话重开时通常无事可做）。 */
   function finalizeSingleTouchSession(): void {
     pendingMove = null; // 丢弃挂起的单指 move（会话已被双指取代）
     if (store.gesture !== null || store.state !== 'Idle') {
@@ -3005,6 +2981,144 @@ export function createEditor(
       panDrag = null;
       canvas.style.cursor = spaceDown ? 'grab' : '';
     }
+    cancelBlankTouch();
+    cancelBgDrag(); // pinch 抢占：背景拖拽不提交（回弹到原位）
+  }
+
+  /* ==================== 触屏空白手势（2026-11-11 audit §五，用户裁决） ====================
+   * 重标定后背景矩形 = 画布矩形（bg {0,0,960,H}），hitTest 未命中物品即"按住
+   * 背景/空白"。分层仲裁（与卡片长按提起同一节拍：长按=进入特殊模式）：
+   *  - 短拖（位移 > 8px 先于长按时窗）→ pan 视口（复用 panDrag 槽；视口操作
+   *    不入 undo，惯例）；
+   *  - 长按 ≥400ms 且位移 ≤10px → 进入背景拖拽（bgDrag）：实时偏移经
+   *    renderer.setShellDragOffset（blit 增量平移，不重烘缓存），松手落定
+   *    setRoomShell 换 cfg + 落库；**独立单级 undo**（用户裁决：不进主撤销栈
+   *    ——History 快照只存 Scene，背景变更不污染场景时间线），toast「撤销」
+   *    只记上一次位置；
+   *  - 偏移钳制 ±25% 画布（bg 矩形=画布，任何移动都露底——限幅控损，decal
+   *    贴面物与房间错位由用户肉眼裁决，toast 提示已移动）；
+   *  - pinch 抢占 / pointercancel → 双双取消（bgDrag 回弹不提交）。 */
+  const BLANK_PAN_DIST_PX = 8;
+  const BG_LONG_PRESS_MS = 400;
+  const BG_DRAG_MAX_RATIO = 0.25;
+  /** 空白触点会话（非 null = 空白单指在册，等待长按/短拖仲裁） */
+  let blankTouch: { id: number; x: number; y: number } | null = null;
+  let blankLiftTimer = 0;
+  /** 背景拖拽在途（长按触发）：startX/Y=触点起点（client），origX/Y=按下时背景矩形 */
+  let bgDrag: { pointerId: number; startX: number; startY: number; origX: number; origY: number } | null = null;
+
+  function cancelBlankTouch(): void {
+    blankTouch = null;
+    if (blankLiftTimer !== 0) {
+      window.clearTimeout(blankLiftTimer);
+      blankLiftTimer = 0;
+    }
+  }
+
+  /** 取消在途背景拖拽：不提交、偏移归零回弹（pinch 抢占 / pointercancel / leave） */
+  function cancelBgDrag(): void {
+    if (bgDrag === null) return;
+    bgDrag = null;
+    setShellDragOffset(0, 0);
+    canvas.style.cursor = spaceDown ? 'grab' : '';
+    renderFrame();
+  }
+
+  /** 空白 down 的手势域武装：长按计时器（先于它的 >SLOP 位移=pan，在 move 分支） */
+  function armBlankTouch(e: PointerEvent): void {
+    cancelBlankTouch();
+    blankTouch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    blankLiftTimer = window.setTimeout(() => {
+      blankLiftTimer = 0;
+      if (blankTouch === null || bgDrag !== null) return;
+      const bg = projectBackground;
+      if (bg === null) return; // 无背景项目（透明底）无物可移
+      bgDrag = {
+        pointerId: blankTouch.id,
+        startX: blankTouch.x,
+        startY: blankTouch.y,
+        origX: bg.x,
+        origY: bg.y,
+      };
+      blankTouch = null;
+      lastTap = null; // 长按波次不参与双 tap 判定
+      try {
+        navigator.vibrate?.(10); // 触觉确认（best-effort）
+      } catch { /* vibrate 支持差异不致命 */ }
+      canvas.style.cursor = 'grabbing';
+    }, BG_LONG_PRESS_MS);
+  }
+
+  /** 背景拖拽偏移计算与实时预览（含 ±25% 画布钳制） */
+  function bgDragOffsetOf(cx: number, cy: number): { dx: number; dy: number } {
+    if (bgDrag === null) return { dx: 0, dy: 0 };
+    const cv = designCanvas();
+    const mx = cv.width * BG_DRAG_MAX_RATIO;
+    const my = cv.height * BG_DRAG_MAX_RATIO;
+    const dx = Math.min(mx, Math.max(-mx, (cx - bgDrag.startX) / view.scale));
+    const dy = Math.min(my, Math.max(-my, (cy - bgDrag.startY) / view.scale));
+    return { dx, dy };
+  }
+
+  /** 背景矩形落定提交：三处真源同批换新（运行时/投影基底/rawDoc 快照基底），
+   *  同 src 的 setRoomShell 不重载位图；persist 走提交钩子（500ms debounce）。 */
+  function commitBackgroundRect(x: number, y: number): void {
+    if (projectBackground === null) return;
+    const next = { ...projectBackground, x, y };
+    projectBackground = next;
+    appliedProject = { ...appliedProject, background: next };
+    const raw = docState.rawDoc;
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+      docState.rawDoc = { ...(raw as Record<string, unknown>), background: next };
+    }
+    setRoomShell(next);
+    renderFrame();
+    void onCommittedForPersist();
+  }
+
+  /** 松手落定：偏移转 cfg + 单级 undo toast（bgLastRect 只记上一次位置） */
+  function commitBgDrag(cx: number, cy: number): void {
+    const d = bgDrag;
+    bgDrag = null;
+    setShellDragOffset(0, 0);
+    canvas.style.cursor = spaceDown ? 'grab' : '';
+    if (d === null) return;
+    const { dx, dy } = bgDragOffsetOf(cx, cy);
+    if (projectBackground === null) {
+      renderFrame();
+      return;
+    }
+    bgLastRect = { x: d.origX, y: d.origY }; // 单级 undo：覆盖式只留上一位置
+    commitBackgroundRect(d.origX + dx, d.origY + dy);
+    showBgUndoToast();
+  }
+
+  /** 背景移动的单级撤销 toast（撤销钮回滚到 bgLastRect；5s 自隐） */
+  let bgToastEl: HTMLDivElement | null = null;
+  let bgToastTimer = 0;
+  let bgLastRect: { x: number; y: number } | null = null;
+  function showBgUndoToast(): void {
+    if (bgToastEl === null) {
+      bgToastEl = document.createElement('div');
+      bgToastEl.className = 'bg-undo-toast';
+      const span = document.createElement('span');
+      span.textContent = '背景已移动';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '撤销';
+      btn.addEventListener('click', () => {
+        if (bgLastRect !== null) {
+          commitBackgroundRect(bgLastRect.x, bgLastRect.y);
+          bgLastRect = null; // 单级：撤销一次后无再撤销
+        }
+        bgToastEl?.classList.remove('on');
+      });
+      bgToastEl.append(span, btn);
+      stage.appendChild(bgToastEl);
+    }
+    bgToastEl.classList.add('on');
+    window.clearTimeout(bgToastTimer);
+    bgToastTimer = window.setTimeout(() => bgToastEl?.classList.remove('on'), 5000);
   }
 
   /** pinch 视口 rAF 合帧应用（每帧至多一次 applyViewport；双指期间零引擎管线） */
@@ -3031,42 +3145,24 @@ export function createEditor(
   }
 
   /** 触屏双 tap：与上次 up 间隔 ≤300ms 且位移 ≤40px → onDoubleClick 同一入口
-   *  （桌面鼠标仍走原生 dblclick，两路互斥：本函数只在 touch pointerup 调用）。 */
+   *  （桌面鼠标仍走原生 dblclick，两路互斥：本函数只在 touch pointerup 调用）。
+   *  fromTouch=true：onDoubleClick 空白分支的随机加件在触屏已禁（2026-11-11
+   *  裁决——触屏加件唯一通道是长按卡片拖放），物品角度归零保留。 */
   function maybeDoubleTap(e: PointerEvent): void {
     const now = performance.now();
     if (lastTap !== null && isDoubleTap(lastTap, now, e.clientX, e.clientY)) {
       lastTap = null; // 消费掉：防第三击与第二次 up 再凑一对
       suppressDblclickUntil = now + 500; // 短路紧随其后的合成 dblclick（防重）
-      onDoubleClick(toDesign(e));
+      onDoubleClick(toDesign(e), true);
     } else {
       lastTap = { t: now, x: e.clientX, y: e.clientY };
     }
-  }
-
-  /** 连放放置态的画布 tap 落件（【P2.2】）：单指 up 且 down→up 位移 ≤ 阈值 =
-   *  落一件 placeMode 资产（addItemAt 同链路：clamp/定面/管线提交/undo 全在
-   *  内），落点=tap 设计坐标；落件后保持放置态继续连放。非放置态回落双 tap
-   *  判定（桌面零变化）。放置态禁双 tap 语义：空白随机新增/物品归零都让位
-   *  连放（tap 即落件，双 tap=连放两件），合成 dblclick 由监听器内 placeMode
-   *  守卫另行短路（见下方 dblclick 接线）。 */
-  function maybeTapPlace(e: PointerEvent): void {
-    const down = tapDown;
-    tapDown = null; // 一次性消费：判定不跨波次残留
-    if (placeMode === null) {
-      maybeDoubleTap(e); // 常规态：原双 tap 判定照旧（零变化）
-      return;
-    }
-    if (down === null || e.pointerId !== down.id) return; // 非 tap 波次（pan 等）
-    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > PLACE_TAP_DIST_PX) return; // 拖拽不落件
-    playStickerPop(); // 贴纸"啵～"（内部全 try/catch，与面板点击/拖放落件同款）
-    addItemAt(placeMode, toDesign(e));
   }
 
   /** 双指追踪器（只认 touch 指针；鼠标路径零感知） */
   const touch = createTouchTracker({
     onSessionStart: () => {
       finalizeSingleTouchSession();
-      exitPlaceMode(); // 【P2.2】pinch=纯视图会话：连放退出（防状态串台，规格定稿）
       // 【2026-11-09 P1 浮动工具条】pinch 会话即隐（不等下一渲染帧——双指
       // 起手立刻让位；会话期 actionsAnchor 的 isLatched 守卫兜住后续帧）
       overlayActions.update(null);
@@ -3096,8 +3192,6 @@ export function createEditor(
     // 保证拖出画布仍连续收 move/up；pan 期间不进引擎管线（拖的是视图不是物品）。
     if (e.button === 1 || (spaceDown && e.button === 0)) {
       e.preventDefault();
-      if (e.pointerType === 'touch') tapDown = null; // pan 非 tap：清连放判定
-      exitPlaceMode(); // 【P2.2】panDrag → 退出放置态（防状态串台，规格定稿）
       panDrag = { lastX: e.clientX, lastY: e.clientY };
       try {
         canvas.setPointerCapture(e.pointerId);
@@ -3107,12 +3201,23 @@ export function createEditor(
       canvas.style.cursor = 'grabbing';
       return;
     }
-    pendingMove = null; // 丢弃挂起旧 move（位置≈down 点，先 down 后处理避免回退）
-    if (e.pointerType === 'touch') {
-      // 【P2.2】记 down 位：up 时位移 ≤ 阈值才算 tap=连放落件（拖既有物品
-      // 超阈值=拖拽不落件，见 pointerup 接线 maybeTapPlace）
-      tapDown = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    /* 【2026-11-11 触屏空白手势域】空白（=背景——重标定后 bg 矩形=画布）单指
+     * down：先照常进单指管线（清选，state 保持 Idle），随后武装手势仲裁
+     * （armBlankTouch：短拖→pan、长按→移动背景）；后续 move 在下方空白分支
+     * 截流，不喂引擎管线（Idle 本也 no-op，但避免污染 pendingMove）。 */
+    if (e.pointerType === 'touch' && e.button === 0) {
+      const p = toDesign(e);
+      const hitId = hitTestItem(p, store.scene, computeDrawOrder(store.scene, store.faces), store.faces);
+      if (hitId === null) {
+        onPointerDown(p, readModifiers(e));
+        armBlankTouch(e);
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch { /* 旧浏览器：触屏隐式捕获兜底 */ }
+        return;
+      }
     }
+    pendingMove = null; // 丢弃挂起旧 move（位置≈down 点，先 down 后处理避免回退）
     onPointerDown(toDesign(e), readModifiers(e));
     /* 【2026-11-09 触屏 P0】进入物品拖拽/选中路径（state=Dragging）时显式
      * capture：拖出画布 move/up 不断流（触屏本有隐式捕获，显式补一道防边
@@ -3131,6 +3236,26 @@ export function createEditor(
       touch.move(e.pointerId, toCanvasCss(e)); // 双指齐活时经 onViewport 发视口
       if (touch.isLatched()) return; // 会话期（含余指游走）：吞掉，不进单指管线
     }
+    // 【2026-11-11 空白手势】背景拖拽在途：实时偏移预览（不进引擎管线；
+    // 非本会话指针（他指）忽略）
+    if (bgDrag !== null) {
+      if (e.pointerId === bgDrag.pointerId) {
+        const { dx, dy } = bgDragOffsetOf(e.clientX, e.clientY);
+        setShellDragOffset(dx, dy);
+        renderFrame();
+      }
+      return;
+    }
+    // 空白按住等待仲裁：位移超阈值 → 转 pan 会话（panDrag 槽，后续 move 走
+    // 既有 pan 分支）；未超（含 8px 内微动）不喂引擎——长按窗口保得住
+    if (blankTouch !== null && e.pointerId === blankTouch.id) {
+      if (Math.hypot(e.clientX - blankTouch.x, e.clientY - blankTouch.y) > BLANK_PAN_DIST_PX) {
+        cancelBlankTouch();
+        panDrag = { lastX: e.clientX, lastY: e.clientY };
+        canvas.style.cursor = 'grabbing';
+      }
+      return;
+    }
     if (panDrag !== null) {
       panX += e.clientX - panDrag.lastX;
       panY += e.clientY - panDrag.lastY;
@@ -3145,6 +3270,14 @@ export function createEditor(
   canvas.addEventListener('pointerup', (e) => {
     if (e.pointerType === 'touch') {
       const r = touch.up(e.pointerId);
+      // 【2026-11-11 空白手势收尾】背景拖拽落定（先于 panDrag——两会话互斥）；
+      // 空白 tap（未满长按窗即抬手）解除武装，随后的双 tap 判定照常
+      if (bgDrag !== null) {
+        if (e.pointerId === bgDrag.pointerId) commitBgDrag(e.clientX, e.clientY);
+        else cancelBgDrag();
+        return;
+      }
+      if (blankTouch !== null && e.pointerId === blankTouch.id) cancelBlankTouch();
       if (panDrag !== null) {
         // 空格+触屏 pan 的收尾（与鼠标同款；pan 非 tap，不做双 tap 判定）
         panDrag = null;
@@ -3154,9 +3287,8 @@ export function createEditor(
       if (r !== 'single-end') return; // 双指会话在途/收尾：不进单指管线
       pendingMove = null; // 松手即终态：挂起 move 作废
       onPointerUp(toDesign(e), readModifiers(e));
-      // 【P2.2】连放 tap 落件 / 双 tap 判定（放置态优先落件，常规态回落双 tap；
-      // 判定在正常 up 之后，同桌面"两次完整点击+dblclick"时序）
-      maybeTapPlace(e);
+      // 双 tap 判定在正常 up 之后（同桌面"两次完整点击+dblclick"时序）
+      maybeDoubleTap(e);
       return;
     }
     if (panDrag !== null) {
@@ -3199,8 +3331,8 @@ export function createEditor(
     if (e.pointerType === 'touch') {
       touch.cancelAll(); // 双指会话全会话清（曾开会话则发 onSessionEnd）
       lastTap = null;
-      tapDown = null;
-      exitPlaceMode(); // 【P2.2】中断=状态串台风险：退出连放（规格定稿）
+      cancelBlankTouch();
+      cancelBgDrag(); // 系统打断：背景拖拽回弹不提交
     }
     pendingMove = null;
     if (panDrag !== null) {
@@ -3218,18 +3350,23 @@ export function createEditor(
     pendingMove = null;
     // 触屏兜底：全会话清（capture 下触屏 leave 鲜达，多在 up 后补发——
     // 彼时会话已清，此处 no-op；无 capture 的触屏路径由此兜住）
-    if (e.pointerType === 'touch') touch.cancelAll();
+    if (e.pointerType === 'touch') {
+      touch.cancelAll();
+      cancelBlankTouch();
+      cancelBgDrag();
+    }
     if (store.state !== 'Idle') onPointerUp(store.lastPointer, store.modifiers);
   });
+  /* Android 长按画布会派发原生 contextmenu（iOS 由 CSS -webkit-touch-callout
+   * 兜底）——长按已是"移动背景/提起贴纸"的应用手势，浏览器菜单必须拦掉；
+   * 画布右键本无任何语义，桌面一并无感。 */
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('dblclick', (e) => {
     // 【2026-11-09 触屏 P0】触屏双 tap 走自实现（maybeDoubleTap，pointerup 上
     // 判定）；Chromium 对双 tap 仍合成 dblclick——自实现触发后的短窗内短路，
     // 防 onDoubleClick 双触发。桌面鼠标不经过此窗（零回归）。
     if (performance.now() < suppressDblclickUntil) return;
-    // 【P2.2】放置态禁双击语义（规格定稿：连放优先）：连放两次快速 tap 属正常
-    // 连放两件，Chromium 补发的合成 dblclick 不得串台成"空白随机新增/归零"
-    if (placeMode !== null) return;
-    onDoubleClick(toDesign(e));
+    onDoubleClick(toDesign(e), false);
   });
   // ↩/↪ 立体圆钮（【P0 修复 2026-11-06 审计发现】原误挂在 restoreScene 内——
   // 每次撤销/重做追加一对监听、一次点击触发 N+1 步；现一次性注册）

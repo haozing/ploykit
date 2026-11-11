@@ -118,6 +118,48 @@ export function zoomAnchorPan(
   return { panX: pointerCss.x - ax * s - base.offsetX, panY: pointerCss.y - ay * s - base.offsetY };
 }
 
+/** 视口 pan 钳制（【2026-11-11 触摸批】放大背景被"容器切断"修复）。
+ *
+ * 机制（docs/editor-touch-load-audit-2026-11-11.md §三）：canvas 位图矩形即硬
+ * 裁切边界（架构铁律——元素 CSS 尺寸恒 fit，zoom 只改 setTransform），重标定后
+ * zoom=1 房间恰好铺满画布 ⇒ 任何 zoom>1 或 pan≠0 的越界部分被位图边缘裁掉，
+ * 用户感知为"图片被四周容器切断"；且 pan 此前完全不钳制、视口态跨手势残留，
+ * 故"有时切有时不切"。
+ *
+ * 修复语义：钳 pan 使**内容矩形（设计画布 × 合成 scale）始终覆盖视口**——
+ * 内容 ≥ 视口时内容左/上缘钳在 [viewport−content, 0]（盖满即永不被裁）；
+ * 内容 < 视口（zoom<1 缩小档）时居中。纯函数，wheel/pinch/panDrag 三条输入
+ * 路径经 main.applyViewport 单点生效（zoom-to-cursor 在画布边缘自然退化为
+ * "内容顶住边"——标准行为）。 */
+export function clampViewPan(
+  base: ViewTransform,
+  zoom: number,
+  panX: number,
+  panY: number,
+  cw: number,
+  ch: number,
+): { panX: number; panY: number } {
+  const cv = designCanvas();
+  const s = base.scale * zoom;
+  const w = cv.width * s;
+  const h = cv.height * s;
+  let px: number;
+  let py: number;
+  if (w >= cw) {
+    const left = base.offsetX + panX; // 内容左缘的元素内 CSS 坐标
+    px = Math.min(0, Math.max(cw - w, left)) - base.offsetX;
+  } else {
+    px = (cw - w) / 2 - base.offsetX; // 内容窄于视口：居中（两侧留白对称）
+  }
+  if (h >= ch) {
+    const top = base.offsetY + panY;
+    py = Math.min(0, Math.max(ch - h, top)) - base.offsetY;
+  } else {
+    py = (ch - h) / 2 - base.offsetY;
+  }
+  return { panX: px, panY: py };
+}
+
 /** 渲染附加态（壳状态机算好传入；渲染只画不算） */
 export interface RenderExtras {
   /** 跨面 pending 目标面（半透明预高亮） */
@@ -347,6 +389,16 @@ export function setRoomShell(cfg: { src: string; x: number; y: number; w: number
   ensureRoomShell();
 }
 
+/* ---------------- 背景拖拽实时偏移（2026-11-11 触屏长按移动背景） ----------------
+ * 长按背景拖动期间，偏移只加在壳图 blit 的屏幕平移上（shellBlitCache 缓存键
+ * 不含偏移——纯平移对 blit 是仿射增量，无需重烘"最大单帧成本"的全幅位图）；
+ * 松手落定时由宿主 setRoomShell 换 cfg 固化（同 src 不重载）。drawShellImage
+ * 本体（导出/bake 路径）保持无偏移——拖拽是屏幕态，不是文档态。 */
+let shellDragOffset = { x: 0, y: 0 };
+export function setShellDragOffset(x: number, y: number): void {
+  shellDragOffset = { x, y };
+}
+
 /* ==================== 导出专项（素材包导出复用壳绘制；屏幕路径零改动） ==================== */
 
 /** 壳图就绪等待超时（ms）：加载失败/挂起时到点放行——导出继续（壳缺失时
@@ -475,7 +527,8 @@ function drawFaces(
       shellBlitCache = { key, img: roomShellImg, canvas: c, bakedView: view };
     }
     // 增量 blit：烘焙画布像素 p_b → 当前画布像素 = p_b·k + dpr·(off − k·bakedOff)
-    // （pan 时 k=1 → 纯平移；推导见缓存头注）
+    // （pan 时 k=1 → 纯平移；推导见缓存头注）；【2026-11-11 背景拖拽】偏移作为
+    // 设计域平移叠加在屏幕平移上（view.scale·offset·dpr），不进缓存键。
     const cache = shellBlitCache;
     if (cache !== null) {
       const baked = cache.bakedView;
@@ -487,8 +540,8 @@ function drawFaces(
         0,
         0,
         k,
-        dpr * (view.offsetX - k * baked.offsetX),
-        dpr * (view.offsetY - k * baked.offsetY),
+        dpr * (view.offsetX + view.scale * shellDragOffset.x - k * baked.offsetX),
+        dpr * (view.offsetY + view.scale * shellDragOffset.y - k * baked.offsetY),
       );
       ctx.drawImage(cache.canvas, 0, 0);
       ctx.restore();
