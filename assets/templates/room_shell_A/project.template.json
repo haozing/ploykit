@@ -1,6 +1,6 @@
 {
   "background": {
-    "src": "/templates/room_shell_A/shell.png",
+    "src": "/templates/room_shell_A/shell.webp",
     "x": 0,
     "y": 0,
     "w": 960.0,
@@ -16,181 +16,181 @@
     {
       "id": "piece-01",
       "label": "Oak Plant Shelf",
-      "src": "/templates/room_shell_A/pack/piece-01.png",
+      "src": "/templates/room_shell_A/pack/piece-01.webp",
       "wpx": 239
     },
     {
       "id": "piece-02",
       "label": "Potting Bench",
-      "src": "/templates/room_shell_A/pack/piece-02.png",
+      "src": "/templates/room_shell_A/pack/piece-02.webp",
       "wpx": 239
     },
     {
       "id": "piece-03",
       "label": "Cottage Wardrobe",
-      "src": "/templates/room_shell_A/pack/piece-03.png",
+      "src": "/templates/room_shell_A/pack/piece-03.webp",
       "wpx": 239
     },
     {
       "id": "piece-04",
       "label": "Garden Dresser",
-      "src": "/templates/room_shell_A/pack/piece-04.png",
+      "src": "/templates/room_shell_A/pack/piece-04.webp",
       "wpx": 239
     },
     {
       "id": "piece-05",
       "label": "Ivy Ladder Shelf",
-      "src": "/templates/room_shell_A/pack/piece-05.png",
+      "src": "/templates/room_shell_A/pack/piece-05.webp",
       "wpx": 239
     },
     {
       "id": "piece-06",
       "label": "Window Bench",
-      "src": "/templates/room_shell_A/pack/piece-06.png",
+      "src": "/templates/room_shell_A/pack/piece-06.webp",
       "wpx": 239
     },
     {
       "id": "piece-07",
       "label": "Writing Desk",
-      "src": "/templates/room_shell_A/pack/piece-07.png",
+      "src": "/templates/room_shell_A/pack/piece-07.webp",
       "wpx": 239
     },
     {
       "id": "piece-08",
       "label": "Latticed Cupboard",
-      "src": "/templates/room_shell_A/pack/piece-08.png",
+      "src": "/templates/room_shell_A/pack/piece-08.webp",
       "wpx": 239
     },
     {
       "id": "piece-09",
       "label": "Carved Flower Chair",
-      "src": "/templates/room_shell_A/pack/piece-09.png",
+      "src": "/templates/room_shell_A/pack/piece-09.webp",
       "wpx": 239
     },
     {
       "id": "piece-10",
       "label": "Side Table",
-      "src": "/templates/room_shell_A/pack/piece-10.png",
+      "src": "/templates/room_shell_A/pack/piece-10.webp",
       "wpx": 239
     },
     {
       "id": "piece-11",
       "label": "Garden Tool Rack",
-      "src": "/templates/room_shell_A/pack/piece-11.png",
+      "src": "/templates/room_shell_A/pack/piece-11.webp",
       "wpx": 239
     },
     {
       "id": "piece-12",
       "label": "Basket Cabinet",
-      "src": "/templates/room_shell_A/pack/piece-12.png",
+      "src": "/templates/room_shell_A/pack/piece-12.webp",
       "wpx": 239
     },
     {
       "id": "piece-13",
       "label": "Boxwood Wreath",
-      "src": "/templates/room_shell_A/pack/piece-13.png",
+      "src": "/templates/room_shell_A/pack/piece-13.webp",
       "wpx": 239
     },
     {
       "id": "piece-14",
       "label": "Botanical Print",
-      "src": "/templates/room_shell_A/pack/piece-14.png",
+      "src": "/templates/room_shell_A/pack/piece-14.webp",
       "wpx": 239
     },
     {
       "id": "piece-15",
       "label": "Rose Garland",
-      "src": "/templates/room_shell_A/pack/piece-15.png",
+      "src": "/templates/room_shell_A/pack/piece-15.webp",
       "wpx": 239
     },
     {
       "id": "piece-16",
       "label": "Wall Planter",
-      "src": "/templates/room_shell_A/pack/piece-16.png",
+      "src": "/templates/room_shell_A/pack/piece-16.webp",
       "wpx": 239
     },
     {
       "id": "piece-17",
       "label": "Twig Wall Mirror",
-      "src": "/templates/room_shell_A/pack/piece-17.png",
+      "src": "/templates/room_shell_A/pack/piece-17.webp",
       "wpx": 239
     },
     {
       "id": "piece-18",
       "label": "Wall Peg Rail",
-      "src": "/templates/room_shell_A/pack/piece-18.png",
+      "src": "/templates/room_shell_A/pack/piece-18.webp",
       "wpx": 239
     },
     {
       "id": "piece-19",
       "label": "Picnic Basket",
-      "src": "/templates/room_shell_A/pack/piece-19.png",
+      "src": "/templates/room_shell_A/pack/piece-19.webp",
       "wpx": 239
     },
     {
       "id": "piece-20",
       "label": "Garden Parasol",
-      "src": "/templates/room_shell_A/pack/piece-20.png",
+      "src": "/templates/room_shell_A/pack/piece-20.webp",
       "wpx": 239
     },
     {
       "id": "piece-21",
       "label": "Watering Can",
-      "src": "/templates/room_shell_A/pack/piece-21.png",
+      "src": "/templates/room_shell_A/pack/piece-21.webp",
       "wpx": 239
     },
     {
       "id": "piece-22",
       "label": "Picnic Table",
-      "src": "/templates/room_shell_A/pack/piece-22.png",
+      "src": "/templates/room_shell_A/pack/piece-22.webp",
       "wpx": 239
     },
     {
       "id": "piece-23",
       "label": "Lemon Tree Pot",
-      "src": "/templates/room_shell_A/pack/piece-23.png",
+      "src": "/templates/room_shell_A/pack/piece-23.webp",
       "wpx": 239
     },
     {
       "id": "piece-24",
       "label": "Daisy Wheelbarrow",
-      "src": "/templates/room_shell_A/pack/piece-24.png",
+      "src": "/templates/room_shell_A/pack/piece-24.webp",
       "wpx": 239
     },
     {
       "id": "piece-25",
       "label": "Daisy Lawn Rug",
-      "src": "/templates/room_shell_A/pack/piece-25.png",
+      "src": "/templates/room_shell_A/pack/piece-25.webp",
       "wpx": 239
     },
     {
       "id": "piece-26",
       "label": "Flower Meadow Rug",
-      "src": "/templates/room_shell_A/pack/piece-26.png",
+      "src": "/templates/room_shell_A/pack/piece-26.webp",
       "wpx": 239
     },
     {
       "id": "piece-27",
       "label": "Picnic Blanket",
-      "src": "/templates/room_shell_A/pack/piece-27.png",
+      "src": "/templates/room_shell_A/pack/piece-27.webp",
       "wpx": 239
     },
     {
       "id": "piece-28",
       "label": "Jute Braided Rug",
-      "src": "/templates/room_shell_A/pack/piece-28.png",
+      "src": "/templates/room_shell_A/pack/piece-28.webp",
       "wpx": 239
     },
     {
       "id": "piece-29",
       "label": "Striped Porch Rug",
-      "src": "/templates/room_shell_A/pack/piece-29.png",
+      "src": "/templates/room_shell_A/pack/piece-29.webp",
       "wpx": 239
     },
     {
       "id": "piece-30",
       "label": "Stepping Stone Mat",
-      "src": "/templates/room_shell_A/pack/piece-30.png",
+      "src": "/templates/room_shell_A/pack/piece-30.webp",
       "wpx": 239
     }
   ],

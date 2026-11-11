@@ -8,6 +8,10 @@ import (
 	"fmt"
 	"image"
 	_ "image/png" // 注册 PNG 解码器（宽松验收只读 IHDR）
+	// 2026-11-11 WebP 化：模板壳/refs 构建期已转 .webp（ffmpeg q80）。宽松
+	// 验收与未来可能直接产出 webp 的提供方路径都吃 image 全局注册表——补注册
+	// 纯 Go webp 解码器（x/image 已是依赖，零新包）。
+	_ "golang.org/x/image/webp"
 	"math"
 	"os"
 	"path/filepath"
@@ -304,7 +308,9 @@ func (d *Deps) whiteObjectRef(tpl Template) (string, bool) {
 		}
 	}
 	if dir := d.templateDir(tpl.ID); dir != "" {
-		return existingFile(filepath.Join(dir, "refs", "plant_center.png"))
+		// 2026-11-11 WebP 化：模板 refs 构建期已转 .webp，字面回退跟随（上面
+		// sp.Refs[0] 主路径吃 template.json 数据，天然跟随）。
+		return existingFile(filepath.Join(dir, "refs", "plant_center.webp"))
 	}
 	return "", false
 }

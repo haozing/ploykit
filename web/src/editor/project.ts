@@ -289,6 +289,18 @@ function joinAssetSrc(assetsBase: string, id: string): string {
   return assetsBase.endsWith('/') ? assetsBase + file : `${assetsBase}/${file}`;
 }
 
+/** 【2026-11-11 WebP 化】内置模板资产 URL 迁移：/templates/ 前缀的 .png 引用
+ *  改写为 .webp（构建期全量转码，PNG 已从伺服面退场）。旧文档（IndexedDB 草
+ *  稿/云端项目）存的是 .png src，不迁移则 404 色块；normalize 是全部加载
+ *  路径（boot/库/云/任务产物）的必经点，在此改写即全覆盖、幂等。键控
+ *  /templates/ 前缀——/uploads（自定义主题 gen 件）与 /sprites 不受影响。 */
+function migrateTemplateSrc(src: string): string {
+  if (src.startsWith('/templates/') && src.endsWith('.png')) {
+    return `${src.slice(0, -4)}.webp`;
+  }
+  return src;
+}
+
 /** tag 派生（实例 id 前缀文字，渲染在无素材色块上）：id 去掉全部非字母数字 →
  *  小写 → 取前 4 位（与 ASSET_LIBRARY 现役 tag 同法：'gen_ad_0' → 'genad0' →
  *  'gad0'）；同批撞车（两件截出同一前缀）追加序号 '-2'/'-3'…保证唯一——tag
@@ -327,7 +339,8 @@ export function normalizeProject(doc: unknown): ResolvedProject {
   const bgRaw = doc['background'];
   if (!isRecord(bgRaw)) fail('background', '缺失（需 { src, x, y, w, h } 对象）');
   const background: ProjectBackground = {
-    src: requireNonEmptyString(bgRaw, 'src', 'background.src'),
+    // 2026-11-11 WebP 化：内置模板 .png src 迁移（见 migrateTemplateSrc 头注）
+    src: migrateTemplateSrc(requireNonEmptyString(bgRaw, 'src', 'background.src')),
     x: requireFinite(bgRaw, 'x', 'background.x'),
     y: requireFinite(bgRaw, 'y', 'background.y'),
     w: requireFinite(bgRaw, 'w', 'background.w'),
@@ -419,7 +432,9 @@ export function normalizeProject(doc: unknown): ResolvedProject {
       color: optNonEmptyString(def, 'color') ?? DEFAULT_COLOR,
       tag: deriveTag(id, usedTags),
       renderMode: renderModeRaw,
-      src: optNonEmptyString(def, 'src') ?? joinAssetSrc(assetsBase, id),
+      // 2026-11-11 WebP 化：内置模板 .png src 迁移（显式 src 与 assetsBase 拼接
+      // 两种来源都过 migrate——拼接缺省只产 /sprites 等非模板路径，透传不变形）
+      src: migrateTemplateSrc(optNonEmptyString(def, 'src') ?? joinAssetSrc(assetsBase, id)),
       // 透传档可缺省，条件展开（readonly 契约字段不可构造后再赋值）
       ...(wpx !== undefined ? { defaultWPx: wpx } : {}),
       ...(anchorX !== undefined ? { anchorX } : {}),

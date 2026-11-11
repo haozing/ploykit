@@ -2,12 +2,18 @@
   "id": "room_shell_dino",
   "name": "Dino Kids Room Sticker Scene",
   "status": "published",
-  "previewUrl": "/templates/room_shell_dino/shell.png",
+  "previewUrl": "/templates/room_shell_dino/shell.webp",
   "projectDocBase": "/templates/room_shell_dino/project.template.json",
   "faces": {
-    "left": { "slots": 18 },
-    "right": { "slots": 18 },
-    "floor": { "slots": 18 }
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    },
+    "floor": {
+      "slots": 18
+    }
   },
   "sheets": [
     {
@@ -16,7 +22,10 @@
       "class": "billboard",
       "orientation": "wall_left",
       "count": 6,
-      "refs": ["refs/cabinet_wall_left.png", "refs/style_interior.jpg"],
+      "refs": [
+        "refs/cabinet_wall_left.webp",
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "wooden bed with dinosaur footprint quilt",
         "low bookshelf filled with dinosaur picture books",
@@ -32,7 +41,10 @@
       "class": "billboard",
       "orientation": "wall_right",
       "count": 6,
-      "refs": ["refs/desk_wall_right.png", "refs/style_interior.jpg"],
+      "refs": [
+        "refs/desk_wall_right.webp",
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "wooden writing desk with a dinosaur drawing",
         "low cupboard with sage green doors",
@@ -48,7 +60,10 @@
       "class": "wall_decor",
       "orientation": "wall_left",
       "count": 6,
-      "refs": ["refs/frame_wall_left.png", "refs/style_interior.jpg"],
+      "refs": [
+        "refs/frame_wall_left.webp",
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "framed painting of friendly dinosaurs",
         "round wall clock with a green dino face",
@@ -64,7 +79,9 @@
       "class": "billboard",
       "orientation": "center",
       "count": 6,
-      "refs": ["refs/style_interior.jpg"],
+      "refs": [
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "chubby plush brontosaurus with a smiling face",
         "hatching dinosaur egg lamp with a baby dino",
@@ -80,7 +97,9 @@
       "class": "rug_floor",
       "orientation": "flat_top",
       "count": 6,
-      "refs": ["refs/style_interior.jpg"],
+      "refs": [
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "round woven rug with a dinosaur footprint border",
         "giant footprint shaped rug in moss green",

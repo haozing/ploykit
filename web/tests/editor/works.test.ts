@@ -254,7 +254,8 @@ dAssets('现役 /assets/works 精选（remixTemplateId 恢复 · 2026-11-10）',
       // 编辑器从 GET /api/v1/templates/<id>/project_doc 走同一份模板数据）。
       const tplDir = join(PUBLIC_DIR, 'templates', detail.remixTemplateId!);
       expect(existsSync(tplDir), `${slug} 基底模板目录存在：${tplDir}`).toBe(true);
-      const pack = readdirSync(join(tplDir, 'pack')).filter((f) => f.endsWith('.png'));
+      // 2026-11-11 WebP 化：pack 贴纸构建期全量转 .webp（PNG 已退场），守卫跟随
+      const pack = readdirSync(join(tplDir, 'pack')).filter((f) => f.endsWith('.webp'));
       expect(pack.length, `${slug} 基底 pack 贴纸图非空`).toBeGreaterThan(0);
       // remix CTA 实际产出（works.ts remixEditorUrl 三级判定第 1 级）。
       expect(remixEditorUrl(detail.projectDocUrl, detail.remixTemplateId)).toBe(

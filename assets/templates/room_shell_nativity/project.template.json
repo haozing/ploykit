@@ -1,6 +1,6 @@
 {
   "background": {
-    "src": "/templates/room_shell_nativity/shell.png",
+    "src": "/templates/room_shell_nativity/shell.webp",
     "x": 0,
     "y": 0,
     "w": 960.0,
@@ -16,181 +16,181 @@
     {
       "id": "piece-01",
       "label": "Hay Rack",
-      "src": "/templates/room_shell_nativity/pack/piece-01.png",
+      "src": "/templates/room_shell_nativity/pack/piece-01.webp",
       "wpx": 202
     },
     {
       "id": "piece-02",
       "label": "Water Trough",
-      "src": "/templates/room_shell_nativity/pack/piece-02.png",
+      "src": "/templates/room_shell_nativity/pack/piece-02.webp",
       "wpx": 202
     },
     {
       "id": "piece-03",
       "label": "Storage Chest",
-      "src": "/templates/room_shell_nativity/pack/piece-03.png",
+      "src": "/templates/room_shell_nativity/pack/piece-03.webp",
       "wpx": 202
     },
     {
       "id": "piece-04",
       "label": "Wooden Ladder",
-      "src": "/templates/room_shell_nativity/pack/piece-04.png",
+      "src": "/templates/room_shell_nativity/pack/piece-04.webp",
       "wpx": 202
     },
     {
       "id": "piece-05",
       "label": "Firewood Stack",
-      "src": "/templates/room_shell_nativity/pack/piece-05.png",
+      "src": "/templates/room_shell_nativity/pack/piece-05.webp",
       "wpx": 202
     },
     {
       "id": "piece-06",
       "label": "Plank Bench",
-      "src": "/templates/room_shell_nativity/pack/piece-06.png",
+      "src": "/templates/room_shell_nativity/pack/piece-06.webp",
       "wpx": 202
     },
     {
       "id": "piece-07",
       "label": "Clay Jug Table",
-      "src": "/templates/room_shell_nativity/pack/piece-07.png",
+      "src": "/templates/room_shell_nativity/pack/piece-07.webp",
       "wpx": 202
     },
     {
       "id": "piece-08",
       "label": "Spinning Wheel",
-      "src": "/templates/room_shell_nativity/pack/piece-08.png",
+      "src": "/templates/room_shell_nativity/pack/piece-08.webp",
       "wpx": 202
     },
     {
       "id": "piece-09",
       "label": "Rustic Cabinet",
-      "src": "/templates/room_shell_nativity/pack/piece-09.png",
+      "src": "/templates/room_shell_nativity/pack/piece-09.webp",
       "wpx": 202
     },
     {
       "id": "piece-10",
       "label": "Wooden Barrel",
-      "src": "/templates/room_shell_nativity/pack/piece-10.png",
+      "src": "/templates/room_shell_nativity/pack/piece-10.webp",
       "wpx": 202
     },
     {
       "id": "piece-11",
       "label": "Gift Chests",
-      "src": "/templates/room_shell_nativity/pack/piece-11.png",
+      "src": "/templates/room_shell_nativity/pack/piece-11.webp",
       "wpx": 202
     },
     {
       "id": "piece-12",
       "label": "Milking Stool",
-      "src": "/templates/room_shell_nativity/pack/piece-12.png",
+      "src": "/templates/room_shell_nativity/pack/piece-12.webp",
       "wpx": 202
     },
     {
       "id": "piece-13",
       "label": "Star of Bethlehem",
-      "src": "/templates/room_shell_nativity/pack/piece-13.png",
+      "src": "/templates/room_shell_nativity/pack/piece-13.webp",
       "wpx": 202
     },
     {
       "id": "piece-14",
       "label": "Stable Window",
-      "src": "/templates/room_shell_nativity/pack/piece-14.png",
+      "src": "/templates/room_shell_nativity/pack/piece-14.webp",
       "wpx": 202
     },
     {
       "id": "piece-15",
       "label": "Straw Wreath",
-      "src": "/templates/room_shell_nativity/pack/piece-15.png",
+      "src": "/templates/room_shell_nativity/pack/piece-15.webp",
       "wpx": 202
     },
     {
       "id": "piece-16",
       "label": "Palm Branch",
-      "src": "/templates/room_shell_nativity/pack/piece-16.png",
+      "src": "/templates/room_shell_nativity/pack/piece-16.webp",
       "wpx": 202
     },
     {
       "id": "piece-17",
       "label": "Oil Lamp Sconce",
-      "src": "/templates/room_shell_nativity/pack/piece-17.png",
+      "src": "/templates/room_shell_nativity/pack/piece-17.webp",
       "wpx": 202
     },
     {
       "id": "piece-18",
       "label": "Oil Lantern",
-      "src": "/templates/room_shell_nativity/pack/piece-18.png",
+      "src": "/templates/room_shell_nativity/pack/piece-18.webp",
       "wpx": 202
     },
     {
       "id": "piece-19",
       "label": "Mary",
-      "src": "/templates/room_shell_nativity/pack/piece-19.png",
+      "src": "/templates/room_shell_nativity/pack/piece-19.webp",
       "wpx": 202
     },
     {
       "id": "piece-20",
       "label": "Joseph",
-      "src": "/templates/room_shell_nativity/pack/piece-20.png",
+      "src": "/templates/room_shell_nativity/pack/piece-20.webp",
       "wpx": 202
     },
     {
       "id": "piece-21",
       "label": "Baby Jesus",
-      "src": "/templates/room_shell_nativity/pack/piece-21.png",
+      "src": "/templates/room_shell_nativity/pack/piece-21.webp",
       "wpx": 202
     },
     {
       "id": "piece-22",
       "label": "Donkey",
-      "src": "/templates/room_shell_nativity/pack/piece-22.png",
+      "src": "/templates/room_shell_nativity/pack/piece-22.webp",
       "wpx": 202
     },
     {
       "id": "piece-23",
       "label": "Lamb",
-      "src": "/templates/room_shell_nativity/pack/piece-23.png",
+      "src": "/templates/room_shell_nativity/pack/piece-23.webp",
       "wpx": 202
     },
     {
       "id": "piece-24",
       "label": "Ox",
-      "src": "/templates/room_shell_nativity/pack/piece-24.png",
+      "src": "/templates/room_shell_nativity/pack/piece-24.webp",
       "wpx": 202
     },
     {
       "id": "piece-25",
       "label": "Golden Hay Bed",
-      "src": "/templates/room_shell_nativity/pack/piece-25.png",
+      "src": "/templates/room_shell_nativity/pack/piece-25.webp",
       "wpx": 202
     },
     {
       "id": "piece-26",
       "label": "Straw Mat",
-      "src": "/templates/room_shell_nativity/pack/piece-26.png",
+      "src": "/templates/room_shell_nativity/pack/piece-26.webp",
       "wpx": 202
     },
     {
       "id": "piece-27",
       "label": "Wool Blanket",
-      "src": "/templates/room_shell_nativity/pack/piece-27.png",
+      "src": "/templates/room_shell_nativity/pack/piece-27.webp",
       "wpx": 202
     },
     {
       "id": "piece-28",
       "label": "Straw Patch",
-      "src": "/templates/room_shell_nativity/pack/piece-28.png",
+      "src": "/templates/room_shell_nativity/pack/piece-28.webp",
       "wpx": 202
     },
     {
       "id": "piece-29",
       "label": "Striped Floor Cloth",
-      "src": "/templates/room_shell_nativity/pack/piece-29.png",
+      "src": "/templates/room_shell_nativity/pack/piece-29.webp",
       "wpx": 202
     },
     {
       "id": "piece-30",
       "label": "Braided Rug",
-      "src": "/templates/room_shell_nativity/pack/piece-30.png",
+      "src": "/templates/room_shell_nativity/pack/piece-30.webp",
       "wpx": 202
     }
   ],

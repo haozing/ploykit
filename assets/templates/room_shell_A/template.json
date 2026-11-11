@@ -3,12 +3,18 @@
   "id": "room_shell_A",
   "name": "Garden Cottage Sticker Scene",
   "status": "published",
-  "previewUrl": "/templates/room_shell_A/shell.png",
+  "previewUrl": "/templates/room_shell_A/shell.webp",
   "projectDocBase": "/templates/room_shell_A/project.template.json",
   "faces": {
-    "left": { "slots": 18 },
-    "right": { "slots": 18 },
-    "floor": { "slots": 18 }
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    },
+    "floor": {
+      "slots": 18
+    }
   },
   "sheets": [
     {
@@ -17,7 +23,9 @@
       "class": "billboard",
       "orientation": "wall_left",
       "count": 6,
-      "refs": ["refs/style_shell_ref1024.jpg"],
+      "refs": [
+        "refs/style_shell_ref1024.jpg"
+      ],
       "items": [
         "tall light oak plant shelf with three tiers of potted flowers",
         "wooden potting bench with a lower shelf and tool hooks",
@@ -33,7 +41,9 @@
       "class": "billboard",
       "orientation": "wall_right",
       "count": 6,
-      "refs": ["refs/style_shell_ref1024.jpg"],
+      "refs": [
+        "refs/style_shell_ref1024.jpg"
+      ],
       "items": [
         "white painted writing desk with a drawer and a flower vase",
         "low cupboard with latticed doors",
@@ -49,7 +59,9 @@
       "class": "wall_decor",
       "orientation": "wall_left",
       "count": 6,
-      "refs": ["refs/style_shell_ref1024.jpg"],
+      "refs": [
+        "refs/style_shell_ref1024.jpg"
+      ],
       "items": [
         "round boxwood wreath with a gingham ribbon bow",
         "hanging garland of pink roses and daisies",
@@ -65,7 +77,9 @@
       "class": "billboard",
       "orientation": "center",
       "count": 6,
-      "refs": ["refs/style_shell_ref1024.jpg"],
+      "refs": [
+        "refs/style_shell_ref1024.jpg"
+      ],
       "items": [
         "woven wicker picnic basket with a folded checkered blanket",
         "striped garden parasol with a wooden pole and scalloped edge",
@@ -81,7 +95,9 @@
       "class": "rug_floor",
       "orientation": "flat_top",
       "count": 6,
-      "refs": ["refs/style_shell_ref1024.jpg"],
+      "refs": [
+        "refs/style_shell_ref1024.jpg"
+      ],
       "items": [
         "round lawn-green rug with scattered white daisies",
         "flower meadow rug with poppies and cornflowers",

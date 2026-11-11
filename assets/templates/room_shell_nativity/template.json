@@ -2,12 +2,18 @@
   "id": "room_shell_nativity",
   "name": "Nativity Stable Sticker Scene",
   "status": "published",
-  "previewUrl": "/templates/room_shell_nativity/shell.png",
+  "previewUrl": "/templates/room_shell_nativity/shell.webp",
   "projectDocBase": "/templates/room_shell_nativity/project.template.json",
   "faces": {
-    "left": { "slots": 18 },
-    "right": { "slots": 18 },
-    "floor": { "slots": 18 }
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    },
+    "floor": {
+      "slots": 18
+    }
   },
   "sheets": [
     {
@@ -16,7 +22,10 @@
       "class": "billboard",
       "orientation": "wall_left",
       "count": 6,
-      "refs": ["refs/cabinet_wall_left.png", "refs/style_interior.jpg"],
+      "refs": [
+        "refs/cabinet_wall_left.webp",
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "wooden hay rack filled with fresh straw",
         "rustic water trough on wooden stand",
@@ -32,7 +41,10 @@
       "class": "billboard",
       "orientation": "wall_right",
       "count": 6,
-      "refs": ["refs/desk_wall_right.png", "refs/style_interior.jpg"],
+      "refs": [
+        "refs/desk_wall_right.webp",
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "wooden work table with clay jugs",
         "antique wooden spinning wheel",
@@ -48,7 +60,11 @@
       "class": "wall_decor",
       "orientation": "wall_left",
       "count": 6,
-      "refs": ["refs/frame_wall_left.png", "refs/style_wall_decor.png", "refs/style_interior.jpg"],
+      "refs": [
+        "refs/frame_wall_left.webp",
+        "refs/style_wall_decor.webp",
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "radiant Star of Bethlehem with long golden rays",
         "arched stable window opening onto a deep midnight blue night sky with tiny stars",
@@ -64,7 +80,11 @@
       "class": "billboard",
       "orientation": "center",
       "count": 6,
-      "refs": ["refs/plant_center.png", "refs/bear_center.png", "refs/style_interior.jpg"],
+      "refs": [
+        "refs/plant_center.webp",
+        "refs/bear_center.webp",
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "young woman Mary kneeling in a blue robe with white veil, hands gently folded",
         "bearded Joseph standing in a brown robe, one hand resting on a wooden staff",
@@ -80,7 +100,9 @@
       "class": "rug_floor",
       "orientation": "flat_top",
       "count": 6,
-      "refs": ["refs/style_interior.jpg"],
+      "refs": [
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "bed of soft golden hay",
         "round woven straw mat",

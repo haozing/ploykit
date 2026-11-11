@@ -42,7 +42,7 @@ export const MOCK_TEMPLATES: TemplateInfo[] = [
   {
     id: 'room_shell_B',
     name: 'Warm Cabin Sticker Scene',
-    previewUrl: '/templates/room_shell_B/shell.png',
+    previewUrl: '/templates/room_shell_B/shell.webp',
     faces: { left: { slots: 18 }, right: { slots: 18 }, floor: { slots: 18 } },
   },
 ];

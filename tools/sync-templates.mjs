@@ -50,7 +50,7 @@ const DST_ROOT = join(repoRoot, 'web', 'public', 'templates')
 // 侧读，web 零引用——public 里的 2 份共 3.85MB 纯死重；sync 保持"幂等覆盖、
 // 不删多余文件"语义，存量由本批手动删除，出列防回流）。
 const SERVE_FILES = [
-  'shell.png',
+  'shell.webp',
   'og.jpg',
 ]
 const SERVE_DIRS = ['refs', 'pack']

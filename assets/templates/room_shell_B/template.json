@@ -1,12 +1,18 @@
 {
   "id": "room_shell_B",
   "name": "Warm Cabin Sticker Scene",
-  "previewUrl": "/templates/room_shell_B/shell.png",
+  "previewUrl": "/templates/room_shell_B/shell.webp",
   "projectDocBase": "/templates/room_shell_B/project.template.json",
   "faces": {
-    "left": { "slots": 18 },
-    "right": { "slots": 18 },
-    "floor": { "slots": 18 }
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    },
+    "floor": {
+      "slots": 18
+    }
   },
   "sheets": [
     {
@@ -15,7 +21,10 @@
       "class": "billboard",
       "orientation": "wall_left",
       "count": 6,
-      "refs": ["refs/cabinet_wall_left.png", "refs/style_wall_left.png"],
+      "refs": [
+        "refs/cabinet_wall_left.webp",
+        "refs/style_wall_left.webp"
+      ],
       "items": [
         "wooden bed with patchwork quilt",
         "bookshelf filled with books",
@@ -31,7 +40,10 @@
       "class": "billboard",
       "orientation": "wall_right",
       "count": 6,
-      "refs": ["refs/desk_wall_right.png", "refs/style_wall_right.png"],
+      "refs": [
+        "refs/desk_wall_right.webp",
+        "refs/style_wall_right.webp"
+      ],
       "items": [
         "wooden writing desk with drawers",
         "low cupboard with two doors",
@@ -47,7 +59,10 @@
       "class": "wall_decor",
       "orientation": "wall_left",
       "count": 6,
-      "refs": ["refs/frame_wall_left.png", "refs/style_wall_decor.png"],
+      "refs": [
+        "refs/frame_wall_left.webp",
+        "refs/style_wall_decor.webp"
+      ],
       "items": [
         "framed landscape painting",
         "round wooden wall clock",
@@ -63,7 +78,11 @@
       "class": "billboard",
       "orientation": "center",
       "count": 6,
-      "refs": ["refs/plant_center.png", "refs/bear_center.png", "refs/style_center.png"],
+      "refs": [
+        "refs/plant_center.webp",
+        "refs/bear_center.webp",
+        "refs/style_center.webp"
+      ],
       "items": [
         "potted plant in clay pot",
         "woven basket with handles",
@@ -79,7 +98,9 @@
       "class": "rug_floor",
       "orientation": "flat_top",
       "count": 6,
-      "refs": ["refs/style_rug_floor.png"],
+      "refs": [
+        "refs/style_rug_floor.webp"
+      ],
       "items": [
         "round woven straw rug",
         "striped cotton rug",

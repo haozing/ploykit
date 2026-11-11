@@ -659,7 +659,10 @@ func (d *Deps) serveObject(w http.ResponseWriter, r *http.Request, key, contentT
 		w.Header().Set("Content-Length", strconv.FormatInt(obj.Size, 10))
 	}
 	// 产物按 task 归属鉴权后内容不变（重 roll 会覆盖同 key），私有缓存即可。
-	w.Header().Set("Cache-Control", "private, max-age=60")
+	// 【2026-11-11 加载优化】60s → 24h：key 按 taskId 隔离、任务终态后不可变，
+	// 60s 会让用户每次重开编辑器整量重拉 ~7MB 贴纸件；生成期内的重 roll 覆盖
+	// 只发生在任务被消费之前（编辑器尚未拉过旧件），24h 窗口无可见陈旧风险。
+	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, rc)
 }

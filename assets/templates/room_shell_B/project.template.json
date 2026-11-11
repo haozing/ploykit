@@ -1,6 +1,6 @@
 {
   "background": {
-    "src": "/templates/room_shell_B/shell.png",
+    "src": "/templates/room_shell_B/shell.webp",
     "x": 0,
     "y": 0,
     "w": 960.0,
@@ -16,181 +16,181 @@
     {
       "id": "piece-01",
       "label": "Wardrobe",
-      "src": "/templates/room_shell_B/pack/piece-01.png",
+      "src": "/templates/room_shell_B/pack/piece-01.webp",
       "wpx": 226
     },
     {
       "id": "piece-02",
       "label": "Bookshelf",
-      "src": "/templates/room_shell_B/pack/piece-02.png",
+      "src": "/templates/room_shell_B/pack/piece-02.webp",
       "wpx": 226
     },
     {
       "id": "piece-03",
       "label": "Patchwork Quilt Bed",
-      "src": "/templates/room_shell_B/pack/piece-03.png",
+      "src": "/templates/room_shell_B/pack/piece-03.webp",
       "wpx": 226
     },
     {
       "id": "piece-04",
       "label": "Coat Rack",
-      "src": "/templates/room_shell_B/pack/piece-04.png",
+      "src": "/templates/room_shell_B/pack/piece-04.webp",
       "wpx": 155
     },
     {
       "id": "piece-05",
       "label": "Mirror Dresser",
-      "src": "/templates/room_shell_B/pack/piece-05.png",
+      "src": "/templates/room_shell_B/pack/piece-05.webp",
       "wpx": 226
     },
     {
       "id": "piece-06",
       "label": "Cushion Bench",
-      "src": "/templates/room_shell_B/pack/piece-06.png",
+      "src": "/templates/room_shell_B/pack/piece-06.webp",
       "wpx": 226
     },
     {
       "id": "piece-07",
       "label": "Writing Desk",
-      "src": "/templates/room_shell_B/pack/piece-07.png",
+      "src": "/templates/room_shell_B/pack/piece-07.webp",
       "wpx": 226
     },
     {
       "id": "piece-08",
       "label": "Low Cupboard",
-      "src": "/templates/room_shell_B/pack/piece-08.png",
+      "src": "/templates/room_shell_B/pack/piece-08.webp",
       "wpx": 226
     },
     {
       "id": "piece-09",
       "label": "Nightstand",
-      "src": "/templates/room_shell_B/pack/piece-09.png",
+      "src": "/templates/room_shell_B/pack/piece-09.webp",
       "wpx": 226
     },
     {
       "id": "piece-10",
       "label": "Shoe Rack",
-      "src": "/templates/room_shell_B/pack/piece-10.png",
+      "src": "/templates/room_shell_B/pack/piece-10.webp",
       "wpx": 226
     },
     {
       "id": "piece-11",
       "label": "Wooden Chair",
-      "src": "/templates/room_shell_B/pack/piece-11.png",
+      "src": "/templates/room_shell_B/pack/piece-11.webp",
       "wpx": 226
     },
     {
       "id": "piece-12",
       "label": "Sewing Table",
-      "src": "/templates/room_shell_B/pack/piece-12.png",
+      "src": "/templates/room_shell_B/pack/piece-12.webp",
       "wpx": 226
     },
     {
       "id": "piece-13",
       "label": "Wall Mirror",
-      "src": "/templates/room_shell_B/pack/piece-13.png",
+      "src": "/templates/room_shell_B/pack/piece-13.webp",
       "wpx": 226
     },
     {
       "id": "piece-14",
       "label": "Landscape Painting",
-      "src": "/templates/room_shell_B/pack/piece-14.png",
+      "src": "/templates/room_shell_B/pack/piece-14.webp",
       "wpx": 226
     },
     {
       "id": "piece-15",
       "label": "Wall Clock",
-      "src": "/templates/room_shell_B/pack/piece-15.png",
+      "src": "/templates/room_shell_B/pack/piece-15.webp",
       "wpx": 226
     },
     {
       "id": "piece-16",
       "label": "Wall Tapestry",
-      "src": "/templates/room_shell_B/pack/piece-16.png",
+      "src": "/templates/room_shell_B/pack/piece-16.webp",
       "wpx": 226
     },
     {
       "id": "piece-17",
       "label": "Flower Wreath",
-      "src": "/templates/room_shell_B/pack/piece-17.png",
+      "src": "/templates/room_shell_B/pack/piece-17.webp",
       "wpx": 226
     },
     {
       "id": "piece-18",
       "label": "Wall Shelf",
-      "src": "/templates/room_shell_B/pack/piece-18.png",
+      "src": "/templates/room_shell_B/pack/piece-18.webp",
       "wpx": 226
     },
     {
       "id": "piece-19",
       "label": "Potted Plant",
-      "src": "/templates/room_shell_B/pack/piece-19.png",
+      "src": "/templates/room_shell_B/pack/piece-19.webp",
       "wpx": 226
     },
     {
       "id": "piece-20",
       "label": "Teddy Bear",
-      "src": "/templates/room_shell_B/pack/piece-20.png",
+      "src": "/templates/room_shell_B/pack/piece-20.webp",
       "wpx": 226
     },
     {
       "id": "piece-21",
       "label": "Woven Basket",
-      "src": "/templates/room_shell_B/pack/piece-21.png",
+      "src": "/templates/room_shell_B/pack/piece-21.webp",
       "wpx": 226
     },
     {
       "id": "piece-22",
       "label": "Dried Flower Vase",
-      "src": "/templates/room_shell_B/pack/piece-22.png",
+      "src": "/templates/room_shell_B/pack/piece-22.webp",
       "wpx": 226
     },
     {
       "id": "piece-23",
       "label": "Wooden Stool",
-      "src": "/templates/room_shell_B/pack/piece-23.png",
+      "src": "/templates/room_shell_B/pack/piece-23.webp",
       "wpx": 226
     },
     {
       "id": "piece-24",
       "label": "Book Stack",
-      "src": "/templates/room_shell_B/pack/piece-24.png",
+      "src": "/templates/room_shell_B/pack/piece-24.webp",
       "wpx": 226
     },
     {
       "id": "piece-25",
       "label": "Striped Cotton Rug",
-      "src": "/templates/room_shell_B/pack/piece-25.png",
+      "src": "/templates/room_shell_B/pack/piece-25.webp",
       "wpx": 226
     },
     {
       "id": "piece-26",
       "label": "Shag Rug",
-      "src": "/templates/room_shell_B/pack/piece-26.png",
+      "src": "/templates/room_shell_B/pack/piece-26.webp",
       "wpx": 226
     },
     {
       "id": "piece-27",
       "label": "Woven Straw Rug",
-      "src": "/templates/room_shell_B/pack/piece-27.png",
+      "src": "/templates/room_shell_B/pack/piece-27.webp",
       "wpx": 226
     },
     {
       "id": "piece-28",
       "label": "Checkered Wool Rug",
-      "src": "/templates/room_shell_B/pack/piece-28.png",
+      "src": "/templates/room_shell_B/pack/piece-28.webp",
       "wpx": 226
     },
     {
       "id": "piece-29",
       "label": "Doormat",
-      "src": "/templates/room_shell_B/pack/piece-29.png",
+      "src": "/templates/room_shell_B/pack/piece-29.webp",
       "wpx": 226
     },
     {
       "id": "piece-30",
       "label": "Diamond Pattern Rug",
-      "src": "/templates/room_shell_B/pack/piece-30.png",
+      "src": "/templates/room_shell_B/pack/piece-30.webp",
       "wpx": 226
     }
   ],

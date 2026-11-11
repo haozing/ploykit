@@ -2,12 +2,18 @@
   "id": "room_shell_gingerbread",
   "name": "Gingerbread House Sticker Scene",
   "status": "published",
-  "previewUrl": "/templates/room_shell_gingerbread/shell.png",
+  "previewUrl": "/templates/room_shell_gingerbread/shell.webp",
   "projectDocBase": "/templates/room_shell_gingerbread/project.template.json",
   "faces": {
-    "left": { "slots": 18 },
-    "right": { "slots": 18 },
-    "floor": { "slots": 18 }
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    },
+    "floor": {
+      "slots": 18
+    }
   },
   "sheets": [
     {
@@ -16,7 +22,10 @@
       "class": "billboard",
       "orientation": "wall_left",
       "count": 6,
-      "refs": ["refs/cabinet_wall_left.png", "refs/style_interior.jpg"],
+      "refs": [
+        "refs/cabinet_wall_left.webp",
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "gingerbread brick oven with white icing mortar lines",
         "tall gingerbread cupboard with candy cane handles",
@@ -32,7 +41,10 @@
       "class": "billboard",
       "orientation": "wall_right",
       "count": 6,
-      "refs": ["refs/desk_wall_right.png", "refs/style_interior.jpg"],
+      "refs": [
+        "refs/desk_wall_right.webp",
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "gingerbread writing desk with scalloped icing trim",
         "low candy jar cupboard with round gumdrop knobs",
@@ -48,7 +60,10 @@
       "class": "wall_decor",
       "orientation": "wall_left",
       "count": 6,
-      "refs": ["refs/frame_wall_left.png", "refs/style_interior.jpg"],
+      "refs": [
+        "refs/frame_wall_left.webp",
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "candy cane framed oval mirror",
         "gingerbread man wall plaque with icing bow",
@@ -64,7 +79,11 @@
       "class": "billboard",
       "orientation": "center",
       "count": 6,
-      "refs": ["refs/plant_center.png", "refs/bear_center.png", "refs/style_interior.jpg"],
+      "refs": [
+        "refs/plant_center.webp",
+        "refs/bear_center.webp",
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "gingerbread man cookie with icing buttons and a smile",
         "teapot with a candy cane handle",
@@ -80,7 +99,9 @@
       "class": "rug_floor",
       "orientation": "flat_top",
       "count": 6,
-      "refs": ["refs/style_interior.jpg"],
+      "refs": [
+        "refs/style_interior.jpg"
+      ],
       "items": [
         "round peppermint swirl rug",
         "braided licorice rope rug",

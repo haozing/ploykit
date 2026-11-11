@@ -299,7 +299,7 @@ export function HomePage({
                   装饰物 alt="" + 外层 aria-hidden；lazy。 */}
               <div aria-hidden="true">
                 <img
-                  src="/templates/room_shell_B/refs/style_rug_floor.png"
+                  src="/templates/room_shell_B/refs/style_rug_floor.webp"
                   alt=""
                   width={435}
                   height={346}
@@ -318,7 +318,7 @@ export function HomePage({
                     {/* 壳图：eager + LCP 地位不变；精雕轮再提 fetchPriority=high
                         （spec §D.6，React 19 驼峰 props，渲染为 fetchpriority）。 */}
                     <img
-                      src="/templates/room_shell_B/shell.png"
+                      src="/templates/room_shell_B/shell.webp"
                       alt="A 2.5D isometric room scene — two walls and a floor ready to be filled with printable stickers"
                       width={1152}
                       height={864}
@@ -329,7 +329,7 @@ export function HomePage({
                     {/* 画中贴纸：装饰件 alt="" + aria-hidden + lazy + w/h
                         （CLS 红线；绝对定位不占布局流，双重保险）。 */}
                     <img
-                      src="/templates/room_shell_B/refs/style_wall_decor.png"
+                      src="/templates/room_shell_B/refs/style_wall_decor.webp"
                       alt=""
                       width={308}
                       height={367}

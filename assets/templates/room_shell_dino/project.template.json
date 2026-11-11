@@ -1,6 +1,6 @@
 {
   "background": {
-    "src": "/templates/room_shell_dino/shell.png",
+    "src": "/templates/room_shell_dino/shell.webp",
     "x": 0,
     "y": 0,
     "w": 960.0,
@@ -16,181 +16,181 @@
     {
       "id": "piece-01",
       "label": "Fern Wardrobe",
-      "src": "/templates/room_shell_dino/pack/piece-01.png",
+      "src": "/templates/room_shell_dino/pack/piece-01.webp",
       "wpx": 204
     },
     {
       "id": "piece-02",
       "label": "Dino Bed",
-      "src": "/templates/room_shell_dino/pack/piece-02.png",
+      "src": "/templates/room_shell_dino/pack/piece-02.webp",
       "wpx": 204
     },
     {
       "id": "piece-03",
       "label": "Dino Bookshelf",
-      "src": "/templates/room_shell_dino/pack/piece-03.png",
+      "src": "/templates/room_shell_dino/pack/piece-03.webp",
       "wpx": 204
     },
     {
       "id": "piece-04",
       "label": "Egg Chair",
-      "src": "/templates/room_shell_dino/pack/piece-04.png",
+      "src": "/templates/room_shell_dino/pack/piece-04.webp",
       "wpx": 204
     },
     {
       "id": "piece-05",
       "label": "Plush Dino Bench",
-      "src": "/templates/room_shell_dino/pack/piece-05.png",
+      "src": "/templates/room_shell_dino/pack/piece-05.webp",
       "wpx": 204
     },
     {
       "id": "piece-06",
       "label": "Dino Toy Chest",
-      "src": "/templates/room_shell_dino/pack/piece-06.png",
+      "src": "/templates/room_shell_dino/pack/piece-06.webp",
       "wpx": 204
     },
     {
       "id": "piece-07",
       "label": "Dino Desk",
-      "src": "/templates/room_shell_dino/pack/piece-07.png",
+      "src": "/templates/room_shell_dino/pack/piece-07.webp",
       "wpx": 204
     },
     {
       "id": "piece-08",
       "label": "Sage Cupboard",
-      "src": "/templates/room_shell_dino/pack/piece-08.png",
+      "src": "/templates/room_shell_dino/pack/piece-08.webp",
       "wpx": 204
     },
     {
       "id": "piece-09",
       "label": "Egg Knob Nightstand",
-      "src": "/templates/room_shell_dino/pack/piece-09.png",
+      "src": "/templates/room_shell_dino/pack/piece-09.webp",
       "wpx": 204
     },
     {
       "id": "piece-10",
       "label": "Stegosaurus Chair",
-      "src": "/templates/room_shell_dino/pack/piece-10.png",
+      "src": "/templates/room_shell_dino/pack/piece-10.webp",
       "wpx": 204
     },
     {
       "id": "piece-11",
       "label": "Dino Toy Shelf",
-      "src": "/templates/room_shell_dino/pack/piece-11.png",
+      "src": "/templates/room_shell_dino/pack/piece-11.webp",
       "wpx": 204
     },
     {
       "id": "piece-12",
       "label": "Dino Feet Stool",
-      "src": "/templates/room_shell_dino/pack/piece-12.png",
+      "src": "/templates/room_shell_dino/pack/piece-12.webp",
       "wpx": 204
     },
     {
       "id": "piece-13",
       "label": "Dino Painting",
-      "src": "/templates/room_shell_dino/pack/piece-13.png",
+      "src": "/templates/room_shell_dino/pack/piece-13.webp",
       "wpx": 204
     },
     {
       "id": "piece-14",
       "label": "Dino Wall Clock",
-      "src": "/templates/room_shell_dino/pack/piece-14.png",
+      "src": "/templates/room_shell_dino/pack/piece-14.webp",
       "wpx": 204
     },
     {
       "id": "piece-15",
       "label": "Pterodactyl Mobile",
-      "src": "/templates/room_shell_dino/pack/piece-15.png",
+      "src": "/templates/room_shell_dino/pack/piece-15.webp",
       "wpx": 204
     },
     {
       "id": "piece-16",
       "label": "Footprint Wall Decal",
-      "src": "/templates/room_shell_dino/pack/piece-16.png",
+      "src": "/templates/room_shell_dino/pack/piece-16.webp",
       "wpx": 204
     },
     {
       "id": "piece-17",
       "label": "Dino Egg Shelf",
-      "src": "/templates/room_shell_dino/pack/piece-17.png",
+      "src": "/templates/room_shell_dino/pack/piece-17.webp",
       "wpx": 204
     },
     {
       "id": "piece-18",
       "label": "Fern Hills Window",
-      "src": "/templates/room_shell_dino/pack/piece-18.png",
+      "src": "/templates/room_shell_dino/pack/piece-18.webp",
       "wpx": 204
     },
     {
       "id": "piece-19",
       "label": "Plush Brontosaurus",
-      "src": "/templates/room_shell_dino/pack/piece-19.png",
+      "src": "/templates/room_shell_dino/pack/piece-19.webp",
       "wpx": 204
     },
     {
       "id": "piece-20",
       "label": "Hatching Egg Lamp",
-      "src": "/templates/room_shell_dino/pack/piece-20.png",
+      "src": "/templates/room_shell_dino/pack/piece-20.webp",
       "wpx": 204
     },
     {
       "id": "piece-21",
       "label": "Volcano Lamp",
-      "src": "/templates/room_shell_dino/pack/piece-21.png",
+      "src": "/templates/room_shell_dino/pack/piece-21.webp",
       "wpx": 204
     },
     {
       "id": "piece-22",
       "label": "Potted Fern",
-      "src": "/templates/room_shell_dino/pack/piece-22.png",
+      "src": "/templates/room_shell_dino/pack/piece-22.webp",
       "wpx": 204
     },
     {
       "id": "piece-23",
       "label": "Dino Toy Basket",
-      "src": "/templates/room_shell_dino/pack/piece-23.png",
+      "src": "/templates/room_shell_dino/pack/piece-23.webp",
       "wpx": 204
     },
     {
       "id": "piece-24",
       "label": "Dino Book Stack",
-      "src": "/templates/room_shell_dino/pack/piece-24.png",
+      "src": "/templates/room_shell_dino/pack/piece-24.webp",
       "wpx": 204
     },
     {
       "id": "piece-25",
       "label": "Footprint Rug",
-      "src": "/templates/room_shell_dino/pack/piece-25.png",
+      "src": "/templates/room_shell_dino/pack/piece-25.webp",
       "wpx": 204
     },
     {
       "id": "piece-26",
       "label": "Giant Footprint Rug",
-      "src": "/templates/room_shell_dino/pack/piece-26.png",
+      "src": "/templates/room_shell_dino/pack/piece-26.webp",
       "wpx": 204
     },
     {
       "id": "piece-27",
       "label": "Sage Shag Rug",
-      "src": "/templates/room_shell_dino/pack/piece-27.png",
+      "src": "/templates/room_shell_dino/pack/piece-27.webp",
       "wpx": 204
     },
     {
       "id": "piece-28",
       "label": "Jungle Play Mat",
-      "src": "/templates/room_shell_dino/pack/piece-28.png",
+      "src": "/templates/room_shell_dino/pack/piece-28.webp",
       "wpx": 204
     },
     {
       "id": "piece-29",
       "label": "Fern Leaf Rug",
-      "src": "/templates/room_shell_dino/pack/piece-29.png",
+      "src": "/templates/room_shell_dino/pack/piece-29.webp",
       "wpx": 204
     },
     {
       "id": "piece-30",
       "label": "Sage Checkered Rug",
-      "src": "/templates/room_shell_dino/pack/piece-30.png",
+      "src": "/templates/room_shell_dino/pack/piece-30.webp",
       "wpx": 204
     }
   ],

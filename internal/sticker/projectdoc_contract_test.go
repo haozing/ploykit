@@ -153,7 +153,8 @@ func TestProjectDocRealBuildPassesNormalizeContract(t *testing.T) {
 		} `json:"assets"`
 	}
 	require.NoError(t, json.Unmarshal(doc, &head))
-	assert.Equal(t, "/templates/room_shell_B/shell.png", head.Background.Src)
+	// 2026-11-11 WebP 化：模板壳构建期转 .webp（ffmpeg q80，-87.9%），断言跟随真实数据
+	assert.Equal(t, "/templates/room_shell_B/shell.webp", head.Background.Src)
 	assert.Equal(t, 960.0, head.Background.W) // 画布重标定：宽恒 960 满屏
 	assert.Len(t, head.Assets, 54)
 	for _, a := range head.Assets {
