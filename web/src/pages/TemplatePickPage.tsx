@@ -1,17 +1,21 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
-import { CustomThemePanel } from '../components/CustomThemePanel';
+// 【2026-11-11 自定义风格暂时下线（用户裁决）】CustomThemePanel import 已随
+// 区块一起移除——入口是 /templates 页唯一用户入口，区块与面板成休眠代码
+// （无引用不进 bundle），后续版本跑顺再上时恢复本 import + 区块 JSX 即可
+// （区块原文见 git 历史；接入决策注释同步移至下方 2026-11-11 条目）。
 import {
   MOCK_TEMPLATES,
-  templateDescription,
   templateMetaDescription,
+  allTemplateTags,
+  templateTags,
   type TemplateInfo,
 } from '../lib/templates';
 import { SITE_NAME_EN } from '../lib/site';
 import { jsonLd } from '../lib/jsonld';
+import { useEffect, useState } from 'react';
 import {
   CutLine,
-  DieCellGrid,
   RoundBadge,
   Sparkle,
   Squiggle,
@@ -81,14 +85,24 @@ import {
  *   页内总数 = 3（H1 波浪 + lede 荧光 + FAQ 波浪），≤3 达标。
  *
  * 2026-11-10 自定义主题接入（唯一有意的零 JS 破例）：货架带之后新增
- * 「Make your own theme」区块（aria-labelledby=custom-themes），交互岛
- * CustomThemePanel（client fetch：POST/GET/DELETE /api/v1/themes + 生成
- * 管线联动 /editor?task= 深链）。宿主页 render:'static' + 默认 hydrate
- * 'load'——面板 SSR 首帧渲染与水合同形的 loading 壳，取数全在 effect
- * （rendering.md §4.3：登录态数据不进 prerender，未登录以服务端 401 为
- * 唯一判定）。区块白底章（py-12 + max-w-3xl px-6）与内容节同构，不新增
- * CutLine（通栏配额 2 已满）；SEO 上登录态内容对爬虫无意义，H2 文案按
- * 辅助区块尺度写、不进 H1 词位。
+ * 「Make your own theme」区块——2026-11-11 用户裁决暂时下线（后续版本跑顺
+ * 再上）：CustomThemePanel import 与区块 JSX 已移除（恢复方法见 import 处
+ * 注释），面板/自定义 API 路由成休眠代码未删除。
+ *
+ * 2026-11-11 列表改版（用户需求：列表形式 + 标签筛选 + 分页）：
+ * - 统一卡片列表：showpiece 大卡退役，全部模板等权卡片网格（卡语言不变，
+ *   与首页精选区同构）；首位卡改 eager+fetchPriority=high 保 LCP。
+ * - 标签筛选：chips 交互岛（CustomThemePanel 退役后接任「唯一零 JS 破例」
+ *   名额；mk-theme-chip button 形先例 + useState）。标签源 = lib/templates
+ *   的 TEMPLATE_TAGS 前端映射表（TEMPLATE_DESCRIPTIONS 同款呈现层资产，
+ *   Go DTO 契约不动）。
+ * - 分页：客户端切片（PAGE_SIZE=9），模板总数 ≤ 一页时分页器自动不渲染；
+ *   模板多了以后升级路径 = renderx 路径段 /templates/page/:n + RegisterPaths
+ *   （rendering.md §5.8：static 页 query 进不了组件，分页必须路径段）。
+ *   5 模板量级下分页器是「备而未显」，卡位已留。
+ * - 筛选语义：chips 单选切换（All = 全部）；筛选/翻页互斥联动——切标签回
+ *   第 1 页；JSON-LD ItemList 仍渲染全量 list（结构化数据与页面内容不因
+ *   客户端筛选漂移，爬虫看到完整货架）。
  */
 
 /** 正文链接（照 sections.tsx gallery 链接语言：teal-ink + hover 手绘虚线）。 */
@@ -159,13 +173,25 @@ function EmptySlotCard() {
   );
 }
 
+/** 每页卡片数（2026-11-11 分页改版）：5 模板量级单页即可；多了以后升级
+ * 路径 = renderx 路径段分页（见文件头 2026-11-11 条目），本切片退役。 */
+const PAGE_SIZE = 9;
+
 export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) {
   const list = templates ?? MOCK_TEMPLATES;
-  // showpiece 卡取列表首位；余量进网格（count-agnostic：1 张时网格退化为空槽）。
-  const show = list[0];
-  const rest = list.slice(1);
-  // 空槽补位数：模板总数（含 showpiece）<3 时补 1-2 张刀版空位卡（spec §T4）。
-  const slotCount = list.length > 0 && list.length < 3 ? 3 - list.length : 0;
+  // 【2026-11-11 筛选 + 分页状态】交互岛（本页唯一 JS，CustomThemePanel 退役
+  // 后接任破例名额）：chips 单选（null = All）；切标签回第 1 页。SSR 首帧 =
+  // 全量第 1 页（All 态）——水合同形，筛选纯客户端（rendering.md §4.3）。
+  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
+  const tags = allTemplateTags(list);
+  const filtered = activeTag ? list.filter((t) => templateTags(t).includes(activeTag)) : list;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  // 空槽补位数：当页 <3 时补 1-2 张刀版空位卡（沿用原 T4 规则，作用于当页）。
+  const slotCount =
+    pageItems.length > 0 && filtered.length < 3 ? 3 - filtered.length : 0;
 
   // og 图随列表首模板动态取（2026-11-08 P2 修复沿用），空列表回落首页同款。
   const ogImage = list[0] ? `/templates/${list[0].id}/og.jpg` : '/templates/room_shell_B/og.jpg';
@@ -226,177 +252,124 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
           <CutLine className="w-full" />
         </div>
 
-        {/* ---- 货架带：点阵纸面全宽，showpiece + 余量网格 + 空槽 ---- */}
-        <section className="mk-paper-dots py-12" aria-label="Template shelf">
+        {/* ---- 货架带：点阵纸面全宽，筛选 chips + 统一卡片网格 + 分页 ---- */}
+        <section id="tpl-shelf-top" className="mk-paper-dots py-12" aria-label="Template shelf">
           <div className="mx-auto max-w-5xl px-6">
-            {/* ---- T3 showpiece 卡：整卡一个 <a>（交互只有 href，零 JS）；
-                行动钮是卡内末尾装饰 span（非 button），点击语义由外层 <a> 承担。 ---- */}
-            {show && (
-              <a
-                href={`/templates/${show.id}`}
-                className="relative grid no-underline items-center gap-8 lg:grid-cols-[1.1fr_1fr]"
+            {/* ---- 标签筛选 chips（2026-11-11 交互岛）：mk-theme-chip 同族
+                button 药丸；单选切换，All 清空筛选。chips >1 个标签才渲染
+                （无标签可选时不出一行孤零零的 All）。aria-pressed 表选中态
+                （toggle button 惯例）；切标签即回第 1 页（见 onClick）。 ---- */}
+            {tags.length > 0 && (
+              <div
+                className="mb-8 flex flex-wrap items-center gap-2"
+                role="group"
+                aria-label="Filter templates by tag"
               >
-                {/* 左列拼贴：relative 容器，浮贴百分比定位错落。 */}
-                <div className="relative">
-                  <div className="mk-rot-r1">
-                    {/* 主图进模切白框 + 近影档（--mk-shadow-near，照首页主框）；
-                        eager + fetchPriority=high——本图即页面 LCP（透镜 5 P0），
-                        余量卡保持 lazy（CLS 红线：w/h 双带）。
-                        T6 数据侧记录②：shell.png 1.45MB 偏重，页面侧只做
-                        提级，派生 preview/WebP 属数据侧后续项。 */}
-                    <div className="mk-sticker" style={{ boxShadow: 'var(--mk-shadow-near)' }}>
-                      <img
-                        src={show.previewUrl}
-                        alt={`${show.name} — 2.5D isometric room template preview`}
-                        width={1152}
-                        height={864}
-                        loading="eager"
-                        fetchPriority="high"
-                        className="aspect-[4/3] w-full rounded-[10px] object-cover"
-                      />
-                    </div>
-                  </div>
-                  {/* 漂浮真贴纸（§2 ✅ 透明 RGBA 清单，mk-float-sticker 硬影随
-                      alpha 轮廓）：装饰件 alt="" + 外层 aria-hidden + lazy。
-                      画框左上（hidden sm:block——390 档负偏移易溢出，照首页
-                      拼贴门禁经验）；毛线篮右下浮出。 */}
-                  <div aria-hidden="true">
-                    <img
-                      src="/templates/room_shell_B/refs/style_wall_decor.png"
-                      alt=""
-                      width={308}
-                      height={367}
-                      loading="lazy"
-                      className="mk-float-sticker mk-rot-l2 absolute top-[-8%] left-[-3%] hidden w-[18%] sm:block"
-                    />
-                    <img
-                      src="/templates/room_shell_B/refs/style_center.png"
-                      alt=""
-                      width={351}
-                      height={334}
-                      loading="lazy"
-                      className="mk-float-sticker mk-rot-r2 absolute right-[-2%] bottom-[-8%] w-[24%]"
-                    />
-                    {/* DieCellGrid 样条（doodles.tsx §U 契约直接消费，勿自建）：
-                        白底卡体由使用方包（border-2 墨线 + bg-white + far 影 +
-                        color 供 currentColor 笔），压拼贴左下 ~110px 档。 */}
-                    <div
-                      className="mk-rot-l2 absolute bottom-[-6%] left-[-3%] rounded-xl border-2 bg-white p-2"
-                      style={{
-                        borderColor: 'var(--mk-line)',
-                        boxShadow: 'var(--mk-shadow-far)',
-                        color: 'var(--mk-ink)',
-                      }}
-                    >
-                      <DieCellGrid
-                        thumbs={[
-                          {
-                            src: '/templates/room_shell_B/refs/style_center.png',
-                            w: 351,
-                            h: 334,
-                          },
-                          {
-                            src: '/templates/room_shell_B/refs/style_rug_floor.png',
-                            w: 435,
-                            h: 346,
-                          },
-                        ]}
-                        className="w-[110px]"
-                      />
-                    </div>
-                  </div>
-                  {/* Free 圆徽章压右上角（mk-rot-r2；RoundBadge 自带 aria-hidden，
-                      Free 信息由右列可见 pill + 下方 sr-only 双兜底，照
-                      sections.tsx L249-254）。 */}
-                  <span className="mk-rot-r2 absolute -top-2 -right-2 z-10">
-                    <RoundBadge text="Free" angle={0} />
-                  </span>
-                </div>
-                {/* 右列：姓名 → pills → 描述段 → 行动钮（移动端即 图→名→pills
-                    →钮 的堆叠序）。 */}
-                <div>
-                  <h2 className="mk-heading text-2xl">{show.name}</h2>
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    {/* 两枚 pill 拆自原句逐字（原 "Free … 30 stickers · Open →"）。
-                        T6 数据侧记录①："30 stickers" 硬编码——多模板张数不同后
-                        失真，待 DTO 透传 sheets 后改读。 */}
-                    <span className="mk-pill mk-pill-free">Free</span>
-                    <span className="mk-pill">30 stickers</span>
-                  </div>
-                  {/* 描述段：templateDescription() 逐字复用（templates.ts 既有
-                      helper，关键词-rich，不新写）。 */}
-                  <p className="mt-4 text-base leading-7" style={{ color: 'var(--mk-ink)' }}>
-                    {templateDescription(show)}
-                  </p>
-                  <div className="mt-6">
-                    {/* "Open this template →"：本轮唯一新微文案（count-agnostic），
-                        装饰钮 span——视觉即主行动，实际链接就是整张卡。 */}
-                    <span className="mk-btn mk-btn-primary mk-btn-lg">Open this template →</span>
-                  </div>
-                </div>
-                {/* sr-only 兜底：徽章是装饰，Free 语义进读屏树。 */}
-                <span className="sr-only">Free</span>
-              </a>
+                <button
+                  type="button"
+                  className="mk-theme-chip"
+                  aria-pressed={activeTag === null}
+                  onClick={() => {
+                    setActiveTag(null);
+                    setPage(0);
+                  }}
+                >
+                  All
+                </button>
+                {tags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    className="mk-theme-chip"
+                    aria-pressed={activeTag === tag}
+                    onClick={() => {
+                      setActiveTag(activeTag === tag ? null : tag);
+                      setPage(0);
+                    }}
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
             )}
 
-            {/* ---- T4 余量网格：list.slice(1)；卡语言与首页精选区逐字同构 ---- */}
-            {(rest.length > 0 || slotCount > 0) && (
+            {/* ---- 统一卡片网格：全部模板等权（2026-11-11 拆 showpiece 结构，
+                卡语言与首页精选区逐字同构不变）。首位卡（全量列表的 list[0]，
+                非筛选后首位）eager + fetchPriority=high 保 LCP；其余 lazy。
+                旋转错拍按「当页内索引」取模，翻页后错拍感连续。 ---- */}
+            {(pageItems.length > 0 || slotCount > 0) && (
               <ul
-                className={`mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 ${
-                  // 网格帽（照 sections.tsx 精选区）：总数 <4 时给 li 加帽，
+                className={`grid gap-6 sm:grid-cols-2 lg:grid-cols-3 ${
+                  // 网格帽（照 sections.tsx 精选区）：当页 <4 时给 li 加帽，
                   // 少量卡不被 1fr 拉成巨幅——本页网格子级是 li，选择器用 [&>li]。
-                  list.length < 4 ? '[&>li]:max-w-xs' : ''
+                  pageItems.length < 4 ? '[&>li]:max-w-xs' : ''
                 }`}
               >
-                {rest.map((t, i) => (
-                  <li key={t.id}>
-                    {/* 旋转错拍 l1/0/r1 循环（贴纸册页随手贴感，照首页精选区）。 */}
-                    <a
-                      href={`/templates/${t.id}`}
-                      className={`group relative block no-underline mk-wiggle-hover ${
-                        ['mk-rot-l1', '', 'mk-rot-r1'][i % 3] ?? ''
-                      }`}
-                    >
-                      <div className="mk-sticker mk-wiggle">
-                        {/* alt 策略：保留描述性 alt（图片搜索价值）——accName 与
-                            卡内姓名重复是已知可接受项（透镜 5 P3 不采纳）。
-                            余量卡一律 lazy（LCP 是 showpiece 那张）。 */}
-                        <img
-                          src={t.previewUrl}
-                          alt={`${t.name} — 2.5D isometric room template preview`}
-                          width={1152}
-                          height={864}
-                          loading="lazy"
-                          className="aspect-[4/3] w-full rounded-[10px] object-cover"
-                        />
-                      </div>
-                      {/* 姓名条两行式（spec §T4）：第一行姓名 truncate，第二行
-                          "30 stickers"（T6 记录①：同上硬编码，待 DTO 透传）。 */}
-                      <div
-                        className="mx-auto -mt-2.5 w-[86%] rounded-xl border-2 bg-white px-3 py-1.5"
-                        style={{ borderColor: 'var(--mk-line)', boxShadow: 'var(--mk-shadow-far)' }}
+                {pageItems.map((t, i) => {
+                  const isLcp = list.length > 0 && t.id === list[0].id;
+                  return (
+                    <li key={t.id}>
+                      {/* 旋转错拍 l1/0/r1 循环（贴纸册页随手贴感，照首页精选区）。 */}
+                      <a
+                        href={`/templates/${t.id}`}
+                        className={`group relative block no-underline mk-wiggle-hover ${
+                          ['mk-rot-l1', '', 'mk-rot-r1'][i % 3] ?? ''
+                        }`}
                       >
-                        <span
-                          className="mk-heading block truncate text-base"
-                          style={{ color: 'var(--mk-ink)' }}
+                        <div className="mk-sticker mk-wiggle">
+                          {/* alt 策略：保留描述性 alt（图片搜索价值）——accName 与
+                              卡内姓名重复是已知可接受项（透镜 5 P3 不采纳）。
+                              LCP 卡 eager（透镜 5 P0），其余 lazy（CLS 红线：
+                              w/h 双带）。 */}
+                          <img
+                            src={t.previewUrl}
+                            alt={`${t.name} — 2.5D isometric room template preview`}
+                            width={1152}
+                            height={864}
+                            loading={isLcp ? 'eager' : 'lazy'}
+                            fetchPriority={isLcp ? 'high' : undefined}
+                            className="aspect-[4/3] w-full rounded-[10px] object-cover"
+                          />
+                        </div>
+                        {/* 姓名条两行式（spec §T4）：第一行姓名 truncate，第二行
+                            "30 stickers"（T6 记录①：硬编码，待 DTO 透传 sheets）。 */}
+                        <div
+                          className="mx-auto -mt-2.5 w-[86%] rounded-xl border-2 bg-white px-3 py-1.5"
+                          style={{ borderColor: 'var(--mk-line)', boxShadow: 'var(--mk-shadow-far)' }}
                         >
-                          {t.name}
+                          <span
+                            className="mk-heading block truncate text-base"
+                            style={{ color: 'var(--mk-ink)' }}
+                          >
+                            {t.name}
+                          </span>
+                          <span className="mt-0.5 block text-xs" style={{ color: 'var(--mk-ink-soft)' }}>
+                            30 stickers
+                          </span>
+                          {/* 标签行（2026-11-11）：mk-pill 展示型（GalleryPage
+                              卡片同款），非交互——筛选入口只有上方 chips 行。 */}
+                          {templateTags(t).length > 0 && (
+                            <span className="mt-1 flex flex-wrap gap-1">
+                              {templateTags(t).map((tag) => (
+                                <span key={tag} className="mk-pill">
+                                  {tag}
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                        </div>
+                        <span className="sr-only">Free</span>
+                        <span className="mk-rot-r2 absolute -top-2 -right-2 z-10">
+                          <RoundBadge text="Free" angle={0} />
                         </span>
-                        <span className="mt-0.5 block text-xs" style={{ color: 'var(--mk-ink-soft)' }}>
-                          30 stickers
-                        </span>
-                      </div>
-                      <span className="sr-only">Free</span>
-                      <span className="mk-rot-r2 absolute -top-2 -right-2 z-10">
-                        <RoundBadge text="Free" angle={0} />
-                      </span>
-                    </a>
-                    {/* 描述一行：templateMetaDescription() 逐字复用（既有 helper）。 */}
-                    <p className="mt-2 text-sm" style={{ color: 'var(--mk-ink-soft)' }}>
-                      {templateMetaDescription(t)}
-                    </p>
-                  </li>
-                ))}
+                      </a>
+                      {/* 描述一行：templateMetaDescription() 逐字复用（既有 helper）。 */}
+                      <p className="mt-2 text-sm" style={{ color: 'var(--mk-ink-soft)' }}>
+                        {templateMetaDescription(t)}
+                      </p>
+                    </li>
+                  );
+                })}
                 {/* 空槽占位卡（总数 <3 时补 1-2 张）：刀版空位隐喻——盒框虚线
                     (CSS border-dashed) + CutLine 剪刀（裁切母题本体，不计通栏
                     配额）+ 短句，照 sections.tsx L262-273；非链接、整卡
@@ -407,6 +380,72 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
                   </li>
                 ))}
               </ul>
+            )}
+
+            {/* ---- 筛选空态（activeTag 命中 0 张）：出链回 All（沿用「死胡同
+                变出口」语义；正常标签组合不会命中——chips 从有卡标签生成，
+                防未来标签表与货架漂移）。 ---- */}
+            {filtered.length === 0 && (
+              <p className="mt-6 text-base leading-7" style={{ color: 'var(--mk-ink)' }}>
+                Nothing on the shelf for this tag yet —{' '}
+                <button
+                  type="button"
+                  className={`${BODY_LINK_CLS} cursor-pointer border-0 bg-transparent p-0 text-base`}
+                  style={{ color: 'var(--mk-blue-ink)' }}
+                  onClick={() => {
+                    setActiveTag(null);
+                    setPage(0);
+                  }}
+                >
+                  show all templates
+                </button>
+                .
+              </p>
+            )}
+
+            {/* ---- 分页器（2026-11-11）：客户端切片，≤1 页整块不渲染（5 模板
+                量级「备而未显」，卡位已留）。prev/next + 数字页码，当前页
+                aria-current="page"；mk-theme-chip 同族 button 形。翻页滚回
+                货架带顶（chips 行锚点），防翻页后视点悬在页脚。 ---- */}
+            {pageCount > 1 && (
+              <nav className="mt-10 flex items-center justify-center gap-2" aria-label="Template pages">
+                <button
+                  type="button"
+                  className="mk-theme-chip"
+                  disabled={safePage === 0}
+                  onClick={() => {
+                    setPage(safePage - 1);
+                    document.getElementById('tpl-shelf-top')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                >
+                  ← Prev
+                </button>
+                {Array.from({ length: pageCount }, (_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    className="mk-theme-chip"
+                    aria-current={i === safePage ? 'page' : undefined}
+                    onClick={() => {
+                      setPage(i);
+                      document.getElementById('tpl-shelf-top')?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                  >
+                    {i + 1}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="mk-theme-chip"
+                  disabled={safePage === pageCount - 1}
+                  onClick={() => {
+                    setPage(safePage + 1);
+                    document.getElementById('tpl-shelf-top')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                >
+                  Next →
+                </button>
+              </nav>
             )}
 
             {/* ---- 空列表态（list.length===0）：删原裸灰字段，改 2 张空槽卡 +
@@ -447,29 +486,12 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
           />
         )}
 
-        {/* ---- 自定义主题区块（2026-11-10 接入）：交互岛。
-            宿主页 render:'static'——区块取数走客户端 fetch（登录态数据不做
-            prerender），SSR 首帧渲染 loading 壳、水合后拉取（rendering.md
-            §4.3：未登录判定以服务端 401 为唯一真相）。区块是白底章（py-12
-            + max-w-3xl px-6，与下方内容节同构）；章间仍靠白底与点阵带交界
-            成缝，不新增 CutLine（本页通栏配额 = 2 已占满，见文件头）。交互
-            细节与 API 契约见 components/CustomThemePanel.tsx 与
-            lib/customThemes.ts 文件头。SEO 取舍：登录态个性化内容对爬虫无
-            意义，标题文案按辅助区块尺度写（不进 H1 词位、不抢主词）。 ---- */}
-        <section className="py-12" aria-labelledby="custom-themes">
-          <div className="mx-auto max-w-3xl px-6">
-            <h2 id="custom-themes" className="mk-heading text-2xl sm:text-3xl">
-              Make your own theme
-            </h2>
-            <p className="mt-4 text-base leading-7" style={{ color: 'var(--mk-ink)' }}>
-              The shelf above is hand-drawn — but your room does not have to be.
-              Describe any theme in one sentence and the planner drafts a full
-              2.5D room with its own 30-sticker pack: five printable sheets, the
-              same snap-into-place angles as every template here.
-            </p>
-            <CustomThemePanel />
-          </div>
-        </section>
+        {/* ---- 自定义主题区块【2026-11-11 暂时下线（用户裁决）】：原「Make
+            your own theme」交互岛（CustomThemePanel）整块移除——入口是本页
+            唯一用户入口，后续版本跑顺再上时从 git 历史恢复区块 JSX + import
+            即可（接入决策见文件头 2026-11-10/11-11 条目；API 路由与面板代码
+            保留未动，处于休眠）。下线后本页交互 = 筛选 chips + 分页（上方
+            货架带），仍是单交互岛页。 ---- */}
 
         {/* ---- T5 内容节 ×4：白底章（max-w-3xl px-6，py-12）；章间靠白底与
             点阵带交界自然成缝，禁加 CutLine（通栏配额已占满，见文件头）。 ---- */}

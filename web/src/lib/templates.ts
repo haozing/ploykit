@@ -48,6 +48,34 @@ export const MOCK_TEMPLATES: TemplateInfo[] = [
 ];
 
 /**
+ * 模板标签（2026-11-11 列表改版：/templates 加标签筛选 chips）。
+ * 呈现层资产——TEMPLATE_DESCRIPTIONS 同款先例（id 键控前端表，Go DTO 契约
+ * 不动；model.go「契约有缺口如实上报，不许私下扩展」）。标签值即 UI 文案
+ * （英文，站内语言一致）；未入表模板 = 无标签 → 只出现在 "All" 里。
+ * 模板多了以后如需 SEO 可收录的标签落地页，升级路径 = renderx 路径段路由
+ * /templates/tag/:tag + RegisterPaths（rendering.md §5.8 query 禁区）。
+ */
+export const TEMPLATE_TAGS: Record<string, string[]> = {
+  room_shell_A: ['Garden', 'Seasonal'],
+  room_shell_B: ['Living Room', 'Cozy'],
+  room_shell_nativity: ['Christmas', 'Seasonal'],
+  room_shell_gingerbread: ['Christmas', 'Food'],
+  room_shell_dino: ['Kids', 'Animals'],
+};
+
+/** 取模板标签（未入表 → 空数组）。 */
+export function templateTags(t: TemplateInfo): string[] {
+  return TEMPLATE_TAGS[t.id] ?? [];
+}
+
+/** 汇总全部标签（去重、按字母序——chips 行渲染顺序稳定）。 */
+export function allTemplateTags(list: TemplateInfo[]): string[] {
+  const set = new Set<string>();
+  for (const t of list) for (const tag of templateTags(t)) set.add(tag);
+  return [...set].sort();
+}
+
+/**
  * 模板落地页正文文案（前端呈现层资产；API DTO 不带文案，Loader 侧按 id 组装
  * description 后注入的方案留给集成阶段——本表是 id 命中时的前端兜底）。
  * 长文正文（非 meta description）：情绪导语 + 玩法 + 导出三段式，服务长尾词
