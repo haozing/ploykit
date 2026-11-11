@@ -132,6 +132,13 @@ import {
   isDoubleTap,
   quantizeSupersample,
 } from './touch-gestures';
+import {
+  ABSOLUTE_MIN_DESIGN_PX,
+  ABSOLUTE_MIN_SIZE_UV,
+  faceDesignWidth,
+  minDecalSizeUv,
+  minItemDesignPx,
+} from './touch-sizing';
 import { createOverlayButtons } from './overlay-buttons';
 import { actionsAnchorOf, createOverlayActions } from './overlay-actions';
 // 2026-11-11：playStickerPop 已随连放下线移除——声音反馈集中在 panel.ts（点击/拖放落件）
@@ -284,13 +291,14 @@ interface GestureSession {
 }
 
 /* 手势界限常量（纯常量，非单例状态）：
- *  - MIN_SIZE_UV：缩放手势最小尺寸下限（任务书 A：min 尺寸 0.02 UV）；
- *  - MIN_WPX/MAX_WPX：billboard 缩放显示宽上下限（设计 px；MIN 与旧
- *    0.02 UV × kU≈430 ≈ 8.6px 同量级，MAX=画布宽——与引擎 billboard wPx 域一致）；
+ *  - MIN_SIZE_UV / MIN_WPX：**绝对**下限（设计域，深放大兜底——不退回数学点）。
+ *    触屏实际可拖下限随视图变化，由 touch-sizing.minItemDesignPx(view.scale) /
+ *    minDecalSizeUv(面宽, view.scale) 在手势层与提交层动态计算
+ *    （2026-11-13 用户反馈：手指大小，且下限必须跟随页面放大缩小）；
  *  - ROTATE_STEP_DEG：↶↷ **纯点击未拖**时的快捷步进（【2026-11-08 v5】按住
  *    拖动=自由旋转回归，步进退为微调回退）。 */
-const MIN_SIZE_UV = 0.02;
-const MIN_WPX = 8;
+const MIN_SIZE_UV = ABSOLUTE_MIN_SIZE_UV;
+const MIN_WPX = ABSOLUTE_MIN_DESIGN_PX;
 /** billboard 缩放显示宽上限（设计 px）：当前文档画布宽（【2026-11-10 画布参数化】
  *  原 MAX_WPX=1280 写死常量改读 designCanvas()——与引擎 wPx 值域同源） */
 const maxWPx = (): number => designCanvas().width;
@@ -2106,14 +2114,22 @@ export function createEditor(
       return;
     }
     const raw = ((p.x - cs.cx0) * cs.side) / Math.max(cs.d0, 4);
+    /* 【2026-11-13 手指下限】最小尺寸不是常量——按当前视图反解：屏幕 44px
+     * 折算到设计域 = 44 / view.scale（页面放大则下限变小、缩小则变大），
+     * 再由 touch-sizing 的绝对下限兜底。见 touch-sizing.ts 头注。 */
+    const minDesignPx = minItemDesignPx(view.scale);
     if (item.renderMode === 'billboard') {
-      const s = Math.min(maxWPx() / cs.startW, Math.max(MIN_WPX / cs.startW, raw));
+      const s = Math.min(maxWPx() / cs.startW, Math.max(minDesignPx / cs.startW, raw));
       g.pendingBB = { wPx: cs.startW * s, x: cs.startX, y: cs.startY };
       return;
     }
+    // decal：手指下限折算到该面的 UV 域（面宽 = quad 上下边均值，设计 px）
+    const face = store.faces[item.faceId];
+    const faceW = face !== undefined ? faceDesignWidth(face.quad) : 0;
+    const minUv = minDecalSizeUv(faceW, view.scale);
     const s = Math.min(
       1 / Math.max(cs.startW, cs.startH),
-      Math.max(MIN_SIZE_UV / Math.min(cs.startW, cs.startH), raw),
+      Math.max(minUv / Math.min(cs.startW, cs.startH), raw),
     );
     const w = cs.startW * s;
     const h = cs.startH * s;
@@ -2355,13 +2371,17 @@ export function createEditor(
         renderFrame(); // 无变化（点击腿未拖）：不产生命令
         return;
       }
-      if (bbNext.wPx === item.wPx && bbNext.x === item.x && bbNext.y === item.y) {
+      // 【2026-11-13 手指下限】提交层同钳（手势层已有，此为最终防线；两条路径
+      // 用同一个 minItemDesignPx 保证不变形）
+      const minW = minItemDesignPx(view.scale);
+      const wPx = Math.min(maxWPx(), Math.max(minW, bbNext.wPx));
+      if (wPx === item.wPx && bbNext.x === item.x && bbNext.y === item.y) {
         renderFrame(); // 无变化（点击腿未拖）：不产生命令
         return;
       }
       commitItemsUpdate(item.id, (it) => {
         if (it.renderMode !== 'billboard') return it; // 形态漂移防御（不可达）
-        return { ...it, wPx: bbNext.wPx, x: bbNext.x, y: bbNext.y };
+        return { ...it, wPx, x: bbNext.x, y: bbNext.y };
       });
       return;
     }
@@ -2379,10 +2399,15 @@ export function createEditor(
     }
     // 尺寸界限复核（引擎导出 applyResizeLimits：min/max/非法输入拒绝式）。
     // max 取 1（面域上限），真正"放不放得下"由 clampToFace 一票否决。
+    // 【2026-11-13】min 随视图反解（手指下限，同 updateScaleGesture）——两层
+    // 都钳是刻意的：手势层管实时预览手感，提交层是最终防线（防 pending 被
+    // 其他路径写入、或窗口在拖拽中改尺寸）。
+    const faceW = faceDesignWidth(face.quad);
+    const minUv = minDecalSizeUv(faceW, view.scale);
     const limited = applyResizeLimits(pending.w, pending.h, {
-      minW: MIN_SIZE_UV,
+      minW: minUv,
       maxW: 1,
-      minH: MIN_SIZE_UV,
+      minH: minUv,
       maxH: 1,
     });
     if (limited === null) {
@@ -3225,6 +3250,29 @@ export function createEditor(
       }
       canvas.style.cursor = 'grabbing';
       return;
+    }
+    /* 【2026-11-13 用户反馈：左键拖背景图应能平移】鼠标左键按在**空白/背景**
+     * （hit-test 未命中物品）上拖动 = pan 视口——与触屏空白拖同语义，也与
+     * 中键/空格+左键的既有 pan 一致（那些路径保留）。
+     * 只在命中空白时接管，点中物品仍是选中/拖物品（hit-test 先行分流）；
+     * 阈值化为"按下即 pan"而非"移动超阈值才 pan"：鼠标没有滚动歧义（货架
+     * 不在此 canvas 上），按下即 grab 光标、移动即平移最直观。
+     * 触屏不走这里（走 armBlankTouch 的三态仲裁：短拖 pan / 长按移背景）。 */
+    if (e.pointerType === 'mouse' && e.button === 0 && !spaceDown) {
+      const p = toDesign(e);
+      const hitId = hitTestItem(p, store.scene, computeDrawOrder(store.scene, store.faces), store.faces);
+      if (hitId === null) {
+        e.preventDefault();
+        // 空白点击的既有语义（清选）必须保留：先走一次 onPointerDown（内部
+        // 未命中即清选并 return），再进 pan 会话。
+        onPointerDown(p, readModifiers(e));
+        panDrag = { lastX: e.clientX, lastY: e.clientY };
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch { /* 旧浏览器：拖出画布即停 */ }
+        canvas.style.cursor = 'grabbing';
+        return;
+      }
     }
     /* 【2026-11-11 触屏空白手势域】空白（=背景——重标定后 bg 矩形=画布）单指
      * down：先照常进单指管线（清选，state 保持 Idle），随后武装手势仲裁
