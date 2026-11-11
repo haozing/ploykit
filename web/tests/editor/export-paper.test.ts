@@ -47,6 +47,7 @@ import {
 } from '../../src/editor/export';
 import { assetOf, type AssetPreset } from '../../src/editor/preset';
 import { setRoomShell } from '../../src/editor/renderer';
+import { injectExportTextures } from './inject-export-textures';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CHECK_ZIP_PY = join(HERE, 'helpers', 'check_zip.py');
@@ -129,6 +130,8 @@ beforeAll(() => {
   OUT = mkdtempSync(join(tmpdir(), 'ls-export-paper-'));
   // 注入房间壳（与 smoke 同式走真实 setRoomShell 加载链，roomShellReady 快速 resolve）
   setRoomShell({ src: '/sprites/room_shell_B.png', x: 0, y: 0, w: 1280, h: 720, crop: [93.6, 24, 951.6, 805] });
+  // 灰图出口硬堵配套：导出断言要求场景 sprite 有真身（见 inject-export-textures.ts）
+  injectExportTextures(['asset_furn_sideboard', 'asset_furn_shelf', 'asset_furn_plant', 'asset_furn_chair', 'asset_furn_giant']);
 });
 
 afterAll(() => {

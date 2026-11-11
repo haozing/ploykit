@@ -251,6 +251,23 @@ export function getTexture(assetId: string): HTMLImageElement | HTMLCanvasElemen
   return spriteCache.get(assetId) ?? null;
 }
 
+/**
+ * 测试专用：直接注入纹理（绕过 fetch 加载链）。
+ *
+ * 【2026-11-11 灰图出口硬堵配套】export 的 assertSceneTexturesLoaded 上线后，
+ * "不喂清单 → 色块轨"的旧测试契约失效——导出前场景引用的 sprite 必须有真身。
+ * 本口子把合成 canvas 直灌 spriteCache + 补登记 spriteRequests（awaitSprites
+ * 等待对象快照源），测试即可在 beforeAll 注入小色块纹理后正常走完整导出管线
+ * （drawFrame 消费真实纹理轨，不再借道降级）。生产代码不得调用。
+ */
+export function __injectTextureForTests(assetId: string, tex: HTMLCanvasElement): void {
+  spriteCache.set(assetId, tex);
+  spriteAspectCache.set(assetId, tex.width / Math.max(1, tex.height));
+  if (!spriteRequests.has(assetId)) {
+    spriteRequests.set(assetId, Promise.resolve());
+  }
+}
+
 /** sprite 裁边后内容宽高比（未加载/未裁 → null）。场景构建时用它覆盖手写的
  *  aspectPx——实测值永远比 preset 里的手填值可信（billboard 不变形的保证）。 */
 export function getSpriteAspect(assetId: string): number | null {

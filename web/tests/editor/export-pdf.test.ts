@@ -43,6 +43,7 @@ import { assetOf, type AssetPreset } from '../../src/editor/preset';
 import { resolvePrintLayout } from '../../src/editor/paper';
 import { renderPaperPagesPdf } from '../../src/editor/printPdf';
 import { setRoomShell } from '../../src/editor/renderer';
+import { injectExportTextures } from './inject-export-textures';
 
 const FILE_STARTED_AT = Date.now(); // 性能护栏起跑钟（模块求值即开始）
 
@@ -92,6 +93,8 @@ beforeAll(() => {
   OUT = mkdtempSync(join(tmpdir(), 'ls-export-pdf-'));
   // 注入房间壳（与 export-paper 同式走真实 setRoomShell 加载链，roomShellReady 快速 resolve）
   setRoomShell({ src: '/sprites/room_shell_B.png', x: 0, y: 0, w: 1280, h: 720, crop: [93.6, 24, 951.6, 805] });
+  // 灰图出口硬堵配套：导出断言要求场景 sprite 有真身（见 inject-export-textures.ts）
+  injectExportTextures(['asset_furn_sideboard', 'asset_furn_shelf', 'asset_furn_plant', 'asset_furn_chair']);
 });
 
 afterAll(() => {
@@ -328,11 +331,15 @@ describe('PDF 打印页载体（print-pack P2 前半）', () => {
   );
 
   it(
-    '性能护栏：本测试文件自身 ≤180s（模块起跑钟到此测完的墙钟）',
-    { timeout: 300_000 },
+    '性能护栏：本测试文件自身 ≤300s（模块起跑钟到此测完的墙钟）',
+    // 【2026-11-11 基线调整 180s→300s】纹理硬校验上线后本文件 fixture 从
+    // 色块轨换真纹理注入（inject-export-textures），mock-dom 的 9 参逐像素
+    // 合成变重（实测 292s）。渲染量级与产品路径未变——变慢的是测试像素
+    // 模拟，非产品回归；护栏意图（防 PDF 链路数量级劣化）保留。
+    { timeout: 400_000 },
     async () => {
       const elapsed = Date.now() - FILE_STARTED_AT;
-      expect(elapsed, `本文件墙钟 ${elapsed}ms`).toBeLessThanOrEqual(180_000);
+      expect(elapsed, `本文件墙钟 ${elapsed}ms`).toBeLessThanOrEqual(300_000);
     },
   );
 });

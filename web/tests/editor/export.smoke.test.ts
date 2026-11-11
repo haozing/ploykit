@@ -47,6 +47,7 @@ import {
 import { assetOf, type AssetPreset } from '../../src/editor/preset';
 import { buildZip, crc32 } from '../../src/editor/export-zip';
 import { setRoomShell } from '../../src/editor/renderer';
+import { injectExportTextures } from './inject-export-textures';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CHECK_ZIP_PY = join(HERE, 'helpers', 'check_zip.py');
@@ -108,6 +109,8 @@ beforeAll(() => {
   // 注入房间壳（demo.json 背景原样）：走真实 setRoomShell → ensureRoomShell
   // 加载链，roomShellReady() 才会快速 resolve——不注入则要等 10s 超时放行
   setRoomShell({ src: '/sprites/room_shell_B.png', x: 0, y: 0, w: 1280, h: 720, crop: [93.6, 24, 951.6, 805] });
+  // 灰图出口硬堵配套：导出断言要求场景 sprite 有真身（见 inject-export-textures.ts）
+  injectExportTextures(['asset_furn_sideboard', 'asset_furn_shelf', 'asset_furn_plant', 'asset_furn_chair']);
 });
 
 afterAll(() => {

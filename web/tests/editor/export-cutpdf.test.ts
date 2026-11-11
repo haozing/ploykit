@@ -55,6 +55,7 @@ import {
 import { cutLinePathsMm, DIECUT_MARGIN_MM, type CutLinePathMm } from '../../src/editor/cutPdf';
 import { assetOf, type AssetPreset } from '../../src/editor/preset';
 import { setRoomShell } from '../../src/editor/renderer';
+import { injectExportTextures } from './inject-export-textures';
 
 const FILE_STARTED_AT = Date.now(); // 性能护栏起跑钟（模块求值即开始）
 
@@ -106,6 +107,8 @@ beforeAll(() => {
   OUT = mkdtempSync(join(tmpdir(), 'ls-export-cutpdf-'));
   // 注入房间壳（与 export-paper 同式走真实 setRoomShell 加载链，roomShellReady 快速 resolve）
   setRoomShell({ src: '/sprites/room_shell_B.png', x: 0, y: 0, w: 1280, h: 720, crop: [93.6, 24, 951.6, 805] });
+  // 灰图出口硬堵配套：导出断言要求场景 sprite 有真身（见 inject-export-textures.ts）
+  injectExportTextures(['asset_furn_sideboard', 'asset_furn_shelf', 'asset_furn_plant', 'asset_furn_chair']);
 });
 
 afterAll(() => {

@@ -94,6 +94,28 @@ import {
 // 专色拼装全部在 cutPdf.ts（消费 contour.ts 底座；流式同 printPdf）。
 import { DIECUT_LINES_PDF_PATH, startFactoryCutPdf } from './cutPdf';
 
+/* ==================== 灰图出口硬堵（2026-11-11 works 灰块事故） ==================== */
+
+/**
+ * 断言场景引用的全部 sprite 都有真实纹理；缺即抛错拒导。
+ *
+ * 背景：awaitSprites 的契约是"落定即就绪"（加载失败也算落定），未请求过的
+ * id 更是直接视作即落定——两条路都会掉进 renderer 的 #999999 色块降级轨
+ * （renderer.ts 纹理未命中分支），且导出/预览照常成功。works 两作品的灰块
+ * full.png 正是这么出仓并静默上架 gallery 的（2026-11-11 事故，重导出修复
+ * 见 web/scripts/reexport-works.mjs）。导出与套图预览是产品资产出口，落定
+ * 后必须校验纹理真身——缺即抛错（消息带缺图 id 清单），宁可失败不可出灰图。
+ */
+function assertSceneTexturesLoaded(sceneSpriteIds: ReadonlySet<string>): void {
+  const missing = [...sceneSpriteIds].filter((id) => getTexture(id) === null);
+  if (missing.length > 0) {
+    throw new Error(
+      `导出中止：${missing.length} 个贴纸贴图未加载成功（${missing.join('、')}）。` +
+        '请检查网络后重试；若反复出现请反馈。',
+    );
+  }
+}
+
 /* ==================== 常量 ==================== */
 
 /** die-cut 边宽（设计像素）：8px ≈ 旧 1280 画布宽的 0.625%（画布已参数化，仅作量级锚点）；若背景按 500mm 宽
@@ -212,6 +234,11 @@ export async function buildStickerExportBundle(
   // 落定（如测试不喂清单 → 色块轨，契约与旧版一致）。
   const sceneSpriteIds = new Set(scene.items.map((it) => it.assetId));
   await Promise.all([awaitSprites(sceneSpriteIds), roomShellReady()]);
+  // 【2026-11-11 灰图出口硬堵】awaitSprites 只保证"落定"（失败也算落定），
+  // 未请求过的 id 更是直接视作即落定——两条路都会掉进 renderer 的 #999999
+  // 色块降级轨且导出照常成功（works 灰块事故根因：色块 full.png 静默上架）。
+  // 导出是产品资产出口：落定后必须硬校验纹理真身，缺即拒导并列 id。
+  assertSceneTexturesLoaded(sceneSpriteIds);
 
   // 一帧管线（与壳 initStore/runFrame 同式）：packet.items 数组序=绘制序（远→近）
   const result = runPipeline(
@@ -648,6 +675,8 @@ export async function renderProductSheetPreview(
   // 场景引用子集（成功+失败都算落定；未请求过的 id 视作即落定，不触发拉取）。
   const sceneSpriteIds = new Set(scene.items.map((it) => it.assetId));
   await Promise.all([awaitSprites(sceneSpriteIds), roomShellReady()]);
+  // 灰图出口硬堵（同 buildStickerExportBundle）：预览也不许出色块图。
+  assertSceneTexturesLoaded(sceneSpriteIds);
   const result = runPipeline(
     { scene, faces, drag: null, options: { snapEnabled: true } },
     { seq: 0, scene } satisfies Snapshot,
