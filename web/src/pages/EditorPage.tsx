@@ -20,6 +20,13 @@ import '../editor/editor-page.css';
 const SignInModal = lazy(() =>
   import('@ploykit/ui').then((m) => ({ default: m.SignInModal })),
 );
+/** 注册覆盖层（2026-11-13）：SignInModal onRegister 切入。RegisterPage 表单
+ *  核心带 AuthShell 居中壳（min-h-svh 全屏）——弹窗化会双壳嵌套，改用全屏
+ *  覆盖层：注册成功 onSuccess 回编辑器（画布状态在内存，不丢）。登录弹层
+ *  在 registerOpen 时同步隐藏（signInOpen && !registerOpen）。 */
+const RegisterOverlay = lazy(() =>
+  import('@ploykit/ui').then((m) => ({ default: m.RegisterPage })),
+);
 
 /**
  * /editor —— Canvas2D 编辑器页（docs/09 §4.1：csr + lazy，不参与 SSR）。
@@ -119,6 +126,8 @@ export function EditorPage() {
   const userRef = useRef(user);
   userRef.current = user;
   const [signInOpen, setSignInOpen] = useState(false);
+  /** 注册覆盖层（2026-11-13）：登录弹窗 onRegister 切入；成功后关层回编辑器。 */
+  const [registerOpen, setRegisterOpen] = useState(false);
   /** 弹层副文案随触发场景切换（导出/云保存共用一个 SignInModal）。 */
   const [signInDesc, setSignInDesc] = useState('Sign in to download your sticker pack');
 
@@ -328,16 +337,29 @@ export function EditorPage() {
       )}
       {/* 导出登录软门的弹层：onSuccess 必须传（缺省 = 成功后整页硬跳转 /app，
           会炸掉画布与在途编辑）——接管成功语义只关弹层；auth 的 user 已由
-          SignInForm 内部的 refresh() 推新，userRef 下次点击即放行 */}
+          SignInForm 内部的 refresh() 推新，userRef 下次点击即放行。
+          【2026-11-13】onRegister：点 "Create account" 不再整页跳 /register
+          （会关弹层、丢画布状态）——原地切换为注册弹窗（ui 2.9.0 prop）。 */}
       {signInOpen && (
         <Suspense fallback={null}>
           <SignInModal
-            open={signInOpen}
-            onOpenChange={setSignInOpen}
-            onSuccess={() => setSignInOpen(false)}
+            open={signInOpen && !registerOpen}
+            onOpenChange={(o) => { setSignInOpen(o); if (!o) setRegisterOpen(false); }}
+            onSuccess={() => { setSignInOpen(false); setRegisterOpen(false); }}
+            onRegister={() => setRegisterOpen(true)}
             title="Sign in to continue"
             description={signInDesc}
           />
+        </Suspense>
+      )}
+      {/* 注册覆盖层（登录弹窗 onRegister 切入）：RegisterPage 全屏形态。
+          onSuccess（注册成功即登录）关覆盖层回编辑器——画布状态在内存不丢，
+          user 已由内部 refresh() 推新。 */}
+      {registerOpen && (
+        <Suspense fallback={null}>
+          <div className="fixed inset-0 z-[70] overflow-auto bg-background">
+            <RegisterOverlay onSuccess={() => setRegisterOpen(false)} loginPath="/login" />
+          </div>
         </Suspense>
       )}
     </div>
