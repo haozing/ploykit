@@ -289,6 +289,14 @@ export function EditorPage() {
         <button type="button" id="view-pill" title="Reset view (zoom/pan back to default)">
           100%
         </button>
+        {/* 缩放 ± 钮（2026-11-11 用户需求）：与滚轮同一步长（exp ±0.15 ≈ 一格
+            滚轮），锚点=视口中心；main.ts 按 id 绑 click（view-pill 同模式） */}
+        <button type="button" className="view-zoom-btn" id="view-zoom-out" title="Zoom out">
+          −
+        </button>
+        <button type="button" className="view-zoom-btn" id="view-zoom-in" title="Zoom in">
+          +
+        </button>
         <span style={{ flex: 1 }} />
         {taskId && (
           <TaskProgressCard

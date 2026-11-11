@@ -3498,6 +3498,27 @@ export function createEditor(
     panY = 0;
     applyViewport();
   });
+  /* 【2026-11-11 缩放 ± 钮】view-pill 右侧 −/+（React 骨架 EditorPage 渲染、
+   * 本壳绑事件——view-pill 同模式）。与滚轮完全同参：一步长 = 一格滚轮
+   * （wheel: exp(-100·0.0015)=exp(-0.15)，此处 ±0.15 同值），锚点=视口中心
+   * （按钮无光标位置，中心是最自然锚；坐标域=画布 CSS 域，同 wheel 事件路径）。
+   * null 防御：旧宿主/测试壳无此钮时零影响。 */
+  const zoomStepByButton = (dir: 1 | -1): void => {
+    const rect = canvasRect ?? canvas.getBoundingClientRect();
+    const next = clampZoom(zoomK * Math.exp(dir * 0.15));
+    const anchor = zoomAnchorPan(
+      fitBase(),
+      view,
+      { x: rect.width / 2, y: rect.height / 2 },
+      next,
+    );
+    zoomK = next;
+    panX = anchor.panX;
+    panY = anchor.panY;
+    applyViewport();
+  };
+  document.getElementById('view-zoom-out')?.addEventListener('click', () => zoomStepByButton(-1));
+  document.getElementById('view-zoom-in')?.addEventListener('click', () => zoomStepByButton(1));
   /* 【2026-11-06 画布变形修复】画布几何持续跟踪：#stage 尺寸变化（导出坞开合
    * 让位、窗口缩放、面板布局调整）→ ResizeObserver 回调（浏览器每帧合并、
    * 布局后派发）→ rAF 去重后跑 resize() 重算位图+视图。旧法只靠导出坞展开时

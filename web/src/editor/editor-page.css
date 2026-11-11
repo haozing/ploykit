@@ -381,6 +381,33 @@
 .ls-editor #view-pill.is-home { opacity: .55; color: var(--ink-soft); }
 .ls-editor #view-pill.is-home:hover { opacity: 1; }
 
+/* ---------- 缩放 ± 钮（view-pill 右侧，2026-11-11）----------
+   pill 同族小圆钮：与滚轮同功能的放大/缩小入口（触屏/无滚轮设备主力路径）。
+   main.ts 按 id 绑 click，一步长 = 一格滚轮（exp ±0.15），锚点=视口中心。 */
+.ls-editor .view-zoom-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--card);
+  border: 2px solid var(--line);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color .12s, color .12s, transform .08s;
+}
+.ls-editor .view-zoom-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent-deep);
+  transform: translateY(-1px);
+}
+.ls-editor .view-zoom-btn:active { transform: translateY(1px); }
+
 /* ---------- 浮动工具条（overlay-actions.ts 挂 #stage） ----------
    机制同 .ob/.ob-layer（sticker-ui.css）：容器 none、按钮 auto 的双层
    pointer-events；手势/拖拽中壳加 .is-passive 全关让路画布。横排悬在选中
