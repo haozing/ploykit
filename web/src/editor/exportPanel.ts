@@ -44,15 +44,16 @@
  *     4. 陈旧结果丢弃——双层令牌：坞级 loadGeneration 只认最新一次 load 恢复
  *        刷新钮态，slot 级 slotToken 只认每格最新一次请求（慢渲染返回时若已有
  *        更新请求，旧结果静默丢弃）。
- *   手动「刷新」钮语义不变：立即、绕过防抖（顺带取消挂起的自动刷）。
+ *   【2026-11-13 用户裁决】手动「↻ Refresh」钮退役：自动刷新覆盖场景变化，
+ *   纸张/倍率切换也已接入 scheduleAutoRefresh——钮再无存在场景。
  *
  * E2E 钩子（与 export-dock.css 头注释一致）：
- *   - 抽屉拉手          id="btn-export-dock"（❮/❯ 尖角随开合换向）
+ *   - 抽屉拉手          id="btn-export-dock"（❮ 尖角；【2026-11-13】展开时
+ *     整体隐藏——面板头部 × 负责收起，拉手只在收起态负责重新打开）
  *   - 面板容器          id="export-dock-panel"，data-open="true|false"
  *     （【2026-11-06 常开改版】挂载即 setOpen(true)；【2026-11-09 触屏 P0】
  *      默认值按视口分档：桌面 ≥900px 常开，窄屏模态态默认收起）
  *   - 主按钮            id="btn-export-pack"
- *   - 刷新钮            id="btn-export-refresh"
  *   - 套图预览          .exdock-preview-item（白卡 .exdock-preview；
  *                       【2026-11-06 用户裁决】节标题与卡下图注已删）
  *   - 文件清单容器      id="export-file-list"
@@ -219,16 +220,13 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
 
   const body = el('div', 'exdock-body');
 
-  /* ---- 套图预览（挂载即调一次 + 手动刷新 + 场景变化自动刷新）：单张「成品套图」
-   *  ＝基准成品式三段排版（上成品大图 / 中尺寸标注 / 下贴纸切割总览），两张竖排
-   *  并一张。【2026-11-06 用户裁决】节标题「🖨 套图预览」与卡下图注已删——只留
-   *  图 + 刷新。【2026-11-11】自动刷新见文件头「预览自动刷新协议」 ---- */
+  /* ---- 套图预览（挂载首展调一次 + 场景变化自动刷新 + 纸张/倍率切换即刷）：
+   *  单张「成品套图」＝基准成品式三段排版（上成品大图 / 中尺寸标注 / 下贴纸
+   *  切割总览），两张竖排并一张。【2026-11-06 用户裁决】节标题与卡下图注已删
+   *  ——只留图。【2026-11-11】自动刷新见文件头「预览自动刷新协议」。
+   *  【2026-11-13 用户裁决】手动「↻ Refresh」钮退役——自动刷新已覆盖场景
+   *  变化，纸张/倍率切换也接入 scheduleAutoRefresh，钮再无存在场景。 ---- */
   const previewSec = el('section', 'exdock-sec');
-  const previewHead = el('div', 'exdock-sec-head');
-  const refreshBtn = el('button', 'exdock-refresh', '↻ Refresh');
-  refreshBtn.type = 'button';
-  refreshBtn.id = 'btn-export-refresh'; // E2E 钩子（2026-11-06 补）
-  refreshBtn.title = 'Regenerate preview';
 
   /** 套图预览数据（url + 画布高 + 每贴纸 dataURL/格位——悬浮放大热区层用） */
   interface SheetPreview {
@@ -345,7 +343,7 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
           if (token !== slotToken) return;
           skeleton.hidden = true;
           msg.hidden = false;
-          msg.textContent = 'Generation failed — click Refresh to retry';
+          msg.textContent = 'Generation failed — edit your scene to retry automatically';
         }
       },
     };
@@ -355,22 +353,16 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
     'Product sheet (top: room render · middle: size annotations · bottom: sticker cut overview)',
     () => api.renderProductSheet(),
   );
-  previewHead.append(refreshBtn);
-  previewSec.append(previewHead, productSlot.item);
+  previewSec.append(productSlot.item);
 
-  /** 拉取预览（竞态由坞级世代号 + slot 独立令牌双层兜底；挂载即调一次，之后靠
-   *  「刷新」钮与场景变化自动刷新）。发起即视为追平脏标记——加载途中若又有场景
-   *  变化，壳会再走 notifySceneChanged → 防抖补刷。 */
+  /** 拉取预览（竞态由坞级世代号 + slot 独立令牌双层兜底；挂载首展调一次，之后
+   *  靠场景变化自动刷新与纸张/倍率切换触发）。发起即视为追平脏标记——加载途中
+   *  若又有场景变化，壳会再走 notifySceneChanged → 防抖补刷。 */
   async function loadPreview(): Promise<void> {
     previewRequested = true;
     previewDirty = false;
-    const gen = ++loadGeneration;
-    refreshBtn.disabled = true;
-    try {
-      await productSlot.load();
-    } finally {
-      if (gen === loadGeneration) refreshBtn.disabled = false; // 旧请求收尾不抢新请求的钮态
-    }
+    void ++loadGeneration; // 世代号仍推进：陈旧 slot 结果照旧丢弃（钮已退役，无钮态恢复）
+    await productSlot.load();
   }
 
   /* ---- 预览自动刷新（【2026-11-11】notifySceneChanged 的坞内消化，见文件头协议）---- */
@@ -398,10 +390,6 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
     if (!previewDirty || !open || busy) return;
     void loadPreview(); // loadPreview 内清脏
   }
-  refreshBtn.addEventListener('click', () => {
-    cancelAutoRefresh(); // 手动语义不变：立即刷、绕过防抖，顺带取消挂起的自动刷
-    void loadPreview();
-  });
 
   /* ---- 主按钮可用态（【2026-11-06 用户裁决】计数条 UI 已删——数量随预览图自见；
    *  0 张时禁用引导的逻辑保留，真源仍在壳） ---- */
@@ -446,6 +434,7 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
   }
   function pushScale(): void {
     api.onChangeScale(scale);
+    scheduleAutoRefresh(); // 【2026-11-13】倍率变化也自动刷新预览（排版随倍率重排）
   }
 
   for (const opt of scaleOptions()) {
@@ -540,6 +529,7 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
       paperPick.syncChecked();
       pushDerivedFromPaper();
       refreshPaperHint(); // 主按钮提示带纸张页（纯文案微调，不改导出协议）
+      scheduleAutoRefresh(); // 【2026-11-13】纸张变化也自动刷新预览（Refresh 钮退役后入口唯一化）
     },
   });
   paperPick.row.style.gridTemplateColumns = 'repeat(2, 1fr)'; // 5 项两列（工厂项文案较长）
@@ -666,14 +656,17 @@ export function createExportDock(root: HTMLElement, api: ExportDockApi): ExportD
     void handleGenerate();
   });
 
-  /* ---- 展开 / 收起（挂载即展开＝常开侧边栏；开合同步让 #main 让位） ---- */
+  /* ---- 展开 / 收起（挂载即展开＝常开侧边栏；开合同步让 #main 让位） ----
+   * 【2026-11-13 用户裁决：坞开着时拉手隐藏】展开态的 ❯ 停靠拉手与面板头部的
+   * × 关闭钮并存冗余（视觉杂乱）——展开即隐拉手（× 负责收起），收起后拉手
+   * 回来（❮ 是重新打开的唯一入口，不可删）。 */
   function setOpen(next: boolean): void {
     if (open === next) return;
     open = next;
     panel.setAttribute('data-open', String(next));
     tab.setAttribute('aria-expanded', String(next));
-    tab.classList.toggle('is-parked', next); // 展开时拉手停靠到面板左缘
-    tab.textContent = next ? '❯' : '❮'; // 尖角指示开合方向：收起 ❮＝点开、展开 ❯＝点收
+    tab.style.display = next ? 'none' : ''; // 展开隐拉手（× 收起）；收起显示 ❮ 重开
+    tab.textContent = next ? '❯' : '❮'; // 尖角指示开合方向：收起 ❮＝点开
     // 画布让位：body 钩子让 #main 右缩进（export-dock.css），再广播 resize
     // 使壳的 letterbox 视图按新宽度重算（canvas 绝对定位随 #stage 缩放）
     document.body.classList.toggle('exdock-open', next);

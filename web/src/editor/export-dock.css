@@ -8,11 +8,10 @@
    顺序也能覆盖同名规则（与 sticker-ui.css 同策略）。
 
    E2E 钩子（与 exportPanel.ts 头注释一致）：
-     - 抽屉拉手  id="btn-export-dock"（展开时附加 .is-parked；❮/❯ 尖角换向）
+     - 抽屉拉手  id="btn-export-dock"（❮ 尖角；展开时隐藏、收起时显示）
      - 面板容器  id="export-dock-panel"  data-open="true|false"
        （【2026-11-06 常开改版】挂载即 setOpen(true)，默认值 true）
      - 主按钮    id="btn-export-pack"（生成中附加 .is-loading）
-     - 刷新钮    id="btn-export-refresh"
      - 套图预览  .exdock-preview-item（白卡 .exdock-preview；卡下图注已删）
      - 文件清单  id="export-file-list"（ZIP 首行 .exdock-file-zip）
      - 倍率选项  label[data-scale="2|3|4"]（选中附加 .is-on）
@@ -66,12 +65,6 @@
 #export-dock-root .exdock-tab:active {
   transform: translateY(-50%) translateX(-1px);
 }
-/* 展开时搭在面板 2px 左描边上（跟随 --exdock-w 联动），视觉与面板连体，再点即收起 */
-#export-dock-root .exdock-tab.is-parked {
-  right: calc(var(--exdock-w) - 2px);
-  box-shadow: -3px 4px 10px rgba(0, 0, 0, .08);
-}
-
 /* ---------- 2. 滑入面板（奶油纸底 + 左描边 + 柔投影，圆角左侧） ---------- */
 
 #export-dock-root .exdock-panel {
@@ -518,10 +511,6 @@ body.exdock-open #main {
     padding-top: calc(16px + env(safe-area-inset-top, 0px));    /* 刘海让位 */
     padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); /* 手势条让位 */
   }
-  /* 满屏面板的左缘即屏缘：拉手停靠位改从左缘计（12px 屏缘余量 + 拉手宽，
-     避开 iOS 左缘返回手势区；fine 指针窄窗拉手 26px、coarse 44px——后者由
-     文末 coarse 复合查询块外移到 56px，此 48px 值只服务 fine 窄窗） */
-  #export-dock-root .exdock-tab.is-parked { right: calc(100vw - 48px); }
 }
 
 /* ---------- 触屏热区（pointer: coarse 只命中触屏，桌面零变化） ---------- */
@@ -559,10 +548,3 @@ body.exdock-open #main {
   }
 }
 
-/* 拉手 coarse 加宽到 44 后，窄屏模态停靠位同步外移 48→56（= 44 钮宽 + 12px
-   左缘余量，避开 iOS 左缘返回手势区——上面 <900 块的 48px 是按 36px 钮宽推的）。
-   复合查询限定 coarse + 窄屏：不压 iPad 粗指针横屏（≥900px 桌面式坞）的
-   is-parked 停靠位。 */
-@media (pointer: coarse) and (max-width: 899.98px) {
-  #export-dock-root .exdock-tab.is-parked { right: calc(100vw - 56px); }
-}
