@@ -78,12 +78,17 @@ build:
 # 发布构建（2026-11-08 SEO 审计落地）：必须显式传真实站点 origin——
 # build 的 localhost 回落只服务本地调试；release 缺参/传 localhost 即失败，
 # 防止 og:image/og:url 指向 localhost 的产物被部署上线（分享卡全废）。
-# 用法：make release PUBLIC_BASE_URL=https://stickerscenemaker.com
+# 用法：make release PUBLIC_BASE_URL=https://www.stickerscenemaker.com
+# 【2026-11-13 审计 P1-3】必须用 www 主域：canonical/sitemap/服务器 env 全是
+# www（apex 301 归一）——release 的 og:url/og:image 绝对化基址若传 apex，产物
+# 即 non-www（曾整批上线 non-www og 标签，与 canonical 身份分裂）。
 release:
 	@test -n "$$PUBLIC_BASE_URL" || { \
-		echo "❌ release 需要 PUBLIC_BASE_URL=https://<真实域名>（本地调试请用 make build）"; exit 1; }
+		echo "❌ release 需要 PUBLIC_BASE_URL=https://www.stickerscenemaker.com（本地调试请用 make build）"; exit 1; }
 	@case "$$PUBLIC_BASE_URL" in *localhost*|*127.0.0.1*) \
 		echo "❌ release 拒绝 localhost origin：$$PUBLIC_BASE_URL（本地调试请用 make build）"; exit 1;; esac
+	@case "$$PUBLIC_BASE_URL" in https://stickerscenemaker.com|http://stickerscenemaker.com) \
+		echo "❌ release 拒绝 apex origin：$$PUBLIC_BASE_URL——用 https://www.stickerscenemaker.com（canonical/sitemap/env 全是 www，apex 基址产出 non-www og 标签）"; exit 1;; esac
 	$(MAKE) build
 
 clean:
