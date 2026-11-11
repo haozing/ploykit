@@ -61,10 +61,11 @@
  *  - 超采样量化两档 + backing 面积预算（旧 min(zoomK,2) 连续浮点，1<zoom<2
  *    区间逐滚轮事件重设 canvas.width + 重建 shellBlitCache）。
  *
- * 【2026-11-11 触屏交互改版（audit docs/editor-touch-load-audit-2026-11-11.md，
- * 用户裁决"只保留拖一个放一个"；桌面鼠标零变化）】：
+ * 【2026-11-11 触屏交互改版 v2（audit docs/editor-touch-load-audit-2026-11-11.md
+ * + 真机反馈：纵向货架滚动与拖拽同轴冲突、放大后长按误入移背景；桌面鼠标零变化）】：
  *  - P2.2 tap-to-place 连放整体下线（placeMode/onCardTap/setPlacing/tapDown/
- *    maybeTapPlace 全撤）：触屏加件唯一通道 = 长按卡片提起拖放（panel.ts）；
+ *    maybeTapPlace 全撤）：触屏加件唯一通道 = 卡片垂直拖提起进画布（panel.ts
+ *    方向仲裁——货架两行横滚后水平=滚动/垂直=拖拽，两轴正交零等待）；
  *  - 触屏双 tap 空白随机加件同禁（onDoubleClick fromTouch 参数分流；物品
  *    角度归零保留）；
  *  - 面板拖放落点换算改视口感知（panel toDesignClient 注入——纯 letterbox
@@ -2705,7 +2706,7 @@ export function createEditor(
       return;
     }
     // 空白：桌面 dblclick 保留随机加件（能力入口）；触屏双 tap 无操作——
-    // 触屏加件唯一通道是长按卡片拖放（audit §四裁决）
+    // 触屏加件唯一通道是卡片垂直拖放（audit §四裁决 + v2 方向仲裁）
     if (!fromTouch) addRandomItemAt(p);
   }
 
@@ -3004,18 +3005,20 @@ export function createEditor(
     cancelBgDrag(); // pinch 抢占：背景拖拽不提交（回弹到原位）
   }
 
-  /* ==================== 触屏空白手势（2026-11-11 audit §五，用户裁决） ====================
+  /* ==================== 触屏空白手势（2026-11-11 audit §五 → v2 真机反馈） ====================
    * 重标定后背景矩形 = 画布矩形（bg {0,0,960,H}），hitTest 未命中物品即"按住
-   * 背景/空白"。分层仲裁（与卡片长按提起同一节拍：长按=进入特殊模式）：
-   *  - 短拖（位移 > 8px 先于长按时窗）→ pan 视口（复用 panDrag 槽；视口操作
-   *    不入 undo，惯例）；
-   *  - 长按 ≥400ms 且位移 ≤10px → 进入背景拖拽（bgDrag）：实时偏移经
-   *    renderer.setShellDragOffset（blit 增量平移，不重烘缓存），松手落定
-   *    setRoomShell 换 cfg + 落库；**独立单级 undo**（用户裁决：不进主撤销栈
-   *    ——History 快照只存 Scene，背景变更不污染场景时间线），toast「撤销」
-   *    只记上一次位置；
-   *  - 偏移钳制 ±25% 画布（bg 矩形=画布，任何移动都露底——限幅控损，decal
-   *    贴面物与房间错位由用户肉眼裁决，toast 提示已移动）；
+   * 背景/空白"。仲裁按**视图状态**分派（v2：用户真机反馈——pinch 放大后按住
+   * 拖动，期望的是平移视口看放大的其他区域，却被 400ms 长按拐进"移动背景"
+   * 模式、且 ±25% 钳制感觉"被固定成一个大小范围"）：
+   *  - **zoomK > 1（放大态）：按住拖动一律 = pan 视口**（clampViewPan 允许在
+   *    放大内容范围内自由平移，能看到全部被裁部分）——长按不武装移背景；
+   *  - zoomK = 1（100% 视图）：短拖（>8px）= pan；长按 ≥400ms 且未动 =
+   *    进入背景拖拽（bgDrag）——此时视口=整个画布，pan 无意义，用户意图才
+   *    是调整背景构图。实时偏移经 renderer.setShellDragOffset（blit 增量
+   *    平移，不重烘缓存），松手落定 setRoomShell 换 cfg + 落库；**独立单级
+   *    undo**（用户裁决：不进主撤销栈——History 快照只存 Scene），toast
+   *    「撤销」只记上一次位置；
+   *  - 移背景偏移钳制 ±25% 画布（bg 矩形=画布，任何移动都露底——限幅控损）；
    *  - pinch 抢占 / pointercancel → 双双取消（bgDrag 回弹不提交）。 */
   const BLANK_PAN_DIST_PX = 8;
   const BG_LONG_PRESS_MS = 400;
@@ -3043,10 +3046,13 @@ export function createEditor(
     renderFrame();
   }
 
-  /** 空白 down 的手势域武装：长按计时器（先于它的 >SLOP 位移=pan，在 move 分支） */
+  /** 空白 down 的手势域武装：长按计时器（先于它的 >8px 位移=pan，在 move 分支）。
+   *  放大态（zoomK > 1）不武装——长按也归 pan（用户放大后要的是浏览视口，
+   *  不是移背景；见上方 v2 注释）。 */
   function armBlankTouch(e: PointerEvent): void {
     cancelBlankTouch();
     blankTouch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    if (zoomK > 1.001) return; // 放大态：纯 pan 会话，无移背景分支
     blankLiftTimer = window.setTimeout(() => {
       blankLiftTimer = 0;
       if (blankTouch === null || bgDrag !== null) return;

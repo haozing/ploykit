@@ -211,10 +211,10 @@
     padding: 0; /* 同上：移动端也归零 */
   }
 
-  /* 货架置底：纵向多排货架（2026-11-11 audit §2.4——原横向单排 30 张要横滚
-   * 8.6 屏且卡片 touch-action:none 吞掉横滚手势，触屏几乎滑不动；改纵向
-   * 3 列 grid + 纵滚，与桌面同构。触屏滚动/长按提起的手势仲裁在
-   * sticker-ui.css（coarse touch-action: pan-y）+ panel.ts（长按提起）。） */
+  /* 货架置底：**两行横向滚动**（2026-11-11 v2，用户真机反馈：纵向货架的上下
+   * 滚动与"拖贴纸进画布"（垂直方向）同轴冲突。横滚后两轴正交：水平滑=滚
+   * 货架（卡片 coarse touch-action: pan-x，见 sticker-ui.css）、垂直拖=提起
+   * 贴纸（panel.ts 方向仲裁，零等待）。两行比单排省一半横滚路程。） */
   .ls-editor #panel {
     order: 2;
     width: auto;
@@ -229,16 +229,18 @@
     overflow: hidden;
   }
   .ls-editor #panel #asset-grid {
-    display: grid;              /* 纵向货架（覆盖桌面 3 列 grid 的滚动轴语义） */
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    display: grid;
+    grid-auto-flow: column;          /* 列优先填充：视觉上稳定两行从左到右 */
+    grid-template-rows: repeat(2, auto);
+    grid-auto-columns: 92px;         /* 固定卡宽（≥44px 触屏目标） */
     flex: 1 1 auto;
     min-height: 0;
     gap: 10px;
-    overflow-y: auto;
-    overflow-x: hidden;
-    align-content: start;
+    overflow-x: auto;
+    overflow-y: hidden;
     -webkit-overflow-scrolling: touch; /* iOS 惯性滚动 */
-    scrollbar-width: none;             /* 滚动条压掉（触屏滚动 + content-visibility 兜底） */
+    scrollbar-width: none;             /* 滚动条压掉（两行高度自明，无需指示） */
+    overscroll-behavior: contain;      /* 横滚尽头不牵动页面 */
   }
   .ls-editor #panel #asset-grid::-webkit-scrollbar { display: none; }
 
@@ -253,14 +255,16 @@
 }
 
 /* ---------- 横屏矮窗分档（<720 宽且 <480 高；2026-11-11 触屏审计） ----------
-   手机横屏（iPhone SE 667×375）：38dvh 货架 ≈142px + 状态栏 52px 把画布挤到
-   仅 ~181px 高。货架降到 30dvh（横屏一排半卡即可），画布让回 ~30px。
-   只压 max-height，其余布局不动（货架列表内部自有纵向滚动）。必须放在上面
-   <720 块之后——同特异性，靠源序压过 38dvh。 */
+   手机横屏（iPhone SE 667×375）：两行货架 ≈200px + 状态栏 52px 挤压画布。
+   货架压到单行（grid-template-rows 1 行 + 30dvh 上限），画布让回高度。
+   必须放在上面 <720 块之后——同特异性，靠源序压过两行定义。 */
 @media (max-width: 719.98px) and (max-height: 480px) {
   .ls-editor #panel {
     max-height: 30vh;      /* dvh 兜底同上 */
     max-height: 30dvh;
+  }
+  .ls-editor #panel #asset-grid {
+    grid-template-rows: repeat(1, auto); /* 矮窗单行横滚 */
   }
 }
 

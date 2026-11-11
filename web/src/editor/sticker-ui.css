@@ -137,19 +137,19 @@
   border-bottom-color: #c04848;
 }
 
-/* ---------- E. 物品库拖放 + 用量角标（2026-11-06 → 2026-11-11 触屏长按） ---------- */
+/* ---------- E. 物品库拖放 + 用量角标（2026-11-06 → 2026-11-11 v2 方向仲裁） ---------- */
 
 /* 卡片升级为定位锚（角标 absolute 挂右上角）。touch-action 分设备：
    - 精确指针（鼠标/笔）保持 none——桌面拖放不受浏览器手势干扰；
-   - coarse（触屏）放开 pan-y——货架纵向滚动必须放行（原 none 吞掉一切触屏
-     滚动，触屏只能从卡片缝隙滑——audit §2.4 高严重度缺陷）；拖放改由
-     panel.ts 长按提起进入，提起后 touchmove preventDefault 反制滚动接管。 */
+   - coarse（触屏）放开 pan-x——货架两行**横向**滚动（editor-page.css v2），
+     水平滑归浏览器、垂直拖（拖贴纸进画布）归 JS（panel.ts 方向仲裁即刻
+     提起）——两轴正交，滚动与拖放互不抢手势。 */
 #panel .asset-card {
   position: relative;
   touch-action: none;
 }
 @media (pointer: coarse) {
-  #panel .asset-card { touch-action: pan-y; }
+  #panel .asset-card { touch-action: pan-x; }
 }
 /* 缩略图禁原生拖拽/选中（draggable=false 的 CSS 兜底；Safari 需 -webkit-user-drag）
    ——原生图片拖拽会接管手势打断 Pointer 会话（panel.ts wireAssetCard 同因注释） */

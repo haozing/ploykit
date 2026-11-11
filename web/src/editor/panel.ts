@@ -14,13 +14,13 @@
  * CSS 零滤镜）；拖拽幽灵同源（优先烘焙版，未烘好退原图）。×N 角标由
  * updateCounts 直调驱动（ls-sticker-count 全局事件桥随计划 §5"事件总线改
  * 直接回调"退役）。
- * 【2026-11-11 触屏交互改版（audit §四/§2.4，P2.2 连放下线】触屏加件唯一通道
- * =长按卡片提起→拖到画布（长按与纵向滚动货架的手势仲裁；拖出阈值逻辑在
- * wireAssetCard），卡片 touch click 不再有任何落件语义——轻点只闪一次
- * "长按卡片并拖到画布" 提示条（原 P2.2 placeHint 元素转世，类名复用）。
- * 桌面鼠标/键盘 click 照旧立即落件（零变化）。落点换算经注入的
- * toDesignClient（视口感知——zoom/pan 后拖放不再错位；缺省回落纯 letterbox
- * 逆变换，测试/旧宿主兼容）。
+ * 【2026-11-11 触屏交互改版 v2（audit §四/§2.4 + 真机反馈：纵向货架上下滚
+ * 与拖拽同轴冲突）】货架改**两行横向滚动**（滚动=水平/拖拽=垂直，两轴正交
+ * 无需时间仲裁）：触屏垂直拖 = 立即提起贴纸进画布，水平滑 = 滚货架；卡片
+ * touch click 无落件语义——轻点只闪一次"上下拖到画布"提示条。桌面鼠标/
+ * 键盘 click 照旧立即落件（零变化）。落点换算经注入的 toDesignClient
+ * （视口感知——zoom/pan 后拖放不再错位；缺省回落纯 letterbox 逆变换，测试/
+ * 旧宿主兼容）。
  */
 import { designCanvas, type Vec2 } from './constraints';
 import { cuteIcon, type CuteIconName } from './cute-icons';
@@ -117,7 +117,7 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
   //（CSS 零新增）；元素面板自管，不碰 React 骨架。
   const dragHint = document.createElement('div');
   dragHint.className = 'place-hint';
-  dragHint.textContent = '长按卡片并拖到画布放置';
+  dragHint.textContent = '按住贴纸向上拖进画布';
   document.getElementById('panel')?.prepend(dragHint);
   let dragHintTimer = 0;
   const flashDragHint = (): void => {
@@ -266,14 +266,14 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
   };
 }
 
-/* ==================== 物品库卡片：拖放进画布 + 触屏长按提起（2026-11-06 → 2026-11-11） ==================== */
+/* ==================== 物品库卡片：拖放进画布 + 触屏方向仲裁（2026-11-06 → 2026-11-11 v2） ==================== */
 
 /** 拖拽判定阈值（px，桌面鼠标/笔）：位移小于它算"按击"，保持原 click 语义——防手抖误入拖拽态 */
 const DRAG_THRESHOLD_PX = 6;
-/** 触屏长按提起时窗（ms）：按住此时长且位移 ≤ SLOP 判为"提起"意图 */
-const LONG_PRESS_MS = 400;
-/** 长按武装的取消位移阈（px）：先于时窗的大位移=滚动货架的意图，解除武装 */
-const LONG_PRESS_SLOP_PX = 10;
+/** 触屏提起的垂直位移阈（px）：垂直位移超此值且垂直主导 → 立即提起拖拽。
+ *  水平方向不设阈——浏览器 pan-x 滚货架（卡片 CSS coarse 下 touch-action:pan-x），
+ *  滚动与拖拽方向正交后无需时间仲裁（v1 的长按 400ms 方案随纵向货架退役）。 */
+const TOUCH_LIFT_PX = 10;
 
 /**
  * 指针 client 坐标 → 设计坐标（当前文档画布 letterbox 逆变换；与 main/
@@ -295,13 +295,13 @@ function clientToDesign(x: number, y: number, r: DOMRect): Vec2 {
 }
 
 /**
- * 单卡接线：桌面 click（最近指针处新增）+ Pointer Events 拖放（落手点新增）；
- * 【2026-11-11 触屏】拖放改**长按提起**进入（LONG_PRESS_MS 内位移 ≤ SLOP），
- * 提起后 touchmove preventDefault 挡住货架滚动（卡片 CSS 在 coarse 指针下
- * touch-action: pan-y——纵向滚动货架与拖向画布同轴，方向无法仲裁，只能按
- * 时间仲裁；与画布"长按背景=移动背景"统一心智：长按=进入特殊模式）。
- * 提起前的大位移=滚动，解除武装不拖拽；触屏轻点（<400ms 无位移）无落件
- * 语义，只闪提示条（onTouchTap）。面板拖放是独立会话，不进画布手势状态机。
+ * 单卡接线：桌面 click（最近指针处新增）+ Pointer Events 拖放（落手点新增）。
+ * 【2026-11-11 v2 触屏方向仲裁（用户真机反馈：纵向货架的上下滚与拖拽同轴
+ * 冲突）】货架改**两行横向滚动**（editor-page.css）——滚动=水平、拖向画布=
+ * 垂直，两轴正交：触屏按下后垂直位移 ≥ TOUCH_LIFT_PX 且垂直主导 = 立即提起
+ * 拖拽（零等待）；水平移动交给浏览器 pan-x 滚货架（本会话不进拖拽态）。
+ * 触屏轻点（无明显位移的 up）无落件语义，只闪提示条（onTouchTap）。
+ * 面板拖放是独立会话，不进画布手势状态机。
  *
  * 时序要点：button 的 click 在 pointerup 之后派发，所以"进过拖拽态"的会话
  * 要在 up 后吞掉第一次 click（suppressClick）；每个 gesture 从 pointerdown
@@ -332,13 +332,13 @@ function wireAssetCard(
   /** 本会话指针类型（click 事件无 pointerType 字段，从同会话 pointerdown 带过来；
    *  初值 mouse=键盘触发 click（无指针会话）走桌面语义 */
   let lastPointerType = 'mouse';
-  let dragging = false; // 已进入拖拽态（桌面=阈值位移，触屏=长按提起）
+  let dragging = false; // 已进入拖拽态（桌面=阈值位移，触屏=垂直方向仲裁提起）
   let suppressClick = false; // 刚拖拽过→吞掉 up 后派发的 click
   let ghost: HTMLDivElement | null = null; // 幽灵预览（结束幂等移除，防泄漏）
-  // 【2026-11-11 长按提起】
-  let liftTimer = 0; // 武装中的长按计时器（0=未武装）
-  let lifted = false; // 长按已触发（本会话拖拽态的触屏来源）
-  let lastClient = { x: 0, y: 0 }; // 最近指针位（提起时刻幽灵起点）
+  // 【2026-11-11 v2】触屏提起标记（拖拽态的触屏来源；无计时器——方向正交后
+  // 无需时间仲裁，提起判定在 pointermove 里按位移方向即刻做出）
+  let lifted = false;
+  let lastClient = { x: 0, y: 0 }; // 最近指针位（幽灵跟随）
 
   /** 幽灵创建（拖拽态入口，桌面/触屏共用）：卡片半透明 + 全局 grabbing + 预览图 */
   const startGhost = (x: number, y: number): void => {
@@ -362,15 +362,8 @@ function wireAssetCard(
       ghost.style.top = `${y}px`;
     }
   };
-  const cancelLiftArm = (): void => {
-    if (liftTimer !== 0) {
-      window.clearTimeout(liftTimer);
-      liftTimer = 0;
-    }
-  };
-
-  // 提起后挡货架滚动：touch-action: pan-y 允许浏览器纵向滚动，preventDefault
-  // 是 JS 侧唯一反制（非 passive 才能调）；未提起时放行（那是滚动手势）。
+  // 提起后挡货架滚动残余行为（pan-x 下浏览器本不消费垂直移动，此为保险——
+  // 防长残滚动惯性/文本选择等边缘行为打断拖拽会话）；未提起时放行（水平=滚动手势）。
   card.addEventListener(
     'touchmove',
     (ev) => {
@@ -379,12 +372,11 @@ function wireAssetCard(
     { passive: false },
   );
 
-  /** 会话收尾：清光标/卡片态/幽灵/长按武装。幂等可重入（up/cancel 都走这里） */
+  /** 会话收尾：清光标/卡片态/幽灵。幂等可重入（up/cancel 都走这里） */
   const endSession = (): void => {
     dragging = false;
     lifted = false;
     activePointerId = null;
-    cancelLiftArm();
     if (ghost !== null) {
       ghost.remove();
       ghost = null;
@@ -406,19 +398,6 @@ function wireAssetCard(
     try {
       card.setPointerCapture(e.pointerId);
     } catch { /* 指针已失效（如触屏被系统打断）：退化为"指针留在卡上才跟踪" */ }
-    // 【2026-11-11】触屏武装长按：到时未滚（位移 ≤ SLOP 由 move 解除）即提起
-    if (e.pointerType === 'touch') {
-      cancelLiftArm();
-      liftTimer = window.setTimeout(() => {
-        liftTimer = 0;
-        if (activePointerId === null || lifted || dragging) return; // 会话已终结
-        lifted = true;
-        startGhost(lastClient.x, lastClient.y);
-        try {
-          navigator.vibrate?.(10); // 触觉确认（best-effort，不支持则静默）
-        } catch { /* vibrate 权限/支持差异不致命 */ }
-      }, LONG_PRESS_MS);
-    }
   });
 
   card.addEventListener('pointermove', (e) => {
@@ -429,10 +408,17 @@ function wireAssetCard(
       return;
     }
     if (e.pointerType === 'touch') {
-      // 触屏无阈值拖拽：位移超 slop = 滚动货架意图，解除长按武装（浏览器
-      // pan-y 接管滚动；本会话不进拖拽态，up 后 click 走 onTouchTap 或被吞）
-      if (Math.hypot(e.clientX - startX, e.clientY - startY) > LONG_PRESS_SLOP_PX) {
-        cancelLiftArm();
+      // 【2026-11-11 v2 方向仲裁】垂直位移超阈且垂直主导 = 提起拖拽（画布在
+      // 货架上方，拖拽天然垂直）；水平主导/未超阈 = 浏览器 pan-x 滚货架，
+      // 本会话不进拖拽态（up 后 click 走 onTouchTap 或被吞）。
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.abs(dy) >= TOUCH_LIFT_PX && Math.abs(dy) > Math.abs(dx)) {
+        lifted = true;
+        startGhost(e.clientX, e.clientY);
+        try {
+          navigator.vibrate?.(10); // 触觉确认（best-effort，不支持则静默）
+        } catch { /* vibrate 支持差异不致命 */ }
       }
       return;
     }
