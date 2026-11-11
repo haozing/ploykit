@@ -118,19 +118,21 @@ export function zoomAnchorPan(
   return { panX: pointerCss.x - ax * s - base.offsetX, panY: pointerCss.y - ay * s - base.offsetY };
 }
 
-/** 视口 pan 钳制（【2026-11-11 触摸批】放大背景被"容器切断"修复）。
+/** 视口 pan 钳制（【2026-11-13 二次修正：允许放大后自由平移看更大范围】）。
  *
- * 机制（docs/editor-touch-load-audit-2026-11-11.md §三）：canvas 位图矩形即硬
- * 裁切边界（架构铁律——元素 CSS 尺寸恒 fit，zoom 只改 setTransform），重标定后
- * zoom=1 房间恰好铺满画布 ⇒ 任何 zoom>1 或 pan≠0 的越界部分被位图边缘裁掉，
- * 用户感知为"图片被四周容器切断"；且 pan 此前完全不钳制、视口态跨手势残留，
- * 故"有时切有时不切"。
+ * 历史（两轮）：
+ *  - 【2026-11-11】首版钳制：要求「内容矩形恒覆盖视口」——放大后不能把内容
+ *    移出视口，只能贴着边看。用户真机反馈"放大后拖动，被固定在一个大小范围"：
+ *    这条钳制把**平移也锁死了**（内容已盖满视口时 pan 被完全钳回 0，拖不动）。
+ *  - 【2026-11-13】改为**宽松边界**：只为"防丢"兜底（保证内容至少有一部分
+ *    留在视口内可点回来），不再强制覆盖。放大后可以自由拖到任意区域——包括
+ *    看到设计画布之外的空白（画布外是页面底色，不是"渲染失败"）。
  *
- * 修复语义：钳 pan 使**内容矩形（设计画布 × 合成 scale）始终覆盖视口**——
- * 内容 ≥ 视口时内容左/上缘钳在 [viewport−content, 0]（盖满即永不被裁）；
- * 内容 < 视口（zoom<1 缩小档）时居中。纯函数，wheel/pinch/panDrag 三条输入
- * 路径经 main.applyViewport 单点生效（zoom-to-cursor 在画布边缘自然退化为
- * "内容顶住边"——标准行为）。 */
+ * 语义：
+ *  - 内容 ≥ 视口：pan 允许范围 = 让内容任一边缘仍与视口相交（留存 = 视口尺寸的
+ *    1/4，保证有实体可抓回），即 left ∈ [−(w − keep), cw − keep]；
+ *  - 内容 < 视口（zoom<1 缩小档）：居中（缩小态没有"看更大范围"的语义）。
+ * 纯函数，wheel/pinch/panDrag 三条输入路径经 main.applyViewport 单点生效。 */
 export function clampViewPan(
   base: ViewTransform,
   zoom: number,
@@ -143,17 +145,21 @@ export function clampViewPan(
   const s = base.scale * zoom;
   const w = cv.width * s;
   const h = cv.height * s;
+  // 防丢留存：内容至少保留视口的 1/4 在屏内（可抓回来）
+  const keepX = Math.min(w, Math.max(64, cw * 0.25));
+  const keepY = Math.min(h, Math.max(64, ch * 0.25));
   let px: number;
   let py: number;
   if (w >= cw) {
-    const left = base.offsetX + panX; // 内容左缘的元素内 CSS 坐标
-    px = Math.min(0, Math.max(cw - w, left)) - base.offsetX;
+    // 内容左缘允许 [−(w − keepX), cw − keepX]（更宽松：可把内容大部分推出视口）
+    const left = base.offsetX + panX;
+    px = Math.min(cw - keepX, Math.max(-(w - keepX), left)) - base.offsetX;
   } else {
     px = (cw - w) / 2 - base.offsetX; // 内容窄于视口：居中（两侧留白对称）
   }
   if (h >= ch) {
     const top = base.offsetY + panY;
-    py = Math.min(0, Math.max(ch - h, top)) - base.offsetY;
+    py = Math.min(ch - keepY, Math.max(-(h - keepY), top)) - base.offsetY;
   } else {
     py = (ch - h) / 2 - base.offsetY;
   }
@@ -471,24 +477,38 @@ function drawShellImage(ctx: CanvasRenderingContext2D): void {
 
 /* ---------------- 壳图设备像素缓存（2026-11-06 拖拽灵敏度专项） ----------------
  * 每帧对大壳图 PNG 做 crop+缩放 drawImage 是全量重绘的最大单帧成本；预渲染到
- * 离屏画布（= 主画布 backing 尺寸）后每帧只做一次设备像素 blit。缓存键 =
- * 壳配置 + backing 尺寸 + 壳图引用（setRoomShell 换图后引用变化自然失效）。
+ * 离屏画布后每帧只做一次设备像素 blit。缓存键 = 壳配置 + 画布尺寸 + 图引用。
  * 【2026-11-09 pinch-pan 修正】原实现按"烘焙时刻 view"预烘 + identity 1:1
- * blit，缓存键不含 view——pan/超采样档内 zoom 时壳图停在旧位置（物品动、
- * 房间静止）。修正：缓存记录烘焙 view，blit 时按 当前view∘烘焙view⁻¹ 的
- * 增量仿射（纯 scale+translate）绘制——pan（k=1）为像素完美平移零成本，
- * 档内 zoom 为从烘焙分辨率的上/下采样；k 偏离 1 超容差才重烘刷新基准。 */
+ * blit，缓存键不含 view——pan 时壳图停在旧位置。修正：缓存记录烘焙 view，
+ * blit 时按 当前view∘烘焙view⁻¹ 的增量仿射绘制。
+ * 【2026-11-13 平移露白修复（用户真机反馈：放大后拖动，新露出的区域没渲染）】
+ * 上一条修正只解决了"壳图跟不跟手"，**没解决覆盖面**：烘焙画布恰好=视口大小，
+ * 平移把这块像素整体挪走后，原来在视口外、现在进入视口的区域没有任何像素 →
+ * 露白。修复=**超采样外的 overscan**：烘焙一块比视口更大的区域（按面积预算
+ * 放大到 2.5 倍以内），平移在边距内是纯 blit（零成本），越出边距才重烘。
+ * 于是"拖着看更大范围"始终有内容，而连续拖动只在跨过边距时付一次重烘。 */
 let shellBlitCache: {
   key: string;
   img: HTMLImageElement;
   canvas: HTMLCanvasElement;
   /** 烘焙基准视图（blit 增量变换的真源） */
   bakedView: ViewTransform;
+  /** 烘焙画布相对"视口左上角"的额外边距（设备 px；烘焙画布比视口大出的部分
+   *  左右/上下各一半）。blit 时它参与平移量，越出覆盖范围即重烘。 */
+  padX: number;
+  padY: number;
 } | null = null;
 
 /** 增量 blit 的重烘容差：|k−1| 超过它即以当前 view 重烘（上下采样 ≤±40%，
- *  视觉无损区间；跨超采样档/backing 变化走 key 失效本来就会重烘）。 */
+ *  视觉无损区间；跨超采样档/画布尺寸变化走 key 失效本来就会重烘）。 */
 const SHELL_BLIT_REFRESH_TOL = 0.4;
+/** 烘焙画布相对视口的面积倍率上限（overscan）。越大平移越耐拖、单次重烘越贵；
+ *  2.5 倍 ≈ 每边多出 ~29% 视口，常见拖动幅度内基本只在缩放时重烘。 */
+const SHELL_BAKE_AREA_FACTOR = 2.5;
+/** 烘焙画布的绝对像素面积上限（设备 px²）。与 touch-gestures 的
+ *  MAX_BACKING_AREA（12M，iOS canvas 上限余量）同量级——烘焙画布是额外一张
+ *  离屏 canvas，超限会让整个缓冲不可用，宁可不放大边距也要保住可用性。 */
+const SHELL_BAKE_MAX_AREA = 12_000_000;
 
 /**
  * 帧底：壳图缓存 blit + 跨面 pending 高亮。
@@ -510,25 +530,58 @@ function drawFaces(
     const cfg = roomShellCfg;
     const key = `${cfg.src}|${cfg.x},${cfg.y},${cfg.w},${cfg.h}|${cfg.crop !== undefined ? cfg.crop.join(',') : '-'}|${cw}x${ch}`;
     // 增量比 k = 当前 scale / 烘焙 scale：|k−1| 超容差（连续 zoom 漂移）时重烘
-    const stale =
+    const zoomStale =
       shellBlitCache === null ||
       shellBlitCache.key !== key ||
       shellBlitCache.img !== roomShellImg ||
       Math.abs(view.scale / shellBlitCache.bakedView.scale - 1) > SHELL_BLIT_REFRESH_TOL;
+    /* 【2026-11-13】覆盖面检查：当前视口是否仍落在烘焙画布覆盖范围内。
+     * blit 变换 p_c = k·p_b + t（见下），烘焙像素范围 [0,bakeW]×[0,bakeH] ⇒
+     * 覆盖 [t, t+k·bakeW]；要求 t ≤ 0 且 t+k·bakeW ≥ cw（Y 同）。
+     * 越界 = 平移/缩放把视口带出了烘焙好的那块像素 → 必须重烘（否则新露出的
+     * 区域没有像素，就是用户看到的"没渲染出来"）。 */
+    const coverageStale = (cache: NonNullable<typeof shellBlitCache>): boolean => {
+      const baked = cache.bakedView;
+      const kk = view.scale / baked.scale;
+      const tx = dpr * (view.offsetX + view.scale * shellDragOffset.x - kk * baked.offsetX) - kk * cache.padX;
+      const ty = dpr * (view.offsetY + view.scale * shellDragOffset.y - kk * baked.offsetY) - kk * cache.padY;
+      return (
+        tx > 0.5 || ty > 0.5 ||
+        tx + kk * cache.canvas.width < cw - 0.5 ||
+        ty + kk * cache.canvas.height < ch - 0.5
+      );
+    };
+    const stale = zoomStale || (shellBlitCache !== null && coverageStale(shellBlitCache));
     if (stale) {
+      /* overscan：烘焙画布比视口大（比例受面积预算约束），多出的部分左右/上下
+       * 各一半作为可自由平移的边距。绘制时整体平移 +pad，于是烘焙像素 p_b 对应
+       * 设计点：p_b = d·s_b·dpr + off_b·dpr + pad。 */
+      const ratio = Math.min(
+        Math.sqrt(SHELL_BAKE_AREA_FACTOR),
+        Math.sqrt(SHELL_BAKE_MAX_AREA / Math.max(1, cw * ch)),
+      );
+      const bakeW = Math.max(cw, Math.round(cw * Math.max(1, ratio)));
+      const bakeH = Math.max(ch, Math.round(ch * Math.max(1, ratio)));
+      const padX = Math.round((bakeW - cw) / 2);
+      const padY = Math.round((bakeH - ch) / 2);
       const c = document.createElement('canvas');
-      c.width = cw;
-      c.height = ch;
+      c.width = bakeW;
+      c.height = bakeH;
       const cx = c.getContext('2d');
       if (cx !== null) {
-        cx.setTransform(scale * dpr, 0, 0, scale * dpr, offsetX * dpr, offsetY * dpr);
+        cx.setTransform(
+          scale * dpr, 0, 0, scale * dpr,
+          offsetX * dpr + padX,
+          offsetY * dpr + padY,
+        );
         drawShellImage(cx);
       }
-      shellBlitCache = { key, img: roomShellImg, canvas: c, bakedView: view };
+      shellBlitCache = { key, img: roomShellImg, canvas: c, bakedView: view, padX, padY };
     }
-    // 增量 blit：烘焙画布像素 p_b → 当前画布像素 = p_b·k + dpr·(off − k·bakedOff)
-    // （pan 时 k=1 → 纯平移；推导见缓存头注）；【2026-11-11 背景拖拽】偏移作为
-    // 设计域平移叠加在屏幕平移上（view.scale·offset·dpr），不进缓存键。
+    // 增量 blit：烘焙像素 p_b → 当前画布像素
+    //   p_b = d·s_b·dpr + off_b·dpr + pad  ⇒  p_c = k·p_b − k·pad + dpr·(off_c − k·off_b)
+    // （pan 时 k=1 → 纯平移；【2026-11-11 背景拖拽】偏移作为设计域平移叠加在
+    //  屏幕平移上，不进缓存键。）
     const cache = shellBlitCache;
     if (cache !== null) {
       const baked = cache.bakedView;
@@ -540,8 +593,8 @@ function drawFaces(
         0,
         0,
         k,
-        dpr * (view.offsetX + view.scale * shellDragOffset.x - k * baked.offsetX),
-        dpr * (view.offsetY + view.scale * shellDragOffset.y - k * baked.offsetY),
+        dpr * (view.offsetX + view.scale * shellDragOffset.x - k * baked.offsetX) - k * cache.padX,
+        dpr * (view.offsetY + view.scale * shellDragOffset.y - k * baked.offsetY) - k * cache.padY,
       );
       ctx.drawImage(cache.canvas, 0, 0);
       ctx.restore();

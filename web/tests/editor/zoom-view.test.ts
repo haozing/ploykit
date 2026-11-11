@@ -106,31 +106,48 @@ describe('eventToDesign × zoom 视图（指针交互精确性）', () => {
   });
 });
 
-/* 【2026-11-11 触摸批】放大切断修复的钳制性质（docs/editor-touch-load-audit
- * §三：canvas 位图=硬裁切边界，钳 pan 使内容矩形恒覆盖视口）。测试基底用
- * 1280×720（与 preset.DEFAULT_CANVAS 同构——computeView 在测试环境读注入画布）。 */
-describe('clampViewPan（内容恒覆盖视口）', () => {
-  it('zoom=1 时 pan 钳回 0（内容恰好铺满，任何平移即露裁切口）', () => {
-    const base = computeView(1280, 720); // scale=1、offset=0
+/* 【2026-11-13 二次修正】clampViewPan = **防丢宽松边界**（不是"恒覆盖视口"）。
+ * 首版要求内容恒覆盖视口，导致放大后 pan 被钳死拖不动（用户真机反馈）；现改为
+ * 只保证内容留 1/4 在视口内可抓回，放大后能自由拖到任意区域看更大范围。
+ * 测试基底用 1280×720（与 preset.DEFAULT_CANVAS 同构）。 */
+describe('clampViewPan（宽松边界，允许放大后自由平移）', () => {
+  it('zoom=1：pan 被夹在小范围内（100% 视图平移无实义，但不硬钳到 0）', () => {
+    const base = computeView(1280, 720); // scale=1、offset=0，内容=视口
+    // keepX = max(64, 320) = 320、keepY = max(64, 180) = 180
+    // 内容左缘允许 [−(1280−320), 1280−320] = [−960, 960]
     const r = clampViewPan(base, 1, 999, -999, 1280, 720);
-    expect(r.panX).toBe(0);
-    expect(r.panY).toBe(0);
+    expect(r.panX).toBe(960);
+    expect(r.panY).toBe(-(720 - 180));
+    // 小位移原样保留（1x 轻微拖动是允许的，只是没有信息增益）
+    const small = clampViewPan(base, 1, 12, -8, 1280, 720);
+    expect(small.panX).toBe(12);
+    expect(small.panY).toBe(-8);
   });
-  it('zoom>1：内容缘钳在 [viewport−content, 0]——四边永不露位图边缘', () => {
+  it('zoom>1：可在内容范围内自由平移（这是"看更大范围"的核心）', () => {
     const base = computeView(1280, 720);
-    const zoom = 2; // 内容 2560×1440，pan 允许域 X∈[−1280,0]、Y∈[−720,0]
-    // 右/下猛拉（pan 正向）：内容左/上缘钳到 0（再右移左缘就露缺口）
-    const rightDown = clampViewPan(base, zoom, 5000, 5000, 1280, 720);
-    expect(rightDown.panX).toBe(0);
-    expect(rightDown.panY).toBe(0);
-    // 左/上猛拉（pan 负向）：内容右/下缘钳到视口边（panX=1280−2560 等）
-    const leftUp = clampViewPan(base, zoom, -5000, -5000, 1280, 720);
-    expect(leftUp.panX).toBe(1280 - 2560);
-    expect(leftUp.panY).toBe(720 - 1440);
-    // 覆盖域内的 pan 原样保留（钳制只削越界，不劫持正常平移）
-    const inside = clampViewPan(base, zoom, -100, -60, 1280, 720);
-    expect(inside.panX).toBe(-100);
-    expect(inside.panY).toBe(-60);
+    const zoom = 2; // 内容 2560×1440 > 视口 1280×720
+    // 覆盖范围内任意 pan 原样保留
+    for (const pan of [-100, -60, 0, 55]) {
+      const inside = clampViewPan(base, zoom, pan, pan, 1280, 720);
+      expect(inside.panX).toBe(pan);
+      expect(inside.panY).toBe(pan);
+    }
+    // 典型放大后拖拽：向右拖 300 ⇒ 内容右移、左缘露出画布外空间
+    const dragged = clampViewPan(base, zoom, 300, 200, 1280, 720);
+    expect(dragged.panX).toBe(300);
+    expect(dragged.panY).toBe(200);
+  });
+  it('极限外拖：只留存 1/4 视口可抓回（内容不会整体丢失）', () => {
+    const base = computeView(1280, 720);
+    const zoom = 2; // 内容 2560×1440；keepX = max(64, 320) = 320、keepY = max(64, 180) = 180
+    // 向右猛拖：内容左缘最大到 cw − keepX = 960 ⇒ panX = 960（而非 0）
+    const farRight = clampViewPan(base, zoom, 99999, 99999, 1280, 720);
+    expect(farRight.panX).toBe(960);
+    expect(farRight.panY).toBe(540);
+    // 向左猛拖：内容右缘最小到 keepX ⇒ 左缘 = −(2560−320) = −2240 ⇒ panX = −2240
+    const farLeft = clampViewPan(base, zoom, -99999, -99999, 1280, 720);
+    expect(farLeft.panX).toBe(-(2560 - 320));
+    expect(farLeft.panY).toBe(-(1440 - 180));
   });
   it('zoom<1（内容小于视口）：pan 钳到居中', () => {
     const base = computeView(1280, 720);
@@ -138,30 +155,24 @@ describe('clampViewPan（内容恒覆盖视口）', () => {
     expect(r.panX).toBe((1280 - 640) / 2);
     expect(r.panY).toBe((720 - 360) / 2);
   });
-  it('letterbox 基底（offset≠0）同样闭合：内容缘 = offset + pan', () => {
-    const base = computeView(1600, 720); // 宽容器：scale=1、offsetX=160
-    const zoom = 1.5; // 内容 1920×1080 ≥ 视口
-    const r = clampViewPan(base, zoom, 9999, 0, 1600, 720);
-    // 内容左缘 = 160 + panX 钳到 0 ⇒ panX = −160
-    expect(r.panX).toBe(-160);
-  });
-  it('覆盖性质（性质测试）：钳后任意 pan 下内容矩形覆盖 [0,viewport]', () => {
+  it('防丢性质（性质测试）：钳后内容始终与视口相交', () => {
     const base = computeView(1280, 720);
     for (const zoom of [0.25, 0.8, 1, 1.7, 4]) {
-      for (const pan of [-3000, -100, 0, 55, 2500]) {
+      for (const pan of [-9999, -3000, -100, 0, 55, 2500, 9999]) {
         const r = clampViewPan(base, zoom, pan, -pan, 1280, 720);
         const v = composeZoomView(base, zoom, r.panX, r.panY);
         const w = 1280 * v.scale;
         const h = 720 * v.scale;
         if (w >= 1280) {
-          expect(v.offsetX).toBeLessThanOrEqual(0 + 1e-9);
-          expect(v.offsetX + w).toBeGreaterThanOrEqual(1280 - 1e-9);
+          // 内容必须与视口 [0,1280] 相交
+          expect(v.offsetX).toBeLessThan(1280);
+          expect(v.offsetX + w).toBeGreaterThan(0);
         } else {
           expect(Math.abs(v.offsetX - (1280 - w) / 2)).toBeLessThan(1e-9);
         }
         if (h >= 720) {
-          expect(v.offsetY).toBeLessThanOrEqual(0 + 1e-9);
-          expect(v.offsetY + h).toBeGreaterThanOrEqual(720 - 1e-9);
+          expect(v.offsetY).toBeLessThan(720);
+          expect(v.offsetY + h).toBeGreaterThan(0);
         } else {
           expect(Math.abs(v.offsetY - (720 - h) / 2)).toBeLessThan(1e-9);
         }
