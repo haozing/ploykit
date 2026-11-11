@@ -95,6 +95,44 @@ func TestFrontendUsesManifestForAssetCache(t *testing.T) {
 	}
 }
 
+// 模板 blob 资产缓存（webx.CachePrefixTTL，2026-11-11 审计 P0）：/templates/* 与
+// /sprites/* 是 vite manifest 永不收录的 public 图片（embed 零 modtime ⇒ 无
+// Last-Modified），缺这层时回访者整量重拉 ~50MB。7 天共享 TTL、无 immutable
+//（发版原地替换的文件不能钉一年）。
+func TestFrontendBlobAssetsGetTTLCache(t *testing.T) {
+	sub, err := fs.Sub(frontendFS, "frontend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 找一个真实文件当探针（templates/<id>/file 或 sprites/file）
+	var probe string
+	for _, pattern := range []string{"templates/*", "templates/*/*", "sprites/*"} {
+		matches, gerr := fs.Glob(sub, pattern)
+		if gerr != nil {
+			continue
+		}
+		for _, m := range matches {
+			if fi, serr := fs.Stat(sub, m); serr == nil && !fi.IsDir() {
+				probe = "/" + m
+				break
+			}
+		}
+		if probe != "" {
+			break
+		}
+	}
+	if probe == "" {
+		t.Skip("embed 内无 templates/ 或 sprites/ 真实文件（前端未构建），TTL 头由构建后验证")
+	}
+	resp := getFrontend(t, probe)
+	if resp.Code != http.StatusOK {
+		t.Skipf("样例文件 %s 响应 %d（不在 embed），TTL 头由构建后验证", probe, resp.Code)
+	}
+	if got := resp.Header().Get("Cache-Control"); got != "public, max-age=604800" {
+		t.Errorf("%s 应带 7 天共享 TTL, got %q", probe, got)
+	}
+}
+
 // 清单读取失败时返回 nil（由 frontendHandler 回落到启发式），绝不 panic 或
 // 让进程起不来：失去清单只损失缓存寿命，不影响正确性。
 func TestBuildAssetFilesMissingManifestReturnsNil(t *testing.T) {

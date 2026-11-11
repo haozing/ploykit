@@ -42,14 +42,15 @@ const DST_ROOT = join(repoRoot, 'web', 'public', 'templates')
 // 结构 JSON 真源在 themes 表，运行时走 /api/v1/templates*，public 不伺服
 // JSON；mount_points.json 历来不拷：仅 Go 管线从 assets 侧读取）：
 //   shell.png             模板预览图（previewUrl，落地页/首页直接 <img>）
-//   shell_white.png       白膜壳（可选资产；Go 管线从 assets 侧读，public 留一份）
 //   og.jpg                og:image 分享卡（多页面 SEO 引用）
 //   refs/                 图纸参考图目录（template.json sheets[].refs 相对引用）
 //   pack/                 贴纸包切件（project_doc assets[].src 引用，
 //                         2026-11-10 五套贴纸包烘焙——编辑器侧边栏货架图源）
+// 【2026-11-11 死重清理】shell_white.png 出列（白膜壳仅 Go 生图管线从 assets/
+// 侧读，web 零引用——public 里的 2 份共 3.85MB 纯死重；sync 保持"幂等覆盖、
+// 不删多余文件"语义，存量由本批手动删除，出列防回流）。
 const SERVE_FILES = [
   'shell.png',
-  'shell_white.png',
   'og.jpg',
 ]
 const SERVE_DIRS = ['refs', 'pack']

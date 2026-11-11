@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/haozing/ploykit/platform/renderx"
 	"github.com/haozing/ploykit/platform/webx"
@@ -64,7 +65,15 @@ func frontendHandler() http.Handler {
 		// heuristic and accept its documented false positives.
 		cached = webx.AssetCache(cached)
 	}
-	fileServer := cached
+	// Blob asset prefixes (2026-11-11 audit P0): /templates/* and /sprites/* are
+	// public images (shell.png / pack pieces / gen sprites) that vite's manifest
+	// never lists (public/ files), and go:embed zeroes modtime so FileServer emits
+	// no Last-Modified — measured consequence: returning visitors re-download the
+	// full ~50MB every session. A 7-day shared TTL (deliberately no `immutable`:
+	// these files are replaced in place at release) closes it. Longer-prefix
+	// discipline is CachePrefix's; manifest files are unaffected (this layer never
+	// overwrites an existing Cache-Control).
+	fileServer := webx.CachePrefixTTL([]string{"/templates/", "/sprites/"}, 7*24*time.Hour)(cached)
 	// HTMLNoCache: 壳文档（含 FileServer 直出的 HTML）一律可重验证。发版
 	// 轮换 hashed chunk 后，被启发式缓存的旧壳引用已删除的资产，首次动态
 	// import 直接死掉。包在这一层，mux 直挂、renderx SPA 委托、csrShell

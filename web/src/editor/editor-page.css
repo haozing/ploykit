@@ -268,7 +268,8 @@
 @media (max-width: 479.98px) {
   .ls-editor #statusbar { gap: 6px; padding-left: 10px; padding-right: 10px; }
   .ls-editor #doc-label {
-    max-width: 120px; /* 桌面 240px（library-drawer.css）在 360px 机型挤爆状态栏 */
+    /* 2026-11-11 加 #btn-home（状态栏新增 44px 占位）：120px 再收 80px 防溢出 */
+    max-width: 80px;
     padding: 3px 10px;
   }
 }

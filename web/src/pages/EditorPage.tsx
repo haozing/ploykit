@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import { useAuth, useSEO } from '@ploykit/hooks';
 import { apiFetch, isApiError } from '@ploykit/client';
 import {
@@ -88,6 +89,11 @@ export function EditorPage() {
   // CSR 页无 SEO 价值（docs/09 §7.4：robots Disallow /editor 由 Go 侧挂载）；
   // useSEO 只在水合后把标题更新到位。
   useSEO({ title: '编辑器 · 叠景贴纸' });
+  // 返回首页（2026-11-11 触摸/加载审计快赢①）：编辑器此前无任何退出入口。
+  // SPA navigate 而非 history.back/整页跳——深链新标签的 back 会离开站点，
+  // 且首编辑建档后 URL 参数已被抹（来源页不可靠）；卸载 cleanup 的 flushNow
+  // 兜底最后一次编辑落盘，无需未保存确认（TaskProgressCard 同款导航先例）。
+  const navigate = useNavigate();
 
   const hostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<EditorApi | null>(null);
@@ -256,6 +262,17 @@ export function EditorPage() {
   return (
     <div className="ls-editor">
       <div id="statusbar">
+        {/* 返回首页（2026-11-11）：undo/redo 同族圆钮，复用 .round-btn 与 coarse
+            44px 热区；点击 SPA 跳 /（导航语义见上方 useNavigate 注）。 */}
+        <button
+          type="button"
+          className="round-btn"
+          id="btn-home"
+          title="返回首页"
+          onClick={() => void navigate({ to: '/' })}
+        >
+          ⌂
+        </button>
         <button type="button" className="round-btn" id="btn-undo" title="撤销 (Ctrl+Z)">
           ↩
         </button>

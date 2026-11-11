@@ -150,7 +150,12 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
       card.type = 'button';
       card.className = 'asset-card';
       const img = document.createElement('img');
-      // 渐进显示：先显素材原图（烘焙是异步重活，货架第一时间可用），烘好即换
+      // 渐进显示：先显素材原图（烘焙是异步重活，货架第一时间可用），烘好即换。
+      // 【2026-11-11 加载优化】lazy+async 解码：视口外的卡不抢首屏 decode 预算
+      //（营销页 15 处同款先例；与 2.4 报告一致——省的是解码/绘制，网络字节
+      // 由 initSprites 全量批决定，懒加载主菜在按需加载批）。
+      img.loading = 'lazy';
+      img.decoding = 'async';
       img.src = asset.src;
       img.alt = asset.label;
       const label = document.createElement('span');

@@ -306,12 +306,16 @@ function billboardRectOf(
  *  物品投影、billboard 比例尺与背景墙线自然一致（投影重对齐专项）。 */
 let roomShellImg: HTMLImageElement | null = null;
 let roomShellLoaded = false;
+/** 壳图加载失败标记（【2026-11-11 加载优化】此前 404/网络失败无 onerror：
+ * roomShellReady 傻等满 10s 超时，画布静默透明底无任何线索）。失败也算"落定"
+ * ——与 sprite 批"失败剔除不阻塞导出"同一降级哲学。 */
+let roomShellFailed = false;
 /** 运行时壳配置（【2026-11-06 波次2】初始 null——preset.ROOM_SHELL 缺省已随
  *  数据搬家删除，背景完全来自项目文档；applyProject 必在首帧前 setRoomShell
  *  注入。null 期间 drawShell 空守卫不画壳（透明底），绝不回落写死背景）。 */
 let roomShellCfg: Readonly<{ src: string; x: number; y: number; w: number; h: number; crop?: readonly [number, number, number, number] }> | null = null;
 export function ensureRoomShell(): void {
-  if (roomShellCfg === null || roomShellLoaded) return;
+  if (roomShellCfg === null || roomShellLoaded || roomShellFailed) return;
   const img = new Image();
   img.onload = () => {
     roomShellImg = img;
@@ -321,13 +325,24 @@ export function ensureRoomShell(): void {
      * 壳的 resize()→renderFrame() 把带壳帧补画出来（重算 letterbox 无副作用）。 */
     window.dispatchEvent(new Event('resize'));
   };
+  img.onerror = () => {
+    roomShellFailed = true;
+    console.warn(`[editor] 背景壳图加载失败（透明底渲染/导出背景为空）: ${roomShellCfg?.src ?? '(无配置)'}`);
+  };
   img.src = roomShellCfg.src;
 }
 
-/** 替换背景壳（src/绘制矩形）并触发重载；调用方须保证新几何（七点）与图对齐 */
+/** 替换背景壳（src/绘制矩形）并触发重载；调用方须保证新几何（七点）与图对齐。
+ * 【2026-11-11 背景拖拽】src 未变的换参（仅挪 x/y 的落定提交）不重载位图——
+ * 同图重解码会造成一帧透明闪烁且毫无必要，浏览器 HTTP 缓存命中也要走解码。 */
 export function setRoomShell(cfg: { src: string; x: number; y: number; w: number; h: number; crop?: readonly [number, number, number, number]; }): void {
+  if (cfg.src === roomShellCfg?.src && roomShellLoaded) {
+    roomShellCfg = cfg; // 同图热更新：位图与失败标记原样保留
+    return;
+  }
   roomShellCfg = cfg;
   roomShellLoaded = false;
+  roomShellFailed = false;
   roomShellImg = null;
   ensureRoomShell();
 }
@@ -360,12 +375,12 @@ export function drawShellBackground(ctx: CanvasRenderingContext2D): void {
  * 注意：不缓存 promise——setRoomShell 换壳后再次调用会重新等待新图就位。
  */
 export function roomShellReady(): Promise<void> {
-  if (roomShellImg !== null) return Promise.resolve();
+  if (roomShellImg !== null || roomShellFailed) return Promise.resolve();
   ensureRoomShell(); // 幂等：未启动则启动加载
   return new Promise<void>((resolve) => {
     const t0 = Date.now();
     const tick = (): void => {
-      if (roomShellImg !== null || Date.now() - t0 >= ROOM_SHELL_READY_TIMEOUT_MS) {
+      if (roomShellImg !== null || roomShellFailed || Date.now() - t0 >= ROOM_SHELL_READY_TIMEOUT_MS) {
         resolve();
         return;
       }
