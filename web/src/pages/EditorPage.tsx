@@ -88,7 +88,7 @@ function ensureEditorFonts(): void {
 export function EditorPage() {
   // CSR 页无 SEO 价值（docs/09 §7.4：robots Disallow /editor 由 Go 侧挂载）；
   // useSEO 只在水合后把标题更新到位。
-  useSEO({ title: '编辑器 · 叠景贴纸' });
+  useSEO({ title: 'Editor · Sticker Scene Maker' });
   // 返回首页（2026-11-11 触摸/加载审计快赢①）：编辑器此前无任何退出入口。
   // SPA navigate 而非 history.back/整页跳——深链新标签的 back 会离开站点，
   // 且首编辑建档后 URL 参数已被抹（来源页不可靠）；卸载 cleanup 的 flushNow
@@ -120,7 +120,7 @@ export function EditorPage() {
   userRef.current = user;
   const [signInOpen, setSignInOpen] = useState(false);
   /** 弹层副文案随触发场景切换（导出/云保存共用一个 SignInModal）。 */
-  const [signInDesc, setSignInDesc] = useState('登录以下载你的贴纸素材包');
+  const [signInDesc, setSignInDesc] = useState('Sign in to download your sticker pack');
 
   /** 云端保存（2026-11-08 云保存接线）：vanilla 层经 onCloudSave 钩子送来
    *  { docId, title, doc }——本壳负责登录门（未登录弹 SignInModal 并 reject
@@ -131,9 +131,9 @@ export function EditorPage() {
   const handleCloudSave = useCallback(
     async (payload: { docId: string; title: string; doc: unknown }) => {
       if (userRef.current === null) {
-        setSignInDesc('登录以保存场景到云端');
+        setSignInDesc('Sign in to save your scene to the cloud');
         setSignInOpen(true);
-        throw new Error('请先登录，登录后再点一次「☁ 云端保存」');
+        throw new Error('Please sign in first, then click "Save to Cloud" again');
       }
       const mapKey = 'ssm.cloudProjectMap';
       let map: Record<string, string> = {};
@@ -185,7 +185,7 @@ export function EditorPage() {
       };
       editorRef.current.applyProject(resolved, session);
     } catch (e) {
-      setFatal(`任务产物加载失败：${e instanceof Error ? e.message : String(e)}（${url}）`);
+      setFatal(`Failed to load task output: ${e instanceof Error ? e.message : String(e)} (${url})`);
     }
   }, []);
 
@@ -229,7 +229,7 @@ export function EditorPage() {
         // 登录成功关弹层后用户再点一次导出即可，保持最小）
         onExportGate: () => {
           if (userRef.current !== null) return true;
-          setSignInDesc('登录以下载你的贴纸素材包');
+          setSignInDesc('Sign in to download your sticker pack');
           setSignInOpen(true);
           return false;
         },
@@ -268,25 +268,25 @@ export function EditorPage() {
           type="button"
           className="round-btn"
           id="btn-home"
-          title="返回首页"
+          title="Back to Home"
           onClick={() => void navigate({ to: '/' })}
         >
           ⌂
         </button>
-        <button type="button" className="round-btn" id="btn-undo" title="撤销 (Ctrl+Z)">
+        <button type="button" className="round-btn" id="btn-undo" title="Undo (Ctrl+Z)">
           ↩
         </button>
-        <button type="button" className="round-btn" id="btn-redo" title="重做 (Ctrl+Y)">
+        <button type="button" className="round-btn" id="btn-redo" title="Redo (Ctrl+Y)">
           ↪
         </button>
         {/* 当前场景名药丸（2026-11-08 多文档库）：libraryDrawer.setDocTitle 直刷
             （null = 未入库草稿 → 「未命名场景」），点击同入口钮开场景库抽屉；
             样式走 library-drawer.css（小药丸、墨色、虚线底边提示可点） */}
-        <span id="doc-label" title="当前场景 · 点击打开场景库" />
+        <span id="doc-label" title="Current scene · Click to open My Scenes" />
         {/* 视图缩放 % 药丸（2026-11-09 P1 三件套）：main.ts updateStatusbar 直刷
             textContent + 按 id 绑 click（重置视口，键盘 0 同入口）——undo/redo
             圆钮同款"React 渲染、vanilla 壳接管"模式；样式同族见 editor-page.css */}
-        <button type="button" id="view-pill" title="重置视图（缩放/平移回默认）">
+        <button type="button" id="view-pill" title="Reset view (zoom/pan back to default)">
           100%
         </button>
         <span style={{ flex: 1 }} />
@@ -297,11 +297,11 @@ export function EditorPage() {
             onFailed={(status) =>
               setFatal(
                 status === 'canceled'
-                  ? '生成任务已取消。'
+                  ? 'Generation canceled.'
                   // P2 审计修复：onFailed 只在 failed/canceled 触发；partial 是
                   // 成功路径（部分贴纸缺失由 manifest missingReason 呈现），
                   // 原文案描述错了状态。
-                  : '任务失败，请返回模板页重试。',
+                  : 'Task failed. Please go back to the template page and try again.',
               )
             }
           />
@@ -315,7 +315,7 @@ export function EditorPage() {
       )}
       {!booted && !fatal && (
         <div className="editor-error-card" aria-live="polite">
-          编辑器加载中…
+          Loading editor…
         </div>
       )}
       {/* 导出登录软门的弹层：onSuccess 必须传（缺省 = 成功后整页硬跳转 /app，
@@ -327,7 +327,7 @@ export function EditorPage() {
             open={signInOpen}
             onOpenChange={setSignInOpen}
             onSuccess={() => setSignInOpen(false)}
-            title="登录后继续"
+            title="Sign in to continue"
             description={signInDesc}
           />
         </Suspense>

@@ -28,10 +28,10 @@ const CONTENT_OG_IMAGE = '/templates/room_shell_B/og.jpg';
 
 /** 内容页的跨页导航。三者互为入口，否则用户到了 /pricing 就出不去。 */
 const SITE_NAV = [
-  { to: '/', label: '首页' },
-  { to: '/pricing', label: '定价' },
-  { to: '/docs', label: '文档' },
-  { to: '/about', label: '关于' },
+  { to: '/', label: 'Home' },
+  { to: '/pricing', label: 'Pricing' },
+  { to: '/docs', label: 'Docs' },
+  { to: '/about', label: 'About' },
 ];
 
 function PageTitle({ children }: { children: React.ReactNode }) {
@@ -66,13 +66,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 /** /docs —— 文档入口页。纯静态，零 JS。 */
 export function Docs() {
   useSEO({
-    title: '文档 · MyProduct',
-    description: 'MyProduct 的快速上手、工作区管理、任务与通知指南。',
+    title: 'Docs · MyProduct',
+    description: 'Quick start, workspace management, tasks, and notifications in MyProduct.',
     canonical: '/docs',
     ogSiteName: 'MyProduct',
-    ogLocale: 'zh_CN',
+    ogLocale: 'en_US',
     ogImage: CONTENT_OG_IMAGE,
-    ogImageAlt: 'MyProduct 产品预览图',
+    ogImageAlt: 'MyProduct product preview',
     ogImageWidth: 1200,
     ogImageHeight: 630,
   });
@@ -80,41 +80,45 @@ export function Docs() {
     <div>
       <SiteHeader />
       <main className={SHELL}>
-      <PageTitle>文档</PageTitle>
+      <PageTitle>Docs</PageTitle>
       <p className="mt-3 text-lg text-muted-foreground">
-        从创建工作区到团队协作，按主题查阅。
+        From creating your first workspace to team collaboration, organized by topic.
       </p>
-      <Section title="快速开始">
+      <Section title="Quick start">
         <ol className="list-decimal space-y-2 pl-5">
           <li>
-            在 <a href="/register" className="text-primary hover:underline">注册页</a>{' '}
-            创建账号（或使用第三方登录）。
+            Create an account on the <a href="/register" className="text-primary hover:underline">sign-up page</a>{' '}
+            (or sign in with a third-party provider).
           </li>
-          <li>第一个工作区会自动创建，你也可以再建更多。</li>
-          <li>邀请成员：进入「工作区 → 成员」，用邮箱邀请或分享加入码。</li>
-          <li>在工作区里创建任务、指派负责人、设定优先级与截止日期。</li>
+          <li>A first workspace is created for you automatically; you can add more at any time.</li>
+          <li>Invite teammates: open "Workspace → Members" and invite by email or share a join code.</li>
+          <li>Create tasks in the workspace, assign owners, and set priorities and due dates.</li>
         </ol>
       </Section>
-      <Section title="工作区与权限">
+      <Section title="Workspaces and permissions">
         <p>
-          每个工作区有独立成员列表与角色。角色决定能看见哪些设置项：成员只能查看，
-          管理员可以邀请与修改配置，所有者还可以转让工作区。
+          Each workspace has its own member list and roles. Roles decide what you can see:
+          members have read access, admins can invite people and change settings, and owners
+          can also transfer the workspace.
         </p>
         <p>
-          权限按细粒度权限键控制，侧栏只显示你当前角色可用的入口——看不到的项不是
-          被隐藏，是你确实没有权限。
-        </p>
-      </Section>
-      <Section title="通知">
-        <p>
-          通知分站内与邮件两个通道，可按类型单独开关。邮件通道未配置 SMTP 时降级为
-          仅记录日志（开发环境行为），配置后立即生效。
+          Access is controlled by fine-grained permission keys, so the sidebar only shows the
+          entries your current role allows — an item you cannot see is not hidden, you simply
+          do not have the permission.
         </p>
       </Section>
-      <Section title="数据导出与删除">
+      <Section title="Notifications">
         <p>
-          账号与工作区数据可在「设置 → 个人资料」导出。删除账号会清空会话与个人数据，
-          工作区内的共享内容按所有权归属处理。
+          Notifications are delivered in-app and by email, and each type can be toggled
+          separately. Without SMTP configured, the email channel falls back to logging only
+          (dev-environment behavior) and starts delivering as soon as SMTP is set up.
+        </p>
+      </Section>
+      <Section title="Data export and deletion">
+        <p>
+          You can export your account and workspace data from "Settings → Profile". Deleting
+          your account clears sessions and personal data; shared content in workspaces is
+          handled according to workspace ownership.
         </p>
       </Section>
       <SiteFooter />
@@ -126,13 +130,13 @@ export function Docs() {
 /** /about —— 关于页。纯静态，零 JS。 */
 export function About() {
   useSEO({
-    title: '关于 · MyProduct',
-    description: 'MyProduct 是什么、为谁而做，以及联系方式。',
+    title: 'About · MyProduct',
+    description: 'What MyProduct is, who it is for, and how to reach us.',
     canonical: '/about',
     ogSiteName: 'MyProduct',
-    ogLocale: 'zh_CN',
+    ogLocale: 'en_US',
     ogImage: CONTENT_OG_IMAGE,
-    ogImageAlt: 'MyProduct 产品预览图',
+    ogImageAlt: 'MyProduct product preview',
     ogImageWidth: 1200,
     ogImageHeight: 630,
   });
@@ -140,36 +144,42 @@ export function About() {
     <div>
       <SiteHeader />
       <main className={SHELL}>
-      <PageTitle>关于 MyProduct</PageTitle>
+      <PageTitle>About MyProduct</PageTitle>
       <p className="mt-3 text-lg text-muted-foreground">
-        一站式任务管理与团队协作工具。
+        Task management and team collaboration in one place.
       </p>
-      <Section title="我们在做什么">
+      <Section title="What we are building">
         <p>
-          小团队的麻烦很少是"没有工具"，而是工具太分散：任务在一处、讨论在另一处、
-          每个人的进度只有自己知道。MyProduct 把这些收在一处——工作区、任务、成员与
-          通知同在一个界面里，不需要在十几个标签页之间搬运上下文。
+          Small teams rarely struggle from a lack of tools — they struggle from tools being
+          scattered: tasks live in one place, discussions in another, and each person's
+          progress stays in their own head. MyProduct brings it all together — workspaces,
+          tasks, members, and notifications in a single interface, so you stop shuttling
+          context across a dozen browser tabs.
         </p>
       </Section>
-      <Section title="设计原则">
+      <Section title="Design principles">
         <p>
-          <strong className="text-foreground">默认少而清楚。</strong>{' '}
-          能用一行说明的事不做成向导；侧栏只显示你有权限用的东西。
+          <strong className="text-foreground">Less, but clear, by default.</strong>{' '}
+          If one sentence explains it, we do not build a wizard; the sidebar only shows what
+          you are allowed to use.
         </p>
         <p>
-          <strong className="text-foreground">数据留在你的工作区。</strong>{' '}
-          每个工作区的数据互相隔离，权限按角色与细粒度权限键双重控制。
+          <strong className="text-foreground">Your data stays in your workspace.</strong>{' '}
+          Workspaces are isolated from each other, and access is controlled by both roles
+          and fine-grained permission keys.
         </p>
         <p>
-          <strong className="text-foreground">快。</strong>{' '}
-          公开页面（首页、定价、文档、博客）以零 JavaScript 交付，纯内容就是纯内容。
+          <strong className="text-foreground">Fast.</strong>{' '}
+          Public pages (home, pricing, docs, blog) ship with zero JavaScript — content is
+          just content.
         </p>
       </Section>
-      <Section title="联系我们">
+      <Section title="Contact us">
         <p>
-          产品问题、合作、或想告诉我们哪里不顺：
-          <a href="/register" className="text-primary hover:underline"> 注册后在工作区内联系</a>
-          ，也可以发邮件到 hello@example.com。
+          For product questions, partnerships, or anything that feels off, reach us in your
+          workspace after you{' '}
+          <a href="/register" className="text-primary hover:underline">sign up</a>, or email
+          hello@example.com.
         </p>
       </Section>
       <SiteFooter />

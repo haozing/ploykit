@@ -18,12 +18,12 @@ type Task = components['schemas']['Task']
 type UsageItem = components['schemas']['UsageItem']
 
 const usageColumns: Column<UsageItem>[] = [
-  { key: 'key', header: '项目', render: (it) => dimLabel(it.key) },
-  { key: 'used', header: '已用', render: (it) => <span className="text-foreground">{it.used}{it.granted > 0 ? ` (+${it.granted})` : ''}</span> },
+  { key: 'key', header: 'Item', render: (it) => dimLabel(it.key) },
+  { key: 'used', header: 'Used', render: (it) => <span className="text-foreground">{it.used}{it.granted > 0 ? ` (+${it.granted})` : ''}</span> },
   {
     key: 'limit',
-    header: '上限',
-    render: (it) => <span className="text-muted-foreground">{it.limit < 0 ? '不限' : it.limit === 0 ? '—' : it.limit}</span>,
+    header: 'Limit',
+    render: (it) => <span className="text-muted-foreground">{it.limit < 0 ? 'Unlimited' : it.limit === 0 ? '—' : it.limit}</span>,
   },
 ]
 
@@ -76,7 +76,7 @@ export function Dashboard() {
     e.preventDefault()
     
     if (!title.trim()) {
-      setTitleError('请输入任务标题')
+      setTitleError('Please enter a task title')
       return
     }
     setTitleError(null)
@@ -94,7 +94,7 @@ export function Dashboard() {
       qc.invalidateQueries({ queryKey: ['usage', wsId] })
     } catch (err: unknown) {
       
-      toast.error(apiErrorMessage(err, '创建失败'))
+      toast.error(apiErrorMessage(err, 'Could not create the task'))
     } finally {
       setCreating(false)
     }
@@ -106,17 +106,17 @@ export function Dashboard() {
     mutationFn: (v: { id: string; title?: string; done?: boolean }) =>
       api.patch<Task>(`/api/tasks/${v.id}`, { title: v.title, done: v.done }),
     onSuccess: invalidateTasks,
-    onError: (err) => toast.error(apiErrorMessage(err, '更新失败')),
+    onError: (err) => toast.error(apiErrorMessage(err, 'Could not update the task')),
   })
 
   const deleteTask = useMutation({
     mutationFn: (id: string) => api.delete(`/api/tasks/${id}`),
     onSuccess: async () => {
-      toast.success('任务已删除')
+      toast.success('Task deleted')
       await invalidateTasks()
       qc.invalidateQueries({ queryKey: ['usage', wsId] })
     },
-    onError: (err) => toast.error(apiErrorMessage(err, '删除失败')),
+    onError: (err) => toast.error(apiErrorMessage(err, 'Could not delete the task')),
   })
 
   const startEdit = (t: Task) => {
@@ -130,7 +130,7 @@ export function Dashboard() {
     if (!t) return
     const next = editTitle.trim()
     if (!next) {
-      toast.error('请输入任务标题')
+      toast.error('Please enter a task title')
       return
     }
     if (next === t.title) return
@@ -139,19 +139,19 @@ export function Dashboard() {
 
   const onRemove = async (t: Task) => {
     if (!(await confirm({
-      title: '删除任务',
-      description: `确定删除「${t.title}」吗？该操作不可恢复。`,
-      confirmText: '删除', danger: true,
+      title: 'Delete task',
+      description: `Delete "${t.title}"? This cannot be undone.`,
+      confirmText: 'Delete', danger: true,
     }))) return
     deleteTask.mutate(t.id)
   }
 
   return (
     <div className="space-y-6">
-      <PageHeader title="概览" />
+      <PageHeader title="Overview" />
       <Card>
         <CardHeader>
-          <CardTitle>任务</CardTitle>
+          <CardTitle>Tasks</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <form onSubmit={addTask} className="space-y-1">
@@ -163,7 +163,7 @@ export function Dashboard() {
                     setTitle(e.target.value)
                     if (titleError) setTitleError(null)
                   }}
-                  placeholder="新任务标题…"
+                  placeholder="New task title…"
                   aria-invalid={titleError ? true : undefined}
                   aria-describedby={titleError ? 'new-task-title-error' : undefined}
                 />
@@ -171,9 +171,9 @@ export function Dashboard() {
                   {creating ? (
                     <>
                       <Spinner />
-                      添加中…
+                      Adding…
                     </>
-                  ) : '添加'}
+                  ) : 'Add'}
                 </Button>
               </div>
               <FieldError id="new-task-title-error">{titleError}</FieldError>
@@ -181,16 +181,16 @@ export function Dashboard() {
           </form>
 
           {!wsId ? (
-            <PageEmpty label="请先创建并选择一个工作区" />
+            <PageEmpty label="Create and select a workspace first" />
           ) : tasksQ.isPending ? (
             <PageLoading />
           ) : tasksQ.isError ? (
             <PageError
-              message={apiErrorMessage(tasksQ.error, '任务列表加载失败')}
+              message={apiErrorMessage(tasksQ.error, 'Could not load the task list')}
               onRetry={() => void tasksQ.refetch()}
             />
           ) : tasks.length === 0 ? (
-            <PageEmpty label="暂无任务" />
+            <PageEmpty label="No tasks yet" />
           ) : (
             <ul className="space-y-2">
               {tasks.map((t) => (
@@ -199,7 +199,7 @@ export function Dashboard() {
                     onClick={() => updateTask.mutate({ id: t.id, done: !t.done })}
                     disabled={updateTask.isPending}
                     aria-pressed={t.done}
-                    aria-label={t.done ? `标记 ${t.title} 未完成` : `标记 ${t.title} 已完成`}
+                    aria-label={t.done ? `Mark ${t.title} as not done` : `Mark ${t.title} as done`}
                     className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border text-xs transition-colors ${
                       t.done
                         ? 'border-primary bg-primary text-primary-foreground'
@@ -218,7 +218,7 @@ export function Dashboard() {
                         if (e.key === 'Escape') setEditingId(null)
                       }}
                       onBlur={commitEdit}
-                      aria-label="编辑任务标题"
+                      aria-label="Edit task title"
                       className="flex-1"
                     />
                   ) : (
@@ -233,7 +233,7 @@ export function Dashboard() {
                       <Button
                         size="icon"
                         variant="ghost"
-                        aria-label={`编辑 ${t.title}`}
+                        aria-label={`Edit ${t.title}`}
                         disabled={updateTask.isPending}
                         onClick={() => startEdit(t)}
                       >
@@ -242,7 +242,7 @@ export function Dashboard() {
                       <Button
                         size="icon"
                         variant="ghost"
-                        aria-label={`删除 ${t.title}`}
+                        aria-label={`Delete ${t.title}`}
                         disabled={deleteTask.isPending}
                         onClick={() => onRemove(t)}
                       >
@@ -259,21 +259,21 @@ export function Dashboard() {
 
       <Card>
         <CardHeader>
-          <CardTitle>用量</CardTitle>
+          <CardTitle>Usage</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {usageError ? (
             <PageError
-              message={apiErrorMessage(usageError, '用量加载失败')}
+              message={apiErrorMessage(usageError, 'Could not load usage')}
               onRetry={() => void refetchUsage()}
             />
           ) : usageLoading ? (
-            <PageLoading label="加载用量…" />
+            <PageLoading label="Loading usage…" />
           ) : usage && usage.items.length > 0 ? (
             <>
               <p className="text-sm text-muted-foreground">
-                套餐 <span className="font-medium text-foreground">{usage.plan_code}</span>
-                　·　计费周期 {usage.period}
+                Plan <span className="font-medium text-foreground">{usage.plan_code}</span>
+                {' · '}Billing period {usage.period}
               </p>
               <DataTable
                 columns={usageColumns}
@@ -284,19 +284,19 @@ export function Dashboard() {
               {preview && preview.items.length > 0 && preview.projected_total_cents > 0 && (
                 <Alert className="border-amber-500/40 bg-amber-50 text-amber-800">
                   <TriangleAlert aria-hidden="true" />
-                  <AlertTitle>费用预估</AlertTitle>
+                  <AlertTitle>Estimated charges</AlertTitle>
                   <AlertDescription>
-                    预计超额费用{' '}
+                    Projected overage{' '}
                     <span className="font-medium">
-                      {(preview.projected_total_cents / 100).toFixed(2)}
+                      ${(preview.projected_total_cents / 100).toFixed(2)}
                     </span>{' '}
-                    元（{preview.items.filter((it) => it.projected_overage_cents > 0).map((it) => dimLabel(it.dim)).join('、')}）
+                    ({preview.items.filter((it) => it.projected_overage_cents > 0).map((it) => dimLabel(it.dim)).join(', ')})
                   </AlertDescription>
                 </Alert>
               )}
             </>
           ) : (
-            <PageEmpty label="暂无用维度" />
+            <PageEmpty label="No usage dimensions" />
           )}
         </CardContent>
       </Card>

@@ -20,10 +20,10 @@ import type { OverlayButton, OverlayLayout } from './renderer';
 
 /** 按钮文案（无障碍 + title） */
 const LABEL: Record<OverlayButton['kind'], string> = {
-  'scale-l': '抓住往外拉放大、往里推缩小（左腿）',
-  'scale-r': '抓住往外拉放大、往里推缩小（右腿）',
-  'rot-ccw': '左旋一步（按住连转）',
-  'rot-cw': '右旋一步（按住连转）',
+  'scale-l': 'Drag outward to enlarge, inward to shrink (left leg)',
+  'scale-r': 'Drag outward to enlarge, inward to shrink (right leg)',
+  'rot-ccw': 'Rotate left one step (hold to keep rotating)',
+  'rot-cw': 'Rotate right one step (hold to keep rotating)',
 };
 
 export interface OverlayButtonsHandle {
@@ -46,7 +46,7 @@ export function createOverlayButtons(
   const root = document.createElement('div');
   root.className = 'ob-layer';
   root.style.display = 'none'; // 初始隐藏：首次 update(null/non-null) 才接管显隐
-  root.setAttribute('aria-label', '选中贴纸操作钮');
+  root.setAttribute('aria-label', 'Selected sticker controls');
   const kinds: readonly OverlayButton['kind'][] = ['scale-l', 'scale-r', 'rot-ccw', 'rot-cw'];
   const btns = new Map<OverlayButton['kind'], HTMLButtonElement>();
   for (const kind of kinds) {

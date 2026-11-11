@@ -54,7 +54,7 @@ export function Protected({ children }: { children: ReactNode }) {
       <div className="flex min-h-screen items-center justify-center p-6">
         <div className="w-full max-w-md">
           <PageError
-            message="无法连接服务器，请检查网络或稍后重试"
+            message="Cannot reach the server. Check your network or try again later"
             onRetry={() => void refresh()}
           />
         </div>
@@ -84,7 +84,7 @@ export function RequirePlatformAdmin({ children }: { children: ReactNode }) {
     return (
       <div className="min-h-svh flex flex-col items-center justify-center gap-4 p-6 text-center">
         <ShieldOff size={32} className="text-muted-foreground" aria-hidden="true" />
-        <h1 className="text-xl font-semibold">需要平台管理员权限</h1>
+        <h1 className="text-xl font-semibold">Platform admin access required</h1>
         <p className="max-w-md text-sm text-muted-foreground">
           当前账号无权访问管理控制台。如需管理平台数据，请联系平台管理员为你的账号开通权限。
         </p>
@@ -103,7 +103,7 @@ export function RequirePlatformAdmin({ children }: { children: ReactNode }) {
 const shellNav = [
   {
     path: '/app',
-    label: '概览',
+    label: 'Overview',
     icon: <LayoutDashboard size={17} aria-hidden="true" />,
   },
   // /dev/realtime（调试页）不进一级导航，仅经 URL 访问（routes 表 + PAGE_TITLES）。
@@ -115,12 +115,12 @@ const icon = (I: React.ComponentType<{ size?: number }>) => (
 
 const accountNav: SettingsNavGroup[] = [
   {
-    group: '账户',
+    group: 'Account',
     items: [
-      { path: '/account/profile', label: '个人资料', icon: icon(UserCircle) },
-      { path: '/account/security', label: '安全', icon: icon(ShieldIcon) },
-      { path: '/account/tokens', label: '访问令牌', icon: icon(KeyRound) },
-      { path: '/account/notifications', label: '通知偏好', icon: icon(Bell) },
+      { path: '/account/profile', label: 'Profile', icon: icon(UserCircle) },
+      { path: '/account/security', label: 'Security', icon: icon(ShieldIcon) },
+      { path: '/account/tokens', label: 'API Tokens', icon: icon(KeyRound) },
+      { path: '/account/notifications', label: 'Notifications', icon: icon(Bell) },
     ],
   },
 ];
@@ -131,42 +131,42 @@ const accountNav: SettingsNavGroup[] = [
 // AppShellNavGroup（AppShell 的 NavItem 承载 permKey；结构兼容 crumbOf 等用法）。
 const workspaceNav: AppShellNavGroup[] = [
   {
-    group: '工作区',
+    group: 'Workspace',
     items: [
       {
         path: '/settings/workspace/general',
-        label: '概况',
+        label: 'Overview',
         icon: icon(Building2),
         permKey: 'workspace:read',
       },
       {
         path: '/settings/workspace/members',
-        label: '成员',
+        label: 'Members',
         icon: icon(Users),
         permKey: 'members:read',
       },
       {
         // owner 专属管理页：走粗粒度 perm，不走细粒度 permKey。
         path: '/settings/workspace/roles',
-        label: '角色权限',
+        label: 'Roles & Permissions',
         icon: icon(ShieldIcon),
         perm: 'owner',
       },
       {
         path: '/settings/workspace/audit',
-        label: '审计',
+        label: 'Audit Log',
         icon: icon(ScrollText),
         permKey: 'audit:read',
       },
       {
         path: '/settings/workspace/usage',
-        label: '用量',
+        label: 'Usage',
         icon: icon(Gauge),
         permKey: 'usage:read',
       },
       {
         path: '/settings/workspace/billing',
-        label: '计费',
+        label: 'Billing',
         icon: icon(CreditCard),
         permKey: 'billing:read',
       },
@@ -178,7 +178,7 @@ const workspaceNav: AppShellNavGroup[] = [
       },
       {
         path: '/settings/workspace/schedules',
-        label: '调度',
+        label: 'Schedules',
         icon: icon(CalendarClock),
         permKey: 'schedules:manage',
       },
@@ -196,10 +196,10 @@ const settingsNav: AppShellNavGroup[] = [...accountNav, ...workspaceNav];
 // 用户面板条目（侧栏底部用户卡弹出）：仅账户四件套；工作区计费入口统一收敛到
 // 设置侧栏的「工作区」组，不再做跨作用域跳转（也避免绕过该组的权限过滤）。
 export const userPanelItems: UserMenuExtraItem[] = [
-  { label: '个人资料', to: '/account/profile', icon: icon(UserCircle) },
-  { label: '安全', to: '/account/security', icon: icon(ShieldIcon) },
-  { label: '访问令牌', to: '/account/tokens', icon: icon(KeyRound) },
-  { label: '通知偏好', to: '/account/notifications', icon: icon(Bell) },
+  { label: 'Profile', to: '/account/profile', icon: icon(UserCircle) },
+  { label: 'Security', to: '/account/security', icon: icon(ShieldIcon) },
+  { label: 'API Tokens', to: '/account/tokens', icon: icon(KeyRound) },
+  { label: 'Notifications', to: '/account/notifications', icon: icon(Bell) },
 ];
 
 function crumbOf(

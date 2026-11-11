@@ -57,11 +57,11 @@ export interface OverlayActionsHandle {
 
 /** 按钮文案（无障碍 + title；快捷键标注与 main.ts 键盘接线一一对应） */
 const LABEL: Record<OverlayActionKind, string> = {
-  delete: '删除选中物品（Delete）',
-  flip: '水平镜像翻转（F）',
-  top: '置于顶层（]）',
-  bottom: '置于底层（[）',
-  copy: '复制一份相同大小的物品',
+  delete: 'Delete item (Delete)',
+  flip: 'Flip horizontally (F)',
+  top: 'Bring to Front (])',
+  bottom: 'Send to Back ([)',
+  copy: 'Duplicate a same-size item',
 };
 
 const ICON: Record<OverlayActionKind, string> = {
@@ -145,7 +145,7 @@ export function createOverlayActions(
   const bar = document.createElement('div');
   bar.className = 'oa-bar';
   bar.setAttribute('role', 'toolbar');
-  bar.setAttribute('aria-label', '选中物品操作条');
+  bar.setAttribute('aria-label', 'Selected item actions');
   for (const kind of KINDS) {
     const b = document.createElement('button');
     b.type = 'button';

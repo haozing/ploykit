@@ -131,9 +131,9 @@ export function fetchGeneration(taskId: string): Promise<GenerationStatus> {
  * wall_decor 墙饰（flipX 镜像用于右墙）、free_standing 通用立式、rug_floor
  * 地毯（decal 正俯视贴地）。 */
 export const SHEET_LABELS: Record<string, string> = {
-  wall_left_furniture: 'A面靠立家具',
-  wall_right_furniture: 'B面靠立家具',
-  wall_decor: '墙面装饰',
-  free_standing: '通用摆件',
-  rug_floor: '地毯平铺',
+  wall_left_furniture: 'A-wall furniture',
+  wall_right_furniture: 'B-wall furniture',
+  wall_decor: 'Wall decor',
+  free_standing: 'Freestanding items',
+  rug_floor: 'Floor rugs',
 };

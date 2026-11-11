@@ -21,7 +21,7 @@ interface AdminSettingsEnvelope {
 }
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : '未知错误';
+  return e instanceof Error ? e.message : 'Unknown error';
 }
 
 // 菜单显隐卡：AdminSettingsPage children 缝的 example 接线
@@ -53,18 +53,18 @@ export function NavVisibilityCard() {
         value: value.trim(),
       }),
     onSuccess: () => {
-      toast.success('菜单显隐已保存（刷新页面后生效）');
+      toast.success('Menu visibility saved (takes effect after a page reload)');
       void qc.invalidateQueries({ queryKey: ['admin', 'settings'] });
     },
     onError: (e) => {
-      toast.error(`菜单显隐保存失败：${errMessage(e)}`, { duration: 8000 });
+      toast.error(`Failed to save menu visibility: ${errMessage(e)}`, { duration: 8000 });
     },
   });
 
   if (settingsQ.isError) {
     return (
       <PageError
-        message={`设置加载失败：${errMessage(settingsQ.error)}`}
+        message={`Failed to load settings: ${errMessage(settingsQ.error)}`}
         onRetry={() => void settingsQ.refetch()}
       />
     );
@@ -82,21 +82,21 @@ export function NavVisibilityCard() {
   return (
     <Card>
       <CardHeader>
-        <CardDescription>产品壳</CardDescription>
-        <CardTitle>侧边栏菜单显隐</CardTitle>
+        <CardDescription>Product shell</CardDescription>
+        <CardTitle>Sidebar menu visibility</CardTitle>
         <CardAction>
           <Badge variant={hiddenCount > 0 ? 'secondary' : 'outline'}>
-            {hiddenCount > 0 ? `隐藏 ${hiddenCount} 项` : '全部显示'}
+            {hiddenCount > 0 ? `${hiddenCount} hidden` : 'All visible'}
           </Badge>
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">
-          JSON 字符串数组，元素为菜单路径（如
+          A JSON string array of menu paths (e.g.
           <code className="mx-1 font-mono text-xs">['/realtime']</code>
-          ）；空 = 全部显示。刷新页面后生效。
+          ); empty = all visible. Takes effect after a page reload.
         </p>
-        <FormField label="隐藏的菜单路径" htmlFor="shell-nav-hidden">
+        <FormField label="Hidden menu paths" htmlFor="shell-nav-hidden">
           <Input
             id="shell-nav-hidden"
             className="font-mono"
@@ -113,7 +113,7 @@ export function NavVisibilityCard() {
             disabled={saveM.isPending || !hydrated}
             onClick={() => saveM.mutate()}
           >
-            {saveM.isPending ? '保存中…' : '保存菜单显隐'}
+            {saveM.isPending ? 'Saving…' : 'Save menu visibility'}
           </Button>
         </div>
       </CardContent>

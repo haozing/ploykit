@@ -34,13 +34,13 @@ import {
 const POLL_MS = 2000;
 
 const STATUS_LABELS: Record<string, string> = {
-  pending: '排队中',
-  generating: 'AI 生成中',
-  cutting: '抠图切件中',
-  done: '已完成',
-  partial: '部分完成',
-  failed: '失败',
-  canceled: '已取消',
+  pending: 'Queued',
+  generating: 'Generating',
+  cutting: 'Cutting stickers',
+  done: 'Done',
+  partial: 'Partially done',
+  failed: 'Failed',
+  canceled: 'Canceled',
 };
 
 /** 图纸固定展示序（五类图纸 ID，与 docs/09 §5.3 / Go 侧按类图纸改造一致；
@@ -160,7 +160,7 @@ export function TaskProgressCard({ taskId, onProjectDoc, onFailed }: TaskProgres
     if (!settledRef.current) void fetchGeneration(taskId).then(setStatus).catch(() => {});
   }, wsClient);
 
-  const statusLabel = status ? (STATUS_LABELS[status.status] ?? status.status) : '连接中';
+  const statusLabel = status ? (STATUS_LABELS[status.status] ?? status.status) : 'Connecting';
   const settled = status !== null && isTerminalStatus(status.status);
   // 行清单 = 固定五类图纸序 + 运行时 progress 里的未知图纸 ID（追加尾部、原文展示）。
   const progress = status?.progress ?? {};
@@ -176,7 +176,7 @@ export function TaskProgressCard({ taskId, onProjectDoc, onFailed }: TaskProgres
         <span className="task-card-title">
           {settled ? statusLabel : `${statusLabel} · ${taskId.slice(0, 8)}…`}
         </span>
-        <span className="task-card-hint">{describeEvent(lastEvent) ?? '按类 5 张图纸 × 6 件，共 30 件贴纸'}</span>
+        <span className="task-card-hint">{describeEvent(lastEvent) ?? '5 sheets × 6 items each, 30 stickers in total'}</span>
       </div>
       <ul className="task-card-sheets">
         {sheets.map(({ id, p }) => (
@@ -190,17 +190,17 @@ export function TaskProgressCard({ taskId, onProjectDoc, onFailed }: TaskProgres
               />
             </span>
             <span className="task-sheet-count">
-              {p ? `${p.sheetsDone}/${p.sheetsTotal} 张${p.ok > 0 ? ` · ${p.ok} 件` : ''}` : '等待中'}
+              {p ? `${p.sheetsDone}/${p.sheetsTotal} sheets${p.ok > 0 ? ` · ${p.ok} items` : ''}` : 'Waiting'}
             </span>
           </li>
         ))}
       </ul>
       {gone && (
         <p className="task-card-err" role="alert">
-          任务不存在或已被清理（连续 404），已停止进度轮询。请返回模板页重新发起任务。
+          Task not found or already cleaned up (repeated 404s). Progress polling has stopped. Please go back to the template page and start a new task.
         </p>
       )}
-      {!gone && pollError && <p className="task-card-err">对账失败，正在重试：{pollError}</p>}
+      {!gone && pollError && <p className="task-card-err">Status check failed, retrying: {pollError}</p>}
     </div>
   );
 }
@@ -217,23 +217,23 @@ function describeEvent(ev: StickerTaskEvent | null): string | null {
   // 判别字段是 `event`（Go events.go recordEvent；见 task-api.ts 头部契约锚点）。
   switch (ev.event) {
     case 'style_shell_ready':
-      return '风格背景就绪';
+      return 'Style background ready';
     case 'sheet_planned':
-      return '物品清单已规划';
+      return 'Item list planned';
     case 'stickers_named':
-      return 'AI 命名完成';
+      return 'AI naming done';
     case 'face_started':
-      return `${sheet}开始生成${ev.attempt > 1 ? `（第 ${ev.attempt} 次尝试）` : ''}`;
+      return `${sheet} generation started${ev.attempt > 1 ? ` (attempt ${ev.attempt})` : ''}`;
     case 'sticker_done':
-      return `${sheet}贴纸 #${ev.index} 完成（${ev.w}×${ev.h}px）`;
+      return `${sheet} sticker #${ev.index} done (${ev.w}×${ev.h}px)`;
     case 'face_done':
       return ev.missing.length > 0
-        ? `${sheet}完成，缺 ${ev.missing.length} 件将自动补采`
-        : `${sheet}全部完成`;
+        ? `${sheet} finished, ${ev.missing.length} missing items will be filled automatically`
+        : `${sheet} finished (all items)`;
     case 'task_done':
-      return ev.status === 'done' ? '全部完成，正在填充侧边栏…' : '部分完成，正在填充可用贴纸…';
+      return ev.status === 'done' ? 'All done, filling the sidebar…' : 'Partially done, filling available stickers…';
     case 'task_failed':
-      return `任务失败：${ev.reason}`;
+      return `Task failed: ${ev.reason}`;
     default:
       return null;
   }

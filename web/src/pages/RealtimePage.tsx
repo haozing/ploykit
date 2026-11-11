@@ -9,11 +9,11 @@ import { wsClient } from '../ws'
 const MAX_LOG = 50
 
 const STATUS_META: Record<WsStatus, { label: string; tone: keyof typeof STATUS_TONE_CLASS }> = {
-  idle: { label: '未连接', tone: 'neutral' },
-  connecting: { label: '连接中', tone: 'warning' },
-  open: { label: '已连接', tone: 'positive' },
-  reconnecting: { label: '重连中', tone: 'warning' },
-  stopped: { label: '已断开', tone: 'critical' },
+  idle: { label: 'Disconnected', tone: 'neutral' },
+  connecting: { label: 'Connecting', tone: 'warning' },
+  open: { label: 'Connected', tone: 'positive' },
+  reconnecting: { label: 'Reconnecting', tone: 'warning' },
+  stopped: { label: 'Stopped', tone: 'critical' },
 }
 
 export function RealtimePage() {
@@ -51,11 +51,11 @@ export function RealtimePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="实时连接（调试）"
-        description="查看与服务器的实时连接状态，以及工作区内推送的原始事件（帧）。用于验证 wsx 接线与排查推送问题。"
+        title="Realtime connection (debug)"
+        description="Inspect the live connection to the server and the raw events (frames) pushed within the workspace. Use it to verify the wsx wiring and troubleshoot push issues."
         actions={
           <Button size="sm" variant="outline" onClick={() => wsClient.reconnect()}>
-            重新连接
+            Reconnect
           </Button>
         }
       />
@@ -63,16 +63,16 @@ export function RealtimePage() {
       <div className="flex flex-wrap items-center gap-3 p-4 bg-card rounded-lg border">
         <StatusBadge label={meta.label} tone={meta.tone} />
         <span className="text-sm text-muted-foreground">
-          订阅 scope：<code className="font-mono text-xs bg-muted px-1.5 py-0.5 rounded">
-            workspace:{wsId ?? '（未选择工作区）'}
+          Subscribed scope: <code className="font-mono text-xs bg-muted px-1.5 py-0.5 rounded">
+            workspace:{wsId ?? '(no workspace selected)'}
           </code>
         </span>
       </div>
 
       <section className="space-y-3">
-        <h3 className="text-base font-semibold text-foreground">事件流</h3>
+        <h3 className="text-base font-semibold text-foreground">Event stream</h3>
         {logs.length === 0 ? (
-          <PageEmpty label="暂无事件" hint="工作区内产生新任务时，这里会实时出现" />
+          <PageEmpty label="No events yet" hint="New events appear here in real time once tasks are created in the workspace" />
         ) : (
           <ul className="divide-y divide-border bg-card rounded-lg border">
             {logs.map((frame, i) => (

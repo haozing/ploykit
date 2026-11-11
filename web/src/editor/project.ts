@@ -100,13 +100,13 @@ function isRecord(x: unknown): x is Record<string, unknown> {
 /** 统一报错出口：message 必含字段路径（如 'assets[2].id'）与原因——与引擎
  *  loadScene 同款可诊断性，调用方（boot/panel.notify）可直接展示定位。 */
 function fail(path: string, reason: string): never {
-  throw new Error(`project.json 校验失败——字段 '${path}'：${reason}`);
+  throw new Error(`project.json validation failed — field '${path}': ${reason}`);
 }
 
 /** 必填非空字符串（background.src / assets[].id） */
 function requireNonEmptyString(rec: Record<string, unknown>, key: string, path: string): string {
   const v = rec[key];
-  if (typeof v !== 'string' || v.length === 0) fail(path, '应为非空 string');
+  if (typeof v !== 'string' || v.length === 0) fail(path, 'expected a non-empty string');
   return v;
 }
 
@@ -115,7 +115,7 @@ function requireNonEmptyString(rec: Record<string, unknown>, key: string, path: 
 function requireFinite(rec: Record<string, unknown>, key: string, path: string): number {
   const v = rec[key];
   if (typeof v !== 'number' || !Number.isFinite(v)) {
-    fail(path, '应为有限数（拒绝 NaN/Infinity）');
+    fail(path, 'expected a finite number (NaN/Infinity rejected)');
   }
   return v;
 }
@@ -172,7 +172,7 @@ function deriveCanvasPlan(bg: ProjectBackground): CanvasPlan {
     crop.every((v) => typeof v === 'number' && Number.isFinite(v))
   ) {
     const [, , cw, ch] = crop as readonly [number, number, number, number];
-    if (!(cw > 0) || !(ch > 0)) fail('background.crop', '宽高应为正数');
+    if (!(cw > 0) || !(ch > 0)) fail('background.crop', 'width/height must be positive numbers');
     const sOld = bg.h / ch;
     const dx = bg.x + (bg.w - cw * sOld) / 2;
     return {
@@ -183,7 +183,7 @@ function deriveCanvasPlan(bg: ProjectBackground): CanvasPlan {
       k: CANVAS_TARGET_W / cw / sOld,
     };
   }
-  if (!(bg.w > 0)) fail('background.w', '应为正数（无 crop 时背景宽即画布基准）');
+  if (!(bg.w > 0)) fail('background.w', 'expected a positive number (without crop, the background width is the canvas baseline)');
   return {
     w: CANVAS_TARGET_W,
     h: Math.round((bg.h * CANVAS_TARGET_W) / bg.w),
@@ -333,11 +333,11 @@ function deriveTag(id: string, used: Set<string>): string {
  * ——契约不许）。
  */
 export function normalizeProject(doc: unknown): ResolvedProject {
-  if (!isRecord(doc)) fail('doc', '应为 JSON 对象');
+  if (!isRecord(doc)) fail('doc', 'expected a JSON object');
 
   /* --- background：必需（校验式与 main.ts loadShellParam 对 ShellDoc.background 同款） --- */
   const bgRaw = doc['background'];
-  if (!isRecord(bgRaw)) fail('background', '缺失（需 { src, x, y, w, h } 对象）');
+  if (!isRecord(bgRaw)) fail('background', 'missing (requires a { src, x, y, w, h } object)');
   const background: ProjectBackground = {
     // 2026-11-11 WebP 化：内置模板 .png src 迁移（见 migrateTemplateSrc 头注）
     src: migrateTemplateSrc(requireNonEmptyString(bgRaw, 'src', 'background.src')),
@@ -356,7 +356,7 @@ export function normalizeProject(doc: unknown): ResolvedProject {
   }
 
   /* --- scene：只查存在性（深层校验交给引擎 loadScene——见模块头职责边界） --- */
-  if (doc['scene'] === undefined) fail('scene', '缺失（引擎 Scene JSON，由 loadScene 深校验）');
+  if (doc['scene'] === undefined) fail('scene', 'missing (engine Scene JSON, deeply validated by loadScene)');
 
   /* --- 每文档画布（【2026-11-10 画布重标定】）---
    * 文档带 scene.scene.canvas = 已重标定，采纳其尺寸；缺失 = legacy 1280×720
@@ -374,7 +374,7 @@ export function normalizeProject(doc: unknown): ResolvedProject {
       typeof cx !== 'number' || !Number.isFinite(cx) || cx <= 0 ||
       typeof cy !== 'number' || !Number.isFinite(cy) || cy <= 0
     ) {
-      fail('scene.scene.canvas', '应为 { x, y } 有限正数对象（画布尺寸真源）');
+      fail('scene.scene.canvas', 'expected a { x, y } object of finite positive numbers (source of truth for the canvas size)');
     }
     canvas = { x: cx, y: cy };
   } else {
@@ -387,7 +387,7 @@ export function normalizeProject(doc: unknown): ResolvedProject {
   /* --- assets：可省略（= 空货架，旧 shells/*.json 即此形状）；给出时逐条校验 --- */
   const assetsRaw = doc['assets'];
   if (assetsRaw !== undefined && !Array.isArray(assetsRaw)) {
-    fail('assets', '可省略，给出时应为数组');
+    fail('assets', 'optional; must be an array when present');
   }
   const defs: readonly unknown[] = assetsRaw === undefined ? [] : assetsRaw;
   // assetsBase 非字符串按未填处理（宽容归一，理由见 optFinite）
@@ -397,13 +397,13 @@ export function normalizeProject(doc: unknown): ResolvedProject {
   const usedTags = new Set<string>();
   const assets = defs.map((def, i): ResolvedAsset => {
     const path = `assets[${i}]`;
-    if (!isRecord(def)) fail(path, '条目应为对象（{ id, ... }）');
+    if (!isRecord(def)) fail(path, 'entry must be an object ({ id, ... })');
     const id = requireNonEmptyString(def, 'id', `${path}.id`);
-    if (seenIds.has(id)) fail(`${path}.id`, `重复：'${id}'`);
+    if (seenIds.has(id)) fail(`${path}.id`, `duplicate: '${id}'`);
     seenIds.add(id);
     // 契约明令不许填 aspectPx（宽高比加载后由 trimSprite 实测）——显式给出即
     // 作者误解契约，大声失败好过静默丢弃后变形
-    if ('aspectPx' in def) fail(`${path}.aspectPx`, '契约不许填（宽高比加载后由 trimSprite 实测）');
+    if ('aspectPx' in def) fail(`${path}.aspectPx`, 'not allowed by the contract (aspect ratio is measured by trimSprite after loading)');
 
     const wpx = optFinite(def, 'wpx');
     const anchorX = optFinite(def, 'anchorX');
@@ -412,7 +412,7 @@ export function normalizeProject(doc: unknown): ResolvedProject {
     // decal 时 w/h 必填（缺了 spawn 即退化，宁拒载不放坏数据进管线）
     const renderModeRaw = def['renderMode'] ?? 'billboard';
     if (renderModeRaw !== 'billboard' && renderModeRaw !== 'decal') {
-      fail(`${path}.renderMode`, `应为 'billboard' | 'decal'，收到 ${JSON.stringify(renderModeRaw)}`);
+      fail(`${path}.renderMode`, `expected 'billboard' | 'decal', got ${JSON.stringify(renderModeRaw)}`);
     }
     const isDecal = renderModeRaw === 'decal';
     let decalW: number | undefined;
@@ -424,7 +424,7 @@ export function normalizeProject(doc: unknown): ResolvedProject {
     // mountType：decal 的面白名单（'wall'|'floor'|'any'）；billboard 不产
     const mountTypeRaw = def['mountType'];
     if (mountTypeRaw !== undefined && mountTypeRaw !== 'wall' && mountTypeRaw !== 'floor' && mountTypeRaw !== 'any') {
-      fail(`${path}.mountType`, `应为 'wall' | 'floor' | 'any'，收到 ${JSON.stringify(mountTypeRaw)}`);
+      fail(`${path}.mountType`, `expected 'wall' | 'floor' | 'any', got ${JSON.stringify(mountTypeRaw)}`);
     }
     const asset: ResolvedAsset = {
       assetId: id,
@@ -465,7 +465,7 @@ export async function loadProjectDoc(url: string): Promise<{ raw: unknown; resol
   // 高频读取的锚点文件，每次都带条件请求校验，代价可忽略）。
   const res = await fetch(url, { cache: 'no-cache' });
   if (!res.ok) {
-    throw new Error(`项目文档加载失败：HTTP ${res.status}（${url}）`);
+    throw new Error(`Failed to load project document: HTTP ${res.status} (${url})`);
   }
   const raw: unknown = await res.json();
   return { raw, resolved: normalizeProject(raw) };

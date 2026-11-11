@@ -117,7 +117,7 @@ export function createPanel(cb: PanelCallbacks, opts: PanelOptions): PanelHandle
   //（CSS 零新增）；元素面板自管，不碰 React 骨架。
   const dragHint = document.createElement('div');
   dragHint.className = 'place-hint';
-  dragHint.textContent = '按住贴纸向上拖进画布';
+  dragHint.textContent = 'Touch a sticker and drag it up onto the canvas';
   document.getElementById('panel')?.prepend(dragHint);
   let dragHintTimer = 0;
   const flashDragHint = (): void => {

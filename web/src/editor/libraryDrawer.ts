@@ -121,7 +121,7 @@ const MSG_HOLD_MS = 3000;
 const MSG_FADE_MS = 400;
 
 /** 空列表文案（规格原文）：引导"先贴第一件贴纸"，不教育存储概念 */
-const EMPTY_TEXT = '还没有保存的场景——在画布上放第一件贴纸后会自动出现在这里';
+const EMPTY_TEXT = 'No saved scenes yet — place your first sticker on the canvas and it will appear here automatically';
 
 /* ==================== 小工具 ==================== */
 
@@ -158,16 +158,16 @@ function startOfDayMs(d: Date): number {
  */
 function formatRelativeTime(ts: number, now: number): string {
   const diff = now - ts;
-  if (!(diff >= 0)) return '刚刚'; // 时钟偏移出现"未来时间戳"：按刚刚，绝不显示负数
-  if (diff < MINUTE_MS) return '刚刚';
-  if (diff < HOUR_MS) return `${Math.floor(diff / MINUTE_MS)} 分钟前`;
-  if (diff < DAY_MS) return `${Math.floor(diff / HOUR_MS)} 小时前`;
+  if (!(diff >= 0)) return 'Just now'; // 时钟偏移出现"未来时间戳"：按刚刚，绝不显示负数
+  if (diff < MINUTE_MS) return 'Just now';
+  if (diff < HOUR_MS) return `${Math.floor(diff / MINUTE_MS)} min ago`;
+  if (diff < DAY_MS) return `${Math.floor(diff / HOUR_MS)} h ago`;
   const d = new Date(ts);
   const n = new Date(now);
   const dayDiff = Math.round((startOfDayMs(n) - startOfDayMs(d)) / DAY_MS);
-  if (dayDiff === 1) return '昨天';
-  if (d.getFullYear() === n.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日`;
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+  if (dayDiff === 1) return 'Yesterday';
+  if (d.getFullYear() === n.getFullYear()) return `${d.getMonth() + 1}/${d.getDate()}`;
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
 
 /* ==================== 组件 ==================== */
@@ -212,24 +212,24 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
   const panel = el('aside', 'ls-lib-panel');
   panel.id = 'library-drawer-panel'; // E2E 钩子
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', '我的场景');
+  panel.setAttribute('aria-label', 'My Scenes');
   panel.setAttribute('data-open', 'false');
 
   const head = el('header', 'ls-lib-head');
-  const headTitle = el('h2', 'ls-lib-head-title', '🗂 我的场景');
+  const headTitle = el('h2', 'ls-lib-head-title', '🗂 My Scenes');
   // 波 2「⬆ 导入」：btn 只当代触发器，真文件选择器是同行的隐藏 input——
   // 分离是因为 button 里塞 input 会有点击冒泡死循环（点 input 又触发 btn）
   // ☁ 云端保存（2026-11-08 云保存接线）：仅宿主注入 cloudSaveDoc 能力时渲染
   // （未注入 = 无此按钮，走查/E2E 旧快照零变化）；视觉复用导入钮的类。
-  const btnCloud = el('button', 'ls-lib-import ls-lib-cloud', '☁ 云端保存');
+  const btnCloud = el('button', 'ls-lib-import ls-lib-cloud', '☁ Save to Cloud');
   btnCloud.type = 'button';
-  btnCloud.title = '保存当前场景到云端（登录后可用）';
-  btnCloud.setAttribute('aria-label', '云端保存当前场景');
+  btnCloud.title = 'Save the current scene to the cloud (requires sign-in)';
+  btnCloud.setAttribute('aria-label', 'Save the current scene to the cloud');
   btnCloud.addEventListener('click', () => void runCloudSave());
-  const btnImport = el('button', 'ls-lib-import', '⬆ 导入');
+  const btnImport = el('button', 'ls-lib-import', '⬆ Import');
   btnImport.type = 'button';
-  btnImport.title = '导入场景 JSON';
-  btnImport.setAttribute('aria-label', '导入场景 JSON');
+  btnImport.title = 'Import scene JSON';
+  btnImport.setAttribute('aria-label', 'Import scene JSON');
   const importInput = document.createElement('input');
   importInput.type = 'file';
   importInput.accept = '.json,application/json'; // 规格双 accept：扩展名 + MIME
@@ -237,8 +237,8 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
   importInput.hidden = true; // 纯程序触发（btnImport.click() 代点），无需可见
   const closeBtn = el('button', 'ls-lib-close', '×');
   closeBtn.type = 'button';
-  closeBtn.title = '关闭';
-  closeBtn.setAttribute('aria-label', '关闭场景库');
+  closeBtn.title = 'Close';
+  closeBtn.setAttribute('aria-label', 'Close My Scenes');
   head.append(headTitle, ...(cb.cloudSaveDoc !== undefined ? [btnCloud] : []), btnImport, importInput, closeBtn);
 
   const listBody = el('div', 'ls-lib-body');
@@ -293,9 +293,9 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
     btnCloud.disabled = true;
     try {
       await cb.cloudSaveDoc();
-      showMsg('已保存到云端');
+      showMsg('Saved to cloud');
     } catch (e) {
-      reportFail('云端保存失败', e);
+      reportFail('Cloud save failed', e);
     } finally {
       cloudSaving = false;
       btnCloud.disabled = false;
@@ -310,12 +310,12 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
     renderResetFoot(currentId); // 脚注重置钮与列表同拍刷新（判定吃同一份快照）
     listBody.replaceChildren();
     if (loading) {
-      listBody.append(el('div', 'ls-lib-hint ls-lib-loading', '⏳ 加载中…'));
+      listBody.append(el('div', 'ls-lib-hint ls-lib-loading', '⏳ Loading…'));
       return;
     }
     if (docs.length === 0 && loadError) {
       // 拉取失败 ≠ 空库：文案明示"失败了会自动重试"，绝不把故障渲染成"没存过"
-      listBody.append(el('div', 'ls-lib-hint ls-lib-load-error', '⚠️ 列表加载失败——重开抽屉会自动重试'));
+      listBody.append(el('div', 'ls-lib-hint ls-lib-load-error', '⚠️ Failed to load the list — reopening the drawer will retry automatically'));
       return;
     }
     if (docs.length === 0) {
@@ -348,7 +348,7 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
     } catch (err) {
       if (token !== fetchToken) return;
       loadError = true;
-      reportFail('场景列表加载失败', err);
+      reportFail('Failed to load scene list', err);
     } finally {
       if (token === fetchToken) loading = false;
     }
@@ -377,18 +377,18 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
       return;
     }
     foot.replaceChildren();
-    const btnReset = el('button', 'ls-lib-btn ls-lib-reset', '↺ 重置为模板');
+    const btnReset = el('button', 'ls-lib-btn ls-lib-reset', '↺ Reset to Template');
     btnReset.type = 'button';
-    btnReset.title = '重新拉取站方模板并覆盖当前场景';
-    btnReset.setAttribute('aria-label', '重置为模板');
+    btnReset.title = 'Re-fetch the site template and overwrite the current scene';
+    btnReset.setAttribute('aria-label', 'Reset to Template');
     btnReset.addEventListener('click', () => {
       // window.confirm：覆盖不可撤销，原生弹窗零依赖；用户反悔取消不算错误，
       // 静默返回（删除钮同款裁决——取消是决策不是失败）
-      if (!window.confirm(`用站方最新模板重置「${rec.title}」？当前内容将被覆盖且无法撤销。`)) return;
+      if (!window.confirm(`Reset "${rec.title}" to the latest site template? The current content will be overwritten and cannot be undone.`)) return;
       // 在途锁照用 runCardOp（声明提升，见卡片节）：锁 foot 内全部钮（就这
       // 一枚）防连点，失败走统一消息行；成功 reload 让模板新 title/doc 落列表
       //（main 侧 applyProject 后也会 refresh——双保险，reload 令牌幂等）
-      void runCardOp(foot, '重置失败', () => cb.resetToTemplate(), () => void reload());
+      void runCardOp(foot, 'Reset failed', () => cb.resetToTemplate(), () => void reload());
     });
     foot.append(btnReset);
     foot.hidden = false;
@@ -433,7 +433,7 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
     input.type = 'text';
     input.className = 'ls-lib-rename';
     input.value = rec.title;
-    input.setAttribute('aria-label', '重命名场景');
+    input.setAttribute('aria-label', 'Rename scene');
     titleSpan.hidden = true;
     titleRow.insertBefore(input, titleSpan); // 原位替换：布局不跳
     input.focus();
@@ -451,7 +451,7 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
       if (next === '') return; // 空串放弃（规格：空名不是合法标题）
       if (next === rec.title) return; // 原样：不发回调
       // 成功后 reload 而非本地改 title：存储是唯一真源，重拉防本地快照漂移
-      void runCardOp(card, '重命名失败', () => cb.renameDoc(rec.id, next), () => void reload());
+      void runCardOp(card, 'Rename failed', () => cb.renameDoc(rec.id, next), () => void reload());
     };
     input.addEventListener('keydown', (ev) => {
       ev.stopPropagation(); // 见函数头注释
@@ -495,7 +495,7 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
       titleRow.append(el('span', 'ls-lib-origin', rec.origin.label)); // 来源小徽标（如「demo」）
     }
     if (isCurrent) {
-      titleRow.append(el('span', 'ls-lib-current-tag', '当前')); // 当前编辑中：一眼定位
+      titleRow.append(el('span', 'ls-lib-current-tag', 'Current')); // 当前编辑中：一眼定位
     }
     main.append(
       titleRow,
@@ -507,41 +507,41 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
     // 改图标钮但类名原样保留（E2E 钩子不破）；图标钮一律 title + aria-label
     // 双标注（鼠标 hover 提示与读屏各吃一份）。只发意图回调，成败由 main 决定。
     const ops = el('div', 'ls-lib-ops');
-    const btnOpen = el('button', 'ls-lib-btn ls-lib-btn-open', '打开');
+    const btnOpen = el('button', 'ls-lib-btn ls-lib-btn-open', 'Open');
     const btnCopy = el('button', 'ls-lib-btn ls-lib-icon-btn ls-lib-btn-copy', '⧉');
     const btnExport = el('button', 'ls-lib-btn ls-lib-icon-btn ls-lib-btn-export', '⬇');
     const btnRename = el('button', 'ls-lib-btn ls-lib-icon-btn ls-lib-btn-rename', '✎');
     const btnDel = el('button', 'ls-lib-btn ls-lib-icon-btn ls-lib-btn-del', '🗑');
     for (const b of [btnOpen, btnCopy, btnExport, btnRename, btnDel]) b.type = 'button';
-    btnCopy.title = '创建副本';
-    btnExport.title = '导出 JSON';
-    btnRename.title = '重命名';
-    btnDel.title = '删除';
-    btnCopy.setAttribute('aria-label', '创建副本');
-    btnExport.setAttribute('aria-label', '导出 JSON');
-    btnRename.setAttribute('aria-label', '重命名');
-    btnDel.setAttribute('aria-label', '删除');
+    btnCopy.title = 'Duplicate';
+    btnExport.title = 'Export JSON';
+    btnRename.title = 'Rename';
+    btnDel.title = 'Delete';
+    btnCopy.setAttribute('aria-label', 'Duplicate');
+    btnExport.setAttribute('aria-label', 'Export JSON');
+    btnRename.setAttribute('aria-label', 'Rename');
+    btnDel.setAttribute('aria-label', 'Delete');
     ops.append(btnOpen, btnCopy, btnExport, btnRename, btnDel);
 
     btnOpen.addEventListener('click', () => {
       // 打开成功后只关自己：场景替换由 main 裁决（flush→load→apply），
       // 抽屉不越权碰引擎状态（文件头职责边界）
-      void runCardOp(card, '打开失败', () => cb.openDoc(rec.id), () => setOpen(false));
+      void runCardOp(card, 'Open failed', () => cb.openDoc(rec.id), () => setOpen(false));
     });
     btnCopy.addEventListener('click', () => {
       // 复制 = 库里多一条记录：成功即 reload 让副本立即可见（main 侧也会
       // refresh，双保险幂等）；抽屉不关（复制本就是列表语境里的操作）
-      void runCardOp(card, '复制失败', () => cb.copyDoc(rec.id), () => void reload());
+      void runCardOp(card, 'Duplicate failed', () => cb.copyDoc(rec.id), () => void reload());
     });
     btnExport.addEventListener('click', () => {
       // 导出 = 触发下载，列表零变化：不 reload（免无谓的列表闪一下）；
       // 用户可见反馈就是浏览器下载条 + main 侧如有 notify
-      void runCardOp(card, '导出失败', () => cb.exportDoc(rec.id));
+      void runCardOp(card, 'Export failed', () => cb.exportDoc(rec.id));
     });
     btnDel.addEventListener('click', () => {
       // window.confirm：删除不可恢复，原生弹窗零依赖；用户反悔取消不算错误，静默返回
-      if (!window.confirm(`删除「${rec.title}」？不可恢复`)) return;
-      void runCardOp(card, '删除失败', () => cb.deleteDoc(rec.id), () => void reload());
+      if (!window.confirm(`Delete "${rec.title}"? This cannot be undone.`)) return;
+      void runCardOp(card, 'Delete failed', () => cb.deleteDoc(rec.id), () => void reload());
     });
     btnRename.addEventListener('click', () => beginRename(rec, card, titleRow, titleSpan));
 
@@ -614,7 +614,7 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
       await cb.importDoc(file);
       void reload();
     } catch (err) {
-      reportFail('导入失败', err);
+      reportFail('Import failed', err);
     } finally {
       importing = false;
       btnImport.disabled = false;
@@ -624,7 +624,7 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
   // 初始药丸按"未入库草稿"显示：空药丸在状态栏是视觉 bug，先给默认值，
   // main 启动恢复文档后 setDocTitle 纠正（null 态同样落回这句）
   if (docLabel !== null) {
-    docLabel.textContent = '未命名场景';
+    docLabel.textContent = 'Untitled scene';
     docLabel.classList.add('is-draft');
   }
 
@@ -643,7 +643,7 @@ export function createLibraryDrawer(cb: LibraryDrawerCallbacks): LibraryDrawerHa
     setDocTitle(title) {
       // 元素缺失防御跳过（规格）；null = 未入库草稿 → 「未命名场景」
       if (docLabel === null) return;
-      docLabel.textContent = title ?? '未命名场景';
+      docLabel.textContent = title ?? 'Untitled scene';
       docLabel.classList.toggle('is-draft', title === null);
     },
   };

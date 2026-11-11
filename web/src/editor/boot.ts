@@ -84,7 +84,7 @@ async function bootTemplate(
       'max-width:560px;margin:48px auto;padding:20px 24px;background:#FFFFFF;' +
       'border:2px solid #E8E8E8;border-radius:16px;color:#333333;' +
       'font:700 14px/1.7 "Baloo 2","Nunito","PingFang SC","Microsoft YaHei",sans-serif;';
-    box.textContent = `项目加载失败：${msg}（${projectUrl}）。请检查链接参数对应的文档是否存在，或项目 JSON 是否有效。`;
+    box.textContent = `Failed to load template: ${msg} (${projectUrl}). Please check that the document behind this link exists, or that the project JSON is valid.`;
     host.appendChild(box);
     return null;
   }

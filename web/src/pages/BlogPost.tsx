@@ -26,7 +26,7 @@ export function BlogPost({ post }: { post: BlogPostData }) {
     description: post.excerpt,
     canonical: `/blog/${post.slug}`,
     ogSiteName: 'MyProduct',
-    ogLocale: 'zh_CN',
+    ogLocale: 'en_US',
     ogType: 'article',
   })
 
@@ -45,10 +45,10 @@ export function BlogPost({ post }: { post: BlogPostData }) {
     try {
       await apiFetch('/api/tasks', {
         method: 'POST',
-        body: { title: `阅读文章：${post.title}` },
+        body: { title: `Read article: ${post.title}` },
       })
       setSaved(true)
-      void island().then((m) => m.toast.success('已收藏到任务列表'))
+      void island().then((m) => m.toast.success('Saved to your task list'))
     } catch (err: unknown) {
       if (isApiError(err, 'E_UNAUTHENTICATED')) {
         // SignInModal 成功后整页硬跳转 location.state.from（loginRedirectTarget
@@ -62,7 +62,7 @@ export function BlogPost({ post }: { post: BlogPostData }) {
         setSignInOpen(true)
         return
       }
-      const msg = apiErrorMessage(err, '收藏失败，请稍后重试')
+      const msg = apiErrorMessage(err, 'Could not save it. Please try again later')
       void island().then((m) => m.toast.error(msg))
     } finally {
       setSaving(false)
@@ -73,14 +73,14 @@ export function BlogPost({ post }: { post: BlogPostData }) {
     <main className="min-h-screen bg-white">
       <article className="max-w-3xl mx-auto px-4 py-16">
         <p className="text-sm text-gray-400 mb-2">
-          <Link to="/" className="hover:text-gray-600">← 返回首页</Link>
+          <Link to="/" className="hover:text-gray-600">← Back to home</Link>
         </p>
         <h1 className="text-4xl font-bold text-gray-900 tracking-tight">{post.title}</h1>
         <p className="mt-4 text-lg text-gray-500">{post.excerpt}</p>
         <div className="mt-8 text-base leading-7 text-gray-700 whitespace-pre-line">{post.content}</div>
         <div className="mt-10 pt-6 border-t border-border">
           <Button onClick={() => void collect()} disabled={saving || saved}>
-            {saved ? '已收藏' : saving ? '收藏中…' : '收藏到任务列表'}
+            {saved ? 'Saved' : saving ? 'Saving…' : 'Save to task list'}
           </Button>
         </div>
       </article>

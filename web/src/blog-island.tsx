@@ -30,8 +30,8 @@ export function SignInDialog({
       // UpsertUserByEmail 不写该列），纯密码形态会把这类访客挡在门外。
       // 默认的 email-first 覆盖三种用户：注册用户（有密码）、OAuth 用户
       // （只能用验证码）、以及记不清密码的（下方可切验证码）。
-      title="登录后继续"
-      description="登录以收藏文章到你的任务列表"
+      title="Sign in to continue"
+      description="Sign in to save articles to your task list"
     />
   );
 }
