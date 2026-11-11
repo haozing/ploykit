@@ -446,18 +446,18 @@ export function createEditor(
     onFlip: () => onFlip(),
     onTop: () => onSetZBias(false),
     onBottom: () => onSetZBias(true),
-    onToggleSnap: () => onToggleSnap(),
+    // 【2026-11-13】工具条磁铁开关换复制钮（用户裁决：开关没人用）
+    onCopy: () => duplicateSelected(),
   });
 
   /* ==================== 壳状态（工厂局部单例，§5.7 状态机） ==================== */
 
-  /* 【2026-11-09 P1 三件套】磁铁吸附开关：壳侧偏好，非 undo 命令。喂给本文件
-   * 全部 runPipeline 调用点的 options.snapEnabled（原各调用点硬编码 true，本次
-   * 统一换变量——initStore 首帧/undo redo 恢复帧/applyProject 重建管线一并带上
-   * 当前值）；吸附解算仍在引擎 solveSnap（铁律 2），壳只传开关。切换入口：
-   * 浮动工具条 🧲 钮（onToggleSnap），下一次拖拽帧自然生效。
+  /* 【2026-11-09 P1 三件套 → 2026-11-13 用户裁决】磁铁吸附：解算保持在引擎
+   * solveSnap（铁律 2），壳经 runPipeline options.snapEnabled 喂开关。原浮动
+   * 工具条的 🧲 开关钮已退役（实际没人切换，位置换成复制钮）——吸附恒开
+   * （true），变量保留是为各调用点统一引用（未来若再给开关入口，改这里即可）。
    * 【时序】必须先于下方 initStore()（首帧 runPipeline 读本变量，声明在后会 TDZ）。 */
-  let snapEnabled = true;
+  const snapEnabled = true;
 
   const store: ShellStore = initStore();
   // 调试口（2026-11-05）：控制台 __lsScene() 读场景真源（排障/验证用，零副作用）
@@ -2660,14 +2660,52 @@ export function createEditor(
     panel.notify(flippingTo ? '已水平镜像翻转' : '已取消镜像翻转');
   }
 
-  /** 🧲 吸附开关（【2026-11-09 P1 三件套】，浮动工具条 toggle 钮入口）：
-   *  翻转壳侧变量 + 工具条视觉同步（aria-pressed/on-off 态）。UI 偏好不进
-   *  undo 栈（不改场景）；吸附解算仍在引擎 solveSnap（铁律 2），开关喂给
-   *  runPipeline options——下一次拖拽帧自然生效，已提交场景不受影响。 */
-  function onToggleSnap(): void {
-    snapEnabled = !snapEnabled;
-    overlayActions.setSnap(snapEnabled);
-    panel.notify(snapEnabled ? '磁铁吸附：开' : '磁铁吸附：关');
+  /** ⧉ 复制选中物品（2026-11-13 用户裁决：工具条磁铁开关换复制钮）：
+   *  **同尺寸**克隆原件（wPx/aspectPx/rotation/flip/anchor 全保——用户点名
+   *  "复制相同大小的物品"），落点错开一截可分辨；新件接管选中——连按即连续
+   *  阶梯铺开（每份相对上一份再错位）。billboard：设计域 (+28,+28) 钳画布内；
+   *  decal：UV 域错位经 clampToFace（放不进=拒绝式回弹）。与 addItemAt 同款
+   *  提交模式：先选后提交 → pushHistory 一条命令（Ctrl+Z 可撤）→ 保活钩子。 */
+  function duplicateSelected(): void {
+    const id = handleTargetId();
+    if (id === null) return; // 工具条只在单选浮现；防御（无目标即无操作）
+    const item = store.scene.items.find((it) => it.id === id);
+    if (item === undefined) return;
+    const before = store.scene;
+    const tag = catalog.get(item.assetId)?.tag ?? 'dup';
+    let next: SceneItem;
+    if (item.renderMode === 'billboard') {
+      const cv = designCanvas();
+      const OFF = 28; // 设计域错位（≈手机一指宽，视觉可分辨）
+      next = {
+        ...item,
+        id: `it_${tag}_${nextIdSeq()}`,
+        x: Math.min(cv.width - 1, Math.max(0, item.x + OFF)),
+        y: Math.min(cv.height - 1, Math.max(0, item.y + OFF)),
+      };
+    } else {
+      const face = store.faces[item.faceId];
+      if (face === undefined) return; // 面缺失（防御）：拒绝式无操作
+      const clamped = clampToFace(
+        { u: item.u + item.w * 0.3, v: item.v + item.h * 0.15, w: item.w, h: item.h },
+        face,
+        undefined,
+        item.rotationDeg,
+      );
+      if (clamped === null) {
+        renderFrame(); // 面上放不下（极小面/边缘）：拒绝式回弹
+        return;
+      }
+      next = { ...item, id: `it_${tag}_${nextIdSeq()}`, u: clamped.u, v: clamped.v };
+    }
+    const sceneNew: Scene = { ...before, items: [...before.items, next] };
+    store.selectedIds = new Set<string>([next.id]); // 先选后提交（首帧四角钮就位）
+    if (!commitStatic(sceneNew)) {
+      store.selectedIds = new Set<string>();
+      return;
+    }
+    store.history = pushHistory(store.history, before); // 提交型操作（一条 undo 命令）
+    void onCommittedForPersist(); // 【多文档库】提交点挂钩
   }
 
   /** Delete / 🗑 删除钮：删除多选集每件（removeSubtree 子树原子移除+入回收站，

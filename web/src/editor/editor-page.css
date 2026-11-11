@@ -414,18 +414,12 @@
 .ls-editor #stage .oa:focus-visible { outline: 2px solid #3f7fd6; outline-offset: 2px; }
 .ls-editor #stage .oa .oa-inner { display: flex; width: 22px; height: 22px; }
 .ls-editor #stage .oa .oa-inner svg { width: 100%; height: 100%; display: block; }
-/* 语义配色（面板 io-row 同族）：删除红 / 翻转粉 / 置顶橙 / 置底薄荷 */
+/* 语义配色（面板 io-row 同族）：删除红 / 翻转粉 / 置顶橙 / 置底薄荷 / 复制绿 */
 .ls-editor #stage .oa[data-kind='delete'] { color: #E05B5B; }
 .ls-editor #stage .oa[data-kind='flip'] { color: #E85D8A; }
 .ls-editor #stage .oa[data-kind='top'] { color: var(--accent-deep); }
 .ls-editor #stage .oa[data-kind='bottom'] { color: var(--blue-deep); }
-/* 🧲 吸附开关：开态橙实底（aria-pressed 同步），关态灰暗降透明 */
-.ls-editor #stage .oa-snap { color: var(--ink-soft); opacity: .55; }
-.ls-editor #stage .oa-snap.is-on {
-  color: #fff; background: var(--accent); opacity: 1;
-  box-shadow: 0 2px 6px rgba(217, 123, 28, .4);
-}
-.ls-editor #stage .oa-snap.is-on:hover { background: var(--accent-deep); }
+.ls-editor #stage .oa[data-kind='copy'] { color: #3BA55D; }
 
 /* ---------- 触屏热区（coarse：32px 视觉钮 → 44px 命中区） ----------
    伪元素扩热区照 .ob 写法（不占布局）。【2026-11-11 coarse 让位】gap 12→16：

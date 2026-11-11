@@ -10,10 +10,10 @@
  *
  * 职责分工：几何真源在壳（main.ts）——壳每帧从 render packet 的目标物四角
  * （renderer.handleCornersOf，含手势预览透传）算 AABB 顶边中点锚点传本层；
- * 本层只管 stage 像素摆位（setView 映射 + clamp 不越界）与观感。吸附开关
- * 视觉态（aria-pressed）由壳经 setSnap 同步——开关变量真源在壳，引擎
- * solveSnap 照旧消费 PipelineContext.options.snapEnabled（铁律 2：解算在
- * 引擎，壳只传开关）。
+ * 本层只管 stage 像素摆位（setView 映射 + clamp 不越界）与观感。
+ * 【2026-11-13 用户裁决】磁铁吸附开关钮退役（实际没人切换它）——位置换成
+ * 「复制」钮（同尺寸克隆选中物品，壳侧 duplicateSelected）；吸附开关本体
+ * 仍在壳（snapEnabled 恒 true，引擎 solveSnap 照旧消费，只是不再有 UI 入口）。
  *
  * 可见性契约（壳侧裁决，本层只认 update(null|layout)）：单选显示，无选择/
  * 多选/pinch 会话传 null 隐藏；物品拖拽与四角手势期间保持可见但 setPassive
@@ -31,7 +31,7 @@ import { cuteIcon } from './cute-icons';
 import type { Vec2 } from './constraints';
 
 /** 工具条按钮意图（回调键与 data-kind 同名） */
-export type OverlayActionKind = 'delete' | 'flip' | 'top' | 'bottom' | 'snap';
+export type OverlayActionKind = 'delete' | 'flip' | 'top' | 'bottom' | 'copy';
 
 export interface OverlayActionsCallbacks {
   /** 🗑 删除（Delete 键 / 面板 btn-delete 同入口 main.onDelete） */
@@ -42,8 +42,8 @@ export interface OverlayActionsCallbacks {
   onTop(): void;
   /** 📉 置底（[ 键 / 面板 btn-layer-bottom 同入口 main.onSetZBias(true)） */
   onBottom(): void;
-  /** 🧲 吸附开关 toggle（壳翻转变量 + setSnap 同步视觉） */
-  onToggleSnap(): void;
+  /** ⧉ 复制：同尺寸克隆选中物品（2026-11-13 用户裁决，取代吸附开关钮） */
+  onCopy(): void;
 }
 
 export interface OverlayActionsHandle {
@@ -53,8 +53,6 @@ export interface OverlayActionsHandle {
   setPassive(passive: boolean): void;
   /** 视图映射刷新（与 overlay-buttons 同款：画布在 host 内偏移 + letterbox + scale） */
   setView(map: { offX: number; offY: number; scale: number }): void;
-  /** 吸附开关视觉同步（aria-pressed + on/off 态类） */
-  setSnap(on: boolean): void;
 }
 
 /** 按钮文案（无障碍 + title；快捷键标注与 main.ts 键盘接线一一对应） */
@@ -63,7 +61,7 @@ const LABEL: Record<OverlayActionKind, string> = {
   flip: '水平镜像翻转（F）',
   top: '置于顶层（]）',
   bottom: '置于底层（[）',
-  snap: '磁铁吸附：拖拽时对齐中心/边缘参考线（点按开关）',
+  copy: '复制一份相同大小的物品',
 };
 
 const ICON: Record<OverlayActionKind, string> = {
@@ -71,12 +69,12 @@ const ICON: Record<OverlayActionKind, string> = {
   flip: cuteIcon('flip'),
   top: cuteIcon('pin-top'),
   bottom: cuteIcon('pin-bottom'),
-  snap: cuteIcon('magnet'),
+  copy: cuteIcon('copy'),
 };
 
-/** 按钮顺序（2026-11-11 触屏审计：翻转/置顶/置底高频整理钮居前，吸附随后；
- *  删除压尾——原在最左时误触即破坏（撤销入口远在状态栏），移到条尾拉开指距） */
-const KINDS: readonly OverlayActionKind[] = ['flip', 'top', 'bottom', 'snap', 'delete'];
+/** 按钮顺序（2026-11-11 删除压尾拉开指距；2026-11-13 吸附开关换复制——复制
+ *  是高频正向操作放最左，与条尾删除形成"增/删"两端对称） */
+const KINDS: readonly OverlayActionKind[] = ['copy', 'flip', 'top', 'bottom', 'delete'];
 
 /** 一次性判定粗指针（触屏）主输入：模块加载时求值。node 测试环境无 window /
  *  老浏览器无 matchMedia 均安全回落桌面档（typeof 守卫，不抛错） */
@@ -148,19 +146,13 @@ export function createOverlayActions(
   bar.className = 'oa-bar';
   bar.setAttribute('role', 'toolbar');
   bar.setAttribute('aria-label', '选中物品操作条');
-  const btns = new Map<OverlayActionKind, HTMLButtonElement>();
   for (const kind of KINDS) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'oa' + (kind === 'snap' ? ' oa-snap' : '');
+    b.className = 'oa';
     b.dataset.kind = kind;
     b.setAttribute('aria-label', LABEL[kind]);
     b.title = LABEL[kind];
-    if (kind === 'snap') {
-      // 吸附开关：开态由壳 setSnap 同步（初始 true 与壳变量一致）
-      b.setAttribute('aria-pressed', 'true');
-      b.classList.add('is-on');
-    }
     b.innerHTML = `<span class="oa-inner">${ICON[kind]}</span>`;
     b.addEventListener('pointerdown', (e) => {
       // 纯点按语义（无拖拽跟随）：截流指针即可，move/up 不回流 canvas 也无妨
@@ -170,9 +162,8 @@ export function createOverlayActions(
       else if (kind === 'flip') cb.onFlip();
       else if (kind === 'top') cb.onTop();
       else if (kind === 'bottom') cb.onBottom();
-      else cb.onToggleSnap();
+      else cb.onCopy();
     });
-    btns.set(kind, b);
     bar.appendChild(b);
   }
   root.appendChild(bar);
@@ -192,12 +183,6 @@ export function createOverlayActions(
       if (p === passive) return;
       passive = p;
       root.classList.toggle('is-passive', p);
-    },
-    setSnap(on) {
-      const b = btns.get('snap');
-      if (b === undefined) return;
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      b.classList.toggle('is-on', on);
     },
     update(layout) {
       if (layout === null) {

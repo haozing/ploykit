@@ -23,6 +23,7 @@ export type CuteIconName =
   | 'pin-top'
   | 'pin-bottom'
   | 'flip'
+  | 'copy'
   | 'trash'
   | 'library'
   | 'magnet';
@@ -72,6 +73,12 @@ const ICONS: Record<CuteIconName, string> = {
       <rect x="8.8" y="10.4" width="6.4" height="3.2" rx="1.6"/>
       <path d="M3.2 12 L9.4 8 V16 Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
       <path d="M20.8 12 L14.6 8 V16 Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+    </g>`,
+  // 复制：错位叠卡（后卡半透明、前卡实底带高光点）——经典双卡语义，圆角胖描
+  copy: `<g fill="currentColor">
+      <rect x="8.6" y="3.4" width="11" height="14.2" rx="2.4" opacity=".38"/>
+      <rect x="4.4" y="6.4" width="11" height="14.2" rx="2.4"/>
+      <circle cx="7.6" cy="9.6" r="1" fill="#fff" opacity=".85"/>
     </g>`,
   // 删除：歪 6° 的胖垃圾桶（把玩感）+ 桶身白色高光条
   trash: `<g transform="rotate(-6 12 12)" fill="currentColor">
