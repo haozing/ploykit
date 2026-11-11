@@ -1458,16 +1458,16 @@ export function createEditor(
     const cs = getComputedStyle(stage);
     const availW = Math.max(0, stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
     const availH = Math.max(0, stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
-    // 画布元素尺寸 = 设计画布 × 等比 scale（单一因子，画布宽高比恒定，绝不变形；
-    // 【2026-11-10 画布参数化】比例随当前文档画布，不再恒 16:9）；居中交给
-    // #stage 的 grid place-items:center（index.html）。旧实现元素被 CSS calc
-    // 拉伸到非设计比例、位图再被元素二次拉伸 → 导出坞开合时画布变形。
-    // 【2026-11-09 滚轮缩放】元素 CSS 尺寸恒为 fit（zoom 只走 view transform，
-    // 元素尺寸随 zoom 变化会溢出 #stage 布局）。
-    const cv = designCanvas(); // 【2026-11-10 画布参数化】fit 基准 = 当前文档画布
-    const scale = Math.max(0, Math.min(availW / cv.width, availH / cv.height));
-    canvas.style.width = `${cv.width * scale}px`;
-    canvas.style.height = `${cv.height * scale}px`;
+    /* 【2026-11-13 放大视口修复（用户真机反馈：放大后被裁到一个固定范围）】
+     * 画布元素 = **整个 #stage 可用区**（视口窗口），不再缩成 letterbox fit 尺寸。
+     * 旧实现元素 = designCanvas × fitScale，字母框落在元素外——放大时窗口大小
+     * 恒定，zoom 只能"裁"不能"看到更多"，正是"被固定成一个大小范围"的观感
+     * （实测 390×844 手机上放大到 294% 时上下各浪费 112px 的 stage 空间）。
+     * 100% 视图视觉零变化：computeView 的 letterbox 数学本就输出居中 offset，
+     * 只是字母框从 stage 外侧挪到画布内（画布透明，露出同一底色）。
+     * 物理缓冲面积随窗口变大——quantizeSupersample 的面积预算照旧兜底。 */
+    canvas.style.width = `${availW}px`;
+    canvas.style.height = `${availH}px`;
     dprScale = dpr;
     // 【2026-11-06 拖拽灵敏度】事件坐标换算用的 rect 缓存在此刷新（指针事件期
     // 不再逐次 getBoundingClientRect 强制布局）；【2026-11-09 滚轮缩放】#stage

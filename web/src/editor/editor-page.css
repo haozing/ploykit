@@ -102,9 +102,11 @@
 }
 .ls-editor #btn-layer-bottom:hover { color: #fff; border-color: var(--blue); }
 
-/* 画布几何：canvas 改 grid 居中 + JS 显式定尺寸（main.ts resize()：元素尺寸
- * 恒 = 设计画布 1280×720 × 等比 scale）。描边用 outline（不占布局），指针
- * 换算原点与 getBoundingClientRect 精确对齐。 */
+/* 画布几何：canvas = **整个 #stage 可用区**（视口窗口；2026-11-13 放大视口修复）。
+ * 旧实现 canvas 元素缩成 letterbox fit 尺寸、字母框落在元素外——放大时窗口
+ * 大小恒定，只能"裁"不能"看到更多"（用户真机反馈"被固定成一个大小范围"）。
+ * 100% 视图视觉零变化（letterbox 数学在 canvas 内居中）；描边/投影 2026-11-10
+ * 已全去，画布与页面齐平。 */
 .ls-editor #stage {
   flex: 1; position: relative; min-width: 0; padding: 0; /* 用户反馈 2026-11-10：内边距归零，画布吃满 stage */
   display: grid; place-items: center;
@@ -112,6 +114,7 @@
 }
 .ls-editor #stage canvas {
   display: block; cursor: pointer; /* 用户反馈 2026-11-10：外框/投影/圆角全去，画布与页面齐平 */
+  grid-area: 1 / 1; /* fill 而非 fit：JS 设的 width/height 即 #stage 可用区 */
   /* 触屏 P0（配合事件层 pointer 手势）：canvas 上禁掉浏览器默认触摸行为——
    * 拖拽/双指缩放不被页面前进后退、长按呼出系统菜单（iOS callout）接管。
    * 不动 viewport meta（保留整页双指缩放的可访问性），只在画布局部声明。 */
@@ -230,9 +233,15 @@
   }
   .ls-editor #panel #asset-grid {
     display: grid;
+    /* 必须显式清掉桌面的 repeat(3, minmax(0,1fr))：不重置时那 3 个显式列
+       先吃掉卡片（宽算成 0px），卡片被挤成 8px 宽、文字逐字竖排
+       （2026-11-11 真机截图 bug）。grid-template-columns:none 后全部列走
+       grid-auto-columns 的 92px 隐式列。 */
+    grid-template-columns: none;
     grid-auto-flow: column;          /* 列优先填充：视觉上稳定两行从左到右 */
     grid-template-rows: repeat(2, auto);
     grid-auto-columns: 92px;         /* 固定卡宽（≥44px 触屏目标） */
+    align-content: start;            /* 两行贴顶；不拉伸行高吃满容器 */
     flex: 1 1 auto;
     min-height: 0;
     gap: 10px;
