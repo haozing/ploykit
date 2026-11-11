@@ -261,6 +261,12 @@ export function Shell({
         <div className="min-h-0 flex-1 [&_[data-slot=sidebar-wrapper]]:min-h-0 [&_[data-slot=sidebar-wrapper]]:h-full">
           <AppShell
             nav={shellNav}
+            /* 品牌块（2026-11-13）：显式传产品 mark——不传时框架缺省显示 "App"
+             * 文字。Sticker Scene Maker 的橙房间+贴纸星 mark，深色模式同一张
+             * （暖橙底自适配）。 */
+            brand="Sticker Scene Maker"
+            logo="/brand/mark.png"
+            logoDark="/brand/mark.png"
             sidebarHeader={<WorkspaceSwitcher />}
             navGroups={navGroups}
             userMenu="sidebar-footer"
