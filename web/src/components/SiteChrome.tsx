@@ -38,41 +38,21 @@ import { SITE_NAME_EN, SITE_NAV_TOP, SITE_NAV_FOOTER } from '../lib/site';
  *   均为 a11y 升级），QA 六页回归兜底（spec 全局裁决第 7 条）。
  */
 
-/** 品牌小屋图标：墨线一笔画 + 橙门/橙星点缀（≤24px，SSR 纯静态 SVG）。 */
+/** 品牌标（2026-11-11 换新品牌）：等距房间盒徽章（透明底 512 mark.png，
+ * 与产品壳 AppShell logo=/brand/mark.png 同源——shell.tsx:268 先例）。
+ * 22px 显示档与旧 HouseMark 一致；img 版取代原内联 SVG「墨线小屋」
+ * （旧图形与 favicon/brand 已脱节，本组件是全站营销页共享 chrome，
+ * 改一处六页生效）。灰底/深底均成立：mark 是透明底、描边深棕。 */
 function HouseMark() {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
-      {/* 屋顶：一条带弧度的曲线（手绘抖动感），圆头连接 */}
-      {/* 2026-11-09 精雕轮：笔重 2.2→2，对齐全站偶数笔重体系（2px 标准墨线 / 3px 强调笔，见 doodles.tsx 定规） */}
-      <path
-        d="M3.1 12.3 C6 9.9 9 6.8 12 3.9 C15 6.8 18 9.9 20.9 12.3"
-        stroke="var(--mk-ink)"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-      {/* 墙体 + 地板：第二笔，底边微微下弓，笔触之间留出涂鸦式的叠压 */}
-      <path
-        d="M5 10.9 L4.9 19.2 C9.6 19.7 14.4 19.7 19.1 19.2 L19 10.9"
-        stroke="var(--mk-ink)"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-      {/* 门：拱形门橙填充 + 墨描边（唯一点睛色之一） */}
-      <path
-        d="M10.2 19.2 L10.3 15.5 C10.3 14.6 11 14 12 14 C13 14 13.7 14.6 13.7 15.5 L13.8 19.2 Z"
-        fill="var(--mk-accent)"
-        stroke="var(--mk-ink)"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-      {/* 星点：屋顶右上一颗小橙星，与门呼应 */}
-      <path
-        d="M19.4 4.3 L19.4 6.9 M18.1 5.6 L20.7 5.6"
-        stroke="var(--mk-accent)"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-    </svg>
+    <img
+      src="/brand/mark.png"
+      alt=""
+      width={22}
+      height={22}
+      aria-hidden="true"
+      className="shrink-0"
+    />
   );
 }
 

@@ -342,7 +342,7 @@ export function HomePage({
                       className="absolute left-[26.5%] top-[17%] w-[12%]"
                     />
                     <img
-                      src="/templates/room_shell_B/refs/style_rug_floor.png"
+                      src="/templates/room_shell_B/refs/style_rug_floor.webp"
                       alt=""
                       width={435}
                       height={346}
@@ -362,7 +362,7 @@ export function HomePage({
                   spec §D.5）/ style_wall_decor=画框左上（移动端恢复显示）。 */}
               <div aria-hidden="true">
                 <img
-                  src="/templates/room_shell_B/refs/style_wall_decor.png"
+                  src="/templates/room_shell_B/refs/style_wall_decor.webp"
                   alt=""
                   width={308}
                   height={367}
@@ -375,7 +375,7 @@ export function HomePage({
                   className="mk-float-sticker mk-rot-l2 absolute left-[-2%] top-[-5%] w-[20%] lg:left-[-3%] lg:top-[-12%]"
                 />
                 <img
-                  src="/templates/room_shell_B/refs/style_center.png"
+                  src="/templates/room_shell_B/refs/style_center.webp"
                   alt=""
                   width={351}
                   height={334}
@@ -426,7 +426,7 @@ export function HomePage({
                   <span className="relative">
                     <DieCell />
                     <img
-                      src="/templates/room_shell_B/refs/style_center.png"
+                      src="/templates/room_shell_B/refs/style_center.webp"
                       alt=""
                       width={351}
                       height={334}
@@ -440,7 +440,7 @@ export function HomePage({
                   <span className="relative">
                     <DieCell />
                     <img
-                      src="/templates/room_shell_B/refs/style_wall_left.png"
+                      src="/templates/room_shell_B/refs/style_wall_left.webp"
                       alt=""
                       width={196}
                       height={373}
