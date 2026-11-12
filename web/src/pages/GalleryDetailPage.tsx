@@ -253,39 +253,21 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
           </figcaption>
         </figure>
 
-        {/* 尺寸与打印信息卡（读 manifest：板宽四档表 / 打印路线语义 / 白边档 / 工厂 PDF） */}
+        {/* 尺寸与打印信息卡（读 manifest：板宽档 / 打印路线语义 / 白边档 / 工厂 PDF）。
+            P2-2（site-audit-2026-11-13）：原板宽四列表格每格逐字同文（thin
+            content）——改成两句说明（板宽档位一句 + 贴纸张数随比例一句），
+            数据照读 manifest（档位数动态进文案，无表）。 */}
         <section className="mk-card mt-8 p-5" aria-label="Sizes and printing">
           <h2 className="mk-heading text-lg">Sizes &amp; printing</h2>
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr>
-                  {boardWidths.map((mm) => (
-                    <th
-                      key={mm}
-                      className="border-2 px-3 py-1.5 text-left"
-                      style={{ borderColor: 'var(--mk-line)', background: 'var(--mk-accent-soft)' }}
-                    >
-                      {mm} mm board
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  {boardWidths.map((mm) => (
-                    <td
-                      key={mm}
-                      className="border-2 px-3 py-1.5 align-top"
-                      style={{ borderColor: 'var(--mk-line)' }}
-                    >
-                      Full scene print width; sticker sheets scale with it.
-                    </td>
-                  ))}
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <p className="mt-3 text-sm leading-6" style={{ color: 'var(--mk-ink)' }}>
+            The full scene prints at any of the standard board widths —{' '}
+            {boardWidths.map((mm) => `${mm} mm`).join(', ')} — so you can pick
+            the size that fits your wall or shelf.
+          </p>
+          <p className="mt-2 text-sm leading-6" style={{ color: 'var(--mk-ink-soft)' }}>
+            Sticker sheets scale with the board width you choose: pick a wider
+            board and every sticker comes out proportionally larger.
+          </p>
           <ul className="mt-3 space-y-1 text-sm" style={{ color: 'var(--mk-ink)' }}>
             <li>
               <strong>Print route:</strong>{' '}

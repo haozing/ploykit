@@ -3,6 +3,7 @@ import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { MOCK_TEMPLATES, templateDescription, templateMetaDescription, type TemplateInfo } from '../lib/templates';
 import { SITE_NAME_EN } from '../lib/site';
 import { jsonLd } from '../lib/jsonld';
+import { useEffect, useState } from 'react';
 
 /**
  * 模板落地页（docs/09 §4.1：大图预览 + 风格描述 + CTA）。
@@ -28,6 +29,55 @@ import { jsonLd } from '../lib/jsonld';
  * SEO（docs/09 §7）：useSEO 全套（og:image 用 1200×630 的 og.jpg）+
  * body 内联 JSON-LD（ImageObject + FAQPage）。
  */
+
+/**
+ * P2-4（site-audit-2026-11-13）：贴纸预览网格的数据件——id/label/src 直取
+ * project_doc assets[]（真实数据源，src 是绝对路径 /templates/<id>/pack/
+ * piece-NN.webp，全部模板同构；label 即编辑器侧边栏同名）。只取渲染所需
+ * 字段，doc 其余结构（scene/geometry）不进组件。
+ */
+interface StickerAsset {
+  id: string;
+  label?: string;
+  src: string;
+}
+
+/**
+ * 拉取模板 project_doc 的 assets[]（P2-4 贴纸预览网格数据通道）。
+ *
+ * 取舍（任务红线「不动 Go」）：Loader 投影 templateDTO 只有
+ * {id,name,previewUrl,faces}（cmd/app/renderx.go），加 assets 字段要动 Go
+ * 侧 DTO——故走客户端 fetch 复用既有公开端点 GET /api/v1/templates/<id>/
+ * project_doc（编辑器同源数据通道，theme/routes.go Registry.ProjectDocRaw）。
+ * SSR 首帧无此节：图片节是视觉补充、非 SEO 支撑内容（正文 How-to/FAQ 均
+ * SSR 内联），懒加载一帧不伤首屏指标；img 全部 loading=lazy + w/h 防 CLS。
+ * 拉取失败/结构不符 → 返回 []，网格整体不渲染（不阻塞页面主体）。
+ */
+async function fetchTemplateAssets(id: string): Promise<StickerAsset[]> {
+  try {
+    const res = await fetch(`/api/v1/templates/${encodeURIComponent(id)}/project_doc`);
+    if (!res.ok) return [];
+    const doc: unknown = await res.json();
+    if (typeof doc !== 'object' || doc === null || !Array.isArray((doc as { assets?: unknown }).assets)) {
+      return [];
+    }
+    const assets = (doc as { assets: unknown[] }).assets;
+    const out: StickerAsset[] = [];
+    for (const a of assets) {
+      if (typeof a !== 'object' || a === null) continue;
+      const rec = a as Record<string, unknown>;
+      if (typeof rec.id !== 'string' || typeof rec.src !== 'string') continue;
+      out.push({
+        id: rec.id,
+        label: typeof rec.label === 'string' && rec.label !== '' ? rec.label : undefined,
+        src: rec.src,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
 
 /** 落地页支撑内容（审计 C 项加厚；通用结构，per-template 情绪导语走文案表）。 */
 const HOW_TO_STEPS = [
@@ -86,6 +136,25 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
   }
   const description = t ? templateDescription(t) : '';
   const ogImage = t ? `/templates/${t.id}/og.jpg` : '/templates/room_shell_B/og.jpg';
+
+  // P2-4 贴纸预览网格数据：客户端懒加载（数据通道取舍见 fetchTemplateAssets
+  // 头注——Go DTO 不动，fetch 公开 project_doc 端点）。SSR 首帧无此节（视觉
+  // 补充节不进首帧），水合后按模板 id 拉一次；空数组 = 网格整体不渲染。
+  // 依赖 [slugKey]：t 可能为 null（空态早退在全部 hooks 之后——rules of
+  // hooks），用字符串键做依赖；null/切换模板（CSR 同组件换 props）时重置。
+  const slugKey = t ? t.id : '';
+  const [stickers, setStickers] = useState<StickerAsset[]>([]);
+  useEffect(() => {
+    if (!slugKey) return;
+    let cancelled = false;
+    setStickers([]);
+    fetchTemplateAssets(slugKey).then((assets) => {
+      if (!cancelled) setStickers(assets);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [slugKey]);
 
   useSEO({
     title: t ? `${t.name} — Free Printable Template · ${SITE_NAME_EN}` : `Template not found · ${SITE_NAME_EN}`,
@@ -153,6 +222,47 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
           the walls, rugs for the floor.
         </figcaption>
       </figure>
+
+      {/* ---- P2-4（site-audit-2026-11-13）：What's inside 贴纸预览网格 ----
+          原整页只 1 张 shell 图、30 件贴纸零视觉露出（转化缺口）。位置 =
+          hero 图之后、主 CTA 之前（先看货再转化）。数据 = 客户端懒加载
+          project_doc assets[]（真实 label/src，通道取舍见 fetchTemplateAssets
+          头注）；SSR 首帧无此节——图片节是视觉补充，不伤 SEO（正文支撑
+          内容均 SSR 内联）。网格 6 列（手机 3 列），img lazy + w/h 双带防
+          CLS；assets 空（拉取失败/未来模板无 pack）整节不渲染，不占位不
+          报错。张数随数据走（顺带解 P2-4 的 "30" 硬编码半题：本节计数用
+          真实 assets.length，不写死数字）。 */}
+      {stickers.length > 0 && (
+        <section className="mt-8" aria-labelledby="whats-inside">
+          <h2 id="whats-inside" className="text-2xl font-bold tracking-tight text-foreground">
+            What&apos;s inside — {stickers.length} stickers
+          </h2>
+          <p className="mt-3 text-base leading-7 text-muted-foreground">
+            Every piece below comes with the template and is already drawn at
+            the room&apos;s angle — the same pack you get in the editor
+            sidebar.
+          </p>
+          <ul className="mt-6 grid grid-cols-3 gap-4 sm:grid-cols-4 md:grid-cols-6">
+            {stickers.map((s) => (
+              <li key={s.id} className="flex flex-col items-center">
+                <img
+                  src={s.src}
+                  alt={s.label ?? s.id}
+                  width={128}
+                  height={128}
+                  loading="lazy"
+                  className="h-24 w-24 object-contain"
+                />
+                {s.label && (
+                  <span className="mt-1.5 text-center text-xs leading-4 text-muted-foreground">
+                    {s.label}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* 主 CTA（真链接）：预生成模板直开编辑器——零等待、零登录。 */}
       <div className="mt-8">
