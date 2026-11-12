@@ -206,8 +206,12 @@ export function FeaturedSection({
   return (
     <section className="mk-paper-dots py-12" aria-labelledby="featured">
       <div className="mx-auto max-w-5xl px-6">
+        {/* 2026-11-12 词密度审计：复数 sticker scenes 是词库 L4 主攻锚
+            （KGR 0.084 蓝海，docs/seo-sticker-maker… §6.2「复数是头部承接
+            位」）——首页原单复数倒挂 12:2，标题位承载复数词组。下方货架
+            （模板×2 行 + 精选作品）语义本就是复数场景。 */}
         <h2 id="featured" className="mk-heading text-2xl sm:text-3xl">
-          Start from a ready-made scene
+          Start from ready-made sticker scenes
         </h2>
 
         <h3 className="mk-heading mt-6 text-xl">Room templates</h3>
@@ -365,8 +369,11 @@ export function FeaturedSection({
 export function FaqSection({ items }: { items: FaqItem[] }) {
   return (
     <section className="mx-auto max-w-3xl px-6 py-12" aria-labelledby="faq">
+      {/* 2026-11-12 词密度审计：H2 承载 L1+L2 品牌词组（sticker scene maker
+          ——词库 docs/seo… §6.1），原 "Frequently asked questions" 零目标词；
+          同时更贴 PAA 问句承接。FAQPage JSON-LD 无 name 字段，无同步面。 */}
       <h2 id="faq" className="mk-heading text-2xl sm:text-3xl">
-        Frequently asked questions
+        Sticker scene maker FAQ
       </h2>
       {/* 母题补课（2026-11-09 精雕轮）：H2 下手绘波浪装饰线（与 hero 关键词
           同款语言、同款墨色继承，aria-hidden 纯装饰不进读屏树）。 */}
@@ -415,19 +422,22 @@ export function CtaSection() {
           <span className="pointer-events-none absolute -top-1 left-[8%] hidden md:block">
             <Sparkle className="w-8" />
           </span>
-          {/* "little world" 包同款 Squiggle span（与 hero H1 同法，文本逐字不动）；
-              sm:text-3xl→sm:text-4xl 收底放大（2026-11-09 精雕轮）。 */}
+          {/* "sticker scene" 主词组进 CTA 标题位（2026-11-12 词密度审计裁决，
+              推翻本处旧「文本逐字不动」——"little world" 情绪钩已由 hero H1
+              逐字承载，收尾标题位让给 L4 主攻词组；Squiggle span 手法同法
+              保留，装饰 aria-hidden 语义不变）；sm:text-3xl→sm:text-4xl
+              收底放大（2026-11-09 精雕轮）。 */}
           <h2 className="mk-heading text-2xl sm:text-4xl">
             Ready to build your{' '}
             <span className="relative inline-block">
-              little world
+              first sticker scene
               <Squiggle className="absolute -bottom-2 left-0 h-2 w-full" />
             </span>
             ?
           </h2>
           <p className="mt-3 text-base" style={{ color: 'var(--mk-ink)' }}>
-            Open the editor, pick a room, and your first scene can be on paper
-            tonight.
+            Open the editor, pick a room, and a finished sticker scene can be
+            on paper tonight.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             {/* 主钮挂 mk-btn-lg（2026-11-09 精雕轮：全页终点的大热区主按钮，
