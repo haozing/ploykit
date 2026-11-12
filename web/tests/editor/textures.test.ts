@@ -18,11 +18,14 @@ import './helpers/mock-dom';
 import { describe, expect, it, vi } from 'vitest';
 import {
   awaitSprites,
+  ensureAllSprites,
   ensureSprite,
+  firstSpriteIds,
   getSpriteAspect,
   getTexture,
   getThumbUrl,
   initSprites,
+  spriteProgress,
   texturesReady,
   type SpriteDef,
 } from '../../src/editor/textures';
@@ -155,5 +158,45 @@ describe('textures 按需加载契约', () => {
     expect(getTexture('a')).not.toBeNull();
     expect(getTexture('b')).not.toBeNull();
     await expect(texturesReady()).resolves.toBeUndefined();
+  });
+});
+
+
+/* ==================== 方案 C 首屏门：进度计数契约（2026-11-12） ==================== */
+
+describe('spriteProgress / 首屏批 / 全量预取', () => {
+  it('计数契约：initSprites 清零 → ensure 计 requested → 落定计 settled（含失败）', async () => {
+    await initSprites(DEFS);
+    expect(spriteProgress()).toEqual({ registered: 3, requested: 0, settled: 0 });
+    void ensureSprite('a');
+    expect(spriteProgress()).toEqual({ registered: 3, requested: 1, settled: 0 });
+    await tick();
+    expect(spriteProgress().settled).toBe(1); // a 落定（成功）
+    void ensureSprite('missing'); // 未注册 id：拒绝轨也落定
+    await tick();
+    expect(spriteProgress()).toEqual({ registered: 3, requested: 2, settled: 2 });
+    void ensureSprite('a'); // 重复 ensure：去重不计数
+    await tick();
+    expect(spriteProgress().requested).toBe(2);
+  });
+
+  it('firstSpriteIds 清单序前 N + ensureAllSprites 全量 fire（去重幂等）', async () => {
+    await initSprites(DEFS);
+    expect(firstSpriteIds(2)).toEqual(['a', 'b']);
+    expect(firstSpriteIds(99)).toEqual(['a', 'b', 'c']);
+    ensureAllSprites();
+    ensureAllSprites(); // 幂等：spriteRequests 表去重
+    expect(spriteProgress().requested).toBe(3);
+    await tick();
+    expect(spriteProgress().settled).toBe(3);
+  });
+
+  it('热切换清零：initSprites 重入后进度归零', async () => {
+    await initSprites(DEFS);
+    ensureAllSprites();
+    await tick();
+    expect(spriteProgress().settled).toBe(3);
+    await initSprites([{ id: 'x', src: '/sprites/x.png' }]);
+    expect(spriteProgress()).toEqual({ registered: 1, requested: 0, settled: 0 });
   });
 });

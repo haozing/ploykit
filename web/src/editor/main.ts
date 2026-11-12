@@ -116,6 +116,7 @@ import {
   handleCornersOf,
   overlayButtonsOf,
   overlayLayoutOf,
+  roomShellReady,
   setCatalog,
   setRoomShell,
   setShellDragOffset,
@@ -143,7 +144,16 @@ import { createOverlayButtons } from './overlay-buttons';
 import { actionsAnchorOf, createOverlayActions } from './overlay-actions';
 // 2026-11-11：playStickerPop 已随连放下线移除——声音反馈集中在 panel.ts（点击/拖放落件）
 import { createPanel, type PanelAsset, type PanelHandle } from './panel';
-import { awaitSprites, ensureSprite, getSpriteAspect, initSprites } from './textures';
+import {
+  awaitSprites,
+  ensureAllSprites,
+  ensureSprite,
+  firstSpriteIds,
+  FIRST_SPRITE_BATCH,
+  getSpriteAspect,
+  initSprites,
+  spriteProgress,
+} from './textures';
 import {
   loadProjectDoc,
   normalizeProject,
@@ -376,6 +386,18 @@ export interface EditorApi {
    * 未脏/存储已降级时 no-op。切换场景前（抽屉 openDoc）与关页兜底都走它。
    */
   flushNow(): Promise<void>;
+  /**
+   * 【2026-11-12 方案 C 首屏门】素材就绪门（React 壳 EditorPage 消费）：
+   * shell 背景 + 清单前 FIRST_SPRITE_BATCH 张就绪（或 4s 兜底放行——弱网
+   * 宁可渐进渲染也不让用户盯门），resolve 后**全量预取** fire-and-forget
+   * （2026-11-11 按需加载架构保留：预取不与首屏批抢带宽，摆件永远命中缓存）。
+   * awaitSprites 语义=成功+失败都算落定，个别 8s 超时不卡门（4s race 先到）。
+   * 可重复调用（ensure 天然去重）；applyProject 热切换后应重新调（清单已换）。
+   */
+  whenSceneReady(): Promise<void>;
+  /** 素材进度快照（同步轮询）：registered=清单总数、requested/settled=门与
+   *  hairline 的分子分母素材（settled 含失败——进度条不死等）。 */
+  assetProgress(): { registered: number; requested: number; settled: number };
 }
 
 /**
@@ -3591,5 +3613,18 @@ export function createEditor(
   });
 
   // 【多文档库】flushNow 一并暴露：宿主/调试可强制立即落盘（正常路径走 debounce）
-  return { applyProject, flushNow };
+  /* 【2026-11-12 方案 C 首屏门】见 EditorApi.whenSceneReady 头注。 */
+  function whenSceneReady(): Promise<void> {
+    const first = firstSpriteIds(FIRST_SPRITE_BATCH);
+    for (const id of first) void ensureSprite(id); // 门批立即拉（幂等去重）
+    const gate = Promise.all([roomShellReady(), awaitSprites(first)]).then(() => undefined);
+    const cap = new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 4000); // 弱网兜底：渐进渲染好过盯门
+    });
+    return Promise.race([gate, cap]).then(() => {
+      ensureAllSprites(); // 门后全量预取（fire-and-forget，不抢首屏带宽）
+    });
+  }
+
+  return { applyProject, flushNow, whenSceneReady, assetProgress: spriteProgress };
 }

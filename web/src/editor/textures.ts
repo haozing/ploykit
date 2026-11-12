@@ -191,6 +191,33 @@ function bumpSpriteDebug(patch: { requested?: boolean; ok?: boolean }): void {
   }
 }
 
+/* ==================== 素材进度（2026-11-12 方案 C 首屏门） ====================
+ * 计数器与 __spriteDebug 同源事件驱动：requested=ensure 过的 id 数（去重后），
+ * settled=落定数（成功+失败都算——弱网个别 8s 超时不会让进度条卡死）。
+ * 消费方：main.EditorApi.whenSceneReady/assetProgress → React 壳（EditorPage）
+ * 的门期进度条与门后顶部 hairline。initSprites 清零（世代切换）。 */
+let progressRequested = 0;
+let progressSettled = 0;
+
+/** 门期首屏批大小（清单序前 N 张 ≈ 货架两行可见区；导出供壳层进度换算）。 */
+export const FIRST_SPRITE_BATCH = 12;
+
+/** 素材加载进度快照（同步轮询用）。registered=清单总数（分母）。 */
+export function spriteProgress(): { registered: number; requested: number; settled: number } {
+  return { registered: spriteDefs.size, requested: progressRequested, settled: progressSettled };
+}
+
+/** 清单序前 n 个 id（门期首屏批；不足取全部）。 */
+export function firstSpriteIds(n: number): string[] {
+  return [...spriteDefs.keys()].slice(0, Math.max(0, n));
+}
+
+/** 全量预取（fire-and-forget；已 ensure 的 id 由 spriteRequests 表天然去重）。
+ * 门后调用——不与首屏批抢带宽（2026-11-11 按需加载架构的初衷保留）。 */
+export function ensureAllSprites(): void {
+  for (const id of spriteDefs.keys()) void ensureSprite(id);
+}
+
 /**
  * 注册清单（可重入，**不拉取**）：项目热切换再次调用时先清光上一份项目的全部
  * 痕迹（清单/位图/宽高比/在途请求/缩略图烘焙缓存与队列），再按新清单登记
@@ -206,6 +233,8 @@ export function initSprites(assets: readonly SpriteDef[]): Promise<void> {
   clearThumbCaches();
   spriteRequests.clear();
   spriteDefs.clear();
+  progressRequested = 0; // 进度计数随世代清零（方案 C 门）
+  progressSettled = 0;
   ++bakeGeneration; // 在途 ensure 的旧世代结果作废（见 ensureSprite 的世代检查）
   for (const def of assets) spriteDefs.set(def.id, def.src);
   /* E2E 探针（语义随按需加载推进为运行计数）：registered=本批清单条数，
@@ -231,9 +260,13 @@ export function initSprites(assets: readonly SpriteDef[]): Promise<void> {
 export function ensureSprite(assetId: string): Promise<void> {
   const inflight = spriteRequests.get(assetId);
   if (inflight !== undefined) return inflight;
+  progressRequested++; // 新请求计数（去重后首调；方案 C 门/hairline 消费）
   const gen = bakeGeneration;
   const src = spriteDefs.get(assetId);
   bumpSpriteDebug({ requested: true });
+  const settleCount = () => {
+    if (gen === bakeGeneration) progressSettled++;
+  };
   const job = (src === undefined
     ? Promise.reject(new Error(`sprite 未注册（清单未喂或 id 不在清单）: ${assetId}`))
     : loadOneSprite(assetId, src).then(([id, img]) => {
@@ -255,7 +288,7 @@ export function ensureSprite(assetId: string): Promise<void> {
       console.warn('[textures]', err instanceof Error ? err.message : String(err));
       bumpSpriteDebug({ ok: false });
     }
-  });
+  }).then(settleCount);
   spriteRequests.set(assetId, job);
   return job;
 }

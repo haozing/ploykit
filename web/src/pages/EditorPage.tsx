@@ -10,6 +10,7 @@ import {
 } from '../editor/boot';
 import { loadProjectDoc } from '../editor/project';
 import type { EditorApi, EditorSessionPatch } from '../editor/main';
+import { FIRST_SPRITE_BATCH } from '../editor/textures';
 import { TaskProgressCard } from '../editor/TaskProgressCard';
 import '../editor/editor-page.css';
 
@@ -102,6 +103,16 @@ export function EditorPage() {
   const [taskId, setTaskId] = useState<string | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [booted, setBooted] = useState(false);
+  /* ---- 方案 C 首屏门（2026-11-12）----：boot 后等「shell+首屏货架批」就绪
+   * （api.whenSceneReady，4s 兜底）才揭编辑器——门期覆盖层带进度条；门后顶部
+   * hairline 显示全量预取进度、拉满即淡出。task 模式不门（等任务产物有自己
+   * 的进度卡，且热切换后清单会换）。 */
+  const [gateOpen, setGateOpen] = useState(false);
+  const gateOpenRef = useRef(false); // 轮询 effect 的同步读（state 闭包会过期）
+  gateOpenRef.current = gateOpen;
+  const [gatePct, setGatePct] = useState(0.05); // 门期（首屏批）进度
+  const [assetPct, setAssetPct] = useState(0); // 门后（全量）进度
+  const [hairlineDone, setHairlineDone] = useState(false);
 
   /* ---- 导出登录软门（2026-11-08 产品目标）----
    * 匿名用户可完整使用编辑器，点「📦 下载素材包」时要求登录：门（onExportGate）
@@ -241,6 +252,16 @@ export function EditorPage() {
       editorRef.current = api;
       // api=null（模板加载失败，错误卡已进 #stage）也收 loading 卡，让错误卡露出来
       setBooted(true);
+      // 方案 C 门：task 模式/加载失败不门（task 进度卡自管 + 热切换换清单；
+      // 判定用局部 taskParam——闭包里的 taskId 此刻还是旧值）
+      const isTaskMode = taskParam !== null && taskParam !== '';
+      if (api !== null && !isTaskMode) {
+        void api.whenSceneReady().then(() => {
+          if (alive) setGateOpen(true);
+        });
+      } else {
+        setGateOpen(true);
+      }
       // 进度卡若已抢先报终态，这里补上排队的热切换。
       const pending = pendingDocRef.current;
       if (pending) {
@@ -259,6 +280,35 @@ export function EditorPage() {
       host.replaceChildren(); // 拆除编辑器属主 DOM（节点级监听随之失效）
     };
   }, [applyProjectDoc, handleCloudSave]);
+
+  /* 方案 C 进度轮询（门期：首屏批 settled/12 → gatePct；门后：全量
+   * settled/registered → assetPct，拉满后 800ms 收 hairline）。250ms 轮询
+   * 替代订阅——读的是同步计数快照，成本可忽略；alive 守卫随 effect 清理。 */
+  useEffect(() => {
+    const api = editorRef.current;
+    if (api === null) return;
+    let stop = false;
+    const tick = window.setInterval(() => {
+      if (stop) return;
+      const p = api.assetProgress();
+      if (!gateOpenRef.current) {
+        const denom = Math.min(FIRST_SPRITE_BATCH, Math.max(1, p.registered));
+        setGatePct(Math.min(0.98, 0.05 + 0.95 * (p.settled / denom)));
+      } else {
+        const full = p.registered > 0 ? Math.min(1, p.settled / p.registered) : 1;
+        setAssetPct(full);
+        if (full >= 1) {
+          window.setTimeout(() => {
+            if (!stop) setHairlineDone(true);
+          }, 800);
+        }
+      }
+    }, 250);
+    return () => {
+      stop = true;
+      window.clearInterval(tick);
+    };
+  }, [booted]);
 
   return (
     <div className="ls-editor">
@@ -317,6 +367,23 @@ export function EditorPage() {
         )}
       </div>
       <div ref={hostRef} className="ls-editor-host" />
+      {/* 方案 C 门覆盖层（2026-11-12）：boot 后、素材首屏批就绪前盖住编辑器
+          （米白底 + 进度条），门开即揭——编辑器在覆盖层下照常渐进渲染作兜底。 */}
+      {booted && !gateOpen && !fatal && (
+        <div className="editor-gate" role="status" aria-label="Loading sticker assets">
+          <div className="editor-gate-bar">
+            <div className="editor-gate-fill" style={{ width: `${Math.round(gatePct * 100)}%` }} />
+          </div>
+          <div className="editor-gate-text">Preparing stickers…</div>
+        </div>
+      )}
+      {/* 门后 hairline：全量预取进度（顶部细条），拉满 100% 后淡出收起 */}
+      {gateOpen && !hairlineDone && !fatal && (
+        <div
+          className="editor-hairline"
+          style={{ width: `${Math.max(4, Math.round(assetPct * 100))}%` }}
+        />
+      )}
       {fatal && (
         <div className="editor-error-card" role="alert">
           {fatal}
