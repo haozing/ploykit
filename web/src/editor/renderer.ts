@@ -769,13 +769,14 @@ function drawItemBillboard(
 }
 
 /**
- * yaw 条带重投影绘制（drawItemBillboard 变换路径内消费，【2026-11-12】）：
+ * yaw 条带重投影绘制（drawItemBillboard 变换路径 + export.paintItemSource
+ * 共用，【2026-11-12】——屏幕与导出贴纸同一渲染的纪律落点）：
  * 条带表（yawStrips 面分解场 / fallbackStrips 全局渐变场同构）逐条 drawImage
  * （条带内线性仿射，9 参重载）。坐标系：条带 src/dst 域 = 裁后 canvas 内容
  * 坐标（contentW === sprite.width，trimSprite 保证），dst 域 [0, contentW) 等宽
  * → 显示宽线性映射 scale = widthPx/contentW；全高直绘（yaw 只影响水平）。
  */
-function drawYawStrips(
+export function drawYawStrips(
   ctx: CanvasRenderingContext2D,
   sprite: HTMLImageElement | HTMLCanvasElement,
   strips: readonly YawStrip[],

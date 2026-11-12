@@ -55,8 +55,9 @@ import {
 } from './constraints';
 import type { AssetPreset } from './preset';
 import { designCanvas } from './constraints';
-import { awaitSprites, getTexture } from './textures';
-import { drawFrame, drawShellBackground, roomShellReady, type RenderExtras } from './renderer';
+import { awaitSprites, getTexture, getYawPlan } from './textures';
+import { drawFrame, drawShellBackground, drawYawStrips, roomShellReady, type RenderExtras } from './renderer';
+import { fallbackStrips, yawStrips } from './yaw';
 import { buildZip } from './export-zip';
 // die-cut 包边核心（轮廓膨胀法）抽到共享模块 ./diecut——货架白边缩略图的运行时
 // 烘焙与导出贴纸同用一段算法、同一种边（计划 08 §3 步骤 2）；DIE_CUT_BORDER
@@ -1198,8 +1199,10 @@ const DIE_CUT_BORDER = '#FAEFD2';
  * billboard 贴纸（die-cut 奶油边、透明底、直立绘制）——工厂档（现 8 设计 px
  * 白边、无可见线；【print-pack 波次2】抽成带档位参数的内部实现
  * renderDieCutStickerInto，本入口数值与旧实现逐字节一致）：
- *  - 直立：忽略 rotationDeg（摆放姿态不烘焙进素材）；flipX 镜像烘焙进像素
- *    （内容画布内完成，剪影由内容画布派生——环印与内容形状严格同形）；
+ *  - 【2026-11-12 yaw 烘焙】yawDeg≠0 时贴纸素材按用户调整后的贴图导出
+ *    （paintItemSource 走 drawYawStrips，与屏幕同源；刀模沿变形后轮廓）——
+ *    伪 3D 是内容变形，直素材物理不可复现；rotationDeg 仍忽略（平面旋转
+ *    实体贴纸转着贴即复现）；flipX 镜像照旧烘焙进像素；
  *  - 画布 = ceil(wPx*scale + 2*边) × ceil(heightPx*scale + 2*边)，边取
  *    WHITE_BORDER_DESIGN_PX×scale 输出像素；heightPx = wPx/aspectPx（物品实际
  *    值，缺省 1——与屏幕 billboard 显示高同式，导出不变形）；
@@ -1364,6 +1367,17 @@ function paintItemSource(
 ): void {
   const sprite = getTexture(item.assetId); // 轨 1：真实 sprite 优先
   if (sprite !== null) {
+    // 【2026-11-12 yaw 烘焙进贴纸素材】用户裁决：伪 3D 是内容变形（侧板带
+    // 加宽/正面收窄），直素材物理上贴不出屏幕效果——打印素材必须按用户
+    // 调整后的贴图导出（与屏幕 drawItemBillboard 同一 drawYawStrips，同源
+    // 渲染）。rotationDeg 仍不烘焙（平面旋转实体贴纸转着贴即复现，非变形）。
+    const yawDeg = item.yawDeg ?? 0;
+    if (yawDeg !== 0) {
+      const plan = getYawPlan(item.assetId);
+      const strips = plan !== null ? yawStrips(plan, yawDeg) : fallbackStrips(sprite.width, yawDeg);
+      drawYawStrips(ctx, sprite, strips, 0, 0, w, h);
+      return;
+    }
     ctx.drawImage(sprite, 0, 0, w, h);
     return;
   }
