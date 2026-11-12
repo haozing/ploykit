@@ -81,16 +81,9 @@ const EDITOR_HOST_HTML = `
 <div id="export-dock-root"></div>
 <div id="library-drawer-root"></div>`;
 
-/** 原壳的展示字体（Baloo 2 / Nunito）；幂等注入，失败静默回落系统字体。 */
-function ensureEditorFonts(): void {
-  if (document.getElementById('ls-editor-fonts')) return;
-  const link = document.createElement('link');
-  link.id = 'ls-editor-fonts';
-  link.rel = 'stylesheet';
-  link.href =
-    'https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@700;800;900&display=swap';
-  document.head.appendChild(link);
-}
+/** 展示字体（Baloo 2 Variable / Nunito Variable）已随 entry-client 的 CSS 图
+ *  自托管分发（site.css @fontsource-variable import，vite 内联 @font-face），
+ *  无需再动态注入——原 Google Fonts link 注入被生产 CSP 拦截，从未生效。 */
 
 export function EditorPage() {
   // CSR 页无 SEO 价值（docs/09 §7.4：robots Disallow /editor 由 Go 侧挂载）；
@@ -201,7 +194,6 @@ export function EditorPage() {
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    ensureEditorFonts();
     // 编辑器属主骨架：每次挂载全新节点（旧实例的节点级监听随旧节点消亡）。
     host.innerHTML = EDITOR_HOST_HTML;
 

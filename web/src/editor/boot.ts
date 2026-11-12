@@ -83,7 +83,7 @@ async function bootTemplate(
     box.style.cssText =
       'max-width:560px;margin:48px auto;padding:20px 24px;background:#FFFFFF;' +
       'border:2px solid #E8E8E8;border-radius:16px;color:#333333;' +
-      'font:700 14px/1.7 "Baloo 2","Nunito","PingFang SC","Microsoft YaHei",sans-serif;';
+      'font:700 14px/1.7 "Baloo 2 Variable","Nunito Variable","PingFang SC","Microsoft YaHei",sans-serif;';
     box.textContent = `Failed to load template: ${msg} (${projectUrl}). Please check that the document behind this link exists, or that the project JSON is valid.`;
     host.appendChild(box);
     return null;

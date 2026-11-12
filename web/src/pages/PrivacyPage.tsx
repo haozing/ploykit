@@ -8,7 +8,7 @@ import { SITE_NAME_EN } from '../lib/site';
  * Mode 口径：儿童流量关闭个性化广告信号）；③ AI 数据去向（MVP 如实 + V1.1
  * 段落预留，不写未经核实的"绝不训练"）；④ 儿童向声明（家长须知 / 不向儿童
  * 个性化广告 / 不售儿童信息 / V1.1 账号 age gate 预留）；⑤ 第三方处理器
- * 清单（按实：Google Fonts / GA4（可选启用）/ hiapi.ai / Amazon Associates
+ * 清单（按实：GA4（可选启用）/ hiapi.ai / Amazon Associates
  * 占位）；⑥ 联系方式 / 变更记录 / 用户权利（如实）。
  */
 
@@ -127,9 +127,9 @@ export function PrivacyPage() {
             </thead>
             <tbody>
               <tr>
-                <td>Google Fonts</td>
-                <td>Display typefaces (Baloo 2, Nunito) loaded when pages render</td>
-                <td>Always (your browser fetches them from Google)</td>
+                <td>hiapi.ai</td>
+                <td>AI image generation of sticker packs</td>
+                <td>When you start a generation</td>
               </tr>
               <tr>
                 <td>hiapi.ai</td>

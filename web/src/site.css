@@ -29,7 +29,13 @@
    prefers-reduced-motion 全局兜底。
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@700;800;900&display=swap');
+/* 展示字体自托管（2026-11-12）：原 Google Fonts @import 被生产 CSP 拦截
+   （style-src 'self' 'unsafe-inline' 不含 fonts.googleapis.com）——线上标题
+   字体自上线起从未生效，一直走系统兜底。改走 @fontsource-variable npm 包
+   （geist 同款模式）：同源 woff2 进构建产物，CPS default-src 'self' 天然
+   放行，字体族名带 Variable 后缀（下方 font stacks 同步改）。CSP 无需改。 */
+@import "@fontsource-variable/baloo-2";
+@import "@fontsource-variable/nunito";
 
 :root {
   --mk-paper: #fffdf9;       /* 纸面底（暖白收藏册页） */
@@ -48,7 +54,7 @@
   --mk-shadow-mid: 3px 3px 0 var(--mk-ink);  /* 影三档·中影：默认档（各组件现状 3px 硬影不动） */
   --mk-shadow-near: 5px 5px 0 var(--mk-ink); /* 影三档·近影：hero 主贴纸（使用方挂 var(--mk-shadow-near)） */
   --mk-rot-l0: rotate(-0.75deg); /* 微旋档（2026-11-09 精雕轮：FAQ 整叠等场景，比 -1.5deg 更收敛） */
-  --mk-font-fun: 'Baloo 2', 'Nunito', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --mk-font-fun: 'Baloo 2 Variable', 'Nunito Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
 /* ---- 药丸角标（Free 徽标 / tags chip；墨线白底随 --mk-line 自动升级） ---- */
@@ -501,18 +507,23 @@ footer a:focus-visible {
 }
 
 /* ---- 示例 chips：药丸按钮（mk-pill 家族的 button 形）——白底墨线药丸，
-        hover 转橙边橙底提示「点我填入」，无位移（非 CTA，只做可点暗示） ---- */
+        hover 转橙边橙底提示「点我填入」，无位移（非 CTA，只做可点暗示）。
+        P2-7b（site-audit-2026-11-13）：padding/字号提到触控主触点 ≥44px
+        （原 0.25rem/0.75rem 档实高 ≈29px 低于基线——筛选是控件不是装饰，
+        桌面观感变大可接受）；44px = 上下 padding 0.625rem × 2 + line 1.5 ×
+        0.875rem 字号 ≈ 2.5rem，窄档拇指可点 ---- */
 .mk-theme-chip {
   display: inline-flex;
   align-items: center;
-  padding: 0.25rem 0.75rem;
+  min-height: 44px;
+  padding: 0.625rem 1rem;
   border-radius: 999px;
   border: 2px solid var(--mk-line);
   background: #fff;
   font-family: var(--mk-font-fun);
   font-weight: 700;
-  font-size: 0.75rem;
-  line-height: 1.4;
+  font-size: 0.875rem;
+  line-height: 1.5;
   color: var(--mk-ink-soft);
   cursor: pointer;
   text-align: left;

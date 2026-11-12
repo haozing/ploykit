@@ -37,7 +37,7 @@
   overflow: hidden;
   background: var(--paper);
   color: var(--ink);
-  font-family: 'Baloo 2', 'Nunito', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-family: 'Baloo 2 Variable', 'Nunito Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
 /* 状态栏：白底圆角工具条 + 立体圆按钮 */
@@ -142,7 +142,7 @@
   max-width: min(560px, calc(100vw - 32px));
   padding: 20px 24px; background: #FFFFFF;
   border: 2px solid #E8E8E8; border-radius: 16px; color: #333333;
-  font: 700 14px/1.7 'Baloo 2', 'Nunito', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font: 700 14px/1.7 'Baloo 2 Variable', 'Nunito Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
 /* ===== 任务进度卡（TaskProgressCard，编辑器顶部条内滚动展示） =====
