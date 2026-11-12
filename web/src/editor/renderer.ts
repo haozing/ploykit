@@ -788,13 +788,18 @@ export function drawYawStrips(
   const contentW = strips.length > 0 ? strips[strips.length - 1].dstX + strips[strips.length - 1].dstW : sprite.width;
   const scale = widthPx / Math.max(1e-6, contentW);
   const srcH = sprite.height;
+  /* ±20° 放宽配套：高质量插值（Chromium 下为双三次级），拉伸区细节/描边
+   * 保真度显著优于默认双线性（真浏览器三变体盲检 V2 最优）。save/restore
+   * 包住——不渗漏影响同帧其他绘制。 */
+  ctx.save();
+  ctx.imageSmoothingQuality = 'high';
   /* 抗接缝（2026-11-12 用户实测反馈"变换后有条纹"）：相邻条带各自独立
    * drawImage 采样，边界处各留半像素采样空隙——显示放大（scale>1）后成为
    * 可见竖纹（29 带全图性）。标准修法=半像素重叠：每带 src 向两侧各外扩
    * 0.5 源像素（等比扩 dst），后画覆盖前画——边界两侧采样连续，纹消除。
    * 数学契约不变：yaw.ts 条带表的"无缝无重叠"是位移场性质，本处是绘制级
    * 抗锯齿扩展（±0.5px 对整体几何无可感知影响）。 */
-  const OVERLAP_PX = 0.5;
+  const OVERLAP_PX = 0.75; // ±20° 放宽配套：重叠加大进一步盖住边界错位（盲检定标）
   for (const s of strips) {
     const srcX0 = Math.max(0, s.srcX - OVERLAP_PX);
     const srcX1 = Math.min(sprite.width, s.srcX + s.srcW + OVERLAP_PX);
@@ -808,6 +813,7 @@ export function drawYawStrips(
       baseX + dstX0 * scale, baseY, dstW * scale, heightPx,
     );
   }
+  ctx.restore();
 }
 
 /** quad 轴对齐包围盒（drawImage 适配用；纯渲染几何，非位姿计算） */

@@ -2719,11 +2719,11 @@ export function createEditor(
     void onCommittedForPersist(); // 【多文档库】提交点挂钩
   }
 
-  /* ◧◨ yaw 微调常量（【2026-11-12 伪 3D 视角】）：步进 5°（轻调——3 次到顶）
+  /* ◧◨ yaw 微调常量（【2026-11-12 伪 3D 视角】）：步进 5°（轻调——4 次到顶）
    * 与上限 ±15°（等距素材第四面无像素的物理边界，yaw.ts YAW_LIMIT_DEG 同值
    * ——渲染侧另有钳制，此处钳制是为了"到顶再点不产生 undo 命令"） */
   const YAW_STEP_DEG = 5;
-  const YAW_MAX_DEG = 15;
+  const YAW_MAX_DEG = 20;
 
   /** ◧◨ yaw 微调（浮动工具条 yaw-l/r 钮）：billboard 单选物品步进 ±5° 钳
    *  ±15°。纯视觉姿态恒合法 → commitItemsUpdate 直接提交（与旋转步进同模式，

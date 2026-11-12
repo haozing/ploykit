@@ -317,7 +317,7 @@ function sanitizeBillboardItem(
     if (rotationDeg !== 0) out.rotationDeg = rotationDeg;
   }
 
-  // yawDeg（【2026-11-12 伪 3D 视角微调】）：有限数（渲染侧钳 ±15，等距素材
+  // yawDeg（【2026-11-12 伪 3D 视角微调】）：有限数（渲染侧钳 ±20，等距素材
   // 物理边界）；缺省 0 不写键（与 rotationDeg 同约定）
   const yawDeg = raw['yawDeg'];
   if (yawDeg !== undefined) {

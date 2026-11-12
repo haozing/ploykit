@@ -161,7 +161,7 @@ describe('yawStrips 条带表', () => {
     expect(span(sPos)).toBeLessThan(span(s0));
   });
 
-  it('|yaw| 超 YAW_LIMIT_DEG 钳制到 ±15（两侧条带表一致）', () => {
+  it('|yaw| 超 YAW_LIMIT_DEG 钳制到上限档（两侧条带表一致）', () => {
     const clamped = yawStrips(planL, YAW_LIMIT_DEG);
     const over = yawStrips(planL, 999);
     expect(over.length).toBe(clamped.length);
@@ -195,7 +195,7 @@ describe('yawStrips 条带表', () => {
 
   it('等宽：任意 plan/yaw 下 ΣdstW === contentW（亚像素）', () => {
     for (const plan of [planL, planR]) {
-      for (const deg of [-15, -10, -5, 5, 10, 15, 7.3]) {
+      for (const deg of [-20, -15, -10, -5, 5, 10, 15, 20, 7.3]) {
         const s = yawStrips(plan, deg);
         const total = s[s.length - 1].dstX + s[s.length - 1].dstW - s[0].dstX;
         expect(total).toBeCloseTo(plan.contentW, 6);
@@ -207,7 +207,7 @@ describe('yawStrips 条带表', () => {
     const small: YawPlan = { contentW: 60, contentH: 80, sideOnLeft: true, edgeX: 0, seamX: 10 };
     const big: YawPlan = { contentW: 500, contentH: 300, sideOnLeft: true, edgeX: 0, seamX: 20 };
     expect(yawStrips(small, 10).length).toBeGreaterThanOrEqual(16);
-    expect(yawStrips(big, 10).length).toBeLessThanOrEqual(48);
+    expect(yawStrips(big, 10).length).toBeLessThanOrEqual(96);
   });
 });
 
@@ -221,7 +221,7 @@ describe('fallbackStrips 退化路径（无 plan 贴纸全开放，效果用户�
   });
 
   it('等宽 + 无缝 + 单调（±任意档）', () => {
-    for (const deg of [-15, -5, 5, 15, 999, -999]) {
+    for (const deg of [-20, -5, 5, 20, 999, -999]) {
       const s = fallbackStrips(230, deg);
       checkStrips(s, 230);
     }
@@ -229,8 +229,8 @@ describe('fallbackStrips 退化路径（无 plan 贴纸全开放，效果用户�
 
   it('+yaw：右缘压缩、左缘舒张（线性渐变场方向）；-yaw 镜像', () => {
     const W = 230;
-    const sPos = fallbackStrips(W, 15);
-    const sNeg = fallbackStrips(W, -15);
+    const sPos = fallbackStrips(W, 20);
+    const sNeg = fallbackStrips(W, -20);
     // 首条带（左缘）宽：+yaw 时 < 步宽（压缩）？——方向约定：m>0 ⇒ g(x) 左低右高
     // ⇒ 左缘条带窄、右缘条带宽（内容整体向一侧渐变挤压）
     const step = W / sPos.length;
@@ -240,8 +240,8 @@ describe('fallbackStrips 退化路径（无 plan 贴纸全开放，效果用户�
     expect(sNeg[sNeg.length - 1].dstW).toBeLessThan(step);
   });
 
-  it('钳制：|yaw|>15 与 ±15 等价', () => {
-    const a = fallbackStrips(160, 15);
+  it('钳制：|yaw|>20 与 ±20 等价', () => {
+    const a = fallbackStrips(160, 20);
     const b = fallbackStrips(160, 800);
     expect(b.length).toBe(a.length);
     for (let i = 0; i < a.length; i++) {
@@ -251,7 +251,7 @@ describe('fallbackStrips 退化路径（无 plan 贴纸全开放，效果用户�
 
   it('变形幅度有上限（边缘缩放差 ≤ FALLBACK_EDGE_SCALE+ε，无破坏性）', () => {
     const W = 500;
-    const s = fallbackStrips(W, 15);
+    const s = fallbackStrips(W, 20);
     const step = W / s.length;
     const maxRatio = Math.max(...s.map((t) => t.dstW / step));
     const minRatio = Math.min(...s.map((t) => t.dstW / step));

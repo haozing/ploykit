@@ -34,11 +34,15 @@ const SIDE_MAX_PX = 26;
 /** seam 两侧过渡半宽（内容 px）：缩放系数在此窗内余弦插值。 */
 const SEAM_SMOOTH_PX = 14;
 
-/** |yawDeg| 上限（度）——超出按 ±15 生效（超出第四面无像素，物理边界）。 */
-export const YAW_LIMIT_DEG = 15;
+/** |yawDeg| 上限（度）——超出按 ±20 生效（2026-11-12 用户裁决放宽；配合条带
+ *  加密+高质量插值把 1.9x 侧带拉伸的伪影压回可接受区——真浏览器盲检通过。
+ *  再往上第四面无像素，纯算法不可达）。 */
+export const YAW_LIMIT_DEG = 20;
 
-/** 条带目标宽度（内容 px）；实际条带数 = clamp(round(contentW / 8), 16, 48)。 */
-const STRIP_TARGET_PX = 8;
+/** 条带目标宽度（内容 px）；实际条带数 = clamp(round(contentW / 4), 16, 96)。
+ *  【±20° 放宽配套 2026-11-12】8px→4px：条带边界伪影幅度减半（真浏览器
+ *  盲检：8px 在 ±20° 出现波浪轮廓/白缝鬼影，4px+highQ 基本消失）。 */
+const STRIP_TARGET_PX = 4;
 
 /** 面分解结果（内容像素坐标 = trimSprite 裁后 canvas 坐标；可序列化纯数据）。 */
 export interface YawPlan {
@@ -238,7 +242,7 @@ export function yawStrips(plan: YawPlan, yawDeg: number): readonly YawStrip[] {
   const delta = (deg * Math.PI) / 180;
   const grow = plan.sideOnLeft ? 1 : -1; // yaw>0 → 所在侧侧带加宽
   let ks = Math.sin(THETA0 + grow * delta) / Math.sin(THETA0);
-  ks = Math.max(0.5, Math.min(1.6, ks));
+  ks = Math.max(0.5, Math.min(1.95, ks)); // 钳 [0.5,1.95]：覆盖 ±20°（sin45/sin25≈1.90）
   const frontW = plan.contentW - Math.abs(plan.seamX - plan.edgeX);
   const sideW = plan.contentW - frontW;
   // 等宽补差正面缩放；frontW>0 由 contentW≥48 且 sideW≤SIDE_MAX_PX 保证。
@@ -246,7 +250,7 @@ export function yawStrips(plan: YawPlan, yawDeg: number): readonly YawStrip[] {
   const kf = (plan.contentW - sideW * ks) / frontW;
   if (!(kf > 0.2)) return identityStrips(plan.contentW);
 
-  const n = Math.max(16, Math.min(48, Math.round(plan.contentW / STRIP_TARGET_PX)));
+  const n = Math.max(16, Math.min(96, Math.round(plan.contentW / STRIP_TARGET_PX)));
   const step = plan.contentW / n;
   // 锚定：dst 域左对齐 [0, contentW)（等宽 ⇒ 外框零漂移）。左侧带 = 贴墙棱
   // 不动（视觉上"绕贴墙棱转"）；右侧带 = 正面左缘不动、侧带外推，同为自然
@@ -279,7 +283,7 @@ export function yawStrips(plan: YawPlan, yawDeg: number): readonly YawStrip[] {
 
 /** 恒等条带表（yaw=0 兜底）：dst ≡ src，等宽平凡成立。 */
 function identityStrips(contentW: number): readonly YawStrip[] {
-  const n = Math.max(16, Math.min(48, Math.round(contentW / STRIP_TARGET_PX)));
+  const n = Math.max(16, Math.min(96, Math.round(contentW / STRIP_TARGET_PX)));
   const step = contentW / n;
   const out: YawStrip[] = [];
   for (let j = 0; j < n; j++) {
@@ -310,7 +314,7 @@ export function fallbackStrips(contentW: number, yawDeg: number): readonly YawSt
   }
   const deg = Math.max(-YAW_LIMIT_DEG, Math.min(YAW_LIMIT_DEG, yawDeg));
   const m = FALLBACK_EDGE_SCALE * Math.sin((deg * Math.PI) / 180) / Math.sin((YAW_LIMIT_DEG * Math.PI) / 180);
-  const n = Math.max(16, Math.min(48, Math.round(contentW / STRIP_TARGET_PX)));
+  const n = Math.max(16, Math.min(96, Math.round(contentW / STRIP_TARGET_PX)));
   const step = contentW / n;
   let D = 0;
   const strips: YawStrip[] = [];
