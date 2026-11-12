@@ -12,7 +12,8 @@ import {
   type TemplateInfo,
 } from '../lib/templates';
 import { SITE_NAME_EN } from '../lib/site';
-import { jsonLd } from '../lib/jsonld';
+import { jsonLd, WEBSITE_NODE } from '../lib/jsonld';
+import { BUILD_DATE } from '../build-meta';
 import { useEffect, useState } from 'react';
 import {
   CutLine,
@@ -39,9 +40,10 @@ import {
  *   · Sticker Scene Maker'）；description 重写 ≤160（free+printable 前置 →
  *   2.5D isometric room → print at home → no sign-up → count-agnostic 上新话术，
  *   废除 "land weekly" 频率承诺）；H1 换 "Free Printable Sticker Scene Templates"；
- *   ItemList 升 @graph = WebPage(@id '/templates'，isPartOf→首页 WebSite
- *   '/#website'，mainEntity→ItemList) + ItemList——url 保持相对路径（绝对 URL
- *   是 ploykit useSEO 框架侧欠账，见下方 canonical 处注释，不在本页绕过）。
+ *   ItemList 升 @graph = WebSite(WEBSITE_NODE) + WebPage(@id '/templates'，
+ *   isPartOf→'/#website'，dateModified→BUILD_DATE，mainEntity→ItemList) +
+ *   ItemList——url/@id 保持相对路径；canonical 相对值由 renderx 组装层按
+ *   PUBLIC_BASE_URL 绝对化（ploykit v0.27.0 收编 link[rel=canonical]，欠账已清）。
  * - T2 骨架：intro → CutLine① → mk-paper-dots 货架带 → 内容节 ×4 → FAQ →
  *   mk-soft CTA 收底带 + CutLine②。
  *   【本页 CutLine 通栏配额 = 2】intro→货架交界 + CTA 带顶，镜像首页首尾
@@ -77,7 +79,8 @@ import {
  *      等 DTO 透传张数后改为读取；
  *   ② shell.png 1.45MB 作 LCP 图——页面侧已 eager + fetchPriority，派生
  *      preview/WebP 属数据侧后续项；
- *   ③ canonical 相对路径是站点级 ploykit useSEO 欠账（origin 注入归框架）。
+ *   ③ canonical 相对路径欠账已清——renderx 组装层按 PUBLIC_BASE_URL 绝对化
+ *      （ploykit v0.27.0 收编 link[rel=canonical]，页面侧保持传相对路径）。
  * - 红线自检：零 JS（交互只有 <a href>，全部纯渲染 JSX）；新 img 全带
  *   width/height；装饰件 aria-hidden + alt=""；ploykit 遗留 token 类全清
  *   （text-foreground / text-muted-foreground / border-border /
@@ -110,21 +113,28 @@ const BODY_LINK_CLS =
   'font-bold no-underline hover:[text-decoration:underline_dashed] hover:[text-underline-offset:4px]';
 
 /**
- * T1：/templates 页 @graph JSON-LD（WebPage + ItemList）。
- * url/@id 全部相对路径——与站点 canonical 相对模式一致（绝对 URL 属 ploykit
- * useSEO 框架侧欠账，见 useSEO canonical 处注释，不在本页绕过）。
- * isPartOf 指向首页 WebSite 的 @id '/#website'（HomePage HomeJsonLd 同源）。
+ * T1：/templates 页 @graph JSON-LD（WebSite + WebPage + ItemList）。
+ * url/@id 保持相对路径（schema.org 相对引用按页 URL 解析，合法）；页面
+ * canonical 仍传相对——renderx 组装层按 BaseURL 绝对化（ploykit v0.27.0）。
+ * isPartOf 指向 '/#website'——WEBSITE_NODE 必须随本页 graph 内联：Google 按
+ * 页解析 graph，节点只定义在首页时跨页 @id 引用是悬空引用（GEO 审计
+ * 2026-11-13 实锤）。dateModified 走 BUILD_DATE（web/src/build-meta.ts，
+ * tools/write-build-date.mjs 构建链生成——renderx SSR bundle 是框架侧
+ * esbuild 直构，吃不到 vite define，普通 TS 常量双链同源；部署即重建 →
+ * 构建日≈内容修改日，静态站 lastmod 同款语义）。
  */
 function buildTemplatesGraph(list: TemplateInfo[]) {
   return {
     '@context': 'https://schema.org',
     '@graph': [
+      WEBSITE_NODE,
       {
         '@type': 'WebPage',
         '@id': '/templates',
         url: '/templates',
         name: 'Free Printable Sticker Scene Templates',
         isPartOf: { '@id': '/#website' },
+        dateModified: BUILD_DATE,
         mainEntity: { '@id': '/templates#template-list' },
       },
       {
@@ -207,8 +217,8 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
     // 频率承诺——§0 红线）。
     description:
       'Free printable sticker scene templates: pick a 2.5D isometric room, add the included stickers, print at home. No sign-up — more themes are on the way.',
-    // T6 数据侧记录③：相对路径 canonical 是站点级 ploykit useSEO 欠账
-    // （绝对 URL 需框架注入 origin），不在本页绕过。
+    // canonical 页面侧保持相对路径——renderx 组装层按 PUBLIC_BASE_URL 绝对化
+    // （ploykit v0.27.0 起 link[rel=canonical] 与 og/twitter 同规，T6 ③清账）。
     canonical: '/templates',
     ogSiteName: SITE_NAME_EN,
     ogLocale: 'en_US',
@@ -299,9 +309,12 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
                 旋转错拍按「当页内索引」取模，翻页后错拍感连续。 ---- */}
             {(pageItems.length > 0 || slotCount > 0) && (
               <ul
-                className={`grid gap-6 sm:grid-cols-2 lg:grid-cols-3 ${
+                className={`grid gap-6 justify-items-start sm:grid-cols-2 lg:grid-cols-3 ${
                   // 网格帽（照 sections.tsx 精选区）：当页 <4 时给 li 加帽，
                   // 少量卡不被 1fr 拉成巨幅——本页网格子级是 li，选择器用 [&>li]。
+                  // 帽与 justify-items-start 同用（P2-3：1-2 卡时 li 帽后仍左
+                  // 对齐列首，右空改为列内空档、货架空感不塌；满页时 li=1fr
+                  // 居中帽不生效，justify-items 无观感差）。
                   pageItems.length < 4 ? '[&>li]:max-w-xs' : ''
                 }`}
               >
@@ -331,14 +344,18 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
                             className="aspect-[4/3] w-full rounded-[10px] object-cover"
                           />
                         </div>
-                        {/* 姓名条两行式（spec §T4）：第一行姓名 truncate，第二行
-                            "30 stickers"（T6 记录①：硬编码，待 DTO 透传 sheets）。 */}
+                        {/* 姓名条两行式（spec §T4）：姓名两行内自然换行、超长
+                            line-clamp-2 截断（P2-7a：原 truncate 单行截词丢
+                            关键词——模板名是长尾词载体，两行保词位；min-h
+                            两行帽（text-base × leading-snug ≈ 2.25rem）保证
+                            单行名不塌一行、同行卡高一致）。第二行 "30 stickers"
+                            （T6 记录①：硬编码，待 DTO 透传 sheets）。 */}
                         <div
                           className="mx-auto -mt-2.5 w-[86%] rounded-xl border-2 bg-white px-3 py-1.5"
                           style={{ borderColor: 'var(--mk-line)', boxShadow: 'var(--mk-shadow-far)' }}
                         >
                           <span
-                            className="mk-heading block truncate text-base"
+                            className="mk-heading line-clamp-2 block min-h-11 text-base leading-snug"
                             style={{ color: 'var(--mk-ink)' }}
                           >
                             {t.name}
@@ -453,7 +470,7 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
                 T4 授权的新文案位（锚文本带词，spec §T5 同款锚）。 ---- */}
             {list.length === 0 && (
               <div>
-                <ul className="grid gap-6 sm:grid-cols-2 [&>li]:max-w-xs">
+                <ul className="grid gap-6 justify-items-start sm:grid-cols-2 [&>li]:max-w-xs">
                   <li>
                     <EmptySlotCard />
                   </li>

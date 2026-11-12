@@ -13,7 +13,7 @@ import {
   StepsSection,
 } from '../components/home/sections';
 import type { FaqItem, SellingPoint, Step } from '../components/home/sections';
-import { jsonLd } from '../lib/jsonld';
+import { jsonLd, WEBSITE_NODE } from '../lib/jsonld';
 
 /**
  * 工具站首页（docs/12 §2 全节落地，漏斗序六节，文案英文）。
@@ -143,13 +143,7 @@ function HomeJsonLd() {
   const data = {
     '@context': 'https://schema.org',
     '@graph': [
-      {
-        '@type': 'WebSite',
-        '@id': '/#website',
-        name: SITE_NAME_EN,
-        url: '/',
-        inLanguage: 'en',
-      },
+      WEBSITE_NODE,
       {
         '@type': 'WebApplication',
         name: SITE_NAME_EN,

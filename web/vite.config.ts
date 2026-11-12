@@ -12,8 +12,8 @@ const backend = process.env.BACKEND || 'http://localhost:8030'
 
 export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss()],
-  
-  
+
+
   build: {
     manifest: true,
   },

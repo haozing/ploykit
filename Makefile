@@ -49,6 +49,10 @@ build:
 	# 模板 blob 资产同步须在 vite build 之前：vite 会把 web/public 整体打进 dist，
 	# 先同步防漏拷（draft 模板自动跳过，详见 tools/sync-templates.mjs 头注释）。
 	node tools/sync-templates.mjs
+	# 构建日期常量（web/src/build-meta.ts）：vite / esbuild SSR 双构建链同源
+	# 消费——renderx SSR bundle 是框架侧 esbuild 直构吃不到 vite define，
+	# 见 tools/write-build-date.mjs 头注释（2026-11-12 发版实测坑）。
+	node tools/write-build-date.mjs
 	cd web && npm run build
 	# Phase 3 导出链（docs/adr-themes-db-2026-11-10.md）：prerender 前把 themes
 	# 表已发布行导出为 JSON 快照（data/theme-export/<id>/{template,project.template}.json），
