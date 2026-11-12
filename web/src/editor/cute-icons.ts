@@ -26,7 +26,9 @@ export type CuteIconName =
   | 'copy'
   | 'trash'
   | 'library'
-  | 'magnet';
+  | 'magnet'
+  | 'yaw-l'
+  | 'yaw-r';
 
 /** 腿 = 双圆头雪佛龙（朝下），rotate ±45° 得 ↙↘。
  *  弃用单胖箭头：斜置三角头+斜杆的剪影与"点击光标"同形（用户读出光标感）；
@@ -99,6 +101,20 @@ const ICONS: Record<CuteIconName, string> = {
       <rect x="14.8" y="4.6" width="6" height="4.4" rx="1.4" opacity=".55"/>
       <circle cx="6.2" cy="6.8" r="1" fill="#fff" opacity=".85"/>
       <circle cx="17.8" cy="6.8" r="1" fill="#fff" opacity=".85"/>
+    </g>`,
+  // 【2026-11-12 yaw】伪 3D 视角微调：歪置等距立方体（三面亮度差 = 立体感）
+  // + 转向侧的暗面/亮面差强化方向读向。yaw-l 左歪（左面亮）、yaw-r 右歪镜像。
+  'yaw-l': `<g transform="rotate(-10 12 12)" fill="currentColor">
+      <path d="M12 4 L17.6 6.8 L12 9.6 L6.4 6.8 Z"/>
+      <path d="M6.4 6.8 L12 9.6 L12 16.8 L6.4 14 Z" opacity=".8"/>
+      <path d="M12 9.6 L17.6 6.8 L17.6 14 L12 16.8 Z" opacity=".45"/>
+      <circle cx="9.6" cy="6.6" r="1" fill="#fff" opacity=".85"/>
+    </g>`,
+  'yaw-r': `<g transform="rotate(10 12 12)" fill="currentColor">
+      <path d="M12 4 L17.6 6.8 L12 9.6 L6.4 6.8 Z"/>
+      <path d="M6.4 6.8 L12 9.6 L12 16.8 L6.4 14 Z" opacity=".45"/>
+      <path d="M12 9.6 L17.6 6.8 L17.6 14 L12 16.8 Z" opacity=".8"/>
+      <circle cx="14.4" cy="6.6" r="1" fill="#fff" opacity=".85"/>
     </g>`,
 };
 

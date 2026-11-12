@@ -31,7 +31,14 @@ import { cuteIcon } from './cute-icons';
 import type { Vec2 } from './constraints';
 
 /** 工具条按钮意图（回调键与 data-kind 同名） */
-export type OverlayActionKind = 'delete' | 'flip' | 'top' | 'bottom' | 'copy';
+export type OverlayActionKind =
+  | 'delete'
+  | 'flip'
+  | 'top'
+  | 'bottom'
+  | 'copy'
+  | 'yaw-l'
+  | 'yaw-r';
 
 export interface OverlayActionsCallbacks {
   /** 🗑 删除（Delete 键 / 面板 btn-delete 同入口 main.onDelete） */
@@ -44,6 +51,10 @@ export interface OverlayActionsCallbacks {
   onBottom(): void;
   /** ⧉ 复制：同尺寸克隆选中物品（2026-11-13 用户裁决，取代吸附开关钮） */
   onCopy(): void;
+  /** ◧ yaw 微调左（【2026-11-12】伪 3D 视角，billboard 专属；壳侧步进+钳制） */
+  onYawLeft(): void;
+  /** ◨ yaw 微调右 */
+  onYawRight(): void;
 }
 
 export interface OverlayActionsHandle {
@@ -62,6 +73,8 @@ const LABEL: Record<OverlayActionKind, string> = {
   top: 'Bring to Front (])',
   bottom: 'Send to Back ([)',
   copy: 'Duplicate a same-size item',
+  'yaw-l': 'Turn slightly to the left (3D angle)',
+  'yaw-r': 'Turn slightly to the right (3D angle)',
 };
 
 const ICON: Record<OverlayActionKind, string> = {
@@ -70,11 +83,16 @@ const ICON: Record<OverlayActionKind, string> = {
   top: cuteIcon('pin-top'),
   bottom: cuteIcon('pin-bottom'),
   copy: cuteIcon('copy'),
+  'yaw-l': cuteIcon('yaw-l'),
+  'yaw-r': cuteIcon('yaw-r'),
 };
 
 /** 按钮顺序（2026-11-11 删除压尾拉开指距；2026-11-13 吸附开关换复制——复制
- *  是高频正向操作放最左，与条尾删除形成"增/删"两端对称） */
-const KINDS: readonly OverlayActionKind[] = ['copy', 'flip', 'top', 'bottom', 'delete'];
+ *  是高频正向操作放最左，与条尾删除形成"增/删"两端对称；2026-11-12 yaw 双钮
+ *  紧贴翻转——姿态类操作相邻分组） */
+const KINDS: readonly OverlayActionKind[] = [
+  'copy', 'flip', 'yaw-l', 'yaw-r', 'top', 'bottom', 'delete',
+];
 
 /** 一次性判定粗指针（触屏）主输入：模块加载时求值。node 测试环境无 window /
  *  老浏览器无 matchMedia 均安全回落桌面档（typeof 守卫，不抛错） */
@@ -162,6 +180,8 @@ export function createOverlayActions(
       else if (kind === 'flip') cb.onFlip();
       else if (kind === 'top') cb.onTop();
       else if (kind === 'bottom') cb.onBottom();
+      else if (kind === 'yaw-l') cb.onYawLeft();
+      else if (kind === 'yaw-r') cb.onYawRight();
       else cb.onCopy();
     });
     bar.appendChild(b);

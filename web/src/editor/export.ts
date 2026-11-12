@@ -1664,7 +1664,7 @@ interface ManifestSticker {
   label: string;
   designWidthPx: number;
   designHeightPx: number;
-  placedPose: { x: number; y: number; rotationDeg: number; flipX: boolean };
+  placedPose: { x: number; y: number; rotationDeg: number; flipX: boolean; yawDeg: number };
   fractionOfCanvasWidth: number;
   mmWhenCanvasWidthMm: Record<string, number>;
   /** 刀线页指引（【P2 后半】仅纸张模式，manifest.factoryPdf 存在时定义）：该件
@@ -1748,6 +1748,9 @@ function buildManifestSticker(bb: BillboardItem, label: string, file: string): M
       y: round2(bb.y),
       rotationDeg: bb.rotationDeg ?? 0,
       flipX: bb.flipX === true,
+      // 【2026-11-12 yaw】伪 3D 视角（纯摆放姿态，与 rotationDeg 同语义：
+      // 贴纸光栅有意不烘焙姿态，摆回现场时由编辑器重放）
+      yawDeg: bb.yawDeg ?? 0,
     },
     fractionOfCanvasWidth: round4(fraction),
     mmWhenCanvasWidthMm: mm,

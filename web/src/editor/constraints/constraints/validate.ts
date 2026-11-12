@@ -57,6 +57,9 @@ function checkFinite(item: SceneItem): readonly ConstraintViolation[] {
     // 【K 2026-11-05】billboard rotationDeg（旋转解禁）：渲染变换消费，非有限
     // → cos/sin 产出 NaN 画布变换 → 进 pose 类（与 decal rotationDeg 同类）
     if (item.rotationDeg !== undefined && !Number.isFinite(item.rotationDeg)) pose.push('rotationDeg');
+    // 【2026-11-12】yawDeg（伪 3D 视角微调）：同为渲染变换消费（yaw.ts 位移场
+    // 做三角函数），非有限 → NaN 缩放系数 → pose 类
+    if (item.yawDeg !== undefined && !Number.isFinite(item.yawDeg)) pose.push('yawDeg');
   } else {
     if (!Number.isFinite(item.u)) pose.push('u');
     if (!Number.isFinite(item.v)) pose.push('v');

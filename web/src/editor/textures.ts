@@ -46,6 +46,7 @@
  * 换项目零脚本。
  */
 import { dieCutWrap } from './diecut';
+import { analyzeYawPlan, type YawPlan } from './yaw';
 
 /* ==================== sprite 加载：清单参数化 ==================== */
 
@@ -67,6 +68,7 @@ export interface SpriteDef {
 function trimSprite(img: HTMLImageElement): {
   canvas: HTMLCanvasElement;
   aspect: number;
+  plan: YawPlan | null;
 } | null {
   const w = img.naturalWidth;
   const h = img.naturalHeight;
@@ -101,6 +103,10 @@ function trimSprite(img: HTMLImageElement): {
   minY = Math.max(0, minY - PAD);
   maxX = Math.min(w - 1, maxX + PAD);
   maxY = Math.min(h - 1, maxY + PAD);
+  // 【2026-11-12 yaw】面分解（PAD 后 bbox = 裁后 canvas 坐标系，条带表 src
+  // 可直接 drawImage 索引）；像素数据已在手，零额外 getImageData。检出侧板带
+  // 才返回 plan（null = 曲面/平板贴纸，yawDeg 无视觉效果，见 yaw.ts 模块头）
+  const plan = analyzeYawPlan({ data, width: w, height: h }, { x0: minX, y0: minY, x1: maxX, y1: maxY });
   const cw = maxX - minX + 1;
   const chh = maxY - minY + 1;
   const out = document.createElement('canvas');
@@ -109,7 +115,7 @@ function trimSprite(img: HTMLImageElement): {
   const octx = out.getContext('2d');
   if (!octx) return null;
   octx.drawImage(probe, minX, minY, cw, chh, 0, 0, cw, chh);
-  return { canvas: out, aspect: cw / chh };
+  return { canvas: out, aspect: cw / chh, plan };
 }
 
 /** sprite 位图缓存：assetId → 已加载位图（仅成功者入表；值多为 trimSprite 裁边
@@ -119,6 +125,10 @@ const spriteCache = new Map<string, HTMLImageElement | HTMLCanvasElement>();
 
 /** sprite 内容宽高比缓存（裁边后实测；billboard 的 aspectPx 真值来源） */
 const spriteAspectCache = new Map<string, number>();
+
+/** yaw 面分解缓存（trimSprite 顺带分析；null=已分析但无 plan——曲面/平板贴纸
+ *  yawDeg 无视觉效果。与 spriteCache 同生命周期：initSprites 清空、按需分析）。 */
+const yawPlanCache = new Map<string, YawPlan>();
 
 /** 注册清单：assetId → src（initSprites 注入登记，ensureSprite 按此拉取）。
  *  空表=未喂清单（无东西可拉，texturesReady 即就绪）。 */
@@ -192,6 +202,7 @@ function bumpSpriteDebug(patch: { requested?: boolean; ok?: boolean }): void {
 export function initSprites(assets: readonly SpriteDef[]): Promise<void> {
   spriteCache.clear();
   spriteAspectCache.clear();
+  yawPlanCache.clear();
   clearThumbCaches();
   spriteRequests.clear();
   spriteDefs.clear();
@@ -232,7 +243,10 @@ export function ensureSprite(assetId: string): Promise<void> {
         const trimmed = trimSprite(img);
         const bmp = trimmed?.canvas ?? img;
         spriteCache.set(id, bmp);
-        if (trimmed) spriteAspectCache.set(id, trimmed.aspect);
+        if (trimmed) {
+          spriteAspectCache.set(id, trimmed.aspect);
+          if (trimmed.plan) yawPlanCache.set(id, trimmed.plan);
+        }
         bumpSpriteDebug({ ok: true });
       })
   ).catch((err: unknown) => {
@@ -263,6 +277,19 @@ export function getTexture(assetId: string): HTMLImageElement | HTMLCanvasElemen
 export function __injectTextureForTests(assetId: string, tex: HTMLCanvasElement): void {
   spriteCache.set(assetId, tex);
   spriteAspectCache.set(assetId, tex.width / Math.max(1, tex.height));
+  // 【2026-11-12 yaw】测试注入纹理同跑面分解（有 plan 才能测 yaw 渲染）；
+  // ctx 不支持 getImageData 的环境静默跳过（yaw 相关测试自带合成位图走
+  // yaw.test.ts 纯函数路径，不依赖此处）
+  try {
+    const ctx = tex.getContext('2d', { willReadFrequently: true } as CanvasRenderingContext2DSettings);
+    if (ctx) {
+      const plan = analyzeYawPlan(
+        ctx.getImageData(0, 0, tex.width, tex.height),
+        { x0: 0, y0: 0, x1: tex.width - 1, y1: tex.height - 1 },
+      );
+      if (plan) yawPlanCache.set(assetId, plan);
+    }
+  } catch { /* 测试环境无像素读取能力：无 plan，yaw 无视觉效果 */ }
   if (!spriteRequests.has(assetId)) {
     spriteRequests.set(assetId, Promise.resolve());
   }
@@ -272,6 +299,12 @@ export function __injectTextureForTests(assetId: string, tex: HTMLCanvasElement)
  *  aspectPx——实测值永远比 preset 里的手填值可信（billboard 不变形的保证）。 */
 export function getSpriteAspect(assetId: string): number | null {
   return spriteAspectCache.get(assetId) ?? null;
+}
+
+/** yaw 面分解结果（renderer.drawItemBillboard 每帧消费；null=未加载或无
+ *  plan——调用方按"yawDeg 无视觉效果"处理，渲染回落整图直绘）。 */
+export function getYawPlan(assetId: string): YawPlan | null {
+  return yawPlanCache.get(assetId) ?? null;
 }
 
 /** 已请求的全部 sprite 落定（成功+失败都算落定）后 resolve；壳启动渐进接入用。

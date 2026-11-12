@@ -170,6 +170,11 @@ export interface BillboardItem extends SceneItemBase {
   /** 旋转角（度，绕着地点 (x, y−liftPx)，顺时针为正；缺省 0）。纯视觉姿态：
    *  恒合法（无面域可越），不进深度键、不进钳制。 */
   rotationDeg?: number;
+  /** 伪 3D 视角偏转（度，水平 yaw，∈[-15,15]，缺省 0）。纯视觉姿态（与
+   *  rotationDeg 同语义域）：检出侧板带的箱体贴纸走面分解重投影，其余贴纸
+   *  走全局渐变退化变形（全贴纸开放，效果用户自选）——两路同产等宽条带表，
+   *  外框/命中/深度零影响，见 yaw.ts。 */
+  yawDeg?: number;
   /** 水平镜像翻转（缺省 false）。渲染期 scale(-1,1) 镜像贴图；图片内锚点取
    *  镜像语义 anchorXeff = 1−anchorX（翻转后着地像素不跳位）。 */
   flipX?: boolean;

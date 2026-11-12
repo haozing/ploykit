@@ -38,7 +38,8 @@
  */
 import { applyH, designCanvas, type DecalItem, type Face, type FaceId, type GuideLine, type HighlightKind, type RenderItemPacket, type RenderPacket, type Scene, type Vec2 } from './constraints';
 import type { AssetPreset } from './preset';
-import { getTexture } from './textures';
+import { getTexture, getYawPlan } from './textures';
+import { fallbackStrips, yawStrips, type YawStrip } from './yaw';
 
 /* ==================== 配色（任务书 A/B/C 逐条对应） ==================== */
 
@@ -694,6 +695,11 @@ function drawItem(
  *   1−anchorX，保证翻转前后着地像素不跳位。推导+浏览器截图双重验证）。
  *   选中态不画本体描边（【2026-11-08 无框交互】按钮即指示）。
  *   rotationDegOverride：rotate 手势预览角（pendingRotation），非手势缺省 undefined。
+ *
+ * 【2026-11-12 yaw】yawDeg≠0 且有 sprite 时：整图 drawImage 换成 drawYawStrips
+ *   条带重投影（等宽框内变形，见 yaw.ts）——检出面分解 plan 的贴纸走侧带/正面
+ *   位移场，无 plan 走全局渐变退化场（用户裁决：全贴纸开放，效果用户自选）；
+ *   与旋转/翻转正交复合：条带在局部坐标绘制，外层 translate/rotate/scale 不变。
  */
 function drawItemBillboard(
   ctx: CanvasRenderingContext2D,
@@ -707,9 +713,15 @@ function drawItemBillboard(
   const heightPx = rect.heightPx;
   const rotationDeg = rotationDegOverride ?? item.rotationDeg ?? 0;
   const flipX = item.flipX === true;
+  // 【2026-11-12 yaw】伪 3D 视角微调（用户裁决：全贴纸开放，效果好坏用户自选）：
+  // 检出面分解 plan 的贴纸走侧带/正面重投影（yawStrips）；无 plan（曲面/平板/
+  // 异形）走全局渐变变形退化路径（fallbackStrips）——两条路同产等宽条带表，
+  // 引擎/命中/深度零影响（见 yaw.ts 模块头）。
+  const yawDeg = item.yawDeg ?? 0;
+  const yawStripsOn = yawDeg !== 0 && sprite !== null;
 
-  if (rotationDeg !== 0 || flipX) {
-    // ---- 变换路径（旋转/翻转；缺省物品不走此路径，直绘路径逐位不变）----
+  if (rotationDeg !== 0 || flipX || yawStripsOn) {
+    // ---- 变换路径（旋转/翻转/yaw；缺省物品不走此路径，直绘路径逐位不变）----
     const anx = Math.min(Math.max(item.anchorX ?? 0.5, 0), 1);
     const any = Math.min(Math.max(item.anchorY ?? 1, 0), 1);
     const axEff = flipX ? 1 - anx : anx; // 翻转后着地像素 = (1−anchorX, anchorY)
@@ -720,7 +732,15 @@ function drawItemBillboard(
     if (rotationDeg !== 0) ctx.rotate((rotationDeg * Math.PI) / 180);
     if (flipX) ctx.scale(-1, 1);
     if (sprite !== null) {
-      ctx.drawImage(sprite, dx, dy, widthPx, heightPx);
+      if (yawStripsOn) {
+        const plan = getYawPlan(item.assetId);
+        const strips = plan !== null
+          ? yawStrips(plan, yawDeg)
+          : fallbackStrips(sprite.width, yawDeg);
+        drawYawStrips(ctx, sprite, strips, dx, dy, widthPx, heightPx);
+      } else {
+        ctx.drawImage(sprite, dx, dy, widthPx, heightPx);
+      }
     } else {
       ctx.fillStyle = preset?.color ?? '#999999';
       ctx.fillRect(dx, dy, widthPx, heightPx);
@@ -746,6 +766,47 @@ function drawItemBillboard(
     ctx.fillRect(x, y, widthPx, heightPx);
   }
   // 选中态不画本体描边（【2026-11-08 无框交互】用户裁决"不要四周的边框"）
+}
+
+/**
+ * yaw 条带重投影绘制（drawItemBillboard 变换路径内消费，【2026-11-12】）：
+ * 条带表（yawStrips 面分解场 / fallbackStrips 全局渐变场同构）逐条 drawImage
+ * （条带内线性仿射，9 参重载）。坐标系：条带 src/dst 域 = 裁后 canvas 内容
+ * 坐标（contentW === sprite.width，trimSprite 保证），dst 域 [0, contentW) 等宽
+ * → 显示宽线性映射 scale = widthPx/contentW；全高直绘（yaw 只影响水平）。
+ */
+function drawYawStrips(
+  ctx: CanvasRenderingContext2D,
+  sprite: HTMLImageElement | HTMLCanvasElement,
+  strips: readonly YawStrip[],
+  baseX: number,
+  baseY: number,
+  widthPx: number,
+  heightPx: number,
+): void {
+  const contentW = strips.length > 0 ? strips[strips.length - 1].dstX + strips[strips.length - 1].dstW : sprite.width;
+  const scale = widthPx / Math.max(1e-6, contentW);
+  const srcH = sprite.height;
+  /* 抗接缝（2026-11-12 用户实测反馈"变换后有条纹"）：相邻条带各自独立
+   * drawImage 采样，边界处各留半像素采样空隙——显示放大（scale>1）后成为
+   * 可见竖纹（29 带全图性）。标准修法=半像素重叠：每带 src 向两侧各外扩
+   * 0.5 源像素（等比扩 dst），后画覆盖前画——边界两侧采样连续，纹消除。
+   * 数学契约不变：yaw.ts 条带表的"无缝无重叠"是位移场性质，本处是绘制级
+   * 抗锯齿扩展（±0.5px 对整体几何无可感知影响）。 */
+  const OVERLAP_PX = 0.5;
+  for (const s of strips) {
+    const srcX0 = Math.max(0, s.srcX - OVERLAP_PX);
+    const srcX1 = Math.min(sprite.width, s.srcX + s.srcW + OVERLAP_PX);
+    if (srcX1 - srcX0 <= 0) continue;
+    const ratio = s.dstW / Math.max(1e-6, s.srcW); // 该带水平缩放（等比外扩）
+    const dstX0 = s.dstX - (s.srcX - srcX0) * ratio;
+    const dstW = (srcX1 - srcX0) * ratio;
+    ctx.drawImage(
+      sprite,
+      srcX0, 0, srcX1 - srcX0, srcH,
+      baseX + dstX0 * scale, baseY, dstW * scale, heightPx,
+    );
+  }
 }
 
 /** quad 轴对齐包围盒（drawImage 适配用；纯渲染几何，非位姿计算） */

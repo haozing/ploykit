@@ -591,3 +591,44 @@ describe('billboard rotationDeg/flipX 白名单：放行/缺省不写/坏值拒�
     expect(vs.some((v) => v.kind === 'invalid-field')).toBe(true); // flipX 归渲染类
   });
 });
+
+/* ================================================================== *
+ * 【2026-11-12】billboard yawDeg（伪 3D 视角微调）白名单契约——与
+ * rotationDeg 同款三件：有限值往返 / 缺省与 0 剥键 / 坏值拒载 + validate 第二道闸
+ * ================================================================== */
+
+describe('billboard yawDeg 白名单：放行/缺省不写/坏值拒载', () => {
+  it('yawDeg=有限值（含负角）与 rotationDeg/flipX 复合往返原样保留', () => {
+    const item = makeBillboardItem({ id: 'it_bb_yaw', x: 100, y: 200, wPx: 90, yawDeg: -15, rotationDeg: 30, flipX: true });
+    const doc = serializeScene(makeScene({ items: [item] }));
+    const back = loadScene(JSON.parse(JSON.stringify(doc)));
+    expect(back.items[0]).toEqual(item);
+  });
+
+  it('缺省不写键：载入档显式 yawDeg=0 经白名单重建后键被省略（向后兼容 + 序列化精简）', () => {
+    const item = makeBillboardItem({ id: 'it_bb_yaw0', x: 100, y: 200, wPx: 90 });
+    (item as unknown as Record<string, unknown>)['yawDeg'] = 0;
+    const doc = serializeScene(makeScene({ items: [item] }));
+    const back = loadScene(JSON.parse(JSON.stringify(doc)));
+    const bb = back.items[0]! as unknown as Record<string, unknown>;
+    expect('yawDeg' in bb).toBe(false);
+  });
+
+  it('yawDeg 非有限（NaN/Infinity/字符串）→ 抛错含字段路径', () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, '5']) {
+      const item = makeBillboardItem({ id: 'it_bb_ybad', x: 1, y: 2, wPx: 10, yawDeg: bad as number });
+      expect(() => serializeScene(makeScene({ items: [item] }))).toThrow(/items\[0\]\.yawDeg/);
+    }
+  });
+
+  it('validateRequired 第二道闸：绕过 loadScene 的 yawDeg=NaN 被捕获（pose 类）', async () => {
+    const { validateRequired } = await import('../../../src/editor/constraints/constraints/validate');
+    const { deriveFaces } = await import('../../../src/editor/constraints/geometry/faces');
+    const scene = makeScene({
+      items: [makeBillboardItem({ id: 'it_vy', x: 100, y: 100, wPx: 50, yawDeg: Number.NaN })],
+    });
+    const faces = deriveFaces(scene.geometry, scene.projectionMode);
+    const vs = validateRequired(scene, faces);
+    expect(vs.some((v) => v.message.includes('yawDeg') && v.kind === 'inside-face')).toBe(true);
+  });
+});

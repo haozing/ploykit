@@ -448,6 +448,10 @@ export function createEditor(
     onBottom: () => onSetZBias(true),
     // 【2026-11-13】工具条磁铁开关换复制钮（用户裁决：开关没人用）
     onCopy: () => duplicateSelected(),
+    // 【2026-11-12 yaw】伪 3D 视角微调（billboard 专属；nudgeSelectedYaw 内
+    // 步进 ±5° 钳 ±15°——纯视觉姿态恒合法，与 rotationDeg 同提交模式）
+    onYawLeft: () => nudgeSelectedYaw(-1),
+    onYawRight: () => nudgeSelectedYaw(1),
   });
 
   /* ==================== 壳状态（工厂局部单例，§5.7 状态机） ==================== */
@@ -1594,7 +1598,7 @@ export function createEditor(
       if (it.renderMode === 'billboard') billboardCount += 1;
       counts[it.assetId] = (counts[it.assetId] ?? 0) + 1;
       const wpx = it.renderMode === 'billboard' ? it.wPx : Math.round(it.w * 1000); // decal 用 UV 宽（×1e3 取整入签名）
-      traits.push(`${it.id}:${it.assetId}:${wpx}:${it.renderMode === 'billboard' && it.flipX === true ? 1 : 0}:${it.rotationDeg ?? 0}`);
+      traits.push(`${it.id}:${it.assetId}:${wpx}:${it.renderMode === 'billboard' && it.flipX === true ? 1 : 0}:${it.rotationDeg ?? 0}:${it.renderMode === 'billboard' ? (it.yawDeg ?? 0) : 0}`);
     }
     const sig = Object.keys(counts).sort().map((k) => `${k}:${String(counts[k]!)}`).join(',') + '|' + traits.sort().join(';');
     if (sig !== lastStickerSig) {
@@ -2715,6 +2719,37 @@ export function createEditor(
     void onCommittedForPersist(); // 【多文档库】提交点挂钩
   }
 
+  /* ◧◨ yaw 微调常量（【2026-11-12 伪 3D 视角】）：步进 5°（轻调——3 次到顶）
+   * 与上限 ±15°（等距素材第四面无像素的物理边界，yaw.ts YAW_LIMIT_DEG 同值
+   * ——渲染侧另有钳制，此处钳制是为了"到顶再点不产生 undo 命令"） */
+  const YAW_STEP_DEG = 5;
+  const YAW_MAX_DEG = 15;
+
+  /** ◧◨ yaw 微调（浮动工具条 yaw-l/r 钮）：billboard 单选物品步进 ±5° 钳
+   *  ±15°。纯视觉姿态恒合法 → commitItemsUpdate 直接提交（与旋转步进同模式，
+   *  一点一条 undo 命令）；归 0 剥键（序列化精简）；到顶/非 billboard/decal
+   *  无操作（decal 无 yaw 语义——面内贴图由面单应管辖）。全贴纸开放（用户
+   *  裁决"行不行自己选"）：检出 plan 走面分解重投影，其余走全局渐变退化
+   *  变形（renderer/yaw.ts fallbackStrips）。 */
+  function nudgeSelectedYaw(dir: 1 | -1): void {
+    const id = handleTargetId();
+    if (id === null) return;
+    const item = store.scene.items.find((it) => it.id === id);
+    if (item === undefined || item.renderMode !== 'billboard') return;
+    const cur = item.yawDeg ?? 0;
+    const next = Math.max(-YAW_MAX_DEG, Math.min(YAW_MAX_DEG, cur + dir * YAW_STEP_DEG));
+    if (next === cur) return; // 到顶再点：同值不产生命令（rotationDeg 同惯例）
+    commitItemsUpdate(item.id, (it) => {
+      if (it.renderMode !== 'billboard') return it;
+      if (next === 0) {
+        const { yawDeg: _y, ...rest } = it;
+        void _y;
+        return rest as BillboardItem;
+      }
+      return { ...it, yawDeg: next };
+    });
+  }
+
   /** Delete / 🗑 删除钮：删除多选集每件（removeSubtree 子树原子移除+入回收站，
    *  §5.5。【2026-11-06】回收站 UI 已移除，数据域保留——撤销 Ctrl+Z 兜底恢复） */
   function onDelete(): void {
@@ -2759,12 +2794,14 @@ export function createEditor(
       // 【精简 2026-11-05·刀3】组员跳过守卫已随 Connector 组删除移除。
       const item = store.scene.items.find((it) => it.id === hitId)!;
       if (item.renderMode === 'billboard') {
-        if ((item.rotationDeg ?? 0) !== 0 || item.flipX === true) {
+        // 【2026-11-12 yaw】归零一并剥 yawDeg（纯视觉姿态整组复位，一条命令）
+        if ((item.rotationDeg ?? 0) !== 0 || item.flipX === true || (item.yawDeg ?? 0) !== 0) {
           commitItemsUpdate(item.id, (it) => {
             if (it.renderMode !== 'billboard') return it;
-            const { rotationDeg: _r, flipX: _f, ...rest } = it;
+            const { rotationDeg: _r, flipX: _f, yawDeg: _y, ...rest } = it;
             void _r;
             void _f;
+            void _y;
             return rest as BillboardItem;
           });
         }

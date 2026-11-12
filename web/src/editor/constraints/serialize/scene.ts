@@ -317,6 +317,16 @@ function sanitizeBillboardItem(
     if (rotationDeg !== 0) out.rotationDeg = rotationDeg;
   }
 
+  // yawDeg（【2026-11-12 伪 3D 视角微调】）：有限数（渲染侧钳 ±15，等距素材
+  // 物理边界）；缺省 0 不写键（与 rotationDeg 同约定）
+  const yawDeg = raw['yawDeg'];
+  if (yawDeg !== undefined) {
+    if (typeof yawDeg !== 'number' || !Number.isFinite(yawDeg)) {
+      fail(`${p}.yawDeg`, '应为有限数（拒绝 NaN/Infinity）');
+    }
+    if (yawDeg !== 0) out.yawDeg = yawDeg;
+  }
+
   // flipX（【K 2026-11-05】镜像翻转）：boolean；缺省 false 不写键（向后兼容）
   const flipX = raw['flipX'];
   if (flipX !== undefined) {
