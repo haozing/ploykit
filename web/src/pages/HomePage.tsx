@@ -1,7 +1,7 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { SITE_NAME_EN } from '../lib/site';
-import { MOCK_TEMPLATES, sceneUrl, showcaseUrl, type TemplateInfo } from '../lib/templates';
+import { MOCK_TEMPLATES, exportPreviewUrl, sceneUrl, type TemplateInfo } from '../lib/templates';
 import type { WorkListItem } from '../lib/works';
 import { CutLine, Sparkle, Squiggle } from '../components/home/doodles';
 import {
@@ -211,7 +211,10 @@ export function HomePage({
         {/* ---- §2.1 Hero：H1 唯一；主 CTA → /editor，次 CTA → /templates ---- */}
         {/* 2026-11-09 精雕轮（spec §D.3 / 全局裁决 3）：pt-14→pt-10，hero 与
             站头距离收紧，主 CTA 连同拼贴整体上移进首屏。 */}
-        <section className="mx-auto max-w-5xl px-6 pt-10 pb-12">
+        <section className="mx-auto max-w-6xl px-6 pt-10 pb-12 md:pb-24">
+          {/* 2026-11-13 v3：hero 单独放宽到 max-w-6xl（其余节保持 max-w-5xl）——
+              右栏多出 ~50px 让右下「导出预览」对比卡里的贴纸网格可辨认；
+              md 起 pb-24 给对比卡 -bottom-16% 的下探留空间。 */}
           <div className="grid items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
             <div>
               {/* H1 双词同构（2026-11-08 审计）：L1 品牌词 + "Sticker Maker" 连续
@@ -292,28 +295,32 @@ export function HomePage({
                   </span>
                 </div>
               </div>
-              {/* 对比卡：打印纸样（md 起叠右下；移动端文档流内跟在主卡后） */}
-              <div className="mk-rot-l2 relative mx-auto mt-5 w-[76%] md:absolute md:-bottom-[9%] md:-right-[5%] md:mt-0 md:w-[40%]">
+              {/* 对比卡 = **编辑器导出坞真实预览**（2026-11-13 用户裁决：
+                  右下角要放编辑器右侧那张，不是 AI 桌面平铺图）。图由
+                  tmp/gen_dock_batch.mjs 从编辑器自身抓取：白纸 + 左上成品 +
+                  右上背景 + 下方贴纸网格（透明留白+浅灰虚线）。
+                  md 起叠右下；移动端落文档流跟在主卡后，不遮挡。 */}
+              <div className="mk-rot-l2 relative mx-auto mt-5 w-[86%] md:absolute md:-bottom-[14%] md:-right-[8%] md:mt-0 md:w-[58%]">
                 <div
                   className="mk-sticker bg-white p-1.5"
                   style={{ boxShadow: 'var(--mk-shadow-far)' }}
                 >
                   <img
-                    src={showcaseUrl('room_shell_B')}
-                    alt="The same scene printed as a sticker sheet — room backdrop on top, die-cut stickers with dashed cut lines below"
-                    width={1280}
-                    height={960}
+                    src={exportPreviewUrl('room_shell_B')}
+                    alt="The editor's export preview for this scene — the printed sheet with the room render, a bare backdrop, and every sticker laid out with dashed cut lines"
+                    width={900}
+                    height={771}
                     loading="lazy"
-                    className="w-full rounded-[8px] object-cover"
+                    className="w-full rounded-[8px]"
                   />
                 </div>
-                {/* 引线标签：造景 → 纸样 的因果关系（装饰，aria-hidden） */}
+                {/* 引线标签：造景 → 导出预览 的因果关系（装饰，aria-hidden） */}
                 <span
                   aria-hidden="true"
                   className="absolute -left-3 -top-3 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold shadow"
                   style={{ color: 'var(--mk-ink)' }}
                 >
-                  Prints as this sheet ↓
+                  Exports as this pack ↓
                 </span>
               </div>
               {/* 2026-11-13 v2：漂浮真贴纸与寄样卡整块退役——hero 改「造景 vs

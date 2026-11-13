@@ -1,6 +1,6 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
-import { MOCK_TEMPLATES, normalizeTemplateSrc, printSheetUrl, sceneUrl, templateDescription, templateMetaDescription, type TemplateInfo } from '../lib/templates';
+import { MOCK_TEMPLATES, exportPreviewUrl, normalizeTemplateSrc, sceneUrl, templateDescription, templateMetaDescription, type TemplateInfo } from '../lib/templates';
 import { SITE_NAME_EN } from '../lib/site';
 import { jsonLd } from '../lib/jsonld';
 import { useEffect, useState } from 'react';
@@ -303,17 +303,17 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
         <div className="mt-6 grid items-start gap-4 sm:grid-cols-2">
           <figure className="overflow-hidden rounded-2xl border border-border">
             <img
-              src={printSheetUrl(t.id)}
-              alt={`${t.name} printable sticker sheet — the room backdrop and die-cut stickers with dashed cut lines`}
-              width={1200}
-              height={1280}
+              src={exportPreviewUrl(t.id)}
+              alt={`${t.name} — the editor's export preview: room render, bare backdrop and every sticker in a cut-ready grid with dashed cut lines`}
+              width={900}
+              height={771}
               loading="lazy"
-              className="w-full"
+              className="w-full bg-white"
             />
             <figcaption className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
               <strong className="text-foreground">1 · Print the sheet</strong> —
-              backdrop on top, stickers with a transparent margin and a dashed
-              cut line below.
+              this is the editor&apos;s export preview: room render, a bare
+              backdrop, and every sticker laid out cut-ready.
             </figcaption>
           </figure>
           <figure className="overflow-hidden rounded-2xl border border-border">

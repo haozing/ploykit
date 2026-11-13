@@ -52,6 +52,16 @@ export function showcaseUrl(id: string): string {
   return `/templates/${id}/showcase.webp`;
 }
 
+/**
+ * 编辑器导出坞预览（export-preview.webp，900×~770）：**真实**编辑器产物——
+ * 白纸、左上成品造景、右上背景、下方贴纸网格（透明留白 + 浅灰虚线）、
+ * 右下 "N stickers"。由 tmp/gen_dock_batch.mjs 用编辑器自身渲染管线抓取，
+ * 与用户点开导出坞看到的完全同一张（首页右下对比卡）。
+ */
+export function exportPreviewUrl(id: string): string {
+  return `/templates/${id}/export-preview.webp`;
+}
+
 /** 真实导出预览纸样（print-sheet.webp，1200×1280；模板页 What you print 段）。 */
 export function printSheetUrl(id: string): string {
   return `/templates/${id}/print-sheet.webp`;

@@ -52,9 +52,11 @@ const DST_ROOT = join(repoRoot, 'web', 'public', 'templates')
 const SERVE_FILES = [
   'shell.webp',
   'og.jpg',
-  // 2026-11-13 AI 展示批：完整造景（scene）/ 平铺纸样（showcase）/ 真实导出预览
+  // 2026-11-13 展示批：完整造景（scene）/ AI 平铺纸样（showcase）/
+  // 编辑器导出坞真实预览（export-preview）/ 程序化纸样（print-sheet）
   'scene.webp',
   'showcase.webp',
+  'export-preview.webp',
   'print-sheet.webp',
 ]
 const SERVE_DIRS = ['refs', 'pack']
