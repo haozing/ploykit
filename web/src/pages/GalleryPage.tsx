@@ -60,7 +60,10 @@ export function GalleryPage({ works }: { works?: WorkListItem[] }) {
                       width={WORK_FULL_WIDTH}
                       height={WORK_FULL_HEIGHT}
                       loading="lazy"
-                      className="aspect-[1280/1201] w-full object-cover"
+                      /* 2026-11-13：cover 是 1280×1201 近方形（非 16:9），
+                         object-cover 会裁上下；改 object-contain + 白底，
+                         整张场景完整可见（列高靠 aspect 类保持一致） */
+                      className="aspect-[1280/1201] w-full bg-white object-contain"
                     />
                     <span className="mk-hover-reveal mk-btn mk-btn-primary mk-btn-sm absolute right-2 bottom-2">
                       Edit this style

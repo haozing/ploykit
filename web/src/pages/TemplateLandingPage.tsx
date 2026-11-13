@@ -1,6 +1,6 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
-import { MOCK_TEMPLATES, printSheetUrl, showcaseUrl, templateDescription, templateMetaDescription, type TemplateInfo } from '../lib/templates';
+import { MOCK_TEMPLATES, normalizeTemplateSrc, printSheetUrl, sceneUrl, templateDescription, templateMetaDescription, type TemplateInfo } from '../lib/templates';
 import { SITE_NAME_EN } from '../lib/site';
 import { jsonLd } from '../lib/jsonld';
 import { useEffect, useState } from 'react';
@@ -70,7 +70,9 @@ async function fetchTemplateAssets(id: string): Promise<StickerAsset[]> {
       out.push({
         id: rec.id,
         label: typeof rec.label === 'string' && rec.label !== '' ? rec.label : undefined,
-        src: rec.src,
+        // .png → .webp 迁移（themes 表里内置模板 project_doc 仍是 2026-11-11 前
+        // 的 png 引用，伺服面只有 webp；见 normalizeTemplateSrc 头注）
+        src: normalizeTemplateSrc(rec.src),
       });
     }
     return out;
@@ -165,7 +167,7 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
     ogSiteName: SITE_NAME_EN,
     ogLocale: 'en_US',
     ogImage,
-    ogImageAlt: t ? `${t.name} — printable sticker sheet preview with dashed cut lines` : `${SITE_NAME_EN} template preview`,
+    ogImageAlt: t ? `${t.name} — finished sticker scene with every sticker placed` : `${SITE_NAME_EN} template preview`,
     ogImageWidth: 1200,
     ogImageHeight: 630,
   });
@@ -208,24 +210,30 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
       <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">{t.name}</h1>
       <p className="mt-4 text-lg leading-7 text-muted-foreground">{description}</p>
 
+      {/* ---- 2026-11-13 v2 用户裁决：hero 要「完整造景」，不是平铺纸样 ----
+          showcase = 房间装满家具的成品造景（人物/家具齐全，一眼看懂成品长什么样）；
+          sheet 平铺纸样下移到 What you print（「造景 → 打印成纸」的因果叙事）。
+          eager + fetchPriority 保 LCP（1280×960 WebP <250KB）。 */}
       <figure className="relative mt-8 overflow-hidden rounded-2xl border border-border">
         <img
-          src={showcaseUrl(t.id)}
-          alt={`${t.name} — a printable sticker sheet with the isometric room backdrop and die-cut stickers, dashed cut lines included`}
+          src={sceneUrl(t.id)}
+          alt={`${t.name} — the finished isometric room scene with every sticker placed, furniture on the walls and floor`}
           width={1280}
           height={960}
+          loading="eager"
+          fetchPriority="high"
           className="w-full object-cover"
         />
         <span
           aria-hidden="true"
           className="absolute left-4 top-4 inline-flex items-center rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-foreground shadow"
         >
-          Print &amp; cut at home
+          Finished scene
         </span>
         <figcaption className="border-t border-border px-4 py-2 text-sm text-muted-foreground">
-          A printed sticker sheet: the room backdrop on top, die-cut stickers
-          below, cut lines included. Print at home, cut along the dashed lines,
-          and build the scene on your desk.
+          A finished scene built from this template — every sticker placed on
+          the walls and floor. This is what you get to print: the room backdrop
+          plus the matching sticker sheet, cut out and assembled.
         </figcaption>
       </figure>
 
@@ -284,47 +292,65 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
         </p>
       </div>
 
-      {/* ---- 2026-11-13 裁纸张卖点：真实导出预览（模板 pack 直接合成） ---- */}
+      {/* ---- 2026-11-13 v2：裁纸张卖点 =「造景 → 纸样」对照 ----
+          左：平铺纸样（真实 pack 合成，房间+贴纸+虚线）；右：成品造景缩略作为
+          "照着这张纸摆出来就是这样"的答案。两图并置才讲清因果关系，单张纸样
+          看不出"能造出什么"。 */}
       <section className="mt-10" aria-labelledby="what-you-print">
         <h2 id="what-you-print" className="text-2xl font-bold tracking-tight text-foreground">
-          What you print
+          From this sheet to this scene
         </h2>
-        <div className="mt-6 grid items-start gap-6 sm:grid-cols-[minmax(0,340px)_1fr]">
-          <img
-            src={printSheetUrl(t.id)}
-            alt={`${t.name} printable sticker sheet — the room backdrop and die-cut stickers with dashed cut lines`}
-            width={1200}
-            height={1280}
-            loading="lazy"
-            className="w-full rounded-2xl border border-border"
-          />
-          <div>
-            <p className="text-base leading-7 text-muted-foreground">
-              This is the print preview for the template pack — a real sheet,
-              not a screenshot. The room backdrop prints at the top; the
-              stickers below print with a thin transparent margin and a
-              light-gray dashed cut line around every piece.
-            </p>
-            <ul className="mt-4 space-y-2 text-sm leading-6 text-muted-foreground">
-              <li>
-                <strong className="text-foreground">Print-ready pages</strong> — A4/A3
-                layouts with crop marks, a 100 mm check strip, and a printer-ready PDF.
-              </li>
-              <li>
-                <strong className="text-foreground">Home-print stickers</strong> — transparent
-                margins and light-gray dashed cut guides, ready for scissors or a home cutter.
-              </li>
-              <li>
-                <strong className="text-foreground">Factory option</strong> — clean
-                transparent-margin sticker PNGs plus a PDF with CutContour vector cut
-                lines that professional die-cut shops accept.
-              </li>
-            </ul>
-            <p className="mt-4 text-xs leading-5 text-muted-foreground">
-              Preview shows a representative selection of the pack; the full set
-              prints the same way.
-            </p>
-          </div>
+        <div className="mt-6 grid items-start gap-4 sm:grid-cols-2">
+          <figure className="overflow-hidden rounded-2xl border border-border">
+            <img
+              src={printSheetUrl(t.id)}
+              alt={`${t.name} printable sticker sheet — the room backdrop and die-cut stickers with dashed cut lines`}
+              width={1200}
+              height={1280}
+              loading="lazy"
+              className="w-full"
+            />
+            <figcaption className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
+              <strong className="text-foreground">1 · Print the sheet</strong> —
+              backdrop on top, stickers with a transparent margin and a dashed
+              cut line below.
+            </figcaption>
+          </figure>
+          <figure className="overflow-hidden rounded-2xl border border-border">
+            <img
+              src={sceneUrl(t.id)}
+              alt={`${t.name} finished scene — the same room once the printed stickers are cut out and placed`}
+              width={1280}
+              height={960}
+              loading="lazy"
+              className="w-full"
+            />
+            <figcaption className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
+              <strong className="text-foreground">2 · Cut & build</strong> —
+              scissors are enough; the same scene with every sticker placed.
+            </figcaption>
+          </figure>
+        </div>
+        <div className="mt-6">
+          <ul className="space-y-2 text-sm leading-6 text-muted-foreground">
+            <li>
+              <strong className="text-foreground">Print-ready pages</strong> — A4/A3
+              layouts with crop marks, a 100 mm check strip, and a printer-ready PDF.
+            </li>
+            <li>
+              <strong className="text-foreground">Home-print stickers</strong> — transparent
+              margins and light-gray dashed cut guides, ready for scissors or a home cutter.
+            </li>
+            <li>
+              <strong className="text-foreground">Factory option</strong> — clean
+              transparent-margin sticker PNGs plus a PDF with CutContour vector cut
+              lines that professional die-cut shops accept.
+            </li>
+          </ul>
+          <p className="mt-4 text-xs leading-5 text-muted-foreground">
+            A representative selection of the pack is shown; the full set prints
+            the same way.
+          </p>
         </div>
       </section>
 
@@ -390,13 +416,13 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
             '@graph': [
               {
                 '@type': 'ImageObject',
-                name: `${t.name} — printable sticker sheet preview · ${SITE_NAME_EN}`,
+                name: `${t.name} — finished 2.5D sticker scene · ${SITE_NAME_EN}`,
                 description,
-                contentUrl: showcaseUrl(t.id),
+                contentUrl: sceneUrl(t.id),
                 thumbnailUrl: ogImage,
                 width: 1280,
                 height: 960,
-                // showcase.webp 实为 WebP（P1-4：原误标 image/png）
+                // scene.webp 为 WebP（P1-4：原误标 image/png）
                 encodingFormat: 'image/webp',
                 inLanguage: 'en',
               },

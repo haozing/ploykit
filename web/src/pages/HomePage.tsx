@@ -1,7 +1,7 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { SITE_NAME_EN } from '../lib/site';
-import { MOCK_TEMPLATES, printSheetUrl, showcaseUrl, type TemplateInfo } from '../lib/templates';
+import { MOCK_TEMPLATES, sceneUrl, showcaseUrl, type TemplateInfo } from '../lib/templates';
 import type { WorkListItem } from '../lib/works';
 import { CutLine, Sparkle, Squiggle } from '../components/home/doodles';
 import {
@@ -261,126 +261,64 @@ export function HomePage({
                 to go — typing your own prompts arrives in a future update.
               </p>
             </div>
-            {/* Hero 展示区 →「打印桌拼贴」（spec §6）：壳图进模切白框微旋，
-                eager + 固有尺寸防 CLS 命中 LCP；四周漂浮透明真贴纸（硬影随
-                alpha 轮廓），容器 relative + 百分比定位错落；压角贴纸偏移都
-                收在小百分位内，绝不横向溢出。
-                2026-11-09 精雕轮（spec §D.5）：容器收 lg:w-[95%] mx-auto 让
-                拼贴在桌面档收紧居中；rug 浮贴前移到主框 div 之前（DOM 在前 =
-                被主框压住左半，半藏景深，定位类不变）；画框/圆毯浮贴去掉
-                lg 门禁恢复移动端显示（负偏移在小百分位内，不出视口）。 */}
+            {/* Hero 展示区 →「完整造景 vs 打印纸样」对比（2026-11-13 v2 用户裁决：
+                要 AI 造好的整间房 + 预览图形成"造景→纸"对比，不是单张平铺）。
+                主卡 = scene.webp（房间装满家具的成品造景，eager + 固有尺寸防
+                CLS 命中 LCP）；对比卡 = showcase.webp（同一套模板的平铺纸样，
+                纸上房间+贴纸+虚线），叠右下角 + "Prints as" 引线标签。
+                移动端对比卡改为文档流内第二张（不做绝对定位，避免遮挡）。 */}
             <div className="relative mx-auto lg:w-[95%]">
-              {/* rug 浮贴（提前到主框之前 = 半藏景深，spec §D.5）。
-                  装饰物 alt="" + 外层 aria-hidden；lazy。 */}
-              <div aria-hidden="true">
-                <img
-                  src="/templates/room_shell_B/refs/style_rug_floor.webp"
-                  alt=""
-                  width={435}
-                  height={346}
-                  loading="lazy"
-                  className="mk-float-sticker mk-rot-l1 absolute bottom-[-6%] left-[-3%] w-[22%]"
-                />
-              </div>
               <div className="mk-rot-r1">
-                {/* 主框挂近影档（spec §D.5 / A.3：--mk-shadow-near = 5px 5px 0，
-                    拼贴里「被拿起」的最近一层；默认 3px 档留给卡片系统）。 */}
-                <div className="mk-sticker" style={{ boxShadow: 'var(--mk-shadow-near)' }}>
-                  {/* 2026-11-13 AI showcase：主图换成 Warm Cabin 打印纸样平铺
-                      （模板页同图同源；不再在壳图内叠画框/地毯——那是"空房间
-                      摆放态"，与纸样平铺语义冲突）。eager + fetchPriority=high
-                      保 LCP（1280×960 WebP ≈162KB）。 */}
+                {/* 主框挂近影档（--mk-shadow-near = 拼贴里「被拿起」的最近一层）。 */}
+                <div
+                  className="mk-sticker relative"
+                  style={{ boxShadow: 'var(--mk-shadow-near)' }}
+                >
                   <img
-                    src={showcaseUrl('room_shell_B')}
-                    alt="A printed sticker sheet with the Warm Cabin room backdrop and die-cut stickers on a craft desk — cut lines included"
+                    src={sceneUrl('room_shell_B')}
+                    alt="A finished Warm Cabin sticker scene — every sticker placed on the walls and floor, furniture arranged into a cozy room"
                     width={1280}
                     height={960}
                     loading="eager"
                     fetchPriority="high"
                     className="w-full rounded-[10px] object-cover"
                   />
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-3 top-3 inline-flex items-center rounded-full bg-white/92 px-2.5 py-1 text-[11px] font-semibold shadow"
+                    style={{ color: 'var(--mk-ink)' }}
+                  >
+                    Finished scene
+                  </span>
                 </div>
               </div>
-              {/* 漂浮真贴纸（§2 ✅ 清单）：装饰物 alt="" + 外层 aria-hidden；lazy。
-                  style_center=毛线篮右下（精雕轮放大到 sm:w-[30%]，
-                  spec §D.5）/ style_wall_decor=画框左上（移动端恢复显示）。 */}
-              <div aria-hidden="true">
-                <img
-                  src="/templates/room_shell_B/refs/style_wall_decor.webp"
-                  alt=""
-                  width={308}
-                  height={367}
-                  loading="lazy"
-                  /* 2026-11-09 QA 迭代1：平板 768 单栏档下 -12% 上飘（≈-65px）
-                     超过栅格 gap-10（40px），贴纸盖住上方 honest note 末行；
-                     收到 -5%（-33px 含旋出仍在 gap 内），lg 双栏拼贴与文案
-                     分列、无遮字面，恢复原 -12% 高位层叠。left 同理 768 档
-                     -3% 旋出左缘 2px，收到 -2%，lg 恢复 -3%。 */
-                  className="mk-float-sticker mk-rot-l2 absolute left-[-2%] top-[-5%] w-[20%] lg:left-[-3%] lg:top-[-12%]"
-                />
-                <img
-                  src="/templates/room_shell_B/refs/style_center.webp"
-                  alt=""
-                  width={351}
-                  height={334}
-                  loading="lazy"
-                  className="mk-float-sticker mk-rot-r2 absolute bottom-[-8%] right-[-2%] w-[24%] sm:w-[30%]"
-                />
-              </div>
-              {/* 寄样卡（2026-11-09 精雕轮 spec §D.5 / 全局裁决 5 采纳）：md 起
-                  叠在拼贴右下、毛线篮上侧避让——「信里附来的刀版样张」呼应
-                  寄样母题。2026-11-13 卡内改为裁真实导出预览纸样（print-sheet
-                  下部贴纸区：虚线刀线 + 真贴纸），卡角微缩剪刀保留；
-                  mk-rot-l2 + far 影 + 白底墨线卡体。整卡 aria-hidden 纯装饰。 */}
-              <div
-                aria-hidden="true"
-                className="mk-rot-l2 absolute bottom-[28%] right-[2%] hidden w-[170px] rounded-xl border-2 bg-white p-2 md:block"
-                style={{
-                  borderColor: 'var(--mk-line)',
-                  boxShadow: 'var(--mk-shadow-far)',
-                  color: 'var(--mk-ink)',
-                }}
-              >
-                {/* 卡角微缩剪刀：压出卡缘一半，像样张刚裁下来 */}
-                <svg
-                  viewBox="0 0 26 20"
-                  className="absolute -left-2 -top-2 w-6"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <ellipse cx={5} cy={6} rx={2.8} ry={2.3} stroke="currentColor" strokeWidth={1.5} />
-                  <ellipse cx={5} cy={14} rx={2.8} ry={2.3} stroke="currentColor" strokeWidth={1.5} />
-                  <path
-                    d="M7.5 7 Q13 10.5 20 12.5"
-                    stroke="currentColor"
-                    strokeWidth={1.5}
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M7.5 13 Q13 9.5 20 7.5"
-                    stroke="currentColor"
-                    strokeWidth={1.5}
-                    strokeLinecap="round"
-                  />
-                </svg>
-                {/* 2026-11-13：卡内不再手绘 3×2 刀版格，直接裁真实导出预览
-                    纸样（print-sheet.webp）的贴纸区——虚线刀线 + 真贴纸，
-                    与模板页 What you print 同一资产。裁切位置取下部 72%。 */}
+              {/* 对比卡：打印纸样（md 起叠右下；移动端文档流内跟在主卡后） */}
+              <div className="mk-rot-l2 relative mx-auto mt-5 w-[76%] md:absolute md:-bottom-[9%] md:-right-[5%] md:mt-0 md:w-[40%]">
                 <div
-                  className="overflow-hidden rounded-lg border-2"
-                  style={{ borderColor: 'var(--mk-line)' }}
+                  className="mk-sticker bg-white p-1.5"
+                  style={{ boxShadow: 'var(--mk-shadow-far)' }}
                 >
                   <img
-                    src={printSheetUrl('room_shell_B')}
-                    alt=""
-                    width={1200}
-                    height={1280}
+                    src={showcaseUrl('room_shell_B')}
+                    alt="The same scene printed as a sticker sheet — room backdrop on top, die-cut stickers with dashed cut lines below"
+                    width={1280}
+                    height={960}
                     loading="lazy"
-                    className="h-[150px] w-full object-cover"
-                    style={{ objectPosition: '50% 72%' }}
+                    className="w-full rounded-[8px] object-cover"
                   />
                 </div>
+                {/* 引线标签：造景 → 纸样 的因果关系（装饰，aria-hidden） */}
+                <span
+                  aria-hidden="true"
+                  className="absolute -left-3 -top-3 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold shadow"
+                  style={{ color: 'var(--mk-ink)' }}
+                >
+                  Prints as this sheet ↓
+                </span>
               </div>
+              {/* 2026-11-13 v2：漂浮真贴纸与寄样卡整块退役——hero 改「造景 vs
+                  纸样」双卡对比后，右下角已由对比卡占位，再叠装饰件会互相遮挡；
+                  Print & cut! 徽章与 Sparkle 保留（裁切母题不丢）。 */}
               {/* "Print & cut!" 徽章（spec §D.5）：RoundBadge 组件契约只收
                   text/angle、无法外挂 --lg 尺寸类，且不改 doodles——故直接
                   组合 A 的 mk-badge-round + mk-badge-round--lg（视觉等价

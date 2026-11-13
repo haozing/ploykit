@@ -6,7 +6,7 @@ import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 // （区块原文见 git 历史；接入决策注释同步移至下方 2026-11-11 条目）。
 import {
   MOCK_TEMPLATES,
-  showcaseUrl,
+  sceneUrl,
   templateMetaDescription,
   allTemplateTags,
   templateTags,
@@ -336,8 +336,8 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
                               LCP 卡 eager（透镜 5 P0），其余 lazy（CLS 红线：
                               w/h 双带）。 */}
                           <img
-                            src={showcaseUrl(t.id)}
-                            alt={`${t.name} — printable sticker sheet preview with dashed cut lines`}
+                            src={sceneUrl(t.id)}
+                            alt={`${t.name} — finished isometric sticker scene with furniture placed`}
                             width={1280}
                             height={960}
                             loading={isLcp ? 'eager' : 'lazy'}

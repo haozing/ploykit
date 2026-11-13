@@ -15,12 +15,13 @@
 
 /** 作品源图的真实像素尺寸（site-audit-2026-11-13 P1-1/P1-2：full.webp
  *  由导出管线产出近方形 1280×1201，不是旧注所写的 16:9；product.png
- *  900×695。列表卡 aspect 类、img width/height、JSON-LD 与 og:image 尺寸
- *  声明统一引用此处，勿再散落硬编码）。 */
+ *  2026-11-13 重合成后统一 900×1100（房间 + 透明留白虚线贴纸两段式）。
+ *  列表卡 aspect 类、img width/height、JSON-LD 与 og:image 尺寸声明统一
+ *  引用此处，勿再散落硬编码）。 */
 export const WORK_FULL_WIDTH = 1280;
 export const WORK_FULL_HEIGHT = 1201;
 export const WORK_PRODUCT_WIDTH = 900;
-export const WORK_PRODUCT_HEIGHT = 695;
+export const WORK_PRODUCT_HEIGHT = 1100;
 
 /** JSON-LD / og:url 需要的站点绝对地址（canonical 已由 SSR 拼好，本常量
  *  只服务 body 内联结构化数据与分享卡尺寸语义）。 */

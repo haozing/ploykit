@@ -33,9 +33,20 @@ export interface TemplateListResponse {
 }
 
 /**
- * 营销主图（2026-11-13 AI showcase 批）：每模板一张「打印纸样」平铺图
- * （showcase.webp，1280×960）。与 previewUrl（裸壳，编辑器/旧消费者语义）
- * 分开——前端按 t.id 直接拼路径，不动 Go DTO / DB previewUrl。
+ * 完整造景主图（scene.webp，1280×960）：房间装满家具/人物的 AI 成品造景，
+ * 模板页 hero 与首页 hero 的「成品长什么样」叙事。与 showcase（平铺纸样）分工：
+ *   scene    = 你造出来的成品（结果）
+ *   showcase = 打印出来的一张张纸（过程）
+ *   print-sheet = 真实导出预览（贴纸 + 虚线刀线）
+ */
+export function sceneUrl(id: string): string {
+  return `/templates/${id}/scene.webp`;
+}
+
+/**
+ * 营销主图（showcase.webp，1280×960）：AI 平铺纸样——纸上的房间 + 贴纸 + 虚线。
+ * 与 previewUrl（裸壳，编辑器/旧消费者语义）分开——前端按 t.id 直接拼路径，
+ * 不动 Go DTO / DB previewUrl。
  */
 export function showcaseUrl(id: string): string {
   return `/templates/${id}/showcase.webp`;
@@ -44,6 +55,21 @@ export function showcaseUrl(id: string): string {
 /** 真实导出预览纸样（print-sheet.webp，1200×1280；模板页 What you print 段）。 */
 export function printSheetUrl(id: string): string {
   return `/templates/${id}/print-sheet.webp`;
+}
+
+/**
+ * 模板资产 URL 归一（2026-11-13 修「What's inside 破图」）：themes 表里内置模板
+ * 的 project_doc 仍是 2026-11-11 WebP 化之前的 .png 引用
+ * （`/templates/<id>/pack/piece-NN.png`），而伺服面只有 .webp（构建期全量转码，
+ * PNG 已退场）→ 详情页贴纸网格 30 张全 404。编辑器侧 normalize 早就有同款迁移
+ * （editor/project.ts migrateTemplateSrc），营销页读同一份 project_doc，必须
+ * 用同一条规则；幂等，键控 /templates/ 前缀（/uploads、/sprites 不受影响）。
+ */
+export function normalizeTemplateSrc(src: string): string {
+  if (src.startsWith('/templates/') && src.endsWith('.png')) {
+    return `${src.slice(0, -4)}.webp`;
+  }
+  return src;
 }
 
 /**

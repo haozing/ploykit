@@ -206,19 +206,24 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
           pack — arrange your own version, then export your own print pack.
         </p>
 
-        {/* 成品大图 + 成品/套图视图切换（有 productImage 才出现切换） */}
+        {/* 成品大图 + 成品/套图视图切换（有 productImage 才出现切换）。
+            2026-11-13 修复（用户报「gallery 图片展示有问题」）：原实现固定
+            aspect-[1280/1201] + object-cover——切到 Die-cut sheet（900×1100
+            竖图）时被强裁掉 44% 且左右留白错位；两图比例本就不同，改为
+            按当前视图给 width/height + object-contain（保真不裁切）。 */}
         <figure className="mk-soft mt-8 rounded-3xl p-4">
           <img
+            key={view}
             src={view === 'sheet' && sheetImage ? sheetImage : work.fullImage}
             alt={
               view === 'sheet' && sheetImage
-                ? `${work.title} — die-cut sticker sheet view`
+                ? `${work.title} — die-cut sticker sheet view: the room backdrop above, stickers with dashed cut lines below`
                 : `${work.title} — finished sticker scene, full view`
             }
-            width={WORK_FULL_WIDTH}
-            height={WORK_FULL_HEIGHT}
+            width={view === 'sheet' && sheetImage ? WORK_PRODUCT_WIDTH : WORK_FULL_WIDTH}
+            height={view === 'sheet' && sheetImage ? WORK_PRODUCT_HEIGHT : WORK_FULL_HEIGHT}
             loading="eager"
-            className="aspect-[1280/1201] w-full rounded-2xl border-2 border-white object-cover"
+            className="mx-auto h-auto w-full max-w-full rounded-2xl border-2 border-white object-contain"
           />
           {sheetImage && (
             <div
@@ -249,7 +254,9 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
             </div>
           )}
           <figcaption className="mt-2 text-center text-xs" style={{ color: 'var(--mk-ink-soft)' }}>
-            Full scene render — exactly what the editor canvas shows.
+            {view === 'sheet' && sheetImage
+              ? 'Die-cut sheet — room backdrop above, stickers with transparent margins and dashed cut lines below.'
+              : 'Full scene render — exactly what the editor canvas shows.'}
           </figcaption>
         </figure>
 
@@ -279,8 +286,12 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
                 : 'Print at home — export pages are sized for typical home printing'}
             </li>
             <li>
-              <strong>Die-cut white edge:</strong>{' '}
-              {work.print?.whiteEdgeMm != null ? `${work.print.whiteEdgeMm} mm` : 'standard baked-in white edge'}
+              <strong>Die-cut margin:</strong>{' '}
+              {/* 2026-11-13：导出边改透明留白 + 浅灰虚线（弃奶油/白边），
+                  文案同步；whiteEdgeMm 仍为历史 manifest 字段，有值就照实显示 */}
+              {work.print?.whiteEdgeMm != null
+                ? `${work.print.whiteEdgeMm} mm transparent margin`
+                : 'transparent margin, light-gray dashed cut line'}
             </li>
             <li>
               <strong>Factory die-cut PDF:</strong>{' '}
