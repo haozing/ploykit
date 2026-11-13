@@ -321,16 +321,32 @@ export class MockCtx {
     let dy = 0;
     let dw = 0;
     let dh = 0;
+    // 源矩形补全（2026-11-13）：2 参/4 参形式的画布语义是"取**全源**缩放到
+    // 目标矩形"——此前 sx/sy/sw/sh 恒 0，采样坍缩到源 (0,0) 一个像素：源 (0,0)
+    // 不透明时整块目标被刷成单色、透明时整次调用静默无效。旧导出走
+    // restampCutLine 的全 9 参盖印绕开此坑；透明留白改版退役该兜底后，mock
+    // 必须如实补全源矩形（dieCutWrap 盖印 / dieCutWrapWithCutLine 线层合成
+    // 都依赖 2/4 参 canvas→canvas 逐像素采样）。
+    const srcW = (src as MockCanvas | MockImage).width || (src as MockImage).naturalWidth || 0;
+    const srcH = (src as MockCanvas | MockImage).height || (src as MockImage).naturalHeight || 0;
     if (rest.length === 2) {
       dx = a0;
       dy = a1;
-      dw = (src as MockCanvas | MockImage).width || (src as MockImage).naturalWidth || 0;
-      dh = (src as MockCanvas | MockImage).height || (src as MockImage).naturalHeight || 0;
+      dw = srcW;
+      dh = srcH;
+      sx = 0;
+      sy = 0;
+      sw = srcW;
+      sh = srcH;
     } else if (rest.length === 4) {
       dx = a0;
       dy = a1;
       dw = rest[2]!;
       dh = rest[3]!;
+      sx = 0;
+      sy = 0;
+      sw = srcW;
+      sh = srcH;
     } else {
       sx = a0;
       sy = a1;
@@ -390,6 +406,14 @@ export class MockCtx {
         const i = (py * this.canvas.width + px) * 4;
         const dstA = this.buf[i + 3]! / 255;
         const srcA = sa * this.globalAlpha;
+        // 合成口：diecut.ts 的线层掏空（destination-out 的 canvas→canvas
+        // drawImage）依赖此分支——2026-11-13 起导出贴纸留白透明，不再有
+        // restampCutLine 的 source-over 兜底，mock 必须真实支持掏空。
+        if (this.globalCompositeOperation === 'destination-out') {
+          const outA = dstA * (1 - srcA);
+          this.buf[i + 3] = Math.round(outA * 255);
+          continue;
+        }
         const outA = srcA + dstA * (1 - srcA);
         if (outA <= 0) continue;
         for (let k = 0; k < 3; k++) {

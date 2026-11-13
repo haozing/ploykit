@@ -52,7 +52,7 @@ import {
   type CatalogLookup,
   type StickerExportBundle,
 } from '../../src/editor/export';
-import { cutLinePathsMm, DIECUT_MARGIN_MM, type CutLinePathMm } from '../../src/editor/cutPdf';
+import { cutLinePathsMm, DIECUT_MARGIN_MM, startFactoryCutPdf, type CutLinePathMm } from '../../src/editor/cutPdf';
 import { assetOf, type AssetPreset } from '../../src/editor/preset';
 import { setRoomShell } from '../../src/editor/renderer';
 import { injectExportTextures } from './inject-export-textures';
@@ -372,6 +372,51 @@ describe('工厂刀模 PDF（print-pack P2 后半）', () => {
       expect(raw[0]!.points.length).toBe(141); // 2×(40+30)+1
       const simplified = cutLinePathsMm(maskOf(40, 30, () => true), 40, 30);
       expect(simplified[0]!.points.length).toBe(6); // 4 角点 + 环形末锚 + 闭合标记
+    },
+  );
+
+  it(
+    'cutMaskCanvas 决定刀线几何：印刷光栅只剩内容 alpha 时，刀线仍按"内容+留白"掩膜包围盒（不缩到图案边）',
+    { timeout: 120_000 },
+    async () => {
+      /** 100×100 画布上画一个实心矩形（print 内容 30..70 / mask 留白 15..85） */
+      const rectCanvas = (x: number, y: number, w: number, h: number, color: string): HTMLCanvasElement => {
+        const c = document.createElement('canvas');
+        c.width = 100;
+        c.height = 100;
+        const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, w, h);
+        return c;
+      };
+      const parsePathBboxPt = (text: string): { minX: number; maxX: number } => {
+        const xs: number[] = [];
+        for (const m of text.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?) (?:m|l)\b/g)) {
+          xs.push(Number.parseFloat(m[1]!));
+        }
+        expect(xs.length).toBeGreaterThan(3);
+        return { minX: Math.min(...xs), maxX: Math.max(...xs) };
+      };
+      const toMm = (pt: number): number => (pt * 25.4) / 72;
+
+      const print = rectCanvas(30, 30, 40, 40, '#0000ff');
+      const mask = rectCanvas(15, 15, 70, 70, '#000000');
+
+      /* 带掩膜：刀线包围盒 = 15..85 px → 1.5..8.5mm（10mm 成品盒）→ 页内 6.5..13.5mm */
+      const withMask = await startFactoryCutPdf();
+      await withMask.addSticker({ canvas: print, cutMaskCanvas: mask, widthMm: 10, heightMm: 10 });
+      const docMask = await PDFDocument.load(await withMask.finish());
+      const bboxMask = parsePathBboxPt(pageContentText(docMask, docMask.getPages()[0]!));
+      expect(toMm(bboxMask.minX)).toBeCloseTo(6.5, 0);
+      expect(toMm(bboxMask.maxX)).toBeCloseTo(13.5, 0);
+
+      /* 不带掩膜：回退印刷光栅 alpha = 30..70 px → 3..7mm → 页内 8..12mm */
+      const noMask = await startFactoryCutPdf();
+      await noMask.addSticker({ canvas: print, widthMm: 10, heightMm: 10 });
+      const docNoMask = await PDFDocument.load(await noMask.finish());
+      const bboxNoMask = parsePathBboxPt(pageContentText(docNoMask, docNoMask.getPages()[0]!));
+      expect(toMm(bboxNoMask.minX)).toBeCloseTo(8, 0);
+      expect(toMm(bboxNoMask.maxX)).toBeCloseTo(12, 0);
     },
   );
 

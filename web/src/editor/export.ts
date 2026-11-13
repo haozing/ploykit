@@ -10,7 +10,7 @@
  *    2026-11-06】成品展示统一透明底，可叠印任意底色）；
  *  - product.png：成品套图预览（【一纸绘制改版 2026-11-06 用户裁决】一张白纸
  *    上直接绘三样：透明成品效果图 / 透明背景 / 贴纸整齐格，无卡框无文字，仅
- *    右下角「共 N 件」——预览是装饰语义、美观优先，不承担生产排版；生产件仍
+ *    右下角「N stickers」——预览是装饰语义、美观优先，不承担生产排版；生产件仍
  *    以下述 background/sticker_sheet/stickers 为准。与导出坞预览共用同一合成
  *    实现 composeProductSheetCanvas，见该段注释）；
  *  - sticker_sheet.png：贴纸切割排版总图（【修复 2026-11-06 用户验收①】独立
@@ -22,7 +22,7 @@
  *    transparentizeShellBackdrop 把烘焙在房间轮廓外的米黄底 flood-fill 抠
  *    透明（alpha=0，可叠印任意底色；【修复 2026-11-06 用户验收②】，见该函数注释）；
  *  - stickers/<序号>_<label>_<assetId>.png：每件 billboard 物品一张裁剪贴纸——
- *    直立绘制（忽略 rotationDeg——那是摆放姿态；bake flipX 镜像）+ die-cut 奶油边
+ *    直立绘制（忽略 rotationDeg——那是摆放姿态；bake flipX 镜像）+ die-cut 透明留白
  *    （轮廓膨胀法，见 renderDieCutSticker）；decal 物品不产贴纸（随背景图印刷）；
  *  - manifest.json / README.txt：打印规格与中文说明。
  *  - scene.json（【2026-11-08 场景库往返】可选，opts.sceneJson 传入才入包）：
@@ -60,9 +60,9 @@ import { drawFrame, drawShellBackground, drawYawStrips, roomShellReady, type Ren
 import { fallbackStrips, yawStrips } from './yaw';
 import { buildZip } from './export-zip';
 // die-cut 包边核心（轮廓膨胀法）抽到共享模块 ./diecut——货架白边缩略图的运行时
-// 烘焙与导出贴纸同用一段算法、同一种边（计划 08 §3 步骤 2）；DIE_CUT_BORDER
-// 边色是导出工艺参数，留在本文件。【2026-11-08 print-pack 波次2】家用档白边+
-// 浅灰裁剪线走 dieCutWrapWithCutLine（同源 48 方向盖印变体，docs/11 §2.3/§3.4）
+// 烘焙与导出贴纸同用一段算法、同一种边（计划 08 §3 步骤 2）；DIE_CUT_BLEED
+// 留白色是导出工艺参数，留在本文件。【2026-11-08 print-pack 波次2】家用档留白+
+// 浅灰虚线走 dieCutWrapWithCutLine（同源 48 方向盖印变体，docs/11 §2.3/§3.4）
 import { DIE_CUT_DIRECTIONS, DIE_CUT_RING_RADII, dieCutWrap, dieCutWrapWithCutLine, type CutLineStyle } from './diecut';
 // 纸张载体抽象（docs/11 §3.1–§3.3 波1 底座）：布局解析/页面几何/背景三路由/
 // 网格占格居中装箱全部直接消费——本文件只做"渲染 + 编排"（§3.2 渲染层消费
@@ -119,9 +119,9 @@ function assertSceneTexturesLoaded(sceneSpriteIds: ReadonlySet<string>): void {
 
 /* ==================== 常量 ==================== */
 
-/** die-cut 边宽（设计像素）：8px ≈ 旧 1280 画布宽的 0.625%（画布已参数化，仅作量级锚点）；若背景按 500mm 宽
- *  印刷则边 ≈ 3.1mm，落在行业标准 2–4mm 内（边色=暖奶油 #FAEFD2，见
- *  DIE_CUT_BORDER）。字段名 whiteBorderDesignPx 保留（manifest 契约稳定）。 */
+/** die-cut 留白宽（设计像素）：8px ≈ 旧 1280 画布宽的 0.625%（画布已参数化，仅作量级锚点）；若背景按 500mm 宽
+ *  印刷则留白 ≈ 3.1mm，落在行业标准 2–4mm 内（留白透明、不印底色，见
+ *  DIE_CUT_BLEED）。字段名 whiteBorderDesignPx 保留（manifest 契约稳定）。 */
 export const WHITE_BORDER_DESIGN_PX = 8;
 
 /** manifest 的 mm 换算档位（键固定，对应常用背景打印宽度档：A3/KT 板等） */
@@ -129,15 +129,13 @@ const MM_BUCKETS = [300, 420, 500, 600] as const;
 
 /* ---- 纸张载体模式工艺常量（docs/11 §2.3/§3.5/§3.6，print-pack 波次2） ---- */
 
-/** 家用剪刀档白边（mm，裁剪线画在白边外缘）：设计 px = round(4 ÷ 板宽 × 画布宽)
+/** 家用剪刀档留白（mm，虚线画在留白外缘）：设计 px = round(4 ÷ 板宽 × 画布宽)
  *  （【2026-11-10 画布参数化】画布宽 = designCanvas().width；量级同旧 1280 表：
  *  300mm 板→17px、420→12、500→10、600→9，docs/11 §2.3 表）。 */
 const HOME_BORDER_MM = 4;
-/** 家用档白边色：纯白——整张自切型不干胶本就是白面，白边=无缝出血；可见裁剪
- *  引导由浅灰裁剪线承担（工厂档的"可见边界"语义由奶油边承担，docs/11 §2.3）。 */
-const HOME_BORDER_COLOR = '#FFFFFF';
-/** 家用档裁剪线色：浅灰 ≈40% 黑（禁纯黑——剪偏残留在白边上刺眼；禁彩色——
- *  跨机不稳，docs/11 §2.3）。 */
+/** 家用档裁剪线色：浅灰 ≈40% 黑（禁纯黑——剪偏残留在留白上刺眼；禁彩色——
+ *  跨机不稳，docs/11 §2.3）。留白本身透明（DIE_CUT_BLEED），白纸/透明不干胶
+ *  都不印黄圈。 */
 const CUT_LINE_COLOR = '#999999';
 /** 家用档裁剪线物理线宽（mm）≈ 2px@300DPI（比印刷 0.25pt 惯例略粗，保证喷墨
  *  低质量档清晰）；实现按贴纸光栅的 px/mm 换算成光栅像素。 */
@@ -269,12 +267,18 @@ export async function buildStickerExportBundle(
   const productCanvas = composeProductSheetCanvas(result.render, faces, sceneOut, catalog, backdropTol).canvas;
   files.push({ name: 'product.png', bytes: await canvasToPngBytes(productCanvas) });
   /* --- 贴纸切割排版总图 + 逐件工厂档光栅（【print-pack 波次2】光栅化收敛为
-   *  单次缓存（docs/11 §6.6）：同一 canvas 同时供排版总图与逐件文件消费，纸张
-   *  模式再加家用档第二光栅也不会把工厂档翻倍。扁平模式的字节序为
-   *  sticker_sheet → background → stickers/…，与既有 smoke 契约逐字节一致） --- */
-  const factoryRasters = billboards.map((it) => renderDieCutSticker(it, scale, catalog));
+   *  单次缓存（docs/11 §6.6）：同一内容画布同时供逐件文件、切割总图（虚线版）
+   *  与工厂刀模掩膜消费。扁平模式的字节序为 sticker_sheet → background →
+   *  stickers/…，与既有 smoke 契约逐字节一致） --- */
+  const factoryBundles = billboards.map((it) =>
+    renderDieCutStickerBundle(it, scale, catalog, {
+      borderPx: Math.max(1, Math.round(WHITE_BORDER_DESIGN_PX * scale)),
+      borderColor: DIE_CUT_BLEED,
+      cutMask: true,
+    }),
+  );
   const sheetCanvas = packStickerSheetCanvas(
-    factoryRasters,
+    factoryBundles.map((b) => b.sheetCanvas),
     Math.max(1, Math.round(cv.width * scale)),
   );
   const sheetPng = await canvasToPngBytes(sheetCanvas);
@@ -285,7 +289,7 @@ export async function buildStickerExportBundle(
     const label = catalog(bb.assetId)?.label ?? bb.assetId;
     stickerEntries.push({
       suffix: `${seq}_${sanitizeFilePart(label)}_${sanitizeFilePart(bb.assetId)}.png`,
-      bytes: await canvasToPngBytes(factoryRasters[seq - 1]!),
+      bytes: await canvasToPngBytes(factoryBundles[seq - 1]!.canvas),
       bb,
       label,
     });
@@ -328,9 +332,9 @@ export async function buildStickerExportBundle(
       backgroundOnlyItems: ['挂画/地毯等贴面物随背景图印刷，非独立贴纸'],
       printNotes: [
         '300DPI 建议',
-        '奶油色边≈3mm@500mm 背景（边色 #FAEFD2）',
+        '透明留白≈3mm@500mm 背景（不印底色；白纸/透明不干胶都干净）',
         'PNG 为 RGB，工厂印刷时会转 CMYK 略有色差',
-        '轮廓切割：工厂沿贴纸外轮廓自动刀模，奶油边即留白边界',
+        '轮廓切割：工厂沿贴纸留白外轮廓自动刀模；逐件 PNG 不画可见线，家用/预览才画浅灰虚线',
       ],
     };
     // 【2026-11-08 场景库往返】传了 sceneJson 才入包：scene.json（信封化场景
@@ -457,7 +461,7 @@ export async function buildStickerExportBundle(
       }),
     });
 
-    /* --- 家用档逐件贴纸 home-print/stickers/…（4mm 白边 + 浅灰裁剪线）；
+    /* --- 家用档逐件贴纸 home-print/stickers/…（4mm 透明留白 + 浅灰虚线）；
      *  unplaced 件（超整页）不出网格页、home-print 省略，README/manifest 指路
      *  factory 文件夹（docs/11 §3.2 超大兜底） --- */
     const unplacedFactoryFiles: string[] = packed.unplaced.map((g) => {
@@ -473,7 +477,7 @@ export async function buildStickerExportBundle(
       files.push({ name: `home-print/stickers/${stickerEntries[i]!.suffix}`, bytes: await canvasToPngBytes(raster) });
     }
 
-    /* --- factory/ 文件夹：现版产物原样（工厂档白边、无可见线、100% 语义） --- */
+    /* --- factory/ 文件夹：现版产物原样（透明留白、无可见线、100% 语义） --- */
     files.push({ name: 'factory/sticker_sheet.png', bytes: sheetPng });
     files.push({ name: 'factory/background.png', bytes: bgPng });
     for (const e of stickerEntries) files.push({ name: `factory/stickers/${e.suffix}`, bytes: e.bytes });
@@ -500,9 +504,15 @@ export async function buildStickerExportBundle(
     let cutSpot: 'CutContour' | 'magenta' | undefined;
     if (billboards.length > 0) {
       const cutPdf = await startFactoryCutPdf();
-      for (let i = 0; i < factoryRasters.length; i++) {
+      for (let i = 0; i < factoryBundles.length; i++) {
         const mm = stickerCutMm[i]!;
-        await cutPdf.addSticker({ canvas: factoryRasters[i]!, widthMm: mm.wMm, heightMm: mm.hMm });
+        await cutPdf.addSticker({
+          canvas: factoryBundles[i]!.canvas,
+          // 透明留白后印刷图 alpha 只剩内容，刀线改描"内容+留白"掩膜
+          cutMaskCanvas: factoryBundles[i]!.cutMask,
+          widthMm: mm.wMm,
+          heightMm: mm.hMm,
+        });
       }
       cutSpot = cutPdf.cutColorKind;
       files.push({ name: DIECUT_LINES_PDF_PATH, bytes: await cutPdf.finish() });
@@ -565,14 +575,14 @@ export async function buildStickerExportBundle(
           `家用打印机自印用（整张自切型不干胶 + 剪刀）：页面按全局缩放 ${pctLabel} 排版（paperPrint.effectiveScale）`,
           'background-page-XX.png＝背景页（页脚含 100mm 校验条；tiling 时按「拼接 i/n · 重叠」对齐）',
           'sticker-pages/page-XX.png＝贴纸网格排版页（淡灰格线、块内居中）',
-          `stickers/＝家用档逐件贴纸（白边 ${String(round1((borderDesignPx / cv.width) * boardWidthMm))}mm + 浅灰裁剪线，共 ${homeStickerCount} 张）`,
+          `stickers/＝家用档逐件贴纸（透明留白 ${String(round1((borderDesignPx / cv.width) * boardWidthMm))}mm + 浅灰虚线，共 ${homeStickerCount} 张）`,
         ],
         factory: [
-          '工厂/文印店对接用（100% 语义，现版素材包原样：透明底、工厂档白边、无可见线）',
+          '工厂/文印店对接用（100% 语义，现版素材包原样：透明底、透明留白、无可见线）',
           'background.png / sticker_sheet.png / stickers/ 的对接与打印方法见本 README 第二、三节',
           ...(cutSpot !== undefined
             ? [
-                `diecut-lines.pdf＝工厂刀模页（每贴纸一页：印刷图 + 1pt 矢量刀线，刀线沿白边外缘=成品线；`,
+                `diecut-lines.pdf＝工厂刀模页（每贴纸一页：印刷图 + 1pt 矢量刀线，刀线沿透明留白外缘=成品线；`,
                 cutSpot === 'CutContour'
                   ? '刀线为 CutContour 专色（Separation），可直接出刀模）'
                   : '刀线为纯品红（100% M）——请工厂按轮廓转为 CutContour 专色后出刀模）',
@@ -582,9 +592,9 @@ export async function buildStickerExportBundle(
       },
       printNotes: [
         '300DPI 建议',
-        '奶油色边≈3mm@500mm 背景（边色 #FAEFD2）',
+        '透明留白≈3mm@500mm 背景（不印底色；白纸/透明不干胶都干净）',
         'PNG 为 RGB，工厂印刷时会转 CMYK 略有色差',
-        '轮廓切割：工厂沿贴纸外轮廓自动刀模，奶油边即留白边界',
+        '轮廓切割：工厂沿贴纸留白外轮廓自动刀模；逐件 PNG 不画可见线，家用/预览才画浅灰虚线',
         '家用打印：勿选「无边距/borderless」——驱动会擅自放大画面裁掉边缘，尺寸失真且易蹭墨',
         '家用打印：必须选「实际大小/100%」（勿选「适应页面」），打印后量页内校验条：应为 100mm，不足即被缩放',
       ],
@@ -632,7 +642,7 @@ export function downloadBytes(name: string, bytes: Uint8Array, mime: string): vo
  *    同透明化，"成品展示统一用透明图"）；
  *  - 中：背景图（drawBackgroundCanvas(1) 同一 transparentizeShellBackdrop 透
  *    明化，缩小居中——两者同轮廓，靠有无物品区分，不加文字标签）；
- *  - 下：物品贴纸整齐排列（奶油边贴纸 + 柔影，
+ *  - 下：物品贴纸整齐排列（透明留白贴纸 + 柔影，
  *    无描边框），统一格装饰网格；与生产件 sticker_sheet.png（packSticker
  *    SheetCanvas 尺寸保真网格）**刻意不同**：预览每件等比缩放到格内居中、
  *    小物件也放大到格宽、整齐美观优先、不保真实相对大小；生产语义"大小
@@ -646,7 +656,7 @@ export function downloadBytes(name: string, bytes: Uint8Array, mime: string): vo
  *  ink-soft 仅剩「共 N 件」与空场景文案 */
 const SHEET_PAPER = '#FFFFFF';
 const SHEET_INK_SOFT = '#A98F6F';
-/** 柔影（--ink 暖棕；贴纸自带奶油边，影落在边外 = 标准 die-cut 观感） */
+/** 柔影（--ink 暖棕；贴纸自带透明留白 + 浅灰虚线，影落在留白外 = 标准 die-cut 观感） */
 const STICKER_SHADOW_COLOR = 'rgba(107, 83, 53, 0.20)';
 /** 标注字体栈（与 index.html body 同栈，画布内直接写 family） */
 const SHEET_FONT = '"Baloo 2", "Nunito", "PingFang SC", "Microsoft YaHei", sans-serif';
@@ -759,11 +769,11 @@ function composeProductSheetCanvas(
 
   /* ---- 左上：成品效果图（【2026-11-06 用户验收⑨⑩】白边裁除+放大+整张贴纸化：
    *  渲染整幅后按房间本体包围盒裁到"墙面+地面"（cropEffectToRoom），再包一圈
-   *  奶油色 die-cut 边（与贴纸同工艺同边色，dieCutWrap）——整张成品变成一张
-   *  "大贴纸"，contain-fit 放大到左上可用区（536×~433）最大尺寸 ---- */
+   *  透明留白（【2026-11-13】去奶油边；留白不印色，纸面柔影落边外）——整张成品
+   *  仍是一张"大贴纸"，contain-fit 放大到左上可用区（536×~433）最大尺寸 ---- */
   const croppedEffect = cropEffectToRoom(drawExportCanvas(packet, faces, scene, 1, backdropTol), faces);
-  const effectBorder = 12; // 大贴纸边宽（px）——大于单贴纸的 8，随本体尺寸成比例
-  const wrappedEffect = dieCutWrap(croppedEffect, effectBorder, DIE_CUT_BORDER);
+  const effectBorder = 12; // 大贴纸留白宽（px）——大于单贴纸的 8，随本体尺寸成比例
+  const wrappedEffect = dieCutWrap(croppedEffect, effectBorder, DIE_CUT_BLEED);
   const availEffectW = colX - COL_GAP - PAD; // = 536
   const availEffectH = topH - PAD * 2; // ≈432.75
   const fitK = Math.min(availEffectW / wrappedEffect.width, availEffectH / wrappedEffect.height);
@@ -782,10 +792,10 @@ function composeProductSheetCanvas(
     ctx.font = `700 16px ${SHEET_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('暂无可裁贴纸——添加物品后这里会列出全部切割件', W / 2, (bottomY + H - PAD) / 2);
+    ctx.fillText('No cuttable stickers yet — add items and the cut list will appear here', W / 2, (bottomY + H - PAD) / 2);
     return { canvas, cells: [], stickers: [] };
   }
-  const stickerCanvases = billboards.map((it) => renderDieCutSticker(it, 2, catalog)); // scale=2 防格内放大发糊
+  const stickerCanvases = billboards.map((it) => renderPreviewDieCutSticker(it, 2, catalog)); // scale=2 防格内放大发糊
   const rightList = stickerCanvases.slice(0, RIGHT_COLS * RIGHT_ROWS);
   const restList = stickerCanvases.slice(RIGHT_COLS * RIGHT_ROWS);
   const cells: SheetCellRect[] = [];
@@ -802,7 +812,7 @@ function composeProductSheetCanvas(
   ctx.font = `700 12px ${SHEET_FONT}`;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(`共 ${billboards.length} 件`, rightEdge, H - PAD + 12);
+  ctx.fillText(`${billboards.length} stickers`, rightEdge, H - PAD + 12);
   return { canvas, cells, stickers: stickerCanvases };
 }
 
@@ -821,7 +831,7 @@ interface SheetCellRect {
  * 为什么退掉"alpha∩线框+6px 安全边"：壳图墙体外缘自带 1-2px 浅色高光线
  * （AI 绘制风格，位于线框外侧 1-2px；实测颜色距米黄底 ≈17.9 > 抠底容差 16，
  * flood-fill 抠不掉）——6px 安全边恰好把这条残线留在窗内，die-cut 包边再把它
- * 膨胀成奶油竖条（用户截图的"两条竖线"，左 x 37-50 / 右 x 532-546）。
+ * 膨胀成留白竖条（用户截图的"两条竖线"，左 x 37-50 / 右 x 532-546）。
  * 线框恰在残线内侧：向内取整直切即排除残线，切线落在外墙实木边上
  * （左缘 x=220 实测 RGB(105,71,42) 纯木色），自身 AA 损失 ≤1px 且被包边
  * 覆盖。无面数据/空窗防御性原样返回整幅。
@@ -883,7 +893,7 @@ function drawSoftShadowImage(
  * 旧 8 向盖印灰剪影有两个毛病——自带半透明地面阴影的贴纸（盆栽类）整片阴影
  * 被染成灰疙瘩，细线也偏生硬。改为 canvas 原生柔影（shadowBlur 沿 alpha 轮廓
  * 自然衰减，半透明像素按比例透光）：贴纸"浮在纸上"的标准 die-cut 观感，影落
- * 在边外。贴纸文件本身不变（生产件仍是奶油边透明底 PNG）。
+ * 在边外。贴纸文件本身不变（生产件是透明留白 PNG）。
  */
 function drawStickerOnPaper(
   ctx: CanvasRenderingContext2D,
@@ -971,7 +981,7 @@ function packStickerSheetCanvas(stickers: HTMLCanvasElement[], sheetWMax: number
     ectx.font = `700 16px ${SHEET_FONT}`;
     ectx.textAlign = 'center';
     ectx.textBaseline = 'middle';
-    ectx.fillText('暂无可裁贴纸——添加物品后这里会列出全部切割件', empty.width / 2, empty.height / 2);
+    ectx.fillText('No cuttable stickers yet — add items and the cut list will appear here', empty.width / 2, empty.height / 2);
     return empty;
   }
   const contentWMax = Math.max(1, sheetWMax - PAD * 2);
@@ -1029,7 +1039,7 @@ function packStickerSheetCanvas(stickers: HTMLCanvasElement[], sheetWMax: number
   ctx.font = `700 12px ${SHEET_FONT}`;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(`共 ${sized.length} 件`, sheetW - PAD, sheet.height - PAD - ANNO_H + 13);
+  ctx.fillText(`${sized.length} stickers`, sheetW - PAD, sheet.height - PAD - ANNO_H + 13);
   return sheet;
 }
 
@@ -1189,16 +1199,20 @@ function transparentizeShellBackdrop(canvas: HTMLCanvasElement, tolerance: numbe
 
 /* ==================== die-cut 贴纸光栅化 ==================== */
 
-/** die-cut 边色（【2026-11-06 用户验收⑩】纯白→暖奶油 #FAEFD2：白底上纯白边
- *  不可辨，行业彩色边是成熟做法（StickerApp 支持底色延边/自定义边色）；暖奶油
- *  与编辑器橙浅底（--accent-soft #FFF1DD）同族，白纸上呈暖象牙调 + 柔影即可辨。
- *  生产件边色随之变化（工厂沿外轮廓下刀，浅色边=白墨/浅色墨打底，印刷等效）。 */
-const DIE_CUT_BORDER = '#FAEFD2';
+/** die-cut 留白：透明（【2026-11-13 用户裁决】弃奶油边 #FAEFD2——白纸上呈
+ *  黄色圈、透明不干胶上还会印黄边；留白只作为安全边，不印底色）。
+ *  可见裁切线由 cutLine 承担：家用/预览画浅灰虚线；工厂逐件 PNG 不画线，
+ *  刀模以 factory/diecut-lines.pdf 的矢量 CutContour 为准。 */
+const DIE_CUT_BLEED = 'rgba(0, 0, 0, 0)';
+/** 虚线裁切线段/空（mm）：2mm 段 / 1.5mm 空——喷墨低质量档也能读成"沿线剪"。 */
+const CUT_LINE_DASH_MM = { segment: 2, gap: 1.5 } as const;
+/** 预览/切割总图的虚线（设计 px，随光栅 scale 放大）：线宽 1.5 / 段 6 / 空 4。 */
+const PREVIEW_CUT_LINE_WIDTH_DESIGN_PX = 1.5;
+const PREVIEW_CUT_LINE_DASH_DESIGN_PX = { segment: 6, gap: 4 } as const;
 
 /**
- * billboard 贴纸（die-cut 奶油边、透明底、直立绘制）——工厂档（现 8 设计 px
- * 白边、无可见线；【print-pack 波次2】抽成带档位参数的内部实现
- * renderDieCutStickerInto，本入口数值与旧实现逐字节一致）：
+ * billboard 贴纸（die-cut 透明留白、直立绘制）——工厂档（8 设计 px 留白、
+ * 无可见线；刀模 contcur 由 buildStickerExportBundle 另取 cutMask）：
  *  - 【2026-11-12 yaw 烘焙】yawDeg≠0 时贴纸素材按用户调整后的贴图导出
  *    （paintItemSource 走 drawYawStrips，与屏幕同源；刀模沿变形后轮廓）——
  *    伪 3D 是内容变形，直素材物理不可复现；rotationDeg 仍忽略（平面旋转
@@ -1212,13 +1226,35 @@ const DIE_CUT_BORDER = '#FAEFD2';
  *    preset 色块（catalog().color / 灰）——原程序化纹理中间轨随参数化拆除。
  */
 function renderDieCutSticker(item: BillboardItem, scale: number, catalog: CatalogLookup): HTMLCanvasElement {
-  return renderDieCutStickerInto(item, scale, catalog, {
+  return renderDieCutStickerBundle(item, scale, catalog, {
     borderPx: Math.max(1, Math.round(WHITE_BORDER_DESIGN_PX * scale)),
-    borderColor: DIE_CUT_BORDER,
-  });
+    borderColor: DIE_CUT_BLEED,
+    cutMask: true,
+  }).canvas;
 }
 
-/** 家用档白边的设计像素宽：round(4 ÷ 板宽 × 1280)（docs/11 §2.3：300 板→17、
+/** 预览/切割总图档：透明留白 + 浅灰虚线刀线（与家用档同语言；工厂逐件不画线）。 */
+function renderPreviewDieCutSticker(item: BillboardItem, scale: number, catalog: CatalogLookup): HTMLCanvasElement {
+  return renderDieCutStickerBundle(item, scale, catalog, {
+    borderPx: Math.max(1, Math.round(WHITE_BORDER_DESIGN_PX * scale)),
+    borderColor: DIE_CUT_BLEED,
+    cutLine: previewCutLine(scale),
+  }).canvas;
+}
+
+/** 预览/总图虚线样式：设计 px 随光栅 scale 放大（线宽/段/空都按同一倍率）。 */
+function previewCutLine(scale: number): CutLineStyle {
+  return {
+    color: CUT_LINE_COLOR,
+    widthPx: Math.max(1, Math.round(PREVIEW_CUT_LINE_WIDTH_DESIGN_PX * scale)),
+    dash: {
+      segmentPx: Math.max(3, Math.round(PREVIEW_CUT_LINE_DASH_DESIGN_PX.segment * scale)),
+      gapPx: Math.max(2, Math.round(PREVIEW_CUT_LINE_DASH_DESIGN_PX.gap * scale)),
+    },
+  };
+}
+
+/** 家用档留白的设计像素宽：round(4 ÷ 板宽 × 1280)（docs/11 §2.3：300 板→17、
  *  420→12、500→10、600→9），随光栅倍率放大成输出像素。 */
 function homeBorderDesignPx(boardWidthMm: number): number {
   return Math.round((HOME_BORDER_MM / boardWidthMm) * designCanvas().width);
@@ -1226,9 +1262,9 @@ function homeBorderDesignPx(boardWidthMm: number): number {
 
 /**
  * billboard 贴纸——家用剪刀档（【print-pack 波次2】docs/11 §2.3/§3.4）：
- * 纯白 4mm@板宽白边（出血兼任）+ 浅灰裁剪线画在白边外缘（=成品线：剪偏往内
- * 吃白边安全、往外扩大白边无害）。裁剪线物理线宽 CUT_LINE_WIDTH_MM 按该件
- * 光栅的 px/mm（= 1280×rasterScale ÷ (板宽×effectiveScale)）换算成光栅像素。
+ * 透明 4mm@板宽留白（出血兼任）+ 浅灰虚线画在留白外缘（=成品线：剪偏往内
+ * 吃留白安全、往外扩大留白无害）。裁剪线物理线宽/虚线段空按该件光栅的
+ * px/mm（= 1280×rasterScale ÷ (板宽×effectiveScale)）换算成光栅像素。
  * rasterScale 由网格页消费点按目标像素独立决定（与 opts.scale 解耦，
  * docs/11 §6.1），逐件贴纸文件与网格页共用同一光栅（同工艺同像素）。
  */
@@ -1239,29 +1275,35 @@ function renderHomeDieCutSticker(
   boardWidthMm: number,
   effectiveScale: number,
 ): HTMLCanvasElement {
+  const pxPerMm = (designCanvas().width * rasterScale) / (boardWidthMm * effectiveScale);
   const borderPx = Math.max(1, Math.round(homeBorderDesignPx(boardWidthMm) * rasterScale));
-  const cutWidthPx = Math.max(
-    1,
-    Math.round((CUT_LINE_WIDTH_MM * designCanvas().width * rasterScale) / (boardWidthMm * effectiveScale)),
-  );
-  return renderDieCutStickerInto(item, rasterScale, catalog, {
+  const cutWidthPx = Math.max(1, Math.round(CUT_LINE_WIDTH_MM * pxPerMm));
+  return renderDieCutStickerBundle(item, rasterScale, catalog, {
     borderPx,
-    borderColor: HOME_BORDER_COLOR,
-    cutLine: { color: CUT_LINE_COLOR, widthPx: cutWidthPx },
-  });
+    borderColor: DIE_CUT_BLEED,
+    cutLine: {
+      color: CUT_LINE_COLOR,
+      widthPx: cutWidthPx,
+      dash: {
+        segmentPx: Math.max(2, Math.round(CUT_LINE_DASH_MM.segment * pxPerMm)),
+        gapPx: Math.max(2, Math.round(CUT_LINE_DASH_MM.gap * pxPerMm)),
+      },
+    },
+  }).canvas;
 }
 
 /**
  * billboard 贴纸核心（档位参数化）：内容光栅化与镜像语义与旧实现逐语句一致，
- * 仅"边"按 tier 参数收尾——工厂档 dieCutWrap（奶油边、无可见线）；家用档
- * dieCutWrapWithCutLine（白边 + 浅灰裁剪线，输出尺寸与 dieCutWrap 完全一致）。
+ * 仅"边"按 tier 参数收尾——主产物 canvas 按 tier.cutLine 决定是否叠虚线；
+ * sheetCanvas 恒为虚线版（切割总图/预览用；工厂逐件不画线时另出一份）；
+ * cutMask 为内容按 borderPx 膨胀的不透明掩膜（工厂刀模 PDF 描线用，不入包）。
  */
-function renderDieCutStickerInto(
+function renderDieCutStickerBundle(
   item: BillboardItem,
   scale: number,
   catalog: CatalogLookup,
-  tier: { borderPx: number; borderColor: string; cutLine?: CutLineStyle },
-): HTMLCanvasElement {
+  tier: { borderPx: number; borderColor: string; cutLine?: CutLineStyle; cutMask?: boolean },
+): { canvas: HTMLCanvasElement; sheetCanvas: HTMLCanvasElement; cutMask?: HTMLCanvasElement } {
   const wPx = item.wPx > 0 ? item.wPx : 1;
   const aspectRaw = item.aspectPx ?? 1;
   const aspect = aspectRaw > 0 ? aspectRaw : 1;
@@ -1285,76 +1327,21 @@ function renderDieCutStickerInto(
   paintItemSource(cctx, item, contentW, contentH, catalog);
   cctx.restore();
 
-  return tier.cutLine !== undefined
-    ? restampCutLine(
-        dieCutWrapWithCutLine(content, borderPx, tier.borderColor, tier.cutLine),
-        content,
-        borderPx,
-        tier.borderColor,
-        tier.cutLine,
-      )
+  // 【2026-11-13 留白透明】可见裁剪线只来自 dieCutWrapWithCutLine——线层是
+  // "膨胀并集 − 内掏"的 destination-out 合成，必须真实掏空；旧 restampCutLine
+  // 的 source-over 盖印兜底依赖"回填不透明边色"遮住内部盖印，留白透明后会把
+  // 整圈留白染成线灰（真实浏览器同样中招），随本次裁决一并退役。mock-dom 的
+  // drawImage 已补 destination-out 分支（见 tests/helpers/mock-dom.ts）。
+  const canvas = tier.cutLine !== undefined
+    ? dieCutWrapWithCutLine(content, borderPx, tier.borderColor, tier.cutLine)
     : dieCutWrap(content, borderPx, tier.borderColor);
-}
-
-/**
- * 家用档裁剪线补印（dieCutWrapWithCutLine 的 mock-dom 兼容收尾，【print-pack
- * 波次2】实测）：dieCutWrapWithCutLine 的线层用 globalCompositeOperation=
- * 'destination-out' 掏空合成——真实浏览器正确（mini-canvas 波1 单测亦正确），
- * 但 smoke 基建 mock-dom 的 canvas→canvas drawImage 只有 **9 参形式**才逐像素
- * 采样源（2 参/4 参形式只采源 (0,0) 一个像素——die-cut 贴纸的 (0,0) 是透明
- * 圆角 → 线层的最终 source-over 合成在 mock 下整层丢失，贴纸 PNG 缺线）。
- * 本函数用**同几何的 source-over 盖印**补一遍线色环带（r=rOuter 外环，外半环
- * 超画布被裁 → 可见厚度 widthPx/2）+ 内侧白边回填（r=rInner，＝掏空的
- * source-over 等效）+ 内容重画：真实浏览器下与既有线层逐像素重合（幂等，无
- * 副作用），mock-dom 下补出可见线——两条环境最终像素一致。所有 canvas 源
- * 一律走 9 参 drawImage（同因：mock 只认 9 参采样）。
- */
-function restampCutLine(
-  wrapped: HTMLCanvasElement,
-  content: HTMLCanvasElement,
-  borderPx: number,
-  borderColor: string,
-  cutLine: CutLineStyle,
-): HTMLCanvasElement {
-  const ctx = get2d(wrapped);
-  const w = content.width;
-  const h = content.height;
-  const makeSil = (color: string): HTMLCanvasElement => {
-    const sil = createCanvas(w, h);
-    const sctx = get2d(sil);
-    sctx.drawImage(content, 0, 0, content.width, content.height, 0, 0, w, h);
-    sctx.globalCompositeOperation = 'source-in';
-    sctx.fillStyle = color;
-    sctx.fillRect(0, 0, w, h);
-    sctx.globalCompositeOperation = 'source-over';
-    return sil;
-  };
-  const lineSil = makeSil(cutLine.color);
-  const borderSil = makeSil(borderColor);
-  const half = cutLine.widthPx / 2;
-  const rOuter = borderPx + half;
-  const rInner = Math.max(0, borderPx - half);
-  // 跳印（虚线）步数换算与 dieCutWrapWithCutLine 同式（段/空都钳 ≥1 步）
-  let stamped: (i: number) => boolean = () => true;
-  if (cutLine.dash && borderPx > 0) {
-    const arcPerStep = (Math.PI * 2 * borderPx) / DIE_CUT_DIRECTIONS;
-    const segSteps = Math.max(1, Math.round(cutLine.dash.segmentPx / arcPerStep));
-    const gapSteps = Math.max(1, Math.round(cutLine.dash.gapPx / arcPerStep));
-    stamped = (i) => i % (segSteps + gapSteps) < segSteps;
-  }
-  const stampRing = (sil: HTMLCanvasElement, r: number): void => {
-    for (const ringK of DIE_CUT_RING_RADII) {
-      for (let i = 0; i < DIE_CUT_DIRECTIONS; i++) {
-        if (!stamped(i)) continue;
-        const a = (Math.PI * 2 * i) / DIE_CUT_DIRECTIONS;
-        ctx.drawImage(sil, 0, 0, w, h, borderPx + Math.cos(a) * r * ringK, borderPx + Math.sin(a) * r * ringK, w, h);
-      }
-    }
-  };
-  stampRing(lineSil, rOuter); // 线色环带（外缘贴画布边）
-  stampRing(borderSil, rInner); // 内侧回填白边
-  ctx.drawImage(content, 0, 0, w, h, borderPx, borderPx, w, h); // 内容最后（盖掉内部盖印）
-  return wrapped;
+  // 切割总图/预览恒用虚线版；tier 已画线时与主产物同 canvas（零额外光栅）
+  const sheetCanvas = tier.cutLine !== undefined
+    ? canvas
+    : dieCutWrapWithCutLine(content, borderPx, tier.borderColor, previewCutLine(scale));
+  // 工厂刀模掩膜：不透明黑剪影（只供 contour 读 alpha，永不入包）
+  const cutMask = tier.cutMask === true ? dieCutWrap(content, borderPx, '#000000') : undefined;
+  return { canvas, sheetCanvas, cutMask };
 }
 
 /** 物品素材源绘制（在当前变换下画到 (0,0,w,h)；两级降级与 renderer 同序） */
@@ -1579,7 +1566,7 @@ function drawStickerGridPage(
   ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
   for (let i = 0; i <= cols; i++) ctx.fillRect(marginPx + Math.round(i * cellPx), marginPx, 1, gridH);
   for (let i = 0; i <= rows; i++) ctx.fillRect(marginPx, marginPx + Math.round(i * cellPx), gridW, 1);
-  /* 贴纸（家用档光栅；白边遮住格线 = 相邻件白边相接的物理间距语义）。
+  /* 贴纸（家用档光栅；透明留白让格线可见 = 留白相接的物理间距语义）。
    * 9 参 drawImage：mock-dom 只认 9 参的源逐像素采样（2/4 参只采源 (0,0)——
    * die-cut 贴纸的 (0,0) 是透明圆角，整张贴纸会画空）；真实浏览器等价。
    * PDF 计划（P2）：同一 raster 与同一 placement 几何逐件喂给 printPdf
@@ -1771,7 +1758,7 @@ function buildManifestSticker(bb: BillboardItem, label: string, file: string): M
   };
 }
 
-/** README.txt（中文打印说明：背景图 → 贴纸白墨刀模 → 对照 placedPose 摆回） */
+/** README.txt（中文打印说明：背景图 → 贴纸留白/刀模 → 对照 placedPose 摆回） */
 function buildReadmeText(manifest: Manifest): string {
   const lines: string[] = [
     '小屋摆摆 · 高清素材包（工厂打印用）',
@@ -1779,17 +1766,20 @@ function buildReadmeText(manifest: Manifest): string {
     '',
     `生成时间：${manifest.generatedAt}`,
     `设计画布：${manifest.canvas.designWidth}×${manifest.canvas.designHeight}（导出倍率 ×${manifest.scale} → ${manifest.canvas.outWidth}×${manifest.canvas.outHeight} px）`,
-    `die-cut 边：${manifest.whiteBorderDesignPx} 设计像素（≈背景宽的 0.625%，边色为暖奶油 #FAEFD2，非纯白）`,
+    `die-cut 留白：${manifest.whiteBorderDesignPx} 设计像素（≈背景宽的 0.625%；透明留白不印底色，白纸/透明不干胶都干净）`,
     '',
     '一、包内文件',
     '  - full.png        成品整体效果图（透明底：房间轮廓外已抠空可叠印；房间背景 + 全部物品，与编辑器画面一致）',
     '  - product.png     成品套图预览（最终效果图 + 背景 + 尺寸标注 + 贴纸整齐排列；',
     '     预览为装饰排版，正式切割排版以 sticker_sheet.png / stickers/ 为准）',
     `  - sticker_sheet.png 贴纸切割排版总图（网格对齐、尺寸保真，共 ${manifest.stickers.length} 件；`,
-    '     与 stickers/ 一一对应，可整图打印后沿白色轮廓逐件裁剪）',
+    '     与 stickers/ 一一对应，可整图打印后沿浅灰虚线逐件裁剪）',
     '  - background.png  仅房间背景（透明底：房间轮廓外 alpha=0，可直接叠印在任何',
     '     底色上；挂画/地毯等贴面物已随此图印刷，见 manifest.backgroundOnlyItems）',
-    `  - stickers/       逐件独立贴纸（透明底 PNG，含白色 die-cut 轮廓，共 ${manifest.stickers.length} 张）`,
+    `  - stickers/       逐件独立贴纸（透明底 PNG，透明留白、不画可见裁切线，共 ${manifest.stickers.length} 张）`,
+    ...(manifest.factoryPdf !== undefined
+      ? ['     工厂刀模见 factory/diecut-lines.pdf；家用裁切见 home-print/']
+      : []),
     // 【P2 后半】工厂刀模页（仅纸张模式入包）：用途 + 专色/品红说明
     ...(manifest.factoryPdf !== undefined
       ? [
@@ -1809,16 +1799,16 @@ function buildReadmeText(manifest: Manifest): string {
     '  1. 背景图：background.png 透明底可叠印在任何卡纸/底色上，按目标宽度打印',
     '     （300/420/500/600mm 档位均可，建议写真或 UV 直印，300DPI 以上；',
     '     留白由图内透明区承载，可按需裁切）。',
-    '  2. 贴纸：stickers/ 下每张 PNG 单独打印浅色墨刀模（边层 = 图内奶油色轮廓，',
-    `     刀线沿外轮廓；边在 500mm 宽背景下约 3mm，满足 2–4mm 行业标准）。`,
+    '  2. 贴纸：stickers/ 下每张 PNG 单独打印——透明留白在 500mm 宽背景下约 3mm，',
+    '     满足 2–4mm 行业标准；留白不印底色，白纸呈纸白、透明不干胶保持透明。',
     '     每张贴纸的物理尺寸请查 manifest.json 中对应条目的 mmWhenCanvasWidthMm',
     '     （按你选定的背景打印宽度档取值），等比打印即可；也可整张打印',
-    '     sticker_sheet.png（与 background.png 同比例打印）后沿白轮廓逐件裁剪。',
+    '     sticker_sheet.png（与 background.png 同比例打印）后沿浅灰虚线逐件裁剪。',
     // 【P2 后半】刀模页指引（仅纸张模式）：印刷图+刀线同页对位，专色/品红见包内文件一节
     ...(manifest.factoryPdf !== undefined
       ? [
           `     纸张模式另附 ${manifest.factoryPdf}：每贴纸一页（印刷图+刀线同页对位），`,
-          '     刀线沿白边外缘（=成品线），各件页码见 manifest 各条目的 cutPathNote。',
+          '     刀线沿透明留白外缘（=成品线），各件页码见 manifest 各条目的 cutPathNote。',
         ]
       : []),
     '  3. 摆回：贴纸裁剪后对照 manifest.json 各条目的 placedPose（x/y 为贴纸着地',
@@ -1842,7 +1832,7 @@ function buildReadmeText(manifest: Manifest): string {
           '     可直接打印（PDF 自带物理尺寸，仍建议确认「实际大小」）。',
           '  5. 不干胶请买「整张自切」型 A4 全张（勿买 Avery 等预裁格纸——格位',
           '     固定与自定义网格冲突）；贴纸已按网格排好版，沿页内浅灰裁剪线逐件',
-          '     剪下即可（白边即剪裁余量）。',
+          '     剪下即可（透明留白即剪裁余量）。',
           '  6. 背景页多于一页时按页脚「拼接 i/n · 重叠 10mm」标注对齐拼接：重叠',
           '     处上下两页的对齐短刻线重合即对正。',
           `  7. 超过单页可印区的贴纸（共 ${manifest.paperPrint.unplacedStickers.length} 件，清单见`,

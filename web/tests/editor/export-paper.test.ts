@@ -13,10 +13,10 @@
  *     才成立（docs/11 §3.3 背景恒横放），网格页方向由 paper.chooseGridOrientation
  *     给出（A4 两向容量 104 平局 → 取 landscape），故按设计权威断言横放，
  *     {2480,3508} 尺寸集不变；
- *  ② 家用贴纸"首个不透明像素距边 ≈4mm×0.9567"：裁剪线按 docs/11 §2.3 画在白边
- *     外缘（=画布最外圈、不透明），故字面"首个不透明像素"是裁剪线（距边 0）。
- *     4mm 断言按白边厚度语义测"首个内容色像素距边"（与波1 diecut-cutline.test
- *     的带几何一致），并单独断言浅灰裁剪线存在于最外缘带。
+ *  ② 家用贴纸"首个内容色像素距边 ≈4mm×0.9567"：2026-11-13 起留白透明、浅灰
+ *     虚线沿外缘（虚线有段/空，单点可能落空档），故虚线用全周扫描计数判定，
+ *     4mm 断言按留白厚度语义测"首个内容色像素距边"（与波1 diecut-cutline.test
+ *     的带几何一致）。
  *
  * 其余锚点：paper='' / 缺省 → 文件名清单与现役 smoke 完全一致 + manifest 无纸张
  * 字段（回归锚）；factory/ 与扁平包逐字节一致；网格页目标像素宽 = manifest
@@ -283,11 +283,6 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   return Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
 }
 
-/** die-cut 奶油边判定（与 smoke 同式：#FAEFD2=(250,239,210)，b≤250 排除纯白） */
-function isCream(r: number, g: number, b: number): boolean {
-  return r >= 240 && g >= 225 && b >= 185 && b <= 250;
-}
-
 /** 裁剪线浅灰判定（#999999=153；带宽留浏览器 AA，mock 下精确命中） */
 function isCutGray(r: number, g: number, b: number): boolean {
   return (
@@ -545,30 +540,42 @@ describe('纸张载体模式（print-pack 波次2）', () => {
   );
 
   it(
-    '家用贴纸 PNG：白边厚 ≈4mm×0.9567（±1px）；浅灰裁剪线在白边外缘；四角透明（偏差②见文件头注）',
+    '家用贴纸 PNG：透明留白厚 ≈4mm×0.9567（±1px）；浅灰虚线沿外缘；四角透明（偏差②见文件头注）',
     { timeout: 120_000 },
     async () => {
       const m = readManifest(a4Bundle);
       const png = decodePng(byNameOf(a4Bundle).get('home-print/stickers/1_边柜_asset_furn_sideboard.png')!);
-      // 内容 231×291（rasterScale=3）+ 白边 51×2 → 333×393
+      // 内容 231×291（rasterScale=3）+ 透明留白 51×2 → 333×393
       expect(png.width).toBe(333);
       expect(png.height).toBe(393);
-      // 四角透明（圆角膨胀外）
+      // 四角透明（留白外）
       for (const [cx, cy] of [[0, 0], [png.width - 1, 0], [0, png.height - 1], [png.width - 1, png.height - 1]] as const) {
         expect(png.px(cx, cy)[3]).toBe(0);
       }
       const mid = png.height >> 1;
-      // 浅灰裁剪线：白边外缘（最外圈 1~2px）存在
-      const [lr, lg, lb, la] = png.px(0, mid);
-      expect(la).toBe(255);
-      expect(isCutGray(lr, lg, lb), `裁剪线灰 (${lr},${lg},${lb})`).toBe(true);
-      // 白边（纯白、不透明）
-      const [wr, wg, wb, wa] = png.px(25, mid);
-      expect(wa).toBe(255);
-      expect(wr).toBe(255);
-      expect(wg).toBe(255);
-      expect(wb).toBe(255);
-      // 白边厚度：首个内容色像素距边 ≈ 4mm×effectiveScale（按实测内容宽换算 mm/px）
+      // 留白中部透明（旧白边/奶油边不得回归）
+      expect(png.px(25, mid)[3]).toBe(0);
+      // 浅灰虚线：沿外缘扫描（虚线有段/空，单点可能落空档——全周计数判定）
+      let edgeGray = 0;
+      const edge = 3;
+      for (let y = 0; y < png.height; y += 2) {
+        for (let d = 0; d < edge; d++) {
+          const [l1, l2, l3, la] = png.px(d, y);
+          if (la === 255 && isCutGray(l1, l2, l3)) edgeGray++;
+          const [r1, r2, r3, ra] = png.px(png.width - 1 - d, y);
+          if (ra === 255 && isCutGray(r1, r2, r3)) edgeGray++;
+        }
+      }
+      for (let x = 0; x < png.width; x += 2) {
+        for (let d = 0; d < edge; d++) {
+          const [t1, t2, t3, ta] = png.px(x, d);
+          if (ta === 255 && isCutGray(t1, t2, t3)) edgeGray++;
+          const [b1, b2, b3, ba] = png.px(x, png.height - 1 - d);
+          if (ba === 255 && isCutGray(b1, b2, b3)) edgeGray++;
+        }
+      }
+      expect(edgeGray, `外缘虚线灰像素 ${edgeGray}`).toBeGreaterThan(10);
+      // 留白厚度：首个内容色像素距边 ≈ 4mm×effectiveScale（按实测内容宽换算 mm/px）
       const [cr, cg, cb] = COLORS[0]![1];
       let firstX = -1;
       let lastX = -1;
@@ -583,12 +590,12 @@ describe('纸张载体模式（print-pack 波次2）', () => {
       const contentPx = lastX - firstX + 1;
       const contentMm = m.stickers[0]!.fractionOfCanvasWidth * 300 * m.paperPrint!.effectiveScale;
       const expectedBorderPx = (4 * m.paperPrint!.effectiveScale) / (contentMm / contentPx);
-      expect(Math.abs(firstX - expectedBorderPx), `白边 ${firstX}px ≈ ${expectedBorderPx.toFixed(1)}px`).toBeLessThanOrEqual(1);
+      expect(Math.abs(firstX - expectedBorderPx), `留白 ${firstX}px ≈ ${expectedBorderPx.toFixed(1)}px`).toBeLessThanOrEqual(1);
     },
   );
 
   it(
-    'factory/stickers 与现档一致：逐字节等于扁平包；奶油边带几何同 smoke；无浅灰可见线',
+    'factory/stickers 与现档一致：逐字节等于扁平包；透明留白几何（无奶油边、无可见线）',
     { timeout: 120_000 },
     async () => {
       const a4ByName = byNameOf(a4Bundle);
@@ -599,24 +606,15 @@ describe('纸张载体模式（print-pack 波次2）', () => {
       for (const s of STICKER_SUFFIXES) {
         expect(bytesEqual(a4ByName.get(`factory/stickers/${s}`)!, flatByName.get(`stickers/${s}`)!)).toBe(true);
       }
-      // 像素断言与 smoke 白边断言同款（工厂档：奶油边、无裁剪线）
+      // 像素断言与 smoke 透明留白断言同款（工厂档：透明留白、无可见线）
       const png = decodePng(a4ByName.get('factory/stickers/1_边柜_asset_furn_sideboard.png')!);
       const border = Math.round(WHITE_BORDER_DESIGN_PX * 2); // 16 输出像素
       for (const [cx, cy] of [[0, 0], [png.width - 1, 0], [0, png.height - 1], [png.width - 1, png.height - 1]] as const) {
         expect(png.px(cx, cy)[3]).toBe(0);
       }
-      let cream = 0;
-      let colored = 0;
-      for (let y = 0; y < png.height; y += 2) {
-        for (let x = 0; x < png.width; x += 2) {
-          const [r, g, b, a] = png.px(x, y);
-          if (a === 255 && isCream(r, g, b)) cream++;
-          if (a === 255 && !isCream(r, g, b)) colored++;
-        }
-      }
-      expect(cream).toBeGreaterThan(50);
-      expect(colored).toBeGreaterThan(50);
       const mid = png.height >> 1;
+      // 留白中部透明：x=2（旧奶油边不得回归）+ 首个不透明像素落在留白内缘
+      expect(png.px(2, mid)[3]).toBe(0);
       const firstOpaqueX = (fromRight: boolean): number => {
         for (let d = 0; d < border + 8; d++) {
           const x = fromRight ? png.width - 1 - d : d;
@@ -624,14 +622,25 @@ describe('纸张载体模式（print-pack 波次2）', () => {
         }
         return -1;
       };
-      expect(firstOpaqueX(false)).toBeGreaterThanOrEqual(0);
-      expect(firstOpaqueX(false)).toBeLessThan(border);
-      expect(firstOpaqueX(true)).toBeGreaterThanOrEqual(0);
-      expect(firstOpaqueX(true)).toBeLessThan(border);
-      const [wr, wg, wb, wa] = png.px(2, mid);
-      expect(wa).toBe(255);
-      expect(isCream(wr, wg, wb)).toBe(true);
-      // 无可见线：外缘带无浅灰（工厂档画面干净，docs/11 §2.3 必须分版）
+      expect(firstOpaqueX(false)).toBeGreaterThanOrEqual(border - 1);
+      expect(firstOpaqueX(false)).toBeLessThan(border + 8);
+      expect(firstOpaqueX(true)).toBeGreaterThanOrEqual(border - 1);
+      expect(firstOpaqueX(true)).toBeLessThan(border + 8);
+      // 内容色块存在；全图无奶油色（2026-11-13 弃奶油边）
+      let colored = 0;
+      let cream = 0;
+      for (let y = 0; y < png.height; y += 2) {
+        for (let x = 0; x < png.width; x += 2) {
+          const [r, g, b, a] = png.px(x, y);
+          if (a === 255) {
+            colored++;
+            if (r >= 240 && g >= 225 && b >= 185 && b <= 250) cream++;
+          }
+        }
+      }
+      expect(colored).toBeGreaterThan(50);
+      expect(cream).toBe(0);
+      // 无可见线：外缘带无浅灰（工厂逐件不画线；家用/预览才画，docs/11 §2.3 分版）
       let grayInBand = 0;
       for (let d = 0; d < 6; d++) {
         const [r, g, b, a] = png.px(d, mid);

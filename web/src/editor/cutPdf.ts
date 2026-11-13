@@ -5,17 +5,18 @@
  *
  * 职责边界：纸张载体模式（opts.paper 非空）下 ZIP 的工厂刀模件——**每张贴纸
  * 一页**，页面含两层：
- *  - 印刷层：贴纸成品图（含白边，即 renderDieCutStickerInto 的 factory 档光栅）
- *    embedPng，按真实 mm 摆放——export.ts 复用**同一次**工厂档光栅结果喂进本层，
- *    绝不重复光栅化（docs/11 §6.6 单次光栅缓存纪律）；
- *  - 刀线层：对同一光栅的 **alpha 通道**描轮廓（contour.ts 裂缝边界跟踪，像素
- *    角点）→ RDP 简化（0.3mm 量级，见 DEFAULT_SIMPLIFY_MM）→ **1pt 闭合矢量
- *    路径、无填充**。白边是图案外围一圈不透明 → alpha 轮廓天然=白边外缘=
- *    成品线（与工厂"刀线走白边内/重合"语义一致，docs/11 §2.3"线画在白边外缘
- *    =成品线"同款推论）；内孔轮廓（大件镂空）也描刀线（kiss-cut 镂空位语义，
- *    小孔早已被 dieCutWrap 白边桥合，见 export.ts renderDieCutSticker 注）。
+ *  - 印刷层：贴纸成品图（透明留白、无可见线，即 renderDieCutStickerInto 的
+ *    factory 档光栅）embedPng，按真实 mm 摆放——export.ts 复用**同一次**工厂档
+ *    光栅结果喂进本层，绝不重复光栅化（docs/11 §6.6 单次光栅缓存纪律）；
+ *  - 刀线层：对**裁切掩膜**（内容按留白宽膨胀的不透明剪影）的 alpha 通道描轮廓
+ *    （contour.ts 裂缝边界跟踪，像素角点）→ RDP 简化（0.3mm 量级，见
+ *    DEFAULT_SIMPLIFY_MM）→ **1pt 闭合矢量路径、无填充**。透明留白后印刷光栅
+ *    alpha 只剩内容——刀线必须走掩膜才能保住 3–4mm 安全边（掩膜外缘=成品线，
+ *    与工厂"刀线走留白外缘/重合"语义一致，docs/11 §2.3"线画在白边外缘=成品线"
+ *    同款推论）；内孔轮廓（大件镂空）也描刀线（kiss-cut 镂空位语义，小孔早已
+ *    被 dieCutWrap 留白桥合，见 export.ts renderDieCutSticker 注）。
  *
- * 页面配方：页尺寸 = 贴纸成品（含白边）真实 mm + 四周 DIECUT_MARGIN_MM(5mm) 余白；
+ * 页面配方：页尺寸 = 贴纸成品（含留白）真实 mm + 四周 DIECUT_MARGIN_MM(5mm) 余白；
  * MediaBox pt 2 位小数（与 printPdf 同纪律：物理尺寸内建，"比例正确"从用户
  * 责任变成格式责任，docs/11 §2.5）。
  *
@@ -23,7 +24,7 @@
  * heightMm 由调用方（export.ts）从设计像素 × 板宽换算传入（与 manifest
  * mmWhenCanvasWidthMm 同式）；本层只做"光栅 px → 成品盒 mm"的线性映射，且
  * 印刷图与刀线**共用同一映射**（图 drawImage 进 [margin, margin+wmm]×… 矩形、
- * 刀线按 px/(mask 尺寸) × 成品 mm 同式换算）→ 刀线必与图 alpha 边重合。
+ * 刀线按 px/(mask 尺寸) × 成品 mm 同式换算）→ 刀线必与掩膜 alpha 边重合。
  *
  * 专色实现（尽力而为，取舍声明）：
  *  - 首选 @cantoo/pdf-lib **低层 API**拼装 Separation 色彩空间（该库无内建
@@ -97,13 +98,17 @@ const SPOT_CS_KEY = 'CS0';
 
 /* ==================== 类型 ==================== */
 
-/** 一张待排刀模的贴纸：工厂档光栅（含白边，alpha 外缘=成品线）+ 成品真实 mm */
+/** 一张待排刀模的贴纸：工厂档印刷光栅（透明留白、无可见线）+ 成品真实 mm */
 export interface CutPdfStickerSource {
-  /** factory 档光栅画布（与 factory/stickers/ 同一次光栅结果，复用不重 raster） */
+  /** factory 档印刷光栅画布（与 factory/stickers/ 同一次光栅结果，复用不重 raster） */
   canvas: HTMLCanvasElement;
-  /** 成品（含白边）物理宽 mm——调用方从设计像素×板宽换算（mm 真源在调用方） */
+  /** 裁切掩膜（可选）：内容按留白宽膨胀后的不透明剪影，刀线沿它的 alpha 外缘描。
+   *  透明留白后印刷光栅 alpha 只剩内容，必须用掩膜才能保住 3–4mm 安全边；
+   *  缺省回退印刷光栅 alpha（旧调用方零回归）。尺寸须与 canvas 一致。 */
+  cutMaskCanvas?: HTMLCanvasElement;
+  /** 成品（含留白）物理宽 mm——调用方从设计像素×板宽换算（mm 真源在调用方） */
   widthMm: number;
-  /** 成品（含白边）物理高 mm */
+  /** 成品（含留白）物理高 mm */
   heightMm: number;
 }
 
@@ -299,9 +304,17 @@ export class FactoryCutPdfBuilder {
       height: round2(src.heightMm * MM_TO_PT),
     });
 
-    /* 刀线层：同一光栅 alpha → mm 折线 → 1pt 闭合矢量（与图共用同一 px→mm 映射，
-     * 刀线与图 alpha 边重合） */
-    const paths = cutLinePathsMm(alphaMaskOf(src.canvas), src.widthMm, src.heightMm);
+    /* 刀线层：裁切掩膜 alpha → mm 折线 → 1pt 闭合矢量（与图共用同一 px→mm
+     * 映射，刀线与掩膜外缘重合）。掩膜缺省回退印刷光栅（旧调用方零回归）。
+     * 透明留白后印刷光栅 alpha 只剩内容——必须用调用方给的掩膜，否则刀线
+     * 会缩到图案边、3–4mm 安全边消失。 */
+    const maskCanvas = src.cutMaskCanvas ?? src.canvas;
+    if (maskCanvas.width !== src.canvas.width || maskCanvas.height !== src.canvas.height) {
+      throw new Error(
+        `裁切掩膜尺寸与印刷光栅不一致：${maskCanvas.width}×${maskCanvas.height} vs ${src.canvas.width}×${src.canvas.height}`,
+      );
+    }
+    const paths = cutLinePathsMm(alphaMaskOf(maskCanvas), src.widthMm, src.heightMm);
     const spotUsable = this.spot !== null && attachSpotResources(page, this.spot);
     if (paths.length > 0) {
       page.pushOperators(

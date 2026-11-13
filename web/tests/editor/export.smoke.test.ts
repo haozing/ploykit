@@ -229,11 +229,9 @@ function toB64Map(files: readonly { name: string; bytes: Uint8Array }[]): Record
   return map;
 }
 
-/** die-cut 奶油边判定（#FAEFD2 = (250,239,210)；容差带宽留给浏览器 AA——mock 下
- *  精确命中）。b ≤ 250 顺带把「边色非纯白」（2026-11-06 用户验收⑩）钉进断言：
- *  纯白 b=255 不可能通过。 */
-function isCream(r: number, g: number, b: number): boolean {
-  return r >= 240 && g >= 225 && b >= 185 && b <= 250;
+/** 浅灰虚线判定（#999999 = (153,153,153)；容差带宽留给 mock 光栅/AA）。 */
+function isLine(r: number, g: number, b: number): boolean {
+  return Math.abs(r - 153) <= 6 && Math.abs(g - 153) <= 6 && Math.abs(b - 153) <= 6;
 }
 
 /* ==================== 测试 ==================== */
@@ -259,7 +257,7 @@ describe('export-zip（store-only ZIP）', () => {
 
 describe('buildStickerExportBundle（素材包引擎）', () => {
   it(
-    'scale=2：ZIP 可解、包结构契约、full/background 尺寸 2560×1440、贴纸 die-cut 奶油边、manifest 换算',
+    'scale=2：ZIP 可解、包结构契约、full/background 尺寸 2560×1440、贴纸透明留白、manifest 换算',
     { timeout: 240_000 },
     async () => {
       const bundle = await buildStickerExportBundle(scene, faces, { scale: 2 }, catalogLookup);
@@ -295,33 +293,23 @@ describe('buildStickerExportBundle（素材包引擎）', () => {
       expect(sheet.width).toBeGreaterThanOrEqual(280);
       expect(sheet.height).toBeGreaterThanOrEqual(280);
 
-      /* --- 贴纸 die-cut：四角透明 + 奶油轮廓 + 内容像素 + 边带内圈为奶油 --- */
-      const border = Math.round(WHITE_BORDER_DESIGN_PX * 2); // 输出像素边宽 = 16（字段名 whiteBorder 契约稳定）
+      /* --- 贴纸 die-cut：透明留白（工厂逐件无可见线）+ 内容像素；奶油边已退役 --- */
+      const border = Math.round(WHITE_BORDER_DESIGN_PX * 2); // 输出像素留白宽 = 16（字段名 whiteBorder 契约稳定）
       const first = decodePng(byName.get(stickerNames[0]!)!);
       const { width: sw, height: sh } = first;
-      // 边框 16px 在四边 → 画布至少比内容大 32
+      // 留白 16px 在四边 → 画布至少比内容大 32
       expect(sw).toBeGreaterThan(border * 2);
       expect(sh).toBeGreaterThan(border * 2);
-      // 四角 alpha=0（圆角膨胀外）：角点离内容角 (16,16) 距离 22.6 > 16
+      // 四角 alpha=0（透明留白外）
       for (const [cx, cy] of [[0, 0], [sw - 1, 0], [0, sh - 1], [sw - 1, sh - 1]] as const) {
         expect(first.px(cx, cy)[3]).toBe(0);
       }
-      // 奶油色不透明像素存在（膨胀轮廓），非奶油不透明像素存在（内容色块）
-      let cream = 0;
-      let colored = 0;
-      for (let y = 0; y < sh; y += 2) {
-        for (let x = 0; x < sw; x += 2) {
-          const [r, g, b, a] = first.px(x, y);
-          if (a === 255 && isCream(r, g, b)) cream++;
-          if (a === 255 && !isCream(r, g, b)) colored++;
-        }
-      }
-      expect(cream).toBeGreaterThan(50);
-      expect(colored).toBeGreaterThan(50);
-      // 边带几何：左/右边缘中点向内扫，首个不透明像素落在边带内（膨胀轮廓进入
-      // 边带、不到内容区起点；mock 最近邻与浏览器 AA 位置不必一致 → 只断带内）
+      // 透明留白：左右边缘中点向内 2px 仍 alpha=0（旧奶油边不得回归）
+      expect(first.px(2, sh >> 1)[3]).toBe(0);
+      expect(first.px(sw - 3, sh >> 1)[3]).toBe(0);
+      // 内容从留白内缘开始：首个不透明像素落在 [border-1, border+8)
       const firstOpaqueX = (fromRight: boolean): number => {
-        for (let d = 0; d < border + 8; d++) {
+        for (let d = 0; d < border + 10; d++) {
           const x = fromRight ? sw - 1 - d : d;
           if (first.px(x, sh >> 1)[3] > 0) return d;
         }
@@ -329,14 +317,27 @@ describe('buildStickerExportBundle（素材包引擎）', () => {
       };
       const dLeft = firstOpaqueX(false);
       const dRight = firstOpaqueX(true);
-      expect(dLeft).toBeGreaterThanOrEqual(0);
-      expect(dLeft).toBeLessThan(border);
-      expect(dRight).toBeGreaterThanOrEqual(0);
-      expect(dRight).toBeLessThan(border);
-      // 边带中点应为奶油边色（左边缘 x=2 处；#FAEFD2 非纯白）
-      const [wr, wg, wb, wa] = first.px(2, sh >> 1);
-      expect(wa).toBe(255);
-      expect(isCream(wr, wg, wb)).toBe(true);
+      expect(dLeft).toBeGreaterThanOrEqual(border - 1);
+      expect(dLeft).toBeLessThan(border + 8);
+      expect(dRight).toBeGreaterThanOrEqual(border - 1);
+      expect(dRight).toBeLessThan(border + 8);
+      // 内容色块存在（#8B5A2B），且全图无奶油色（工厂逐件不画可见线）
+      const [cr, cg, cb, ca] = first.px(border + 2, sh >> 1);
+      expect(ca).toBe(255);
+      expect([cr, cg, cb]).toEqual([0x8b, 0x5a, 0x2b]);
+      let colored = 0;
+      let cream = 0;
+      for (let y = 0; y < sh; y += 2) {
+        for (let x = 0; x < sw; x += 2) {
+          const [r, g, b, a] = first.px(x, y);
+          if (a === 255) {
+            colored++;
+            if (r >= 240 && g >= 225 && b >= 185 && b <= 250) cream++;
+          }
+        }
+      }
+      expect(colored).toBeGreaterThan(50);
+      expect(cream).toBe(0);
 
       /* --- manifest.json --- */
       const manifest = JSON.parse(new TextDecoder().decode(byName.get('manifest.json')!)) as {
@@ -386,10 +387,10 @@ describe('buildStickerExportBundle（素材包引擎）', () => {
       expect(s0.mmWhenCanvasWidthMm['600']).toBeCloseTo(frac * 600, 1);
       expect(Object.keys(s0.mmWhenCanvasWidthMm).sort()).toEqual(['300', '420', '500', '600']);
 
-      /* --- README.txt（中文打印说明；边色改版后文案为「浅色墨刀模」） --- */
+      /* --- README.txt（中文打印说明；文案改为「透明留白」） --- */
       const readme = new TextDecoder().decode(byName.get('README.txt')!);
       expect(readme).toContain('小屋摆摆');
-      expect(readme).toContain('墨刀模');
+      expect(readme).toContain('透明留白');
       expect(readme).toContain('placedPose');
       expect(readme).toContain('sticker_sheet.png');
 
@@ -429,6 +430,28 @@ describe('buildStickerExportBundle（素材包引擎）', () => {
         expect(s.x + s.w).toBeLessThanOrEqual(900);
         expect(s.y + s.h).toBeLessThanOrEqual(567);
       }
+      // 预览档贴纸：透明留白 + 浅灰虚线（与工厂逐件"无可见线"区分；虚线像素
+      // 计数须 > 0，内容色块仍存在，奶油色归零）
+      const firstStickerBytes = Uint8Array.from(
+        Buffer.from(preview.stickers[0]!.url.slice('data:image/png;base64,'.length), 'base64'),
+      );
+      const pst = decodePng(firstStickerBytes);
+      let line = 0;
+      let colored = 0;
+      let cream = 0;
+      for (let y = 0; y < pst.height; y += 2) {
+        for (let x = 0; x < pst.width; x += 2) {
+          const [r, g, b, a] = pst.px(x, y);
+          if (a === 255) {
+            if (isLine(r, g, b)) line++;
+            else colored++;
+            if (r >= 240 && g >= 225 && b >= 185 && b <= 250) cream++;
+          }
+        }
+      }
+      expect(line).toBeGreaterThan(10);
+      expect(colored).toBeGreaterThan(50);
+      expect(cream).toBe(0);
     },
   );
 
