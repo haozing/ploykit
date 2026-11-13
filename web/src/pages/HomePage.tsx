@@ -314,7 +314,7 @@ export function HomePage({
                     src={exportPreviewUrl('room_shell_B')}
                     alt="The editor's export preview for this scene — the printed sheet with the room render, a bare backdrop, and every sticker laid out with dashed cut lines"
                     width={900}
-                    height={771}
+                    height={900}
                     loading="lazy"
                     className="w-full rounded-[8px]"
                   />

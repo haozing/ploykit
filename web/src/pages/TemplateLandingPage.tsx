@@ -323,7 +323,7 @@ export function TemplateLandingPage({
               src={exportPreviewUrl(t.id)}
               alt={`${t.name} — the editor's export preview: room render, bare backdrop and every sticker in a cut-ready grid with dashed cut lines`}
               width={900}
-              height={771}
+              height={900}
               loading="lazy"
               className="w-full bg-white"
             />
