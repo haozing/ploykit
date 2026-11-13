@@ -1,6 +1,6 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
-import { SITE_NAME_EN } from '../lib/site';
+import { SITE_CONTACT_EMAIL, SITE_NAME_EN } from '../lib/site';
 
 /**
  * /privacy（docs/12 §7.1 清单逐条，英文，法律语气平实不装）：
@@ -12,7 +12,7 @@ import { SITE_NAME_EN } from '../lib/site';
  * 占位）；⑥ 联系方式 / 变更记录 / 用户权利（如实）。
  */
 
-const CONTACT_EMAIL = 'hello@example.com'; // 上线前替换为产品域邮箱（占位如实标注）
+const CONTACT_EMAIL = SITE_CONTACT_EMAIL; // 2026-11-13：产品域邮箱（Resend 已验证域名）
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -165,11 +165,11 @@ export function PrivacyPage() {
         <Section id="contact" title="7. Contact and change log">
           <p>
             Questions or requests:{' '}
-            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> (placeholder
-            address until the production domain mailbox is set up).
+            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
           </p>
           <ul>
             <li>2026-11-08 — Version 1.0 first published.</li>
+            <li>2026-11-13 — Contact email switched to the production domain mailbox.</li>
           </ul>
         </Section>
       </main>

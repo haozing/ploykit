@@ -10,6 +10,13 @@
 
 export const SITE_NAME_EN = 'Sticker Scene Maker';
 
+/**
+ * 全站联系邮箱（2026-11-13）：about/privacy/terms 三页共用同一常量。
+ * 发件域 stickerscenemaker.com 已在 Resend 验证（DKIM/SPF），可按此域收发
+ * （收信走 MX/转发规则，见 prod-external-services-audit 记忆）。改地址只动这一处。
+ */
+export const SITE_CONTACT_EMAIL = 'hello@stickerscenemaker.com';
+
 /** 顶部导航（薄条）：产品词簇入口 + 编辑器转化口。 */
 export const SITE_NAV_TOP = [
   { to: '/templates', label: 'Templates' },

@@ -1,13 +1,13 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
-import { SITE_NAME_EN } from '../lib/site';
+import { SITE_CONTACT_EMAIL, SITE_NAME_EN } from '../lib/site';
 
 /**
  * /terms（docs/12 §7.1 配套清单，英文）：现状提供（as-is）/ 用户拥有自产
  * 内容 / 商用授权档预留（不放假授权）/ 侵权禁止 / 联盟披露（FTC）占位。
  */
 
-const CONTACT_EMAIL = 'hello@example.com'; // 上线前替换为产品域邮箱（占位如实标注）
+const CONTACT_EMAIL = SITE_CONTACT_EMAIL; // 2026-11-13：产品域邮箱（Resend 已验证域名）
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -106,8 +106,7 @@ export function TermsPage() {
           </ul>
           <p>
             Material changes will be announced on this page with a new version
-            and effective date. Questions: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>{' '}
-            (placeholder address until the production domain mailbox is set up).
+            and effective date. Questions: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
             See also our <a href="/privacy">Privacy Policy</a>.
           </p>
         </Section>

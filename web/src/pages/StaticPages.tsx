@@ -1,6 +1,6 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteHeader } from '../components/SiteChrome';
-import { SITE_NAME_EN, SITE_NAV_FOOTER } from '../lib/site';
+import { SITE_CONTACT_EMAIL, SITE_NAME_EN, SITE_NAV_FOOTER } from '../lib/site';
 
 /**
  * 静态内容页：Docs / About（P0-1/P1-5/P1-6/P2-8/P2-9 审计整页重写轮）。
@@ -343,9 +343,8 @@ export function About() {
       <Section title="Contact">
         <p>
           Sticker Scene Maker is an independent product with no company backstory —
-          what you see is the whole team. There is no support inbox yet; when one
-          exists, it will be listed on this page and in the{' '}
-          <a href="/privacy" className={LINK_CLS}>privacy policy</a>.
+          what you see is the whole team. Questions, feedback, or bug reports:{' '}
+          <a href={`mailto:${SITE_CONTACT_EMAIL}`} className={LINK_CLS}>{SITE_CONTACT_EMAIL}</a>.
         </p>
       </Section>
       <SiteFooter />
