@@ -1,8 +1,7 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { SITE_NAME_EN } from '../lib/site';
-import type { TemplateInfo } from '../lib/templates';
-import { MOCK_TEMPLATES } from '../lib/templates';
+import { MOCK_TEMPLATES, printSheetUrl, showcaseUrl, type TemplateInfo } from '../lib/templates';
 import type { WorkListItem } from '../lib/works';
 import { CutLine, Sparkle, Squiggle } from '../components/home/doodles';
 import {
@@ -62,12 +61,12 @@ import { jsonLd, WEBSITE_NODE } from '../lib/jsonld';
  *   sm:w-[30%]；rug 浮贴前移到主框 div 之前（DOM 先 = 被主框压住左半，
  *   半藏景深）；"Print & cut!" 直挂 mk-badge-round--lg（RoundBadge 契约
  *   只收 text/angle，不改 doodles，见徽章处注释）；左上 Sparkle w-8→w-10；
- *   寄样卡（裁决 5 采纳，md 起）：3×2 虚线刀版格 + 2 格真贴纸缩略 + 卡角
- *   微缩剪刀，叠拼贴右下避让毛线篮，整卡 aria-hidden；画框/圆毯浮贴去掉
+ *   寄样卡（裁决 5 采纳，md 起）：2026-11-13 改为真实导出预览纸样裁切 +
+ *   卡角微缩剪刀，叠拼贴右下避让毛线篮，整卡 aria-hidden；画框/圆毯浮贴去掉
  *   lg 门禁恢复移动端显示（负偏移收在小百分位内不出视口）。
  * - 红线自检：SEO/JSON-LD/全部既有文案一字不动；新 img 全带 w/h + lazy
  *   （壳图 eager + fetchPriority 是 LCP 例外）；装饰件 alt="" + aria-hidden；
- *   零 JS（DieCell/寄样卡均为纯渲染 JSX，无 hook）。
+ *   零 JS（寄样卡为纯渲染 JSX，无 hook）。
  */
 
 /** 卖点区（docs/12 §2.2 差异化核心："From Screen to Real Stickers"）。
@@ -173,27 +172,9 @@ function HomeJsonLd() {
 }
 
 /**
- * 寄样卡刀版格单元（2026-11-09 精雕轮 spec §D.5）：单格虚线刀版轮廓。
- * 虚线双轨定规：盒框虚线走 CSS border-dashed，裁切母题走 SVG——这里
- * 是刀版格所以用 SVG dashed rect（strokeDasharray 对齐 CutLine 的 7 6
- * 节距语言，等比缩小）。纯渲染 SVG，零 hook，SSR 安全。
+ * 寄样卡（2026-11-09 精雕轮 spec §D.5）——2026-11-13 已改为真实导出预览裁切
+ * （print-sheet.webp 下部贴纸区），不再需要手绘刀版格单元。
  */
-function DieCell() {
-  return (
-    <svg viewBox="0 0 40 40" className="block w-full" fill="none" aria-hidden="true">
-      <rect
-        x={1}
-        y={1}
-        width={38}
-        height={38}
-        rx={6}
-        stroke="currentColor"
-        strokeWidth={1.5}
-        strokeDasharray="3.5 3"
-      />
-    </svg>
-  );
-}
 
 export function HomePage({
   templates,
@@ -305,50 +286,19 @@ export function HomePage({
                 {/* 主框挂近影档（spec §D.5 / A.3：--mk-shadow-near = 5px 5px 0，
                     拼贴里「被拿起」的最近一层；默认 3px 档留给卡片系统）。 */}
                 <div className="mk-sticker" style={{ boxShadow: 'var(--mk-shadow-near)' }}>
-                  {/* 画中贴纸包裹层（spec §D.5）：贴纸贴进 shell 场景内
-                      （左墙挂画框、地板铺圆毯）＝「场景完成态」叙事；百分比
-                      相对图区起猜（2026-11-09），QA 截图迭代定稿。 */}
-                  <div className="relative">
-                    {/* 壳图：eager + LCP 地位不变；精雕轮再提 fetchPriority=high
-                        （spec §D.6，React 19 驼峰 props，渲染为 fetchpriority）。 */}
-                    <img
-                      src="/templates/room_shell_B/shell.webp"
-                      alt="A 2.5D isometric room scene — two walls and a floor ready to be filled with printable stickers"
-                      width={1152}
-                      height={864}
-                      loading="eager"
-                      fetchPriority="high"
-                      className="w-full rounded-[10px] object-cover"
-                    />
-                    {/* 画中贴纸：装饰件 alt="" + aria-hidden + lazy + w/h
-                        （CLS 红线；绝对定位不占布局流，双重保险）。 */}
-                    <img
-                      src="/templates/room_shell_B/refs/style_wall_decor.webp"
-                      alt=""
-                      width={308}
-                      height={367}
-                      loading="lazy"
-                      aria-hidden="true"
-                      /* 2026-11-09 QA 迭代1：18%/22%/16% 起猜值正压左墙自带的窗洞
-                         （窗占 x 16-24.3% / y 26-45%），且左上角越过墙顶线；移到
-                         窗右与背角之间的空墙带（26.5-39.5%），顶 17% 避墙顶、
-                         底 36% 避踢脚线，宽收 12% 适配窄带。 */
-                      className="absolute left-[26.5%] top-[17%] w-[12%]"
-                    />
-                    <img
-                      src="/templates/room_shell_B/refs/style_rug_floor.webp"
-                      alt=""
-                      width={435}
-                      height={346}
-                      loading="lazy"
-                      aria-hidden="true"
-                      /* 2026-11-09 QA 迭代1：36%/bottom-10% 时地毯左下象限悬出
-                         地板前缘（悬在台面侧板/奶油底上）；上移右移到 38% /
-                         bottom-15%，整椭圆回到木地板面内（对照 shell 地板菱形
-                         前缘斜线逐点核算）。 */
-                      className="absolute bottom-[15%] left-[38%] w-[20%]"
-                    />
-                  </div>
+                  {/* 2026-11-13 AI showcase：主图换成 Warm Cabin 打印纸样平铺
+                      （模板页同图同源；不再在壳图内叠画框/地毯——那是"空房间
+                      摆放态"，与纸样平铺语义冲突）。eager + fetchPriority=high
+                      保 LCP（1280×960 WebP ≈162KB）。 */}
+                  <img
+                    src={showcaseUrl('room_shell_B')}
+                    alt="A printed sticker sheet with the Warm Cabin room backdrop and die-cut stickers on a craft desk — cut lines included"
+                    width={1280}
+                    height={960}
+                    loading="eager"
+                    fetchPriority="high"
+                    className="w-full rounded-[10px] object-cover"
+                  />
                 </div>
               </div>
               {/* 漂浮真贴纸（§2 ✅ 清单）：装饰物 alt="" + 外层 aria-hidden；lazy。
@@ -379,14 +329,12 @@ export function HomePage({
               </div>
               {/* 寄样卡（2026-11-09 精雕轮 spec §D.5 / 全局裁决 5 采纳）：md 起
                   叠在拼贴右下、毛线篮上侧避让——「信里附来的刀版样张」呼应
-                  寄样母题：3×2 虚线刀版格（SVG dashed rect），两格嵌真贴纸
-                  缩略、余格空刀版待裁；卡角微缩剪刀（自绘墨线，与 CutLine
-                  指环+交叉刃同语言）；mk-rot-l2 + far 影 + 白底墨线卡体。
-                  定位/尺寸为起猜值，QA 截图迭代定稿；整卡 aria-hidden 纯装饰
-                  （缩略图亦 alt=""）。 */}
+                  寄样母题。2026-11-13 卡内改为裁真实导出预览纸样（print-sheet
+                  下部贴纸区：虚线刀线 + 真贴纸），卡角微缩剪刀保留；
+                  mk-rot-l2 + far 影 + 白底墨线卡体。整卡 aria-hidden 纯装饰。 */}
               <div
                 aria-hidden="true"
-                className="mk-rot-l2 absolute bottom-[28%] right-[2%] hidden w-[150px] rounded-xl border-2 bg-white p-2 md:block"
+                className="mk-rot-l2 absolute bottom-[28%] right-[2%] hidden w-[170px] rounded-xl border-2 bg-white p-2 md:block"
                 style={{
                   borderColor: 'var(--mk-line)',
                   boxShadow: 'var(--mk-shadow-far)',
@@ -415,34 +363,22 @@ export function HomePage({
                     strokeLinecap="round"
                   />
                 </svg>
-                {/* 3×2 刀版格：格 1 嵌毛线篮缩略、格 5 嵌五斗柜缩略（对角错落） */}
-                <div className="grid grid-cols-3 gap-[3px]">
-                  <span className="relative">
-                    <DieCell />
-                    <img
-                      src="/templates/room_shell_B/refs/style_center.webp"
-                      alt=""
-                      width={351}
-                      height={334}
-                      loading="lazy"
-                      className="absolute left-[12%] top-[12%] h-[76%] w-[76%] object-contain"
-                    />
-                  </span>
-                  <DieCell />
-                  <DieCell />
-                  <DieCell />
-                  <span className="relative">
-                    <DieCell />
-                    <img
-                      src="/templates/room_shell_B/refs/style_wall_left.webp"
-                      alt=""
-                      width={196}
-                      height={373}
-                      loading="lazy"
-                      className="absolute left-[12%] top-[12%] h-[76%] w-[76%] object-contain"
-                    />
-                  </span>
-                  <DieCell />
+                {/* 2026-11-13：卡内不再手绘 3×2 刀版格，直接裁真实导出预览
+                    纸样（print-sheet.webp）的贴纸区——虚线刀线 + 真贴纸，
+                    与模板页 What you print 同一资产。裁切位置取下部 72%。 */}
+                <div
+                  className="overflow-hidden rounded-lg border-2"
+                  style={{ borderColor: 'var(--mk-line)' }}
+                >
+                  <img
+                    src={printSheetUrl('room_shell_B')}
+                    alt=""
+                    width={1200}
+                    height={1280}
+                    loading="lazy"
+                    className="h-[150px] w-full object-cover"
+                    style={{ objectPosition: '50% 72%' }}
+                  />
                 </div>
               </div>
               {/* "Print & cut!" 徽章（spec §D.5）：RoundBadge 组件契约只收

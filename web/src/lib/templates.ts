@@ -33,6 +33,20 @@ export interface TemplateListResponse {
 }
 
 /**
+ * 营销主图（2026-11-13 AI showcase 批）：每模板一张「打印纸样」平铺图
+ * （showcase.webp，1280×960）。与 previewUrl（裸壳，编辑器/旧消费者语义）
+ * 分开——前端按 t.id 直接拼路径，不动 Go DTO / DB previewUrl。
+ */
+export function showcaseUrl(id: string): string {
+  return `/templates/${id}/showcase.webp`;
+}
+
+/** 真实导出预览纸样（print-sheet.webp，1200×1280；模板页 What you print 段）。 */
+export function printSheetUrl(id: string): string {
+  return `/templates/${id}/print-sheet.webp`;
+}
+
+/**
  * mock 兜底：Loader 未接线（vite dev CSR 直开 / 集成前）时页面仍有完整可看
  * 的首屏。数据与 example/assets/templates/room_shell_B/template.json 一致——
  * 该资产已真实伺服于 public/templates/room_shell_B/，mock 不是假图。

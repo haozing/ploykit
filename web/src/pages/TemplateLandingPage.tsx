@@ -1,6 +1,6 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
-import { MOCK_TEMPLATES, templateDescription, templateMetaDescription, type TemplateInfo } from '../lib/templates';
+import { MOCK_TEMPLATES, printSheetUrl, showcaseUrl, templateDescription, templateMetaDescription, type TemplateInfo } from '../lib/templates';
 import { SITE_NAME_EN } from '../lib/site';
 import { jsonLd } from '../lib/jsonld';
 import { useEffect, useState } from 'react';
@@ -165,7 +165,7 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
     ogSiteName: SITE_NAME_EN,
     ogLocale: 'en_US',
     ogImage,
-    ogImageAlt: t ? `${t.name} — 2.5D sticker scene template preview` : `${SITE_NAME_EN} template preview`,
+    ogImageAlt: t ? `${t.name} — printable sticker sheet preview with dashed cut lines` : `${SITE_NAME_EN} template preview`,
     ogImageWidth: 1200,
     ogImageHeight: 630,
   });
@@ -208,18 +208,24 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
       <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">{t.name}</h1>
       <p className="mt-4 text-lg leading-7 text-muted-foreground">{description}</p>
 
-      <figure className="mt-8 overflow-hidden rounded-2xl border border-border">
+      <figure className="relative mt-8 overflow-hidden rounded-2xl border border-border">
         <img
-          src={t.previewUrl}
-          alt={`${t.name} — 2.5D isometric room with left wall, right wall and floor in perspective`}
-          width={1152}
-          height={864}
+          src={showcaseUrl(t.id)}
+          alt={`${t.name} — a printable sticker sheet with the isometric room backdrop and die-cut stickers, dashed cut lines included`}
+          width={1280}
+          height={960}
           className="w-full object-cover"
         />
+        <span
+          aria-hidden="true"
+          className="absolute left-4 top-4 inline-flex items-center rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-foreground shadow"
+        >
+          Print &amp; cut at home
+        </span>
         <figcaption className="border-t border-border px-4 py-2 text-sm text-muted-foreground">
-          Two walls and a floor in fixed isometric perspective. The template ships
-          with 30 ready-made stickers across five themed sheets — furniture for
-          the walls, rugs for the floor.
+          A printed sticker sheet: the room backdrop on top, die-cut stickers
+          below, cut lines included. Print at home, cut along the dashed lines,
+          and build the scene on your desk.
         </figcaption>
       </figure>
 
@@ -277,6 +283,50 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
           Exporting your sticker pack takes a free account.
         </p>
       </div>
+
+      {/* ---- 2026-11-13 裁纸张卖点：真实导出预览（模板 pack 直接合成） ---- */}
+      <section className="mt-10" aria-labelledby="what-you-print">
+        <h2 id="what-you-print" className="text-2xl font-bold tracking-tight text-foreground">
+          What you print
+        </h2>
+        <div className="mt-6 grid items-start gap-6 sm:grid-cols-[minmax(0,340px)_1fr]">
+          <img
+            src={printSheetUrl(t.id)}
+            alt={`${t.name} printable sticker sheet — the room backdrop and die-cut stickers with dashed cut lines`}
+            width={1200}
+            height={1280}
+            loading="lazy"
+            className="w-full rounded-2xl border border-border"
+          />
+          <div>
+            <p className="text-base leading-7 text-muted-foreground">
+              This is the print preview for the template pack — a real sheet,
+              not a screenshot. The room backdrop prints at the top; the
+              stickers below print with a thin transparent margin and a
+              light-gray dashed cut line around every piece.
+            </p>
+            <ul className="mt-4 space-y-2 text-sm leading-6 text-muted-foreground">
+              <li>
+                <strong className="text-foreground">Print-ready pages</strong> — A4/A3
+                layouts with crop marks, a 100 mm check strip, and a printer-ready PDF.
+              </li>
+              <li>
+                <strong className="text-foreground">Home-print stickers</strong> — transparent
+                margins and light-gray dashed cut guides, ready for scissors or a home cutter.
+              </li>
+              <li>
+                <strong className="text-foreground">Factory option</strong> — clean
+                transparent-margin sticker PNGs plus a PDF with CutContour vector cut
+                lines that professional die-cut shops accept.
+              </li>
+            </ul>
+            <p className="mt-4 text-xs leading-5 text-muted-foreground">
+              Preview shows a representative selection of the pack; the full set
+              prints the same way.
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* ---- 加厚：How to use（三步） ---- */}
       <section className="mt-12" aria-labelledby="how-to">
@@ -340,13 +390,13 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
             '@graph': [
               {
                 '@type': 'ImageObject',
-                name: `${t.name} — ${SITE_NAME_EN} 2.5D sticker scene template`,
+                name: `${t.name} — printable sticker sheet preview · ${SITE_NAME_EN}`,
                 description,
-                contentUrl: t.previewUrl,
+                contentUrl: showcaseUrl(t.id),
                 thumbnailUrl: ogImage,
-                width: 1152,
-                height: 864,
-                // shell.webp 实为 WebP（P1-4：原误标 image/png）
+                width: 1280,
+                height: 960,
+                // showcase.webp 实为 WebP（P1-4：原误标 image/png）
                 encodingFormat: 'image/webp',
                 inLanguage: 'en',
               },
