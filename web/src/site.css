@@ -49,7 +49,10 @@
   --mk-blue: #4cb8b3;        /* 次级 CTA / 标签（罕见次级，克制使用） */
   --mk-blue-deep: #379a95;
   --mk-blue-ink: #2c7d78;    /* teal 链接色（2026-11-09 精雕轮：白底 4.87:1 达 AA；deep 3.38:1 降级为大字/装饰） */
-  --mk-accent-ink: #b26213;  /* 小号橙字（2026-11-09 精雕轮：白底 4.52:1 达 AA，软橙底小字亦大幅优于 accent-deep） */
+  --mk-accent-ink: #a5570f;  /* 小号橙字（2026-11-13 Lighthouse a11y 修：原 #b26213
+                                在软橙底 --mk-accent-soft 上仅 4.06:1 未达 AA——旧注释的
+                                "4.52:1" 是白底口径误记；本值软橙底 4.76:1 / 纸面 5.21:1 /
+                                白底 5.29:1 全达标，色相不变仅压深一档） */
   --mk-shadow-far: 2px 2px 0 var(--mk-ink);  /* 影三档·远影：小徽章/姓名条（2026-11-09 精雕轮） */
   --mk-shadow-mid: 3px 3px 0 var(--mk-ink);  /* 影三档·中影：默认档（各组件现状 3px 硬影不动） */
   --mk-shadow-near: 5px 5px 0 var(--mk-ink); /* 影三档·近影：hero 主贴纸（使用方挂 var(--mk-shadow-near)） */

@@ -56,6 +56,7 @@ const SERVE_FILES = [
   // 编辑器导出坞真实预览（export-preview）/ 程序化纸样（print-sheet）
   'scene.webp',
   'scene-card.webp',
+  'scene-960.webp',  // hero 响应式 960w 档（2026-11-13 image delivery 批）
   'showcase.webp',
   'export-preview.webp',
   'print-sheet.webp',

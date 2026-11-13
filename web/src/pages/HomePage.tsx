@@ -279,8 +279,13 @@ export function HomePage({
                   className="mk-sticker relative"
                   style={{ boxShadow: 'var(--mk-shadow-near)' }}
                 >
+                  {/* 2026-11-13 responsive hero：显示 465px（2x=930），srcset 给
+                      960w 档——原来唯一 1280 源在窄屏白load 92KB（Lighthouse
+                      "Improve image delivery"）。1280 仍作大屏 2x/1.5x 兜底。 */}
                   <img
                     src={sceneUrl('room_shell_B')}
+                    srcSet={`/templates/room_shell_B/scene-960.webp 960w, ${sceneUrl('room_shell_B')} 1280w`}
+                    sizes="(min-width: 1024px) 465px, (min-width: 640px) 80vw, 92vw"
                     alt="A finished Warm Cabin sticker scene — every sticker placed on the walls and floor, furniture arranged into a cozy room"
                     width={1280}
                     height={960}
