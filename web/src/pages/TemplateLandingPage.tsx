@@ -43,15 +43,13 @@ interface StickerAsset {
 }
 
 /**
- * 拉取模板 project_doc 的 assets[]（P2-4 贴纸预览网格数据通道）。
+ * 拉取模板 project_doc 的 assets[]——**兜底通道**（2026-11-13 起首选 SSR props）。
  *
- * 取舍（任务红线「不动 Go」）：Loader 投影 templateDTO 只有
- * {id,name,previewUrl,faces}（cmd/app/renderx.go），加 assets 字段要动 Go
- * 侧 DTO——故走客户端 fetch 复用既有公开端点 GET /api/v1/templates/<id>/
- * project_doc（编辑器同源数据通道，theme/routes.go Registry.ProjectDocRaw）。
- * SSR 首帧无此节：图片节是视觉补充、非 SEO 支撑内容（正文 How-to/FAQ 均
- * SSR 内联），懒加载一帧不伤首屏指标；img 全部 loading=lazy + w/h 防 CLS。
- * 拉取失败/结构不符 → 返回 []，网格整体不渲染（不阻塞页面主体）。
+ * 主通道：Go Loader（templateDetailLoader）把 project_doc.assets[] 投影进
+ * props.assets，随预渲染 HTML 一起出——静态可爬、无 JS 也可见、无水合后跳变。
+ * 本函数只在 props 缺席时（prerender 文件源不支持该扩展端口 / 旧 DTO / dev
+ * vite 直开）兜底，复用既有公开端点 GET /api/v1/templates/<id>/project_doc。
+ * 失败/结构不符 → 返回 []，网格整体不渲染（不阻塞页面主体）。
  */
 async function fetchTemplateAssets(id: string): Promise<StickerAsset[]> {
   try {
@@ -115,7 +113,15 @@ const LANDING_FAQ = [
   },
 ] as const;
 
-export function TemplateLandingPage({ template }: { template?: TemplateInfo | null }) {
+export function TemplateLandingPage({
+  template,
+  assets,
+}: {
+  template?: TemplateInfo | null;
+  /** Loader 投影的贴纸清单（project_doc.assets[]，SSR 已就绪）。缺省 = 数据源
+   *  不支持（prerender 文件源 / 旧 DTO）→ 回退客户端 fetch，见下方 state 注释。 */
+  assets?: StickerAsset[];
+}) {
   // Loader 显式 null（模板下架/查无此行）→ 诚实空态（P2 审计修复：原实现
   // `template ?? MOCK_TEMPLATES[0]` 把 null 也吞成兜底数据，URL 与内容不符，
   // 构成软 404）。
@@ -139,23 +145,34 @@ export function TemplateLandingPage({ template }: { template?: TemplateInfo | nu
   const description = t ? templateDescription(t) : '';
   const ogImage = t ? `/templates/${t.id}/og.jpg` : '/templates/room_shell_B/og.jpg';
 
-  // P2-4 贴纸预览网格数据：客户端懒加载（数据通道取舍见 fetchTemplateAssets
-  // 头注——Go DTO 不动，fetch 公开 project_doc 端点）。SSR 首帧无此节（视觉
-  // 补充节不进首帧），水合后按模板 id 拉一次；空数组 = 网格整体不渲染。
+  // What's inside 贴纸网格数据（2026-11-13 用户裁决：必须**静态渲染**）。
+  // 首选 Loader props.assets（Go 侧 project_doc.assets[] 投影，随 SSR 一起进
+  // 首帧 HTML——爬虫/无 JS 环境也能看到 30 件）；props 缺席（prerender 文件源
+  // 不支持该扩展端口 / 旧 DTO）才回退客户端 fetch，此时首帧无此节、水合后补。
   // 依赖 [slugKey]：t 可能为 null（空态早退在全部 hooks 之后——rules of
   // hooks），用字符串键做依赖；null/切换模板（CSR 同组件换 props）时重置。
   const slugKey = t ? t.id : '';
-  const [stickers, setStickers] = useState<StickerAsset[]>([]);
+  const [stickers, setStickers] = useState<StickerAsset[]>(() =>
+    (assets ?? []).map((a) => ({
+      id: a.id,
+      label: a.label,
+      src: normalizeTemplateSrc(a.src),
+    })),
+  );
   useEffect(() => {
     if (!slugKey) return;
+    // props 已给（SSR 静态）→ 不退化成客户端再拉一遍
+    if (assets !== undefined && assets.length > 0) return;
     let cancelled = false;
     setStickers([]);
-    fetchTemplateAssets(slugKey).then((assets) => {
-      if (!cancelled) setStickers(assets);
+    fetchTemplateAssets(slugKey).then((list) => {
+      if (!cancelled) setStickers(list);
     });
     return () => {
       cancelled = true;
     };
+    // assets 是 SSR 常量，不进依赖（否则每次父渲染都重跑）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slugKey]);
 
   useSEO({

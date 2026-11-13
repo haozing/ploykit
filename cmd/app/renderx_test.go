@@ -1,13 +1,17 @@
 package main
 
 import (
+	"encoding/json"
 	"io/fs"
 	"testing"
 	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/haozing/ploykit/platform/renderx"
+
+	"myproduct/internal/sticker"
 )
 
 func TestValidatedBaseURL(t *testing.T) {
@@ -70,3 +74,60 @@ func TestShellHeadFromFS(t *testing.T) {
 
 // compile-time: the embedded FS type matches shellHeadFromFS's contract.
 var _ fs.FS = fstest.MapFS{}
+
+// TestTemplateDetailLoaderIncludesAssets pins the 2026-11-13 SSR contract:
+// the template landing page's "What's inside" grid must be present in the
+// prerendered HTML, so the detail loader projects project_doc.assets[] into
+// props when the data source can supply them. Sources that cannot (prerender
+// file source, test doubles) simply omit the field — the page falls back to
+// its client fetch and must not error.
+func TestTemplateDetailLoaderIncludesAssets(t *testing.T) {
+	// 支持扩展端口：assets 进 props
+	withAssets := templateDetailLoader(assetsTemplateSource{})
+	props, err := withAssets(t.Context(), renderx.Params{"id": "tpl"})
+	require.NoError(t, err)
+	m, ok := props.(map[string]any)
+	require.True(t, ok)
+	require.Contains(t, m, "template")
+	assets, ok := m["assets"].([]sticker.ProjectDocAsset)
+	require.True(t, ok, "支持扩展端口的数据源应把 assets 投影进 props")
+	require.Len(t, assets, 2)
+	assert.Equal(t, "piece-01", assets[0].ID)
+	assert.Equal(t, "/templates/tpl/pack/piece-01.webp", assets[0].Src)
+
+	// 不支持扩展端口：不带 assets、不报错（页面回退客户端拉取）
+	plain := templateDetailLoader(noAssetsTemplateSource{})
+	props2, err := plain(t.Context(), renderx.Params{"id": "tpl"})
+	require.NoError(t, err)
+	m2, ok := props2.(map[string]any)
+	require.True(t, ok)
+	assert.NotContains(t, m2, "assets", "数据源不提供时不得塞空数组（页面按缺席回退）")
+}
+
+// assetsTemplateSource：满足 TemplateSource + 可选 ProjectDocAssets 端口。
+type assetsTemplateSource struct{}
+
+func (assetsTemplateSource) Get(id string) (sticker.Template, bool) {
+	return sticker.Template{ID: id, Name: "T", PreviewURL: "/p.webp"}, true
+}
+func (assetsTemplateSource) List() []sticker.Template { return nil }
+func (assetsTemplateSource) ProjectDocRaw(string) (json.RawMessage, bool) {
+	return nil, false
+}
+func (assetsTemplateSource) ProjectDocAssets(string) ([]sticker.ProjectDocAsset, bool) {
+	return []sticker.ProjectDocAsset{
+		{ID: "piece-01", Label: "Wardrobe", Src: "/templates/tpl/pack/piece-01.webp"},
+		{ID: "piece-02", Label: "Bookshelf", Src: "/templates/tpl/pack/piece-02.webp"},
+	}, true
+}
+
+// noAssetsTemplateSource：只满足主端口（prerender 文件源 / 旧装配的形状）。
+type noAssetsTemplateSource struct{}
+
+func (noAssetsTemplateSource) Get(id string) (sticker.Template, bool) {
+	return sticker.Template{ID: id, Name: "T", PreviewURL: "/p.webp"}, true
+}
+func (noAssetsTemplateSource) List() []sticker.Template { return nil }
+func (noAssetsTemplateSource) ProjectDocRaw(string) (json.RawMessage, bool) {
+	return nil, false
+}

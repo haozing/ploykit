@@ -78,6 +78,17 @@ func (s *themeTemplateSource) ProjectDocRaw(id string) (json.RawMessage, bool) {
 	return json.RawMessage(adapted), true
 }
 
+// ProjectDocAssets 贴纸清单（营销页 SSR 静态渲染用）：走 Registry.ProjectDocRaw
+// 的**原文**（不经 AdaptProjectDocBase——那一步有意丢 assets，见该函数头注）。
+// 模板不存在/文档无 assets → ok=false（页面侧整节不渲染，不报错）。
+func (s *themeTemplateSource) ProjectDocAssets(id string) ([]sticker.ProjectDocAsset, bool) {
+	raw, ok := s.reg.ProjectDocRaw(id)
+	if !ok {
+		return nil, false
+	}
+	return sticker.ProjectDocAssets(raw)
+}
+
 // projectStickerTemplate 把 theme.Template（Registry 投影）落成
 // sticker.Template：Manifest（template.json 原文）承载管线消费字段，展示字段
 // 与 faces 以投影为准（Registry 是 faces 解析的唯一权威）。faces/sheets 双缺

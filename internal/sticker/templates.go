@@ -221,6 +221,61 @@ type xyPoint struct {
 	Y float64 `json:"y"`
 }
 
+// ProjectDocAsset 营销页贴纸网格的一件（project_doc.assets[] 的最小投影：
+// id/label/src；wpx 是编辑器排版用，营销页不需要）。
+type ProjectDocAsset struct {
+	ID    string `json:"id"`
+	Label string `json:"label,omitempty"`
+	Src   string `json:"src"`
+}
+
+// ProjectDocAssets 从编辑器 ProjectDoc 原文提取 assets[]（纯函数，供 SSR
+// loader 把贴纸清单静态塞进模板落地页 props）。
+//
+// 为什么不复用 AdaptProjectDocBase：后者输出的是管线 ProjectDocBuilder 输入
+// 形状（background/points/…），**有意丢弃 assets**（管线自己按 template.json
+// 的 sheets 产件）；营销页要的恰恰是 assets。
+//
+// src 缺省按 assetsBase + id + '.png' 补齐（与编辑器 project.ts joinAssetSrc
+// 同式）；assetsBase 省略 → 裸文件名。assets 缺失/全无 id → (nil, false)。
+func ProjectDocAssets(raw []byte) ([]ProjectDocAsset, bool) {
+	var doc struct {
+		AssetsBase string `json:"assetsBase"`
+		Assets     []struct {
+			ID    string `json:"id"`
+			Label string `json:"label"`
+			Src   string `json:"src"`
+		} `json:"assets"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil || len(doc.Assets) == 0 {
+		return nil, false
+	}
+	base := strings.TrimSpace(doc.AssetsBase)
+	out := make([]ProjectDocAsset, 0, len(doc.Assets))
+	for _, a := range doc.Assets {
+		if a.ID == "" {
+			continue
+		}
+		src := a.Src
+		if src == "" {
+			file := a.ID + ".png"
+			switch {
+			case base == "":
+				src = file
+			case strings.HasSuffix(base, "/"):
+				src = base + file
+			default:
+				src = base + "/" + file
+			}
+		}
+		out = append(out, ProjectDocAsset{ID: a.ID, Label: a.Label, Src: src})
+	}
+	if len(out) == 0 {
+		return nil, false
+	}
+	return out, true
+}
+
 // ValidateTemplate 校验 §4.2 schema 的硬约束：id/name 非空、非 draft（P1-7：
 // room_shell_A 等未补齐七点的草稿不进 List/RegisterPaths/API）、三面齐全且
 // slots>0、projectDocBase 非空（缺它编辑器 ProjectDoc 组装无输入）。

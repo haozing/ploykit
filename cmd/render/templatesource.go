@@ -154,3 +154,35 @@ func (s *dirTemplateSource) ProjectDocRaw(id string) (json.RawMessage, bool) {
 	s.log.Warn("prerender: projectDocBase unreadable", "template", id, "roots", roots)
 	return nil, false
 }
+
+// ProjectDocAssets 贴纸清单（prerender 出模板落地页的 What's inside 网格用）：
+// 读同一份 projectDocBase **原文**（不 adapt——adapt 有意丢 assets，见
+// sticker.AdaptProjectDocBase 头注），多根查找同 ProjectDocRaw。
+func (s *dirTemplateSource) ProjectDocAssets(id string) ([]sticker.ProjectDocAsset, bool) {
+	tpl, ok := s.Get(id)
+	if !ok {
+		return nil, false
+	}
+	hit := s.rootByID[id]
+	roots := make([]string, 0, len(s.roots))
+	if hit != "" {
+		roots = append(roots, hit)
+	}
+	for _, r := range s.roots {
+		if r != hit {
+			roots = append(roots, r)
+		}
+	}
+	for _, root := range roots {
+		raw, err := os.ReadFile(filepath.Join(root, id,
+			filepath.Base(strings.TrimPrefix(tpl.ProjectDocBase, "/"))))
+		if err != nil {
+			continue
+		}
+		if assets, ok := sticker.ProjectDocAssets(raw); ok {
+			return assets, true
+		}
+		return nil, false
+	}
+	return nil, false
+}

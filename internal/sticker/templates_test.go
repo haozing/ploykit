@@ -300,3 +300,39 @@ func TestAdaptProjectDocBaseShapes(t *testing.T) {
 	_, ok = AdaptProjectDocBase([]byte(`not json`))
 	assert.False(t, ok, "坏 JSON 拒收")
 }
+
+// TestProjectDocAssets pins the marketing-page projection used by the SSR
+// loaders (2026-11-13: What's inside sticker grid must be server-rendered).
+// Distinction from AdaptProjectDocBase is the point: that one deliberately
+// drops assets (pipeline rebuilds them from sheets), this one keeps them.
+func TestProjectDocAssets(t *testing.T) {
+	doc := `{
+		"assetsBase": "/templates/t1/pack/",
+		"assets": [
+			{"id": "piece-01", "label": "Wardrobe", "wpx": 226},
+			{"id": "piece-02", "label": "Bookshelf", "src": "/custom/b.webp"}
+		]
+	}`
+	got, ok := ProjectDocAssets([]byte(doc))
+	require.True(t, ok)
+	require.Len(t, got, 2)
+	assert.Equal(t, "piece-01", got[0].ID)
+	assert.Equal(t, "Wardrobe", got[0].Label)
+	assert.Equal(t, "/templates/t1/pack/piece-01.png", got[0].Src,
+		"src 缺省按 assetsBase + id + .png 补齐（与编辑器 joinAssetSrc 同式）")
+	assert.Equal(t, "/custom/b.webp", got[1].Src, "显式 src 原样透传")
+
+	// assetsBase 省略 → 裸文件名；尾斜杠两种写法等价
+	bare, ok := ProjectDocAssets([]byte(`{"assets":[{"id":"a"}]}`))
+	require.True(t, ok)
+	assert.Equal(t, "a.png", bare[0].Src)
+	noSlash, ok := ProjectDocAssets([]byte(`{"assetsBase":"/p","assets":[{"id":"a"}]}`))
+	require.True(t, ok)
+	assert.Equal(t, "/p/a.png", noSlash[0].Src)
+
+	// 缺省/空/坏形状 → ok=false（页面侧整节不渲染，不报错）
+	for _, raw := range []string{`{}`, `{"assets":[]}`, `{"assets":[{"label":"no id"}]}`, `not json`} {
+		_, ok := ProjectDocAssets([]byte(raw))
+		assert.False(t, ok, "raw=%s 应拒收", raw)
+	}
+}

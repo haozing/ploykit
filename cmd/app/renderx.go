@@ -260,13 +260,31 @@ func templatePaths(tplSrc sticker.TemplateSource) renderx.PathsFn {
 	}
 }
 
+// templateAssetsSource 是 sticker.TemplateSource 的**可选扩展**端口：能提供
+// 营销页贴纸清单（project_doc.assets[]）的数据源实现它。不并进 TemplateSource
+// 主接口——prerender 的文件源（cmd/render 的 dirTemplateSource）与测试空壳
+// 不承担这份数据，主接口加方法会让它们一起编译失败。loader 用类型断言按需取。
+type templateAssetsSource interface {
+	ProjectDocAssets(id string) ([]sticker.ProjectDocAsset, bool)
+}
+
 func templateDetailLoader(tplSrc sticker.TemplateSource) renderx.LoaderFn {
 	return func(ctx context.Context, p renderx.Params) (any, error) {
 		t, ok := tplSrc.Get(p["id"])
 		if !ok {
 			return nil, fmt.Errorf("sticker: template %q: %w", p["id"], renderx.ErrPageNotFound)
 		}
-		return map[string]any{"template": templateDTO(t)}, nil
+		props := map[string]any{"template": templateDTO(t)}
+		// 2026-11-13 用户裁决：What's inside 贴纸网格必须**静态渲染**（原实现
+		// 走客户端 fetch project_doc 懒加载，预渲染 HTML 里 30 张图全缺席）。
+		// 数据源支持时把 assets 直接塞进 props；不支持/无 assets → 不塞，
+		// 页面回退客户端拉取（渐进增强，主体不受影响）。
+		if src, ok := tplSrc.(templateAssetsSource); ok {
+			if assets, ok := src.ProjectDocAssets(p["id"]); ok {
+				props["assets"] = assets
+			}
+		}
+		return props, nil
 	}
 }
 

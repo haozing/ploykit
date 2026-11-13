@@ -191,7 +191,15 @@ func main() {
 		if !ok {
 			return nil, fmt.Errorf("sticker: template %q not found", p["id"])
 		}
-		return map[string]any{"template": templateDTO(t)}, nil
+		props := map[string]any{"template": templateDTO(t)}
+		// What's inside 贴纸网格静态渲染（2026-11-13）：与运行期 cmd/app 的
+		// templateDetailLoader 同款——prerender 也必须把 project_doc.assets[]
+		// 塞进 props，否则构建期产物里这一节仍然缺席。dirTemplateSource 实现
+		// 了 ProjectDocAssets（读同一份 projectDocBase 原文，多根查找）。
+		if assets, ok := tplReg.ProjectDocAssets(p["id"]); ok {
+			props["assets"] = assets
+		}
+		return props, nil
 	})
 	reg.RegisterLoader("/templates", func(ctx context.Context, _ renderx.Params) (any, error) {
 		tpls := tplReg.List()
