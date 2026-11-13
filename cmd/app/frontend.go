@@ -73,7 +73,12 @@ func frontendHandler() http.Handler {
 	// these files are replaced in place at release) closes it. Longer-prefix
 	// discipline is CachePrefix's; manifest files are unaffected (this layer never
 	// overwrites an existing Cache-Control).
-	fileServer := webx.CachePrefixTTL([]string{"/templates/", "/sprites/"}, 7*24*time.Hour)(cached)
+	//
+	// 2026-11-13 Lighthouse batch: /brand/ and /assets/works/ had NO cache header
+	// at all (measured: `None` on mark.png 358KB + both work covers) — every
+	// navigation re-fetched them. Same 7-day policy; /assets/works/ is released
+	// in place like the template blobs, so still no `immutable`.
+	fileServer := webx.CachePrefixTTL([]string{"/templates/", "/sprites/", "/brand/", "/assets/works/"}, 7*24*time.Hour)(cached)
 	// HTMLNoCache: 壳文档（含 FileServer 直出的 HTML）一律可重验证。发版
 	// 轮换 hashed chunk 后，被启发式缓存的旧壳引用已删除的资产，首次动态
 	// import 直接死掉。包在这一层，mux 直挂、renderx SPA 委托、csrShell

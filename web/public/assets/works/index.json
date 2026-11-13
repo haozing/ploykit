@@ -10,7 +10,7 @@
         "Showcase"
       ],
       "remixCount": 0,
-      "cover": "/assets/works/warmth-showcase-room/full.webp",
+      "cover": "/assets/works/warmth-showcase-room/card.webp",
       "projectDocUrl": "/assets/works/warmth-showcase-room/project_doc.json",
       "servedFrom": "static"
     },
@@ -24,7 +24,7 @@
         "Cream"
       ],
       "remixCount": 0,
-      "cover": "/assets/works/cream-candy-room/full.webp",
+      "cover": "/assets/works/cream-candy-room/card.webp",
       "projectDocUrl": "/assets/works/cream-candy-room/project_doc.json",
       "servedFrom": "static"
     }

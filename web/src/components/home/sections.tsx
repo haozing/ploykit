@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { CutLine, DoodleArrow, RoundBadge, Sparkle, Squiggle, TapeStrip } from './doodles';
-import { sceneUrl, type TemplateInfo } from '../../lib/templates';
+import { sceneCardUrl, type TemplateInfo } from '../../lib/templates';
 import type { WorkListItem } from '../../lib/works';
 
 /**
@@ -232,10 +232,10 @@ export function FeaturedSection({
                   纯 CSS 动画，SSR 禁区不破）。 */}
               <div className="mk-sticker mk-wiggle">
                 <img
-                  src={sceneUrl(t.id)}
+                  src={sceneCardUrl(t.id)}
                   alt={`${t.name} — finished isometric sticker scene with furniture placed`}
-                  width={1280}
-                  height={960}
+                  width={560}
+                  height={420}
                   loading="lazy"
                   className="aspect-[4/3] w-full rounded-[10px] object-cover"
                 />

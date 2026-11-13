@@ -33,6 +33,16 @@ export interface TemplateListResponse {
 }
 
 /**
+ * 卡片缩略图（scene-card.webp，560×420）：列表页/首页模板卡专用。
+ * 显示尺寸约 273px 宽，2x retina 下 546px 够用——原来卡片直接吃
+ * 1280×960 的 scene.webp（107–218KB/张），Lighthouse「Improve image
+ * delivery」实测该页可省 1.3MB。hero 与大图仍用 sceneUrl。
+ */
+export function sceneCardUrl(id: string): string {
+  return `/templates/${id}/scene-card.webp`;
+}
+
+/**
  * 完整造景主图（scene.webp，1280×960）：房间装满家具/人物的 AI 成品造景，
  * 模板页 hero 与首页 hero 的「成品长什么样」叙事。与 showcase（平铺纸样）分工：
  *   scene    = 你造出来的成品（结果）

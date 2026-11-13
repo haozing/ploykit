@@ -54,6 +54,11 @@ build:
 	# 见 tools/write-build-date.mjs 头注释（2026-11-12 发版实测坑）。
 	node tools/write-build-date.mjs
 	cd web && npm run build
+	# 字体 preload 注入（2026-11-13 Lighthouse CLS 批）：首屏 latin 子集
+	# （Baloo 2 / Geist）preload，消除 font-display:swap 引起的首绘换行位移。
+	# 必须在 vite build 之后（woff2 名带内容哈希），prerender 之前（SSR head
+	# 继承 dist/index.html —— 注入一次两处生效）。幂等。
+	node tools/inject-font-preload.mjs web/dist
 	# Phase 3 导出链（docs/adr-themes-db-2026-11-10.md）：prerender 前把 themes
 	# 表已发布行导出为 JSON 快照（data/theme-export/<id>/{template,project.template}.json），
 	# 幂等覆盖。需 DB：与下方 warm 同一依赖（make db-up 且迁移已应用）。

@@ -55,6 +55,7 @@ const SERVE_FILES = [
   // 2026-11-13 展示批：完整造景（scene）/ AI 平铺纸样（showcase）/
   // 编辑器导出坞真实预览（export-preview）/ 程序化纸样（print-sheet）
   'scene.webp',
+  'scene-card.webp',
   'showcase.webp',
   'export-preview.webp',
   'print-sheet.webp',
