@@ -271,13 +271,13 @@ export function HomePage({
                 纸上房间+贴纸+虚线），叠右下角 + "Prints as" 引线标签。
                 移动端对比卡改为文档流内第二张（不做绝对定位，避免遮挡）。 */}
             <div className="relative mx-auto lg:w-[95%]">
-              {/* 主卡（造景）。2026-11-13 v4：去掉 mk-rot-r1 旋转——与右下
-                  对比卡同为正放，两卡边缘平行可对齐；层次改由影档承担
-                  （主卡 mid / 对比卡 near，小的在前 = 更近）。 */}
-              <div>
+              {/* 主卡（造景）。【2026-11-13 v5 用户裁决】改回旋转样式——
+                  mk-rot-r1（+1.5°）+ near 影（大件在拼贴里「被拿起」的最近层）；
+                  下方对比卡 mk-rot-l2（-2°）反向起拍，贴纸册页的随手叠放感。 */}
+              <div className="mk-rot-r1">
                 <div
                   className="mk-sticker relative"
-                  style={{ boxShadow: 'var(--mk-shadow-mid)' }}
+                  style={{ boxShadow: 'var(--mk-shadow-near)' }}
                 >
                   <img
                     src={sceneUrl('room_shell_B')}
@@ -301,14 +301,13 @@ export function HomePage({
                   右下角要放编辑器右侧那张，不是 AI 桌面平铺图）。图由
                   tmp/gen_dock_batch.mjs 从编辑器自身渲染管线抓取：白纸 +
                   左上成品 + 右上背景 + 下方贴纸网格（透明留白+浅灰虚线）。
-                  【2026-11-13 v4 用户裁决】不再旋转——原 mk-rot-l2 让卡片
-                  与主卡斜交、边缘不齐，观感"乱"；转正 + 右下两侧与主卡外缘
-                  对齐（-right/-bottom 同值），两卡构成规整的叠压关系。
+                  【2026-11-13 v5 用户裁决】恢复 mk-rot-l2 旋转 + 右下角外探
+                  定位（-right/-bottom 负偏移）；far 影（小件远影档）。
                   md 起叠右下；移动端落文档流跟在主卡后，不遮挡。 */}
-              <div className="relative mx-auto mt-5 w-[82%] md:absolute md:right-0 md:bottom-0 md:mt-0 md:w-[46%]">
+              <div className="mk-rot-l2 relative mx-auto mt-5 w-[82%] md:absolute md:-bottom-[12%] md:-right-[7%] md:mt-0 md:w-[46%]">
                 <div
                   className="mk-sticker bg-white p-1.5"
-                  style={{ boxShadow: 'var(--mk-shadow-near)' }}
+                  style={{ boxShadow: 'var(--mk-shadow-far)' }}
                 >
                   <img
                     src={exportPreviewUrl('room_shell_B')}
