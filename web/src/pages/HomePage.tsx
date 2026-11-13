@@ -271,11 +271,13 @@ export function HomePage({
                 纸上房间+贴纸+虚线），叠右下角 + "Prints as" 引线标签。
                 移动端对比卡改为文档流内第二张（不做绝对定位，避免遮挡）。 */}
             <div className="relative mx-auto lg:w-[95%]">
-              <div className="mk-rot-r1">
-                {/* 主框挂近影档（--mk-shadow-near = 拼贴里「被拿起」的最近一层）。 */}
+              {/* 主卡（造景）。2026-11-13 v4：去掉 mk-rot-r1 旋转——与右下
+                  对比卡同为正放，两卡边缘平行可对齐；层次改由影档承担
+                  （主卡 mid / 对比卡 near，小的在前 = 更近）。 */}
+              <div>
                 <div
                   className="mk-sticker relative"
-                  style={{ boxShadow: 'var(--mk-shadow-near)' }}
+                  style={{ boxShadow: 'var(--mk-shadow-mid)' }}
                 >
                   <img
                     src={sceneUrl('room_shell_B')}
@@ -297,13 +299,16 @@ export function HomePage({
               </div>
               {/* 对比卡 = **编辑器导出坞真实预览**（2026-11-13 用户裁决：
                   右下角要放编辑器右侧那张，不是 AI 桌面平铺图）。图由
-                  tmp/gen_dock_batch.mjs 从编辑器自身抓取：白纸 + 左上成品 +
-                  右上背景 + 下方贴纸网格（透明留白+浅灰虚线）。
+                  tmp/gen_dock_batch.mjs 从编辑器自身渲染管线抓取：白纸 +
+                  左上成品 + 右上背景 + 下方贴纸网格（透明留白+浅灰虚线）。
+                  【2026-11-13 v4 用户裁决】不再旋转——原 mk-rot-l2 让卡片
+                  与主卡斜交、边缘不齐，观感"乱"；转正 + 右下两侧与主卡外缘
+                  对齐（-right/-bottom 同值），两卡构成规整的叠压关系。
                   md 起叠右下；移动端落文档流跟在主卡后，不遮挡。 */}
-              <div className="mk-rot-l2 relative mx-auto mt-5 w-[86%] md:absolute md:-bottom-[14%] md:-right-[8%] md:mt-0 md:w-[58%]">
+              <div className="relative mx-auto mt-5 w-[82%] md:absolute md:right-0 md:bottom-0 md:mt-0 md:w-[46%]">
                 <div
                   className="mk-sticker bg-white p-1.5"
-                  style={{ boxShadow: 'var(--mk-shadow-far)' }}
+                  style={{ boxShadow: 'var(--mk-shadow-near)' }}
                 >
                   <img
                     src={exportPreviewUrl('room_shell_B')}
@@ -340,14 +345,11 @@ export function HomePage({
                   Print &amp; cut!
                 </span>
               </span>
-              {/* 装饰星光（doodles 自带 aria-hidden，明确装饰位）。
-                  2026-11-13 v2：左上 10%/6% 正好压在「Finished scene」角标上
-                  （QA 截图抓到）→ 外移到卡片左上角外侧。 */}
+              {/* 装饰星光（doodles 自带 aria-hidden）。
+                  2026-11-13 v4：左下这枚压在对片贴纸格上（QA 截图），退役；
+                  只留左上角外一枚，做裁切页角的点缀。 */}
               <span className="absolute left-[-4%] top-[-7%] hidden sm:block">
                 <Sparkle className="w-9" />
-              </span>
-              <span className="absolute bottom-[10%] right-[24%]">
-                <Sparkle className="w-5" />
               </span>
             </div>
           </div>
