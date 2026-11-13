@@ -334,9 +334,10 @@ export function HomePage({
                 </span>
               </span>
               {/* 装饰星光（doodles 自带 aria-hidden，明确装饰位）。
-                  2026-11-09 精雕轮：左上 Sparkle w-8→w-10（spec §D.5）。 */}
-              <span className="absolute left-[10%] top-[6%] hidden sm:block">
-                <Sparkle className="w-10" />
+                  2026-11-13 v2：左上 10%/6% 正好压在「Finished scene」角标上
+                  （QA 截图抓到）→ 外移到卡片左上角外侧。 */}
+              <span className="absolute left-[-4%] top-[-7%] hidden sm:block">
+                <Sparkle className="w-9" />
               </span>
               <span className="absolute bottom-[10%] right-[24%]">
                 <Sparkle className="w-5" />
