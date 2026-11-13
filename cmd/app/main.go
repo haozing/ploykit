@@ -41,6 +41,7 @@ import (
 	auditworkers "github.com/haozing/ploykit/audit/adapters/workers"
 	"github.com/haozing/ploykit/authz"
 	authzpg "github.com/haozing/ploykit/authz/adapters/pgrepo"
+	"github.com/haozing/ploykit/billing"
 	billinghttp "github.com/haozing/ploykit/billing/adapters/http"
 	paypal "github.com/haozing/ploykit/billing/adapters/paypal"
 	billingpg "github.com/haozing/ploykit/billing/adapters/pgrepo"
@@ -414,6 +415,21 @@ func main() {
 
 	if err := blog.Seed(ctx, pool); err != nil {
 		log.Error("blog seed", "err", err)
+		os.Exit(1)
+	}
+	// 套餐种子（ploykit v0.28.0 billing.SeedPlans）：声明式覆盖框架 007 迁移的
+	// 中文名 + CNY 基线——英文站不能显示「免费版/专业版」，也不能让收美元的产品
+	// 落成 CNY 计价。无此覆盖时 DB 里就是中文名 + CNY，而前端 PricingPage 写的是
+	// 英文 "$2.9–4.9 planned"，两套口径并存。
+	// limits 故意不声明：保留 007 的 free=1/50、pro=无限 语义，且管理员在后台
+	// 改的 limits 不会被每次启动回滚（种子只动它声明过的字段）。价格
+	// （price_monthly_cents 等）也不在此声明——等支付渠道接通后按实际定价写，
+	// 现在写死会与「Coming soon、尚未开售」的公开文案冲突。
+	if err := billing.SeedPlans(ctx, pool, log, []billing.PlanSeed{
+		{Code: "free", Name: "Free", Currency: "USD"},
+		{Code: "pro", Name: "Pro", Currency: "USD"},
+	}); err != nil {
+		log.Error("plan seed", "err", err)
 		os.Exit(1)
 	}
 	log.Info("migrations applied")

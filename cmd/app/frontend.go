@@ -39,6 +39,20 @@ func buildAssetFiles(sub fs.FS) []string {
 	return files
 }
 
+// blobCacheTTL 是本产品全部「非内容寻址、原地替换」静态资源的共享缓存期。
+// 刻意用一周而非 immutable：/brand/*.png、/favicon.png、/assets/works/* 都在
+// 发布时原地覆盖，长 TTL 会把回访者钉在旧字节上。（哈希资源另有
+// AssetCacheManifest 给的 immutable，不受此档影响。）
+const blobCacheTTL = 7 * 24 * time.Hour
+
+// defaultCacheExts 是 webx.CachePrefixDefault 的兜底扩展名集：AssetCache 有意
+// 不管的可替换静态类型。刻意不含 html（HTMLNoCache 管）、txt/xml
+// （robots.txt/sitemap.xml 不能进共享缓存）。
+var defaultCacheExts = []string{
+	".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico",
+	".woff", ".woff2",
+}
+
 func frontendHandler() http.Handler {
 	sub, _ := fs.Sub(frontendFS, "frontend")
 	// Order matters, innermost first:
@@ -78,7 +92,16 @@ func frontendHandler() http.Handler {
 	// at all (measured: `None` on mark.png 358KB + both work covers) — every
 	// navigation re-fetched them. Same 7-day policy; /assets/works/ is released
 	// in place like the template blobs, so still no `immutable`.
-	fileServer := webx.CachePrefixTTL([]string{"/templates/", "/sprites/", "/brand/", "/assets/works/"}, 7*24*time.Hour)(cached)
+	//
+	// 2026-11-13 ploykit v0.28.0: the whitelist above is only as complete as this
+	// product's memory — the two prefixes I forgot shipped with zero cache
+	// headers and nothing logged. CachePrefixDefault is the extension-keyed
+	// backstop for that class of omission; it MUST wrap outside the prefix layer
+	// (godoc on both: innermost writer wins, so the default outside would claim
+	// every listed extension first and these declarations would never apply).
+	fileServer := webx.CachePrefixDefault(defaultCacheExts, blobCacheTTL)(
+		webx.CachePrefixTTL([]string{"/templates/", "/sprites/", "/brand/", "/assets/works/"}, blobCacheTTL)(cached),
+	)
 	// HTMLNoCache: 壳文档（含 FileServer 直出的 HTML）一律可重验证。发版
 	// 轮换 hashed chunk 后，被启发式缓存的旧壳引用已删除的资产，首次动态
 	// import 直接死掉。包在这一层，mux 直挂、renderx SPA 委托、csrShell
