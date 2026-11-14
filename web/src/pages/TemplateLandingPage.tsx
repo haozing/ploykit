@@ -28,6 +28,27 @@ import { useEffect, useState } from 'react';
  *
  * SEO（docs/09 §7）：useSEO 全套（og:image 用 1200×630 的 og.jpg）+
  * body 内联 JSON-LD（ImageObject + FAQPage）。
+ *
+ * 2026-11-14 SEO 工单4（docs/seo-page-plan-2026-11-14.md §3 工单4 + §2 双轨
+ * 口径）：title 公式重排 + how-to 打印段——
+ * - title 公式改为 `Printable Sticker Template — Free ${name}`（导出纯函数
+ *   templateLandingTitle 供 web/tests/seo-titles.test.ts 钉契约）：搜索轨
+ *   词形 "Printable Sticker Template" 占第 1–26 字符（≤30 达标），"Free"
+ *   贴 free sticker templates 子词；scene 词面按双轨口径保留在品牌位——
+ *   name 本身即社媒轨词形（DB themes 表 name 以 "… Sticker Scene" 收尾，
+ *   如 "Warm Cabin Sticker Scene"），整句拼出
+ *   "… — Free Warm Cabin Sticker Scene"。总长预算：常量前缀 34 字符 +
+ *   name，现库最长 name 31 字符（Gingerbread House Sticker Scene）→ 65，
+ *   name ≤36 字符都守得住 ≤70。原公式 `${name} — Free Printable Template`
+ *   的搜索词形落在第 26 字符之后，整体重排不改 DB 数据（模板层改动）。
+ * - H1 保持 = name（社媒轨词形锚 + DB 长尾词载体）；搜索轨占位交给 title
+ *   + H1 上方新增 eyebrow 行（"Free printable sticker template — …"，页面
+ *   首个可读句）+ 下方 How to print 段，双轨分工见 §2。
+ * - 新增 "How to print this template" 三步段（打开编辑器 → 导出打印版 →
+ *   打印机设置）：步骤事实严格守既有基线（导出坞 A4/A3 刀线 + 100mm 校验
+ *   条；导出需免费账号——与 FAQ/CTA 注脚同口径）；内链 /editor?template=
+ *   （主 CTA 同款深链）+ /templates + /online。**不链**教程页 slug
+ *   /blog/how-to-make-your-own-stickers（并行工单在建，避免竞态断链）。
  */
 
 /**
@@ -97,6 +118,17 @@ const HOW_TO_STEPS = [
     desc: 'Export print-ready pages with crop lines, a die-cut-ready asset ZIP, or share the finished scene as an image.',
   },
 ] as const;
+
+/**
+ * 2026-11-14 SEO 工单4 title 公式（搜索轨前置，见文件头 2026-11-14 条目）：
+ * `Printable Sticker Template — Free ${name}`——搜索轨词形占第 1–26 字符，
+ * scene 词面经 name（社媒轨词形，DB themes 表）保留在品牌位。导出纯函数：
+ * web/tests/seo-titles.test.ts 用已知 DB name（最长 31 字符）钉 ≤70 预算与
+ * 词形位置。name 语义来源 = DB themes 表（模板层不改 DB 数据）。
+ */
+export function templateLandingTitle(name: string): string {
+  return `Printable Sticker Template — Free ${name}`;
+}
 
 const LANDING_FAQ = [
   {
@@ -176,7 +208,10 @@ export function TemplateLandingPage({
   }, [slugKey]);
 
   useSEO({
-    title: t ? `${t.name} — Free Printable Template · ${SITE_NAME_EN}` : `Template not found · ${SITE_NAME_EN}`,
+    // 2026-11-14 工单4：title 公式迁入 templateLandingTitle（搜索轨词形
+    // "Printable Sticker Template" 前置至第 1–26 字符；scene 词面经 name
+    // 保留在品牌位，双轨口径见文件头）。
+    title: t ? templateLandingTitle(t.name) : `Template not found · ${SITE_NAME_EN}`,
     description: t
       ? templateMetaDescription(t)
       : 'This template does not exist or has been taken down — pick another from the template list.',
@@ -223,6 +258,12 @@ export function TemplateLandingPage({
         <a href="/templates" className="hover:text-foreground hover:underline">
           ← All templates
         </a>
+      </p>
+      {/* 2026-11-14 工单4：搜索轨 eyebrow——页面首个可读句（§2 双轨口径
+          "title/H1/首段"占位；H1 本体保持 = name，社媒轨词形锚不改）。 */}
+      <p className="mt-4 text-sm font-semibold text-primary">
+        Free printable sticker template — arrange it in your browser, print
+        it at home
       </p>
       <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">{t.name}</h1>
       <p className="mt-4 text-lg leading-7 text-muted-foreground">{description}</p>
@@ -404,6 +445,62 @@ export function TemplateLandingPage({
           from your own printer when the stickers run out. Creators: the same
           export hands you die-cut-ready files that professional shops accept
           as-is.
+        </p>
+      </section>
+
+      {/* ---- 2026-11-14 SEO 工单4：How to print this template（吃 how-to
+          长尾）。真实三步：打开编辑器 → 导出打印版 → 打印机设置。步骤事实
+          守既有基线：导出坞出 A4/A3 刀线页 + 100mm 校验条（与上方卖点列表
+          同源）；导出需免费账号（与 FAQ / 主 CTA 注脚同口径，不夸大）。
+          内链：/editor?template=（主 CTA 同款深链）、/templates、/online——
+          不链教程页 slug /blog/how-to-make-your-own-stickers（并行工单在
+          建，避免竞态断链）。 ---- */}
+      <section className="mt-10" aria-labelledby="how-to-print">
+        <h2 id="how-to-print" className="text-2xl font-bold tracking-tight text-foreground">
+          How to print this template
+        </h2>
+        <ol className="mt-6 list-decimal space-y-3 pl-5">
+          <li className="text-base leading-7 text-muted-foreground">
+            <strong className="text-foreground">Open the template.</strong>{' '}
+            <a
+              href={editorUrl}
+              className="font-semibold text-primary underline underline-offset-4 hover:opacity-90"
+            >
+              Open {t.name} in the editor
+            </a>{' '}
+            — it loads straight in your browser, free, with no sign-up to play.
+          </li>
+          <li className="text-base leading-7 text-muted-foreground">
+            <strong className="text-foreground">Export the print version.</strong>{' '}
+            In the export dock, take the print-ready pages: A4 or A3 sheets
+            with crop lines and a 100 mm check strip. Exporting takes a free
+            account — one click to create.
+          </li>
+          <li className="text-base leading-7 text-muted-foreground">
+            <strong className="text-foreground">Set the printer, then cut.</strong>{' '}
+            Print at actual size (100%) — letting the printer &ldquo;fit to
+            page&rdquo; throws every sticker off scale, which is what the
+            check strip is for: measure it once with any ruler. Plain paper
+            works; sticker paper makes assembly nicer. Cut along the crop
+            lines with scissors.
+          </li>
+        </ol>
+        <p className="mt-6 text-base leading-7 text-muted-foreground">
+          Want a different room? Browse the other{' '}
+          <a
+            href="/templates"
+            className="font-semibold text-primary underline underline-offset-4 hover:opacity-90"
+          >
+            printable sticker templates
+          </a>
+          , or build your own scene from the included sticker library in the{' '}
+          <a
+            href="/online"
+            className="font-semibold text-primary underline underline-offset-4 hover:opacity-90"
+          >
+            online sticker maker
+          </a>
+          .
         </p>
       </section>
 

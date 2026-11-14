@@ -7,6 +7,7 @@ import { SiteFooter, SiteHeader } from '../components/SiteChrome';
 import {
   MOCK_TEMPLATES,
   sceneCardUrl,
+  printSheetUrl,
   templateMetaDescription,
   allTemplateTags,
   templateTags,
@@ -107,6 +108,27 @@ import {
  * - 筛选语义：chips 单选切换（All = 全部）；筛选/翻页互斥联动——切标签回
  *   第 1 页；JSON-LD ItemList 仍渲染全量 list（结构化数据与页面内容不因
  *   客户端筛选漂移，爬虫看到完整货架）。
+ *
+ * 2026-11-14 SEO 工单3（docs/seo-page-plan-2026-11-14.md §3 工单3 + §2 双轨
+ * 口径）：词面前置 + 可打印资产区——
+ * - title 定稿 `Free Printable Sticker Templates · Sticker Scene Maker`
+ *   （TEMPLATE_PICK_TITLE，54 字符）：搜索轨词形（printable sticker
+ *   templates，词族 sticker template 1300/KD20 + sticker templates 880 +
+ *   free sticker templates 140）占 head，scene 词面按双轨口径退守品牌位
+ *   （"· Sticker Scene Maker"）不删除。取舍：head 短语以 "Free Printable"
+ *   起手（自带 printable/free 子词），代价是 "Sticker Templates" 完整落在
+ *   第 16–32 字符（比 30 字符线晚 2 字符）——换到 ≤60 预算 + free 子词 +
+ *   品牌后缀完整，且废掉零需求词形 "Sticker Scene Templates"（工单背景：
+ *   [主题] sticker scene 实测 0 关键词）。H1/description/JSON-LD WebPage
+ *   name 同步换词；正文词面克制不加密度（现有 4 节 + FAQ 不动）。
+ * - 可打印资产区（新 section，货架带之后）：SERP 是 avery/onlinelabels 类
+ *   "可打印模板"供给盘，页面必须给真资产。资产 = print-sheet.webp（真实
+ *   导出纸样，贴纸 + 虚线刀线）——伺服链路查证：tools/sync-templates.mjs
+ *   白名单已含（SERVE_FILES 2026-11-13 展示批），5 个已上架模板全部落盘
+ *   web/public/templates/<id>/print-sheet.webp，零脚本改动；取链走既有
+ *   printSheetUrl()（lib/templates.ts，此前无消费者，本节为其首个用户）。
+ *   每模板一条直链（download + target=_blank：支持 download 属性的浏览器
+ *   直接存盘，不支持的新标签打开）——不发明不存在的下载功能。
  */
 
 /** 正文链接（照 sections.tsx gallery 链接语言：teal-ink + hover 手绘虚线）。 */
@@ -133,7 +155,7 @@ function buildTemplatesGraph(list: TemplateInfo[]) {
         '@type': 'WebPage',
         '@id': '/templates',
         url: '/templates',
-        name: 'Free Printable Sticker Scene Templates',
+        name: 'Free Printable Sticker Templates',
         isPartOf: { '@id': '/#website' },
         dateModified: BUILD_DATE,
         mainEntity: { '@id': '/templates#template-list' },
@@ -188,6 +210,16 @@ function EmptySlotCard() {
  * 路径 = renderx 路径段分页（见文件头 2026-11-11 条目），本切片退役。 */
 const PAGE_SIZE = 9;
 
+/**
+ * 2026-11-14 SEO 工单3 定稿 title（54 字符）：搜索轨词形 "Free Printable
+ * Sticker Templates" 占 head（"Sticker Templates" 完整落在第 16–32 字符），
+ * scene 词面按双轨口径（docs/seo-page-plan-2026-11-14.md §2）退守品牌位
+ * "· Sticker Scene Maker"。导出供 web/tests/seo-titles.test.ts 钉契约
+ * （长度 ≤60 + 词形位置）。
+ */
+export const TEMPLATE_PICK_TITLE =
+  'Free Printable Sticker Templates · Sticker Scene Maker';
+
 export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) {
   const list = templates ?? MOCK_TEMPLATES;
   // 【2026-11-11 筛选 + 分页状态】交互岛（本页唯一 JS，CustomThemePanel 退役
@@ -208,16 +240,14 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
   const ogImage = list[0] ? `/templates/${list[0].id}/og.jpg` : '/templates/room_shell_B/og.jpg';
 
   useSEO({
-    // T1（2026-11-09 精雕轮）：60 字符精确值——printable 进 title 承接
-    // "printable sticker scene templates" 长尾词；分隔符从 — 换 ·（主题词
-    // 与站名词组各自完整，破折号句式让位给首页）。
-    title: 'Free Printable Sticker Scene Templates · Sticker Scene Maker',
-    // T1：重写 ≤160——free + printable sticker scene templates 前置，2.5D
-    // isometric room / print at home / no sign-up 依次入段；上新话术改
-    // count-agnostic（"more themes are on the way"，废除 "land weekly"
-    // 频率承诺——§0 红线）。
+    // 2026-11-14 SEO 工单3：定稿值迁入 TEMPLATE_PICK_TITLE（见其头注）——
+    // 搜索轨词形前置，scene 词面退守品牌位（双轨口径，§2）。
+    title: TEMPLATE_PICK_TITLE,
+    // 工单3 重写 ≤160：head 短语 "Free printable sticker templates" 逐字
+    // 前置（贴 free/printable/template 三子词），随后 edit-and-print 意图、
+    // 2.5D isometric rooms、no sign-up、count-agnostic 上新话术照旧（150 字符）。
     description:
-      'Free printable sticker scene templates: pick a 2.5D isometric room, add the included stickers, print at home. No sign-up — more themes are on the way.',
+      'Free printable sticker templates you can edit and print at home — 2.5D isometric rooms with matching sticker packs. No sign-up; new themes on the way.',
     // canonical 页面侧保持相对路径——renderx 组装层按 PUBLIC_BASE_URL 绝对化
     // （ploykit v0.27.0 起 link[rel=canonical] 与 og/twitter 同规，T6 ③清账）。
     canonical: '/templates',
@@ -239,11 +269,12 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
         {/* ---- intro（H1 + lede，内层 max-w-3xl）+ CutLine①（通栏配额 1/2）---- */}
         <div className="mx-auto max-w-5xl px-6">
           <div className="max-w-3xl pb-12">
-            {/* T1：H1 换词——Printable 进 H1 承接长尾词；"Templates" 包
-                relative span + Squiggle（照首页 H1 手法）。类阶用 2rem/5xl
-                两档：本页标题短（4 词），不搬首页 lg:45px 三档偏方。 */}
+            {/* 2026-11-14 工单3：H1 与 title 同步换词——搜索轨词形
+                "Free Printable Sticker Templates" 占位（scene 词面留在 lede
+                与正文各节，双轨口径）；"Templates" 照旧包 relative span +
+                Squiggle。类阶 2rem/5xl 两档不变。 */}
             <h1 className="mk-heading text-[2rem] leading-[1.2] sm:text-5xl">
-              Free Printable Sticker Scene{' '}
+              Free Printable Sticker{' '}
               <span className="relative inline-block">
                 Templates
                 <Squiggle className="absolute -bottom-2 left-0 h-2 w-full" />
@@ -502,6 +533,54 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
             type="application/ld+json"
             dangerouslySetInnerHTML={{ __html: jsonLd(buildTemplatesGraph(list)) }}
           />
+        )}
+
+        {/* ---- 2026-11-14 SEO 工单3：可打印资产区（货架带之后的白底章）。
+            SERP 竞品（avery/onlinelabels/magnific）全部供真打印资产，卡片
+            列表不够——每个模板给一条 print-sheet.webp 直链（真实导出纸样：
+            贴纸 + 虚线刀线，lib/templates.ts printSheetUrl() 的首个消费者）。
+            零 JS（纯 <a download target=_blank>，支持 download 的浏览器直接
+            存盘、否则新标签打开）；列表空时不渲染本节（货架带空态已给出
+            口链路）。词面克制：H2 一处 printable + template，正文各一次，
+            密度远低于首页 3% 上限教训。 ---- */}
+        {list.length > 0 && (
+          <section className="py-12" aria-labelledby="tpl-sheets">
+            <div className="mx-auto max-w-3xl px-6">
+              <h2 id="tpl-sheets" className="mk-heading text-2xl sm:text-3xl">
+                Grab a printable sticker template sheet
+              </h2>
+              <p className="mt-4 text-base leading-7" style={{ color: 'var(--mk-ink)' }}>
+                Every room on this page doubles as a printable sticker
+                template: the backdrop and its 30 stickers laid out on one
+                sheet with dashed cut lines — the same sheet the editor
+                produces when you export. Open one in a new tab and print it
+                straight from your browser, or download it to your computer
+                for later.
+              </p>
+              <ul className="mt-6 space-y-3">
+                {list.map((t) => (
+                  <li key={t.id} className="text-base leading-7" style={{ color: 'var(--mk-ink)' }}>
+                    <strong>{t.name}</strong> —{' '}
+                    <a
+                      href={printSheetUrl(t.id)}
+                      download
+                      target="_blank"
+                      rel="noopener"
+                      className={BODY_LINK_CLS}
+                      style={{ color: 'var(--mk-blue-ink)' }}
+                    >
+                      open the printable template sheet
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-4 text-base leading-7" style={{ color: 'var(--mk-ink)' }}>
+                Rather arrange the scene first? Pick a room on the shelf
+                above, place the stickers in the editor, and export your own
+                print-ready pages.
+              </p>
+            </div>
+          </section>
         )}
 
         {/* ---- 自定义主题区块【2026-11-11 暂时下线（用户裁决）】：原「Make

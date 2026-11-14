@@ -163,9 +163,13 @@ export function templateDescription(t: TemplateInfo): string {
 }
 
 /**
- * meta description（≤160 字符）：通用公式 + 模板名前缀——per模板正文走
+ * meta description（≤155 字符）：通用公式 + 模板名前缀——per模板正文走
  * templateDescription，meta 短版不逐模板定制（长尾内容深度靠正文）。
+ * 2026-11-14 词形修正（docs/seo-page-plan-2026-11-14.md §2 搜索轨）：连续
+ * "printable sticker template" 必须在场（此前 "printable 2.5D sticker scene
+ * template" 词形断裂）；信息位真实——浏览器编辑 / 在家打印 / 免登录可玩 /
+ * 导出需免费账号（与 /online、教程文同口径：导出有登录软门 boot.ts onExportGate）。
  */
 export function templateMetaDescription(t: TemplateInfo): string {
-  return `${t.name}: a free printable 2.5D sticker scene template. Drag & drop the included stickers, print at home — no sign-up.`;
+  return `${t.name}: a printable sticker template — edit in your browser and print at home. No sign-up to play; exports take a free account.`;
 }
