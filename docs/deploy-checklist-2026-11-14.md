@@ -251,6 +251,8 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8070/healthz
 10. **【2026-11-14 实战教训】中断的 scp 会留僵尸 sftp-server → ETXTBSY crash-loop**：跨境链路对大文件上传有定点 RST（两次都在 13,317,120 字节断）。第一次 scp 中断后，服务器侧 sftp-server 仍以**写模式**持着 `app.new` 的 inode；后续 `cp+mv` 把这个仍被写句柄占着的 inode 改名成 `app`，systemd 每次 exec 都报 `Text file busy`（203/EXEC）crash-loop，**生产全停**。修法：`sudo fuser -v /opt/stickerscene/bin/app` 找持有者 → `sudo fuser -k` → restart。预防：**大文件上传后（尤其经历过中断的），替换前必查 `fuser -v` 无写持有者**。
 11. **【2026-11-14 实战教训】跨境上传走 gzip+split 分片**：99MB 二进制直传必被 RST。`gzip -9`（97MB→54MB）→ `split -b 12M` → 逐片 scp（带重试循环，本例 5 片中 3 片首轮被断、重试全过）→ 服务器 `cat` 重组 → `md5sum` 双侧核对 → `gunzip -t` 完整性 → 再替换。
 12. **【2026-11-14 实战教训】GSC URL 检查框的键入必须"清空+一次"**：`page_type` 超时的调用**流已部分送达**——同一 URL 打了三遍，GSC 把三倍拼接串当受检 URL，Google 实抓拼接路径得 404，导致"Indexing request rejected"假阴性（站点本身 200）。判别方法：提交前 `evaluate_script` 读输入框 value 确认只有一份；服务器日志里 path 重复拼接即此病。重试后 "Indexing requested" 正常过。
+13. **【新增主题上架的隐藏步骤】服务器盘上必须有种子 JSON**：种子读的是**服务器磁盘** `assets/templates/<id>/{template.json, project.template.json}`（`main.go` SeedBuiltinFromDir），而贴纸 blob 走 embed——只发新二进制会得到 `seeds=5`（新主题行永远不入库，落地页 404）。完整步骤：`sudo mkdir -p /opt/stickerscene/assets/templates/<id> && sudo chown ubuntu:ubuntu …`（/opt root 属主，直 mkdir 会 Permission denied）→ scp 两份 JSON → restart → 日志验证 `seeds applied … seeds=6`。blob 静态文件（shell/pack/print-sheet 等）已随 `web/public` 进 embed，无需单独传。
+14. **【坑】/opt 下 `chmod` 偶发 EPERM（瞬态）**：本批首次 chmod +x 报 "Operation not permitted"，原样重试即成功；另注意替换链必须用 `&&` 串联——本次 `;` 链里 chmod 失败后 mv 照跑，把**无执行位**的二进制换上线，服务又 crash-loop 一轮（二次 chmod + restart 恢复）。铁律：替换四步（cp/chmod/fuser 校验/mv）一律 `&&`，mv 前看 chmod 真的成功。
 
 ---
 
