@@ -121,6 +121,7 @@ export const TEMPLATE_TAGS: Record<string, string[]> = {
   room_shell_nativity: ['Christmas', 'Seasonal'],
   room_shell_gingerbread: ['Christmas', 'Food'],
   room_shell_dino: ['Kids', 'Animals'],
+  room_shell_christmas: ['Christmas', 'Cozy'],
 };
 
 /** 取模板标签（未入表 → 空数组）。 */
@@ -152,6 +153,8 @@ export const TEMPLATE_DESCRIPTIONS: Record<string, string> = {
     'A cozy gingerbread cottage in baked brown and icing white — a candy kitchen waiting to be decorated. Drag the 30 included stickers into place: gingerbread men, candy canes, gumdrops, peppermint swirls, sugar snow and a candy stove. Print the finished scene at home or share it as an image.',
   room_shell_dino:
     'A friendly dinosaur kids room in soft sage green — a two-wall, one-floor isometric room with a painted dino mural over the corner. Drag the 30 included stickers into place: a plush brontosaurus, a hatching egg lamp, a volcano night light, footprint rugs and wooden dino toys. Print the finished scene at home or share it as an image.',
+  room_shell_christmas:
+    'A cozy Christmas living room in deep pine green and warm honey wood — a two-wall, one-floor isometric room ready for the night before Christmas. Drag the 30 included stickers into place: a lit tree with a golden star, a brick fireplace with hung stockings, an advent calendar and a snowy window, wrapped gifts, a sleeping corgi and a toy train. Print the finished scene at home or share it as an image.',
 };
 
 /** 取模板正文文案：命中文案表用长文，否则给通用兜底（含模板名）。 */

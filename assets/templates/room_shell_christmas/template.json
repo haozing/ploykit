@@ -1,0 +1,116 @@
+{
+  "id": "room_shell_christmas",
+  "name": "Christmas Tree Sticker Scene",
+  "status": "published",
+  "previewUrl": "/templates/room_shell_christmas/shell.webp",
+  "projectDocBase": "/templates/room_shell_christmas/project.template.json",
+  "faces": {
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    },
+    "floor": {
+      "slots": 18
+    }
+  },
+  "sheets": [
+    {
+      "id": "wall_left_furniture",
+      "label": "A面客厅家具",
+      "class": "billboard",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/cabinet_wall_left.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "decorated Christmas tree with warm yellow string lights, red baubles and a gold star topper",
+        "stack of wrapped Christmas gifts with red and green ribbons",
+        "wooden sled with red ribbon and a small gift sack",
+        "cozy armchair with a red knitted throw blanket",
+        "tall wooden bookshelf with winter storybooks and tiny ornaments",
+        "neat stack of split firewood with pine sprigs"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_right_furniture",
+      "label": "B面客厅家具",
+      "class": "billboard",
+      "orientation": "wall_right",
+      "refs": [
+        "refs/desk_wall_right.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "brick fireplace with a pine garland on the mantel and two hanging red stockings",
+        "long wooden bench with a plaid wool blanket",
+        "low wooden cradle with a cream knitted quilt",
+        "wooden sideboard cabinet with a small wreath on the doors",
+        "wooden rocking chair with a knitted seat cushion",
+        "wooden toy chest with painted holly leaves"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_decor",
+      "label": "A面墙上装饰",
+      "class": "wall_decor",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/frame_wall_left.webp",
+        "refs/style_wall_decor.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "lush evergreen wreath with red berries and a plaid bow",
+        "string of Christmas cards hanging on red twine with tiny clothespins",
+        "advent calendar with 24 little colorful doors",
+        "arched window frame showing a creamy white snowy winter scene",
+        "string of warm glowing fairy lights with tiny golden bulbs",
+        "hanging garland of felt stars and jingle bells on red ribbons"
+      ],
+      "count": 6
+    },
+    {
+      "id": "free_standing",
+      "label": "屋中立式摆件",
+      "class": "billboard",
+      "orientation": "center",
+      "refs": [
+        "refs/plant_center.webp",
+        "refs/bear_center.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "group of three wrapped gift boxes with satin ribbons and bows",
+        "sleepy corgi curled up on a round knitted cushion",
+        "wooden rocking horse with a red saddle",
+        "wooden toy train with three painted cars",
+        "glass snow globe with a tiny snowy pine forest inside",
+        "plate of star-shaped gingerbread cookies with a glass of milk"
+      ],
+      "count": 6
+    },
+    {
+      "id": "rug_floor",
+      "label": "地面毯类",
+      "class": "rug_floor",
+      "orientation": "flat_top",
+      "refs": [
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "round knitted rug with a white snowflake pattern",
+        "round braided rug in red and cream",
+        "fluffy cream white fur rug",
+        "red plaid wool blanket lying flat",
+        "striped floor cloth in deep green and cream",
+        "oval rug with a holly berry border"
+      ],
+      "count": 6
+    }
+  ]
+}

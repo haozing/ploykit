@@ -1,0 +1,244 @@
+{
+  "background": {
+    "src": "/templates/room_shell_christmas/shell.webp",
+    "x": 0,
+    "y": 0,
+    "w": 960.0,
+    "h": 743,
+    "crop": [
+      20.7,
+      6.4,
+      1107.4,
+      857.6
+    ]
+  },
+  "assets": [
+    {
+      "id": "piece-01",
+      "label": "Christmas Tree",
+      "src": "/templates/room_shell_christmas/pack/piece-01.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-02",
+      "label": "Gift Pile",
+      "src": "/templates/room_shell_christmas/pack/piece-02.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-03",
+      "label": "Cozy Armchair",
+      "src": "/templates/room_shell_christmas/pack/piece-03.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-04",
+      "label": "Wooden Sled",
+      "src": "/templates/room_shell_christmas/pack/piece-04.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-05",
+      "label": "Bookshelf",
+      "src": "/templates/room_shell_christmas/pack/piece-05.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-06",
+      "label": "Firewood Stack",
+      "src": "/templates/room_shell_christmas/pack/piece-06.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-07",
+      "label": "Brick Fireplace",
+      "src": "/templates/room_shell_christmas/pack/piece-07.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-08",
+      "label": "Wooden Cradle",
+      "src": "/templates/room_shell_christmas/pack/piece-08.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-09",
+      "label": "Plaid Bench",
+      "src": "/templates/room_shell_christmas/pack/piece-09.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-10",
+      "label": "Rocking Chair",
+      "src": "/templates/room_shell_christmas/pack/piece-10.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-11",
+      "label": "Sideboard Cabinet",
+      "src": "/templates/room_shell_christmas/pack/piece-11.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-12",
+      "label": "Toy Chest",
+      "src": "/templates/room_shell_christmas/pack/piece-12.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-13",
+      "label": "Evergreen Wreath",
+      "src": "/templates/room_shell_christmas/pack/piece-13.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-14",
+      "label": "Advent Calendar",
+      "src": "/templates/room_shell_christmas/pack/piece-14.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-15",
+      "label": "Card Garland",
+      "src": "/templates/room_shell_christmas/pack/piece-15.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-16",
+      "label": "Snowy Window",
+      "src": "/templates/room_shell_christmas/pack/piece-16.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-17",
+      "label": "Felt Star Garland",
+      "src": "/templates/room_shell_christmas/pack/piece-17.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-18",
+      "label": "Fairy Lights",
+      "src": "/templates/room_shell_christmas/pack/piece-18.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-19",
+      "label": "Gift Boxes",
+      "src": "/templates/room_shell_christmas/pack/piece-19.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-20",
+      "label": "Sleepy Corgi",
+      "src": "/templates/room_shell_christmas/pack/piece-20.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-21",
+      "label": "Rocking Horse",
+      "src": "/templates/room_shell_christmas/pack/piece-21.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-22",
+      "label": "Toy Train",
+      "src": "/templates/room_shell_christmas/pack/piece-22.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-23",
+      "label": "Snow Globe",
+      "src": "/templates/room_shell_christmas/pack/piece-23.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-24",
+      "label": "Cookie Plate",
+      "src": "/templates/room_shell_christmas/pack/piece-24.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-25",
+      "label": "Snowflake Rug",
+      "src": "/templates/room_shell_christmas/pack/piece-25.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-26",
+      "label": "Braided Rug",
+      "src": "/templates/room_shell_christmas/pack/piece-26.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-27",
+      "label": "Cream Fur Rug",
+      "src": "/templates/room_shell_christmas/pack/piece-27.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-28",
+      "label": "Striped Floor Cloth",
+      "src": "/templates/room_shell_christmas/pack/piece-28.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-29",
+      "label": "Plaid Blanket",
+      "src": "/templates/room_shell_christmas/pack/piece-29.webp",
+      "wpx": 202
+    },
+    {
+      "id": "piece-30",
+      "label": "Holly Rug",
+      "src": "/templates/room_shell_christmas/pack/piece-30.webp",
+      "wpx": 202
+    }
+  ],
+  "scene": {
+    "schemaVersion": 4,
+    "scene": {
+      "id": "sc_tpl_room_shell_christmas",
+      "projectionMode": "perspective",
+      "geometry": {
+        "points": {
+          "pInnerTop": {
+            "x": 364.442529,
+            "y": -8.87588
+          },
+          "pInnerBottom": {
+            "x": 366.810048,
+            "y": 245.944441
+          },
+          "pOuterLeftTop": {
+            "x": 6.27074,
+            "y": 166.164729
+          },
+          "pOuterLeftBottom": {
+            "x": 7.510869,
+            "y": 490.753595
+          },
+          "pOuterRightTop": {
+            "x": 953.72926,
+            "y": 151.715622
+          },
+          "pOuterRightBottom": {
+            "x": 953.72926,
+            "y": 459.688015
+          },
+          "pNearCenter": {
+            "x": 552.040218,
+            "y": 734.427462
+          }
+        }
+      },
+      "items": [],
+      "recycleBin": {
+        "entries": []
+      },
+      "canvas": {
+        "x": 960.0,
+        "y": 743
+      }
+    }
+  }
+}
