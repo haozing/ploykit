@@ -321,7 +321,7 @@ func TestRuntimeRoutesMatchOpenAPI(t *testing.T) {
 func TestRobotsDisallowContract(t *testing.T) {
 	assert.Contains(t, renderxDisallowPaths, "/editor",
 		"CSR 编辑器壳页必须保持 Disallow（无 SEO 价值，docs/09 §7.4）")
-	for _, p := range []string{"/gallery", "/gallery/", "/online", "/privacy", "/terms", "/pricing", "/templates"} {
+	for _, p := range []string{"/gallery", "/gallery/", "/online", "/blog", "/blog/", "/privacy", "/terms", "/pricing", "/templates"} {
 		assert.NotContains(t, renderxDisallowPaths, p,
 			"营销页必须保持可收录（docs/12 §1 路由表）：%s 出现在 robots Disallow 里 = SEO 事故", p)
 	}
@@ -350,6 +350,10 @@ func TestStaticDataRoutesContract(t *testing.T) {
 		"demo/index.json": {Data: []byte(`{"slug":"demo","title":"Demo","author":"a","tags":[],"remixCount":0,"projectDocUrl":"/assets/works/demo/project_doc.json","fullImage":"/assets/works/demo/full.png","stickers":[]}`)},
 	}, slog.Default())
 	registerStaticDataLoaders(tplReg, worksReg)
+	// blog 两页（/blog 索引 + /blog/:slug 详情）与生产走同一个
+	// registerBlogLoaders；pool 传 nil 安全——闭包只在请求期解引用，本测试
+	// 不发请求（无 DB 可言），只钉注册键与路由表的对账。
+	registerBlogLoaders(nil)
 
 	// The static route shapes from web/src/routes-table.tsx that carry Go
 	// loaders. render 'static' + params ⇒ Paths required; every registered
@@ -360,6 +364,11 @@ func TestStaticDataRoutesContract(t *testing.T) {
 		{Path: "/templates/:id", PageID: "template-landing-page", Render: renderx.ModeStatic},
 		{Path: "/gallery", PageID: "gallery-page", Render: renderx.ModeStatic},
 		{Path: "/gallery/:id", PageID: "gallery-detail-page", Render: renderx.ModeStatic},
+		// SEO 工单 1（2026-11-14）：/blog 索引（Loader = ListSummaries 投影）
+		// 与详情页一并纳入对账——routes-table.tsx 加路由而 Go 侧漏注册（或
+		// 反向）在此失败，而不是生产 prerender 启动时才炸。
+		{Path: "/blog", PageID: "blog-index", Render: renderx.ModeStatic},
+		{Path: "/blog/:slug", PageID: "blog-post", Render: renderx.ModeStatic},
 	}
 	require.NoError(t, renderx.Reconcile(staticRoutes),
 		"静态数据路由对账失败：routes-table.tsx 与 registerStaticDataLoaders 漂移")

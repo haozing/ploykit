@@ -3,6 +3,7 @@ import { routeTable, type RouteSpec } from '@ploykit/runtime/routes';
 import { tanstackAssembler } from '@ploykit/runtime/router-tanstack';
 import { lazyPage } from '@ploykit/runtime';
 import { BlogPost } from './pages/BlogPost';
+import { BlogIndex } from './pages/BlogIndex';
 import { About, Docs } from './pages/StaticPages';
 import { PricingPage } from './pages/PricingPage';
 import { HomePage } from './pages/HomePage';
@@ -239,6 +240,11 @@ export function buildRouteTable(auth: AuthRouteSpecs) {
     // 有 Loader → 运行期缓存渲染（数据决定型）；「收藏」按钮需要水合，保持
     // 同步导入（static 页不能在沙箱里等 promise）。
     '/blog/:slug': { component: BlogPost, render: 'static' },
+    // 博客索引（SEO 工单 1 前置依赖）：此前 /blog 不存在，全站 0 内链指向
+    // 博客——教程文落地必补的可达性路由。static + Go Loader（blog.ListSummaries
+    // 投影，renderx.go / cmd/render 双侧注册），组件同为同步导入（static 页
+    // 不能懒加载，见文件头第 3 条）。
+    '/blog': { component: BlogIndex, render: 'static' },
 
     // 公开面：登录与注册预渲染（见上方 import 处的取舍说明）；其余低频公开页
     // 各自成块。

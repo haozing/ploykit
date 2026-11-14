@@ -159,6 +159,22 @@ func main() {
 		}
 		return map[string]any{"post": post}, nil
 	})
+	// 索引页 Loader（SEO 工单 1）：与 cmd/app/renderx.go 的 registerBlogLoaders
+	// 同款契约（{ posts } = ListSummaries 四列投影；漂移由上方 Reconcile 把关）。
+	reg.RegisterLoader("/blog", func(ctx context.Context, _ renderx.Params) (any, error) {
+		db, err := db(ctx)
+		if err != nil {
+			return nil, err
+		}
+		sums, err := blog.ListSummaries(ctx, db)
+		if err != nil {
+			return nil, err
+		}
+		if sums == nil {
+			sums = []blog.Summary{}
+		}
+		return map[string]any{"posts": sums}, nil
+	})
 
 	// 贴纸模板页（docs/09 §4.1）：prerender CLI 维护独立注册表，Paths/Loader
 	// 必须与 cmd/app/renderx.go 同步注册（漂移由下方 Reconcile 把关）。

@@ -75,8 +75,11 @@ build:
 	# （data/theme-export 快照优先、assets/templates 种子回退，见上一步
 	# themeexport）。本地构建需先 make db-up 且迁移已应用，否则快照导出与
 	# warm prerender 以空数据降级（模板页预渲染产物为空壳）。
+	# 2026-11-14 SEO 工单 1（docs/seo-page-plan-2026-11-14.md）：/blog/:slug
+	# 有 Loader（cmd/render 注册 Paths+Loader，按 blog_post 枚举）——不在 warm
+	# 里教程页就只有首访运行期渲染，构建期不出静态 HTML。
 	PUBLIC_BASE_URL=$${PUBLIC_BASE_URL:-http://localhost:8080} \
-	go run ./cmd/render prerender --warm=/,/templates,/templates/:id,/gallery,/gallery/:id
+	go run ./cmd/render prerender --warm=/,/templates,/templates/:id,/gallery,/gallery/:id,/blog,/blog/:slug
 	node tools/precompress.mjs web/dist
 	rm -rf cmd/app/frontend
 	cp -r web/dist cmd/app/frontend

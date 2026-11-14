@@ -29,6 +29,7 @@ export const SITE_NAV_FOOTER = [
   { to: '/templates', label: 'Templates' },
   { to: '/gallery', label: 'Gallery' },
   { to: '/online', label: 'Online Sticker Maker' },
+  { to: '/blog', label: 'Blog' },
   { to: '/pricing', label: 'Pricing' },
   { to: '/about', label: 'About' },
   { to: '/docs', label: 'Docs' },

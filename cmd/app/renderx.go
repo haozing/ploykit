@@ -58,30 +58,7 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 		})))
 	}
 
-	renderx.RegisterPaths("/blog/:slug", func(ctx context.Context) ([]renderx.PagePath, error) {
-		posts, err := blog.List(ctx, pool)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]renderx.PagePath, 0, len(posts))
-		for _, p := range posts {
-			out = append(out, renderx.PagePath{Params: renderx.Params{"slug": p.Slug}})
-		}
-		return out, nil
-	})
-	renderx.RegisterLoader("/blog/:slug", func(ctx context.Context, p renderx.Params) (any, error) {
-		post, found, err := blog.BySlug(ctx, pool, p["slug"])
-		if err != nil {
-			return nil, err
-		}
-		if !found {
-
-			return nil, fmt.Errorf("blog: post %q: %w", p["slug"], renderx.ErrPageNotFound)
-		}
-		return map[string]any{"post": post}, nil
-	})
-
-	renderx.RegisterDep("/", "/blog/:slug")
+	registerBlogLoaders(pool)
 
 	// 贴纸模板页（docs/09 §4.1/§7）：选择页与每模板落地页走静态渲染，数据由
 	// 模板真源注入（2026-11-10 迁 DB：main.go 装配的 theme.Registry 适配器，
@@ -197,6 +174,54 @@ func shellHeadFromFS(fe fs.FS) renderx.ShellHead {
 		return renderx.ShellHead{}
 	}
 	return renderx.ParseShellHead(string(data))
+}
+
+// registerBlogLoaders registers the renderx Paths/Loader/Dep set for the blog
+// routes: the index ('/blog', loader = slug/title/excerpt/created_at 投影) and
+// the detail page ('/blog/:slug'). Extracted from renderxHandler for the same
+// reason as registerStaticDataLoaders — production wiring and the
+// routes_contract_test.go assertion share one code path and cannot drift.
+// pool 只在闭包内解引用（注册期零触碰），契约测试传 nil 是安全的。
+func registerBlogLoaders(pool *pgxpool.Pool) {
+	renderx.RegisterPaths("/blog/:slug", func(ctx context.Context) ([]renderx.PagePath, error) {
+		posts, err := blog.List(ctx, pool)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]renderx.PagePath, 0, len(posts))
+		for _, p := range posts {
+			out = append(out, renderx.PagePath{Params: renderx.Params{"slug": p.Slug}})
+		}
+		return out, nil
+	})
+	renderx.RegisterLoader("/blog/:slug", func(ctx context.Context, p renderx.Params) (any, error) {
+		post, found, err := blog.BySlug(ctx, pool, p["slug"])
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+
+			return nil, fmt.Errorf("blog: post %q: %w", p["slug"], renderx.ErrPageNotFound)
+		}
+		return map[string]any{"post": post}, nil
+	})
+	// 索引页 Loader（SEO 工单 1）：ListSummaries 只投影列表页消费的四列；
+	// 空库返回空数组而非 nil（nil 会 JSON 成 null，组件侧虽兜底，数据契约
+	// 保持「列表永远是数组」更干净）。
+	renderx.RegisterLoader("/blog", func(ctx context.Context, _ renderx.Params) (any, error) {
+		sums, err := blog.ListSummaries(ctx, pool)
+		if err != nil {
+			return nil, err
+		}
+		if sums == nil {
+			sums = []blog.Summary{}
+		}
+		return map[string]any{"posts": sums}, nil
+	})
+
+	renderx.RegisterDep("/", "/blog/:slug")
+	// 文章增删连带失效索引列表（与 '/gallery' ← '/gallery/:id' 同语义）。
+	renderx.RegisterDep("/blog", "/blog/:slug")
 }
 
 // registerStaticDataLoaders registers the renderx Paths/Loader/Dep set for the
