@@ -8,7 +8,9 @@ import { SITE_NAME_EN } from '../lib/site';
  *
  * 内容直给工具意图：free / no sign-up / 预生成包模式说明（诚实红线：MVP
  * 只说 AI-designed packs ready to play，不承诺实时 prompt 生成）/ 三步 /
- * CTA → /editor。WebApplication JSON-LD 内联 body（head 栅栏禁 script）。
+ * 单张贴纸段（工单 2，docs/seo-page-plan-2026-11-14.md：承接 create a
+ * sticker，卖点均对应 editor 真实实现，见该节注释）/ CTA → /editor。
+ * WebApplication JSON-LD 内联 body（head 栅栏禁 script）。
  */
 
 const SITE_NAME = 'Sticker Scene Maker';
@@ -45,7 +47,7 @@ function OnlineJsonLd() {
         operatingSystem: 'Web',
         url: '/online',
         description:
-          'Free online sticker maker with no sign-up: arrange AI-designed 2.5D sticker scenes in the browser and print them at home or send them to a die-cut shop.',
+          'Free online sticker maker — no sign-up to play: arrange AI-designed 2.5D sticker scenes in the browser and print at home; die-cut downloads take a free account.',
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
       },
     ],
@@ -62,7 +64,7 @@ export function OnlinePage() {
   useSEO({
     title: 'Online Sticker Maker — Free, No Sign-up',
     description:
-      'Make stickers online for free with no sign-up: pick a 2.5D room, place AI-designed sticker packs, and print your scene at home with crop lines. Runs in your browser.',
+      'Create a sticker or a 2.5D scene online for free — no sign-up to play. AI-designed packs, print at home with crop lines; downloads take a free account.',
     canonical: '/online',
     ogSiteName: SITE_NAME_EN,
     ogLocale: 'en_US',
@@ -124,6 +126,34 @@ export function OnlinePage() {
               </li>
             ))}
           </ol>
+        </section>
+
+        {/* 工单 2（docs/seo-page-plan-2026-11-14.md §3）：承接 create a sticker
+            （2400/月，SERP 里 apple/instagram 帮助页说明"做单张贴纸"意图真实）。
+            卖点全部对应真实实现，无虚构：货架拖放落件（editor/panel.ts）、腿式
+            缩放/旋转（editor/overlay-buttons.ts）、翻转（panel 操作区）、导出坞
+            主按钮 Download Sticker Pack（editor/exportPanel.ts）逐件 die-cut
+            PNG（editor/export.ts stickers/ 目录，透明留白）+ 整景包
+            full/background/sticker_sheet。导出有登录软门（boot.ts onExportGate，
+            2026-11-08），正文按此披露 "a free account unlocks the download"，
+            不写成零门槛。内链 /templates 已在下方 CTA，不重复堆。 */}
+        <section className="mt-10" aria-label="Create a single sticker or a whole scene">
+          <h2 className="mk-heading text-2xl">Create a sticker — a single one or a whole scene</h2>
+          <p className="mt-4" style={{ color: 'var(--mk-ink)' }}>
+            Need just one sticker rather than a whole room? The same editor
+            covers that. Drag one in from the shelf, then adjust it: drag its
+            legs to resize it, rotate or flip it as you like. Click{' '}
+            <strong>Download Sticker Pack</strong> in the export panel — a free
+            account unlocks the download — and the ZIP includes that sticker as
+            its own die-cut PNG with a transparent edge. One sticker placed,
+            one cut-ready file out. Print it at home from the included sheet,
+            or hand the file to a sticker shop.
+          </p>
+          <p className="mt-3" style={{ color: 'var(--mk-ink)' }}>
+            A full scene simply adds the rest of the bundle: the room render, a
+            background-only PNG, and print sheets with crop lines for cutting
+            the set by hand.
+          </p>
         </section>
 
         <div className="mt-10 flex flex-wrap items-center gap-3">
