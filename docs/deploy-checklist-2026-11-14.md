@@ -248,6 +248,9 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8070/healthz
 7. **回滚会复活 demo 文**（§6.2）：旧二进制 seed 每次启动重插两行。重新部署新二进制后须手工补一次 DELETE（§6.2 结论）。
 8. **本批未修的已知问题**（GSC 复盘遗留，勿误认为本批回归）：`/login`、`/register` 仍在 sitemap（P0-2）；BlogPost 页 `ogSiteName` 仍是 'MyProduct'（历史残留，非本批范围）。
 9. **goproxy/sumdb 延迟**：若部署前拉新依赖（本批 ploykit 已在 v0.29.0，无需拉新），goproxy.cn 对新 push 的 tag 有分钟级延迟，404 等 ~1min 重试（runbook）。
+10. **【2026-11-14 实战教训】中断的 scp 会留僵尸 sftp-server → ETXTBSY crash-loop**：跨境链路对大文件上传有定点 RST（两次都在 13,317,120 字节断）。第一次 scp 中断后，服务器侧 sftp-server 仍以**写模式**持着 `app.new` 的 inode；后续 `cp+mv` 把这个仍被写句柄占着的 inode 改名成 `app`，systemd 每次 exec 都报 `Text file busy`（203/EXEC）crash-loop，**生产全停**。修法：`sudo fuser -v /opt/stickerscene/bin/app` 找持有者 → `sudo fuser -k` → restart。预防：**大文件上传后（尤其经历过中断的），替换前必查 `fuser -v` 无写持有者**。
+11. **【2026-11-14 实战教训】跨境上传走 gzip+split 分片**：99MB 二进制直传必被 RST。`gzip -9`（97MB→54MB）→ `split -b 12M` → 逐片 scp（带重试循环，本例 5 片中 3 片首轮被断、重试全过）→ 服务器 `cat` 重组 → `md5sum` 双侧核对 → `gunzip -t` 完整性 → 再替换。
+12. **【2026-11-14 实战教训】GSC URL 检查框的键入必须"清空+一次"**：`page_type` 超时的调用**流已部分送达**——同一 URL 打了三遍，GSC 把三倍拼接串当受检 URL，Google 实抓拼接路径得 404，导致"Indexing request rejected"假阴性（站点本身 200）。判别方法：提交前 `evaluate_script` 读输入框 value 确认只有一份；服务器日志里 path 重复拼接即此病。重试后 "Indexing requested" 正常过。
 
 ---
 
