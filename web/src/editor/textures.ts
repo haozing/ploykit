@@ -25,6 +25,12 @@
  *    失败不致命：console.warn 留痕剔除该 id——消费方按 getTexture 未命中自动
  *    回落色块（2026-11-05 修复"色块房间"的教训保留：个别请求挂起绝不拖死
  *    其余 id）；
+ *  - 【2026-11-14 失败重试】失败"剔除"升级为"出表 + 指数退避自动重试"（2s/8s/
+ *    30s，第 4 次失败封顶停自动重试；手动强制走 forceSpriteRetry）——旧版失败
+ *    promise 永占去重表，同 id 永远复用失败结果，弱网整批并发必现"灰块"（用户
+ *    报告跨六套）。重试不计进度门计数（requested/settled 只记首次落定，方案 C
+ *    门不被重试拖死）；重试成功广播 window resize 补帧（渲染是事件驱动的——
+ *    renderer.ensureRoomShell 壳图就绪同款先例，不动 renderer.ts）；
  *  - trimSprite 裁边实测：透明留白裁到内容 bbox（用户反馈"图片边太大"），实测
  *    宽高比存 spriteAspectCache（billboard aspectPx 的真值来源——实测值永远比
  *    手填值可信）；
@@ -135,12 +141,38 @@ const yawPlanCache = new Map<string, YawPlan>();
 const spriteDefs = new Map<string, string>();
 
 /** 按需请求表：assetId → 落定 promise（永不 reject；initSprites 重入清空）。
- *  双职责：同 id 并发去重 + texturesReady/awaitSprites 的等待对象快照源。 */
+ *  双职责：同 id 并发去重 + texturesReady/awaitSprites 的等待对象快照源。
+ *  【2026-11-14 失败重试】语义收窄：**只有未落定/成功**的请求占表——落定失败
+ *  的 id 出表（此前失败 promise 永占表 → 同 id 永远复用失败结果，spriteCache
+ *  永无此 id → renderer 永画色块，弱网整批并发必现的"灰块"根因）。 */
 const spriteRequests = new Map<string, Promise<void>>();
 
 /** 单张加载超时（ms）：个别请求在弱网/后台页可能永久挂起——超时按失败剔除，
  *  绝不拖死整批 allSettled（2026-11-05 修复"色块房间"）。 */
 const SPRITE_LOAD_TIMEOUT_MS = 8000;
+
+/* ==================== 失败自动重试（2026-11-14 灰块修复） ====================
+ * 弱网/后台页整批 44 张并发时必有几张踩 8s 超时或网络错——失败 id 出去重表后
+ * 安排指数退避重试（2s/8s/30s，第 4 次失败封顶停自动重试）。防打爆理由：超时
+ * 多源于带宽拥塞，立即重发等于雪上加霜；指数间隔给网络恢复留窗口。封顶理由：
+ * 永久性失败（404/坏图）不该无限轮询；手动场景走 forceSpriteRetry（重新拖拽
+ * 该贴纸强制重试，重置计数）。重试成功广播 window resize（渲染是事件驱动的，
+ * renderer.ensureRoomShell 壳图就绪同款先例——不动 renderer.ts，新纹理下一帧
+ * 经 main.resize()→applyViewport()→renderFrame() 自然替换色块）。 */
+
+/** 指数退避间隔（ms）：第 2/3/4 次尝试前各等 2s/8s/30s。导出供测试断言。 */
+export const SPRITE_RETRY_BACKOFF_MS = [2000, 8000, 30000] as const;
+
+/** 单 id 最大尝试次数（首次 + 3 次自动重试；≥ 此数停止自动重试）。导出供测试断言。 */
+export const SPRITE_MAX_ATTEMPTS = 4;
+
+/** 每 id 重试状态：已失败次数（成功/世代切换即清）、在途退避 timer、末次失败
+ *  落定 promise（封顶后 ensureSprite 复用它，保持"永不 reject"的落定语义）。
+ *  世代号不单独存——timer 回调经 ensureSprite 的常规世代检查自会作废旧批结果。 */
+const spriteRetryState = new Map<
+  string,
+  { failures: number; timer: number; lastJob: Promise<void> }
+>();
 
 /** 单个 <img> 加载（resolve=成功；reject=网络/解码失败/超时）。src 由项目文档
  *  给出（assetsBase+id 派生或显式写明）——本模块不再假设任何路径前缀。
@@ -233,6 +265,7 @@ export function initSprites(assets: readonly SpriteDef[]): Promise<void> {
   clearThumbCaches();
   spriteRequests.clear();
   spriteDefs.clear();
+  clearSpriteRetryState(); // 【2026-11-14 失败重试】退避计数/在途 timer 随世代清零
   progressRequested = 0; // 进度计数随世代清零（方案 C 门）
   progressSettled = 0;
   ++bakeGeneration; // 在途 ensure 的旧世代结果作废（见 ensureSprite 的世代检查）
@@ -254,18 +287,41 @@ export function initSprites(assets: readonly SpriteDef[]): Promise<void> {
  *  - 落定 promise 永不 reject：失败（超时/网络/未注册）console.warn 留痕后
  *    按"落定"处理——消费方 getTexture/getSpriteAspect 未命中自然回落色块，
  *    texturesReady/awaitSprites 也不会被个别失败拖挂；
+ *  - 【2026-11-14 失败重试】落定失败的 id **出 spriteRequests 表**（不再永占
+ *    去重表——旧版同 id 永远复用失败 promise，spriteCache 永无此 id，renderer
+ *    永画色块：弱网整批并发必现的"灰块"根因），并安排指数退避自动重试
+ *    （2s/8s/30s，第 4 次失败封顶停自动重试；手动强制重试走 forceSpriteRetry）。
+ *    退避窗口/封顶期的 ensureSprite 复用末次失败落定 promise（防消费方反复
+ *    ensure 把退避打穿成加载风暴）；重试进度门计数（requested/settled）只记
+ *    首次请求，重试不加计数（门分母不变，进度条不因重试倒退/卡死）；重试成功
+ *    清空该 id 重试态并广播 resize 补帧（渲染事件驱动，见模块头失败重试段的
+ *    先例说明）；
  *  - 世代号不匹配（请求在途时项目热切换）：结果丢弃不入表、不留痕；
- *  - 未注册 id（清单未喂或不在清单）：与单张加载失败同语义（warn 剔除）。
+ *  - 未注册 id（清单未喂或不在清单）：与单张加载失败同语义（warn 剔除，重试
+ *    不适用——清单里没有的 id 不会变出来）。
  */
 export function ensureSprite(assetId: string): Promise<void> {
   const inflight = spriteRequests.get(assetId);
   if (inflight !== undefined) return inflight;
-  progressRequested++; // 新请求计数（去重后首调；方案 C 门/hairline 消费）
+  const retry = spriteRetryState.get(assetId);
+  if (retry !== undefined && (retry.timer !== 0 || retry.failures >= SPRITE_MAX_ATTEMPTS)) {
+    // 退避窗口内/已封顶：复用末次失败落定 promise——绝不立即重发（退避防打爆；
+    // 封顶后只有 forceSpriteRetry 能复活）
+    return retry.lastJob;
+  }
+  // retry 存在但 timer 已清零 = 自动重试回调发起的重新加载（isRetry）
+  return startSpriteAttempt(assetId, retry !== undefined);
+}
+
+/** 单次加载尝试（ensureSprite 与自动/手动重试的公共体）。isRetry=true 不动
+ *  进度门计数（requested/settled 只记首次），成功时广播 resize 补帧。 */
+function startSpriteAttempt(assetId: string, isRetry: boolean): Promise<void> {
+  if (!isRetry) progressRequested++; // 新请求计数（去重后首调；重试不加——门分母不变）
   const gen = bakeGeneration;
   const src = spriteDefs.get(assetId);
-  bumpSpriteDebug({ requested: true });
+  bumpSpriteDebug({ requested: !isRetry });
   const settleCount = () => {
-    if (gen === bakeGeneration) progressSettled++;
+    if (gen === bakeGeneration && !isRetry) progressSettled++; // settled 只记首次落定
   };
   const job = (src === undefined
     ? Promise.reject(new Error(`sprite 未注册（清单未喂或 id 不在清单）: ${assetId}`))
@@ -280,6 +336,13 @@ export function ensureSprite(assetId: string): Promise<void> {
           spriteAspectCache.set(id, trimmed.aspect);
           if (trimmed.plan) yawPlanCache.set(id, trimmed.plan);
         }
+        // 【2026-11-14 失败重试】重试成功广播 resize 补帧（渲染是事件驱动的，
+        // 壳层 main.resize()→applyViewport()→renderFrame() 把新纹理补画出来；
+        // 首次成功不广播——applyProject/addItemAt 的落定链各自安排了补帧）
+        if (isRetry) {
+          spriteRetryState.delete(id);
+          window.dispatchEvent(new Event('resize'));
+        }
         bumpSpriteDebug({ ok: true });
       })
   ).catch((err: unknown) => {
@@ -287,10 +350,57 @@ export function ensureSprite(assetId: string): Promise<void> {
     if (gen === bakeGeneration) {
       console.warn('[textures]', err instanceof Error ? err.message : String(err));
       bumpSpriteDebug({ ok: false });
+      // 【2026-11-14 失败重试】失败出去重表 + 安排指数退避自动重试（未注册 id
+      // 除外：清单里没有的 id 不会变出来，重试无意义）。封顶后停止自动重试，
+      // ensureSprite 复用末次失败 promise（手动场景 forceSpriteRetry 强制重走）。
+      if (src !== undefined) {
+        spriteRequests.delete(assetId);
+        scheduleSpriteRetry(assetId, job);
+      }
     }
   }).then(settleCount);
   spriteRequests.set(assetId, job);
   return job;
+}
+
+/** 安排单 id 的下一次指数退避自动重试；封顶（failures ≥ SPRITE_MAX_ATTEMPTS）
+ *  只记次数不再排 timer。timer 回调里再次 ensureSprite（世代检查自会作废旧批）。
+ *  【计数语义】failures 在安排时 +1（= 已消耗的尝试次数），封顶判定看它。 */
+function scheduleSpriteRetry(assetId: string, failedJob: Promise<void>): void {
+  const st = spriteRetryState.get(assetId) ?? { failures: 0, timer: 0, lastJob: failedJob };
+  st.failures += 1;
+  st.lastJob = failedJob;
+  if (st.failures >= SPRITE_MAX_ATTEMPTS) {
+    spriteRetryState.set(assetId, st);
+    return; // 第 4 次失败：封顶，停止自动重试
+  }
+  if (st.timer !== 0) window.clearTimeout(st.timer); // 理论不可达（串行失败），防御性清旧
+  const delay = SPRITE_RETRY_BACKOFF_MS[Math.min(st.failures - 1, SPRITE_RETRY_BACKOFF_MS.length - 1)]!;
+  st.timer = window.setTimeout(() => {
+    const cur = spriteRetryState.get(assetId);
+    if (cur !== undefined) cur.timer = 0;
+    void ensureSprite(assetId); // timer 清零后 ensure 走 isRetry 轨（重试不加门计数）
+  }, delay);
+  spriteRetryState.set(assetId, st);
+}
+
+/** 手动强制重试（重新拖拽该贴纸等显式用户动作）：清该 id 全部重试态（含封顶
+ *  计数与在途退避 timer）后重新走完整加载链。封顶 id 由此口子复活。手动重试
+ *  不计入门计数（isRetry 轨）——门分母只属于首屏批。 */
+export function forceSpriteRetry(assetId: string): Promise<void> {
+  const st = spriteRetryState.get(assetId);
+  if (st !== undefined && st.timer !== 0) window.clearTimeout(st.timer);
+  spriteRetryState.delete(assetId);
+  spriteRequests.delete(assetId);
+  return startSpriteAttempt(assetId, true);
+}
+
+/** 世代切换清重试态（initSprites 调用）：所有在途退避 timer 一并清掉。 */
+function clearSpriteRetryState(): void {
+  for (const st of spriteRetryState.values()) {
+    if (st.timer !== 0) window.clearTimeout(st.timer);
+  }
+  spriteRetryState.clear();
 }
 
 /** 同步查询真实 sprite（renderer.drawItem 每帧调用；未命中/未加载 → null） */

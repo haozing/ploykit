@@ -16,6 +16,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	// 【2026-11-14 奶油圈修复】S0 壳落库前去底（同框版）——管线域的去底
+	// 实现（flood-fill 奶油外底 → 四角 alpha=0），sticker 此前零调用。
+	"myproduct/internal/pipeline/detrim"
 )
 
 // S0 风格壳 / S2 风格样本（docs/10 v2 §3/§4/§7）。编排侧（execute）在引擎
@@ -177,13 +181,31 @@ func (d *Deps) ensureStyleShell(ctx context.Context, taskID string, c claim, tpl
 		return styleShell{}
 	}
 
+	// 【2026-11-14 奶油圈修复】落库前去底（docs/template-themes-art-prompt-2026-11-09.md
+	// §5.4 口径：去底产物 = 编辑器场景背景，四角 alpha=0）——t2i/i2i 原图四角不
+	// 透明奶油，S6 铺成编辑器背景后画布一圈奶油底。只取同框版（画布原尺寸，编辑
+	// 器背景是 crop-able 全景；紧裁切版是营销位产物，S0 不消费）。失败降级 = 存
+	// 原图 + warn（不阻断会话——历史任务本就带底跑通，去底是画质增强不是硬门槛）。
+	shellPNG := png
+	if same, _, _, derr := detrim.Detrim(png, 0); derr != nil {
+		d.log().Warn("sticker: style shell detrim failed, store original (backdrop may keep cream border)",
+			"task_id", taskID, "err", derr)
+	} else {
+		shellPNG = same
+	}
+	// 四角 alpha 软门禁（缩放采样四角；不 fail——兼容历史 task，新会话经 detrim
+	// 后应全 0，残留即留痕排查）。
+	if why := shellCornerAlphaWarning(shellPNG); why != "" {
+		d.log().Warn("sticker: style shell corner alpha check", "task_id", taskID, "why", why)
+	}
+
 	// 先图后事件：落 storagex 成功才发 style_shell_ready。预设卡写共享缓存
 	// （首生成写入，此后 S0 跳过）+ 背景复用缓存 URL；自定义写任务壳 key。
 	urlTarget := shellKey(taskID)
 	if isPreset {
 		urlTarget = styleShellCacheKey(tpl.ID, cardID)
 	}
-	if _, err := d.Store.Put(ctx, urlTarget, "image/png", bytes.NewReader(png)); err != nil {
+	if _, err := d.Store.Put(ctx, urlTarget, "image/png", bytes.NewReader(shellPNG)); err != nil {
 		d.log().Warn("sticker: put style shell failed, fallback to template shell",
 			"task_id", taskID, "key", urlTarget, "err", err)
 		d.fallbackShell(ctx, c.wsID, taskID, source, "store_failed")
@@ -192,7 +214,7 @@ func (d *Deps) ensureStyleShell(ctx context.Context, taskID string, c claim, tpl
 	if urlTarget != shellKey(taskID) {
 		// 预设卡同时落任务壳 key（S6/对账以任务为锚点；失败不影响任务——
 		// 背景 URL 已指向缓存）。
-		if _, err := d.Store.Put(ctx, shellKey(taskID), "image/png", bytes.NewReader(png)); err != nil {
+		if _, err := d.Store.Put(ctx, shellKey(taskID), "image/png", bytes.NewReader(shellPNG)); err != nil {
 			d.log().Warn("sticker: put task shell copy failed (background uses cache url)",
 				"task_id", taskID, "err", err)
 		}
@@ -201,7 +223,7 @@ func (d *Deps) ensureStyleShell(ctx context.Context, taskID string, c claim, tpl
 	d.recordEvent(ctx, c.wsID, taskID, EvStyleShellReady, map[string]any{
 		"source": source, "url": url, "cached": false,
 	})
-	return styleShell{styled: true, url: url, png: png, ref: dataURI(png)}
+	return styleShell{styled: true, url: url, png: shellPNG, ref: dataURI(shellPNG)}
 }
 
 // fallbackShell 记 S0 失败回退事件（回退态 = 模板原壳，无风格化产物）。
@@ -272,6 +294,35 @@ func looseShellAcceptance(png []byte) (bool, string) {
 		return false, fmt.Sprintf("too_small:%dx%d", cfg.Width, cfg.Height)
 	}
 	return true, ""
+}
+
+// shellCornerAlphaWarning 四角 alpha 软门禁（【2026-11-14 奶油圈修复】配套，非
+// looseShellAcceptance 的一部分——去底不合格**不 fail**：兼容历史 task；新会话
+// 经 detrim 后四角应全 0，残留只 warn 留痕）。缩放采样四角：整图解码后取四角
+// 2px 内缩点（与 detrim 参考色采样点一致）逐点验 alpha。返回 warn 文案（"" =
+// 通过）。全解码开销可接受：该检查只在 S0 生成路径每任务跑一次（1024×768 量级
+// 解码 ~10ms），不在请求热路径。
+func shellCornerAlphaWarning(png []byte) string {
+	img, _, err := image.Decode(bytes.NewReader(png))
+	if err != nil {
+		return fmt.Sprintf("corner_alpha:decode_failed:%v", err)
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w < 5 || h < 5 {
+		return fmt.Sprintf("corner_alpha:too_small:%dx%d", w, h)
+	}
+	corners := [4][2]int{{2, 2}, {w - 3, 2}, {2, h - 3}, {w - 3, h - 3}}
+	opaque := 0
+	for _, p := range corners {
+		if _, _, _, a := img.At(b.Min.X+p[0], b.Min.Y+p[1]).RGBA(); a > 0 {
+			opaque++
+		}
+	}
+	if opaque > 0 {
+		return fmt.Sprintf("corner_alpha:opaque:%d/4（四角应透明=编辑器场景背景口径 §5.4）", opaque)
+	}
+	return ""
 }
 
 // shellRefPath 解析 i2i 参考壳：模板白膜壳 shell_white.png 存在则用（I2 资产

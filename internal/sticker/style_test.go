@@ -1,12 +1,14 @@
 package sticker
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/haozing/ploykit/platform/storagex"
 
+	"myproduct/internal/pipeline/detrim"
 	"myproduct/internal/providers/llm"
 )
 
@@ -32,6 +35,8 @@ func testStyleCards() *StyleCardSet {
 
 // fakeStyleGen 是 StyleImageGen 的内存假件：记录每次调用（prompt/refs/aspect/
 // background/key），产出指定尺寸的占位 PNG；failFirst 控制前 N 次失败。
+// 【2026-11-14 去底测试】paint 非空时用自定义画图函数产出 PNG（模拟 t2i 的
+// "奶油外底+房间内容"双区图，走真实 detrim flood-fill）。
 type fakeStyleGen struct {
 	mu        sync.Mutex
 	calls     []styleCall
@@ -39,6 +44,7 @@ type fakeStyleGen struct {
 	height    int
 	failFirst int
 	dir       string
+	paint     func(path string, w, h int) error // nil → 默认 writeRectPNG
 }
 
 type styleCall struct {
@@ -63,7 +69,7 @@ func (f *fakeStyleGen) GenerateStyleImage(_ context.Context, prompt string, refs
 		aspect: aspect, background: background, key: key,
 	})
 	n := len(f.calls)
-	w, h, failFirst, dir := f.width, f.height, f.failFirst, f.dir
+	w, h, failFirst, dir, paint := f.width, f.height, f.failFirst, f.dir, f.paint
 	f.mu.Unlock()
 	if failFirst > 0 && n <= failFirst {
 		return "", fmt.Errorf("fake style gen failure #%d", n)
@@ -72,6 +78,12 @@ func (f *fakeStyleGen) GenerateStyleImage(_ context.Context, prompt string, refs
 		w, h = 1024, 768
 	}
 	path := filepath.Join(dir, fmt.Sprintf("style-%d.png", n))
+	if paint != nil {
+		if err := paint(path, w, h); err != nil {
+			return "", err
+		}
+		return path, nil
+	}
 	if err := writeRectPNG(path, w, h); err != nil {
 		return "", err
 	}
@@ -261,6 +273,126 @@ func TestLooseShellAcceptance(t *testing.T) {
 	assert.Contains(t, why, "too_small")
 	ok, _ = looseShellAcceptance([]byte("not a png"))
 	assert.False(t, ok, "不可解码应拒")
+}
+
+// ---- S0 去底（2026-11-14 奶油圈修复：docs/template-themes-art-prompt §5.4）----
+// 根因：ensureStyleShell 落存储前没接 detrim——t2i/i2i 原图四角不透明奶油，
+// S6 把它铺成编辑器背景后画布一圈奶油底。修后契约：生成壳 → detrim（flood-
+// fill 去底，取同框版）→ 落库产物四角 alpha=0；detrim 失败降级存原图（warn，
+// 不阻断会话）。
+
+// writeShellWithBorder 生成"内容 + 四周奶油外底"的 4:3 PNG（模拟 t2i 原图四角
+// 不透明）：w×h 全幅铺 border 色，中央 inset 矩形铺内容色。两色对比足够大，
+// detrim 的边界 flood-fill 应清掉整圈外底。
+func writeShellWithBorder(t *testing.T, path string, w, h, inset int, border, content color.NRGBA) {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for x := 0; x < w; x++ {
+		for y := 0; y < h; y++ {
+			inContent := x >= inset && x < w-inset && y >= inset && y < h-inset
+			if inContent {
+				img.SetNRGBA(x, y, content)
+			} else {
+				img.SetNRGBA(x, y, border)
+			}
+		}
+	}
+	f, err := os.Create(path)
+	require.NoError(t, err)
+	defer f.Close()
+	require.NoError(t, png.Encode(f, img))
+}
+
+// readCornerAlpha 解码 PNG 并采样四角（2,2 内缩与 detrim 参考色采样点一致）。
+func readCornerAlpha(t *testing.T, pngBytes []byte) [4]uint8 {
+	t.Helper()
+	img, err := png.Decode(bytes.NewReader(pngBytes))
+	require.NoError(t, err)
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	at := func(x, y int) uint8 {
+		_, _, _, a := img.At(b.Min.X+x, b.Min.Y+y).RGBA()
+		return uint8(a >> 8)
+	}
+	return [4]uint8{at(2, 2), at(w-3, 2), at(2, h-3), at(w-3, h-3)}
+}
+
+func TestEnsureStyleShellDetrimClearsCorners(t *testing.T) {
+	gen := newFakeStyleGen(t)
+	// fakeStyleGen 产满幅单色矩形（四角不透明）——用 paint 换成"奶油外底+房间
+	// 内容"双区图，走真实 detrim flood-fill。
+	gen.paint = func(path string, w, h int) error {
+		writeShellWithBorder(t, path, w, h, 40,
+			color.NRGBA{R: 254, G: 245, B: 226, A: 255}, // 奶油外底 ≈#fef5e2
+			color.NRGBA{R: 58, G: 42, B: 26, A: 255})    // 房间内容（深棕）
+		return nil
+	}
+	d, hub, store := shellDeps(t, gen, &fakeLLM{})
+	tpl, _ := testRegistry().Get("sheet_room")
+
+	shell := d.ensureStyleShell(context.Background(), "task-detrim", presetClaim("ws1", "ocean"), tpl)
+	require.True(t, shell.styled)
+
+	// 落库产物（任务壳 key）四角 alpha=0（去底后 = 编辑器场景背景口径）。
+	rc, _, err := store.Open(context.Background(), shellKey("task-detrim"))
+	require.NoError(t, err)
+	stored, err := io.ReadAll(rc)
+	require.NoError(t, err)
+	require.NoError(t, rc.Close()) // Windows：句柄不关会卡住 TempDir 清理
+	for i, a := range readCornerAlpha(t, stored) {
+		assert.Zero(t, a, "落库产物四角 #%d 应透明（去底），got alpha=%d", i, a)
+	}
+	// 内存里的 shell.png（S1 VLM 输入）与落库一致（去底版）。
+	assert.Equal(t, stored, shell.png)
+
+	// 内容仍在：中心点不透明（房间没被误清）。
+	img, err := png.Decode(bytes.NewReader(stored))
+	require.NoError(t, err)
+	b := img.Bounds()
+	_, _, _, a := img.At(b.Min.X+b.Dx()/2, b.Min.Y+b.Dy()/2).RGBA()
+	assert.NotZero(t, a, "中心内容应保留（flood-fill 不渗漏）")
+
+	_ = hubFrame(t, hub, EvStyleShellReady)
+}
+
+func TestEnsureStyleShellDetrimFailureStoresOriginal(t *testing.T) {
+	gen := newFakeStyleGen(t)
+	// 产出垃圾字节：宽松验收前 decode 失败？不行——宽松验收先拒。要触发
+	// detrim 失败需产出"可过宽松验收但 detrim 失败"的图：全图单色（detrim 会
+	// 把整图判为外底 → "全图皆为外底"错误）。writeRectPNG 的 200/210/220 满幅
+	// 单色恰好如此（边界参考色 = 该色，flood-fill 清光全图）。
+	d, _, store := shellDeps(t, gen, &fakeLLM{})
+	tpl, _ := testRegistry().Get("sheet_room")
+
+	shell := d.ensureStyleShell(context.Background(), "task-dt-fail", presetClaim("ws1", "ocean"), tpl)
+	require.True(t, shell.styled, "detrim 失败降级：会话不失败")
+
+	// 降级路径：原图（未去底）落库。
+	rc, _, err := store.Open(context.Background(), shellKey("task-dt-fail"))
+	require.NoError(t, err)
+	stored, err := io.ReadAll(rc)
+	require.NoError(t, err)
+	require.NoError(t, rc.Close())
+	assert.Equal(t, shell.png, stored, "detrim 失败 → 原图落库")
+	for i, a := range readCornerAlpha(t, stored) {
+		assert.Equal(t, uint8(255), a, "降级产物四角 #%d 保持原图不透明 alpha", i)
+	}
+}
+
+// 四角 alpha 软门禁单元测试：去底产物（四角透明）通过；原图（四角不透明）
+// warn；坏字节 warn（不 panic）。
+func TestShellCornerAlphaWarning(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shell.png")
+	writeShellWithBorder(t, path, 256, 192, 20,
+		color.NRGBA{R: 254, G: 245, B: 226, A: 255},
+		color.NRGBA{R: 58, G: 42, B: 26, A: 255})
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	same, _, _, err := detrim.Detrim(raw, 0)
+	require.NoError(t, err)
+	assert.Empty(t, shellCornerAlphaWarning(same), "去底产物四角全透明 → 无 warn")
+	assert.Contains(t, shellCornerAlphaWarning(raw), "corner_alpha:opaque", "原图四角不透明 → warn")
+	assert.Contains(t, shellCornerAlphaWarning([]byte("junk")), "corner_alpha:decode_failed", "坏字节 warn 不 panic")
 }
 
 // ---- S0 风格壳：预设缓存命中 / 回退 / 自定义落点 ----

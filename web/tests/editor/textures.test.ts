@@ -21,10 +21,13 @@ import {
   ensureAllSprites,
   ensureSprite,
   firstSpriteIds,
+  forceSpriteRetry,
   getSpriteAspect,
   getTexture,
   getThumbUrl,
   initSprites,
+  SPRITE_MAX_ATTEMPTS,
+  SPRITE_RETRY_BACKOFF_MS,
   spriteProgress,
   texturesReady,
   type SpriteDef,
@@ -161,6 +164,188 @@ describe('textures 按需加载契约', () => {
   });
 });
 
+
+/* ==================== 失败重试 + 指数退避（2026-11-14 灰块修复） ====================
+ * 根因：ensureSprite 的 catch 分支只 warn 剔除，但 spriteRequests 已存进落定
+ * promise——同 id 永远复用失败 promise，spriteCache 永无此 id → renderer 画
+ * 色块（弱网整批 44 张并发必有几张踩 8s 超时，用户报告"跨六套灰块"）。
+ * 修后契约：失败 id 从去重表移除，安排退避重试（指数间隔防打爆，≤4 次封顶）；
+ * 重试成功广播 resize（渲染事件驱动——renderer.ensureRoomShell 同款先例）把
+ * 新纹理补画出来。mock-dom 的 <img> 恒成功，失败用 Image 子类覆写 decode()
+ * 模拟（loadOneSprite 的 decode 优先轨）。退避等待全走 setTimeout（宏任务），
+ * 测试用 vi.useFakeTimers + runAllTimersAsync 推进。 */
+
+/** 安装计数版 Image：每次 new Image() 记入 imgLoads.n；src 在 failing 集合内
+ *  则 decode 拒绝（= loadOneSprite 按失败落定），否则成功。failing 集合是
+ *  **模块级 failingSrcs 的本批拷贝**——测试通过改 failingSrcs 切换后续加载
+ *  成败（已在途的加载不受影响；改前把本批集合换成 failingSrcs 引用即可
+ *  生效）。返回还原函数（finally 里调用）。 */
+function installCountingImage(
+  imgLoads: { n: number },
+  failing: Set<string>,
+): () => void {
+  failingSrcs = failing; // 本批集合 = 模块级引用：测试直接改 failingSrcs 即切轨
+  const g = globalThis as unknown as Record<string, unknown>;
+  const Orig = g.Image as new () => unknown;
+  g.Image = class extends (Orig as new () => object) {
+    constructor(...args: unknown[]) {
+      super(...(args as []));
+      imgLoads.n += 1;
+      const self = this as unknown as MockImageLike;
+      self.decode = (): Promise<void> =>
+        failingSrcs.has(self.src)
+          ? Promise.reject(new Error('mock load failure'))
+          : Promise.resolve();
+    }
+  };
+  return () => {
+    g.Image = Orig;
+  };
+}
+
+/** 让指定 src 的 <img> decode 拒绝（= loadOneSprite 按失败落定）；imgLoads
+ *  记数 new Image() 次数，供"重新发起加载"断言。返回还原函数。 */
+function failImagesFor(srcs: ReadonlySet<string>, imgLoads: { n: number }): () => void {
+  return installCountingImage(imgLoads, new Set(srcs));
+}
+
+/** 当前计数包装引用的可变失败集合（installCountingImage 赋值，测试中途改
+ *  集合即切换后续加载成败——重试链中途换轨的唯一合法手段）。 */
+let failingSrcs = new Set<string>();
+
+interface MockImageLike {
+  src: string;
+  decode(): Promise<void>;
+}
+
+describe('ensureSprite 失败重试（2026-11-14 灰块修复）', () => {
+  it('复现→修复：失败后自动重试重新发起加载，成功则入缓存可画（不再永卡灰块）', async () => {
+    vi.useFakeTimers();
+    const imgLoads = { n: 0 };
+    try {
+      await initSprites(DEFS);
+      // 第 1 次失败、第 2 次（自动重试）成功——failImagesFor 按计数切换成败
+      let loads = 0;
+      const g = globalThis as unknown as Record<string, unknown>;
+      const Orig = g.Image as new () => unknown;
+      g.Image = class extends (Orig as new () => object) {
+        constructor(...args: unknown[]) {
+          super(...(args as []));
+          loads += 1;
+          imgLoads.n = loads;
+          const self = this as unknown as MockImageLike;
+          self.decode = (): Promise<void> =>
+            loads === 1 ? Promise.reject(new Error('mock load failure')) : Promise.resolve();
+        }
+      };
+      void ensureSprite('a'); // 首次拉取（失败 → 自动安排退避重试）
+      await vi.runAllTimersAsync(); // 失败落定 + 退避到期 + 重试成功（链跑完）
+      expect(imgLoads.n).toBe(2); // 重试真实发起了第二次加载（修复前：恒复用失败 promise，n=1）
+      expect(getTexture('a')).not.toBeNull(); // 重试成功 → 缓存就位（灰块消失）
+      void ensureSprite('a'); // 成功后再 ensure：去重空转，不加加载
+      await vi.runAllTimersAsync();
+      expect(imgLoads.n).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('成功路径不受影响：inflight 去重仍生效（失败修复不回归旧契约）', async () => {
+    await initSprites(DEFS);
+    const imgLoads = { n: 0 };
+    const restore = failImagesFor(new Set(), imgLoads); // 全成功
+    try {
+      const p1 = ensureSprite('a');
+      const p2 = ensureSprite('a');
+      expect(p1).toBe(p2);
+      await Promise.all([p1, p2]);
+      await ensureSprite('a');
+      expect(imgLoads.n).toBe(1); // 去重：一次加载
+      expect(getTexture('a')).not.toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it('指数退避：失败后立即重 ensure 不重拉（复用失败落定），到期才由 timer 重发', async () => {
+    vi.useFakeTimers();
+    const imgLoads = { n: 0 };
+    const restore = installCountingImage(imgLoads, new Set(['/sprites/a.png']));
+    try {
+      await initSprites(DEFS);
+      void ensureSprite('a'); // 首次拉取（失败）
+      await vi.advanceTimersByTimeAsync(1); // 只推一拍：失败落定、退避 timer 挂起
+      expect(getTexture('a')).toBeNull();
+      expect(imgLoads.n).toBe(1);
+      void ensureSprite('a'); // 退避窗口内：复用末次失败 promise，不重拉
+      await vi.advanceTimersByTimeAsync(SPRITE_RETRY_BACKOFF_MS[0]! - 2);
+      expect(imgLoads.n).toBe(1); // 退避期内零新加载
+      failingSrcs.delete('/sprites/a.png'); // 退避到期后的重发会成功
+      await vi.advanceTimersByTimeAsync(2); // 到期 → 重发（成功）
+      await vi.runAllTimersAsync();
+      expect(imgLoads.n).toBe(2); // 退避到期 → 第二次加载真实发起
+      expect(getTexture('a')).not.toBeNull(); // 重发成功入缓存
+    } finally {
+      restore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('连续 4 次失败后停止自动重试：ensureSprite 复用终态 promise、零新 <img>；forceSpriteRetry 可强制重走', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const imgLoads = { n: 0 };
+    const restore = installCountingImage(imgLoads, new Set(['/sprites/a.png']));
+    try {
+      await initSprites(DEFS);
+      void ensureSprite('a'); // 首次拉取
+      await vi.runAllTimersAsync(); // 链跑完：首次 + 3 次自动重试 = 封顶
+      expect(imgLoads.n).toBe(SPRITE_MAX_ATTEMPTS);
+      void ensureSprite('a');
+      await vi.runAllTimersAsync();
+      expect(imgLoads.n).toBe(SPRITE_MAX_ATTEMPTS); // 封顶后 ensure 不再自动重拉
+      expect(getTexture('a')).toBeNull(); // 仍按失败语义回落色块
+      failingSrcs.delete('/sprites/a.png'); // 强制重试这次会成功
+      void forceSpriteRetry('a'); // 手动强制重试（重新拖拽该贴纸场景）
+      await vi.runAllTimersAsync();
+      expect(imgLoads.n).toBe(SPRITE_MAX_ATTEMPTS + 1);
+      expect(getTexture('a')).not.toBeNull(); // 强制重试走成功轨
+    } finally {
+      restore();
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('进度计数语义：重试不计入门分母（requested/settled 只记首次）', async () => {
+    vi.useFakeTimers();
+    try {
+      await initSprites(DEFS);
+      let loads = 0;
+      const g = globalThis as unknown as Record<string, unknown>;
+      const Orig = g.Image as new () => unknown;
+      g.Image = class extends (Orig as new () => object) {
+        constructor(...args: unknown[]) {
+          super(...(args as []));
+          loads += 1;
+          const self = this as unknown as MockImageLike;
+          self.decode = (): Promise<void> =>
+            loads === 1 ? Promise.reject(new Error('fail#1')) : Promise.resolve();
+        }
+      };
+      void ensureSprite('a'); // 首次拉取（失败 → 自动重试成功）
+      await vi.runAllTimersAsync();
+      expect(spriteProgress()).toEqual({
+        registered: 3,
+        requested: 1, // 重试不加 requested（门分母不变，进度条不倒退）
+        settled: 1, // 重试不加 settled（门只记首次落定）
+      });
+      expect(getTexture('a')).not.toBeNull(); // 但纹理照常入缓存
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 /* ==================== 方案 C 首屏门：进度计数契约（2026-11-12） ==================== */
 
