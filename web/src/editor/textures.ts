@@ -71,10 +71,14 @@ export interface SpriteDef {
  * 不进帧循环）；裁切加 2px 安全边（抗边缘 AA 半透明像素被剃掉）。
  * 无 alpha 或全透明图返回 null（调用方保留原图不裁）。
  */
+/** 内容判定阈值（trim 扫描与命中掩膜共用）：半透明 AA 像素也视为内容（<8 视为纯留白） */
+const ALPHA_EPS = 8;
+
 function trimSprite(img: HTMLImageElement): {
   canvas: HTMLCanvasElement;
   aspect: number;
   plan: YawPlan | null;
+  mask: SpriteHitMask;
 } | null {
   const w = img.naturalWidth;
   const h = img.naturalHeight;
@@ -91,7 +95,6 @@ function trimSprite(img: HTMLImageElement): {
   } catch {
     return null; // 跨域污染等异常：保留原图
   }
-  const ALPHA_EPS = 8; // 半透明 AA 像素也视为内容（<8 视为纯留白）
   let minX = w, minY = h, maxX = -1, maxY = -1;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -121,7 +124,71 @@ function trimSprite(img: HTMLImageElement): {
   const octx = out.getContext('2d');
   if (!octx) return null;
   octx.drawImage(probe, minX, minY, cw, chh, 0, 0, cw, chh);
-  return { canvas: out, aspect: cw / chh, plan };
+  /* 【2026-11-15 内容感知命中】掩膜顺带产出（像素已在手，零额外 getImageData）：
+   * bbox 内透明区（树冠 V 口/bbox 角/PAD 带也可有半透明）不再"可点中"，见
+   * hit-content.ts。降采样格 ALPHA_EPS 同 trim 扫描口径（AA 半透明算内容）。 */
+  const mask = buildHitMask(data, w, { x0: minX, y0: minY, x1: maxX, y1: maxY });
+  return { canvas: out, aspect: cw / chh, plan, mask };
+}
+
+/* ==================== 内容感知命中掩膜（2026-11-15） ====================
+ * 缺陷：命中判定打在显示矩形（=trim 后内容 bbox）上，bbox 内像素级透明区
+ * （树冠 V 口/bbox 角）也可点中——相邻物品时更近者的透明区"挡住"后放物品
+ * （用户报告①②）。修法：trimSprite 扫描像素时顺带产出 alpha 掩膜（降采样
+ * 布尔格），命中点采样拒收透明候选——消费方 hit-content.ts，渲染零消费
+ * （视觉零变化）。掩膜坐标 = 裁后内容 bbox 域（与显示矩形一一对应：显示
+ * [0,wPx]×[0,hPx] → 内容 [0,1]² → 掩膜格）。 */
+
+/** 掩膜降采样格边长（内容 px；格内任一像素 alpha>EPS 即记有内容——保守超集
+ *  防细分内容被下采样抹掉后漏选；错误方向是"多选"=与引擎矩形语义同向）。 */
+const HIT_MASK_CELL_PX = 16;
+
+/** sprite 命中掩膜：内容 bbox 的 alpha 占用降采样格（内容归一坐标 × 格数索引）。
+ *  纯数据可序列化（测试断言/调试用）；gw/gh ≥ 1 恒成立。 */
+export interface SpriteHitMask {
+  readonly gw: number;
+  readonly gh: number;
+  /** 行主序位格表（0=全透明格，>0=格内有 alpha>ALPHA_EPS 像素） */
+  readonly cells: Uint8Array;
+}
+
+/** 从整图像素数据构建 bbox 域掩膜（trimSprite 主扫描后顺带调用，零二次读像素） */
+function buildHitMask(
+  data: Uint8ClampedArray,
+  imgW: number,
+  bbox: { x0: number; y0: number; x1: number; y1: number },
+): SpriteHitMask {
+  const cw = bbox.x1 - bbox.x0 + 1;
+  const chh = bbox.y1 - bbox.y0 + 1;
+  const gw = Math.max(1, Math.ceil(cw / HIT_MASK_CELL_PX));
+  const gh = Math.max(1, Math.ceil(chh / HIT_MASK_CELL_PX));
+  const cells = new Uint8Array(gw * gh);
+  for (let y = bbox.y0; y <= bbox.y1; y++) {
+    const gy = Math.min(gh - 1, Math.floor((y - bbox.y0) / HIT_MASK_CELL_PX));
+    for (let x = bbox.x0; x <= bbox.x1; x++) {
+      if (data[(y * imgW + x) * 4 + 3]! <= ALPHA_EPS) continue;
+      const gx = Math.min(gw - 1, Math.floor((x - bbox.x0) / HIT_MASK_CELL_PX));
+      cells[gy * gw + gx] = 1;
+      // 行内右侧格若已标记可整格跳过——仍逐像素简单扫（加载期一次性，可读性优先）
+    }
+  }
+  return { gw, gh, cells };
+}
+
+/** sprite 命中掩膜缓存：与 spriteCache/spriteAspectCache 同生命周期
+ *  （initSprites 清空、trimSprite 顺带写入）。 */
+const spriteHitMaskCache = new Map<string, SpriteHitMask>();
+
+/** sprite 命中掩膜（hit-content.ts 每次命中候选消费；null=未加载/trim 失败/
+ *  全透明图——调用方按"矩形语义原样"处理）。 */
+export function getSpriteHitMask(assetId: string): SpriteHitMask | null {
+  return spriteHitMaskCache.get(assetId) ?? null;
+}
+
+/** 测试专用：清指定 id 的掩膜（视觉零变化自证用——掩膜不在/在渲染应逐字节一致）。
+ *  生产代码不得调用。 */
+export function __clearHitMaskForTests(assetId: string): void {
+  spriteHitMaskCache.delete(assetId);
 }
 
 /** sprite 位图缓存：assetId → 已加载位图（仅成功者入表；值多为 trimSprite 裁边
@@ -262,6 +329,7 @@ export function initSprites(assets: readonly SpriteDef[]): Promise<void> {
   spriteCache.clear();
   spriteAspectCache.clear();
   yawPlanCache.clear();
+  spriteHitMaskCache.clear(); // 内容感知命中掩膜随世代清零
   clearThumbCaches();
   spriteRequests.clear();
   spriteDefs.clear();
@@ -335,6 +403,7 @@ function startSpriteAttempt(assetId: string, isRetry: boolean): Promise<void> {
         if (trimmed) {
           spriteAspectCache.set(id, trimmed.aspect);
           if (trimmed.plan) yawPlanCache.set(id, trimmed.plan);
+          spriteHitMaskCache.set(id, trimmed.mask); // 内容感知命中（见掩膜段注释）
         }
         // 【2026-11-14 失败重试】重试成功广播 resize 补帧（渲染是事件驱动的，
         // 壳层 main.resize()→applyViewport()→renderFrame() 把新纹理补画出来；
@@ -426,13 +495,20 @@ export function __injectTextureForTests(assetId: string, tex: HTMLCanvasElement)
   try {
     const ctx = tex.getContext('2d', { willReadFrequently: true } as CanvasRenderingContext2DSettings);
     if (ctx) {
+      const img = ctx.getImageData(0, 0, tex.width, tex.height);
       const plan = analyzeYawPlan(
-        ctx.getImageData(0, 0, tex.width, tex.height),
+        img,
         { x0: 0, y0: 0, x1: tex.width - 1, y1: tex.height - 1 },
       );
       if (plan) yawPlanCache.set(assetId, plan);
+      /* 【2026-11-15 内容感知命中】注入纹理同产掩膜（bbox=全图）——命中测试
+       * 走同一缓存链；getImageData 不可用时无掩膜 → 命中回落矩形语义。 */
+      spriteHitMaskCache.set(
+        assetId,
+        buildHitMask(img.data, tex.width, { x0: 0, y0: 0, x1: tex.width - 1, y1: tex.height - 1 }),
+      );
     }
-  } catch { /* 测试环境无像素读取能力：无 plan，yaw 无视觉效果 */ }
+  } catch { /* 测试环境无像素读取能力：无 plan/掩膜，yaw/命中回落矩形语义 */ }
   if (!spriteRequests.has(assetId)) {
     spriteRequests.set(assetId, Promise.resolve());
   }

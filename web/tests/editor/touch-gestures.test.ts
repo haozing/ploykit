@@ -101,7 +101,8 @@ describe('armPinchBaseline / pinchViewportAt（距离比→视口数学）', () 
   });
 
   it('letterbox 基底（scale≠1、offset≠0）下锚定性质仍成立', () => {
-    // 容器 1600×1000：scale=1.25、offsetX=(1600−1280×1.25)/2=0、offsetY=(1000−900)/2=50
+    // 容器 1600×1000：【2026-11-15 fit 钳制 ≤1】scale=min(1,1.25,1.39)=1、
+    // offsetX=(1600−1280)/2=160、offsetY=(1000−720)/2=140（钳制前 scale=1.25/offsetY=50）
     const fitLb = computeView(1600, 1000);
     const zoomStart = 1.5;
     const panStart = { panX: 120, panY: -80 };

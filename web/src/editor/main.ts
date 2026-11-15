@@ -80,7 +80,6 @@ import {
   designCanvas,
   deriveFaces,
   hitTestFace,
-  hitTestItem,
   isMountAllowed,
   loadScene,
   rebindFace,
@@ -154,6 +153,7 @@ import {
   initSprites,
   spriteProgress,
 } from './textures';
+import { hitTestItemContentAware } from './hit-content';
 import {
   loadProjectDoc,
   normalizeProject,
@@ -1752,7 +1752,7 @@ export function createEditor(
     if (store.state !== 'Idle') return;
 
     const drawOrder = computeDrawOrder(store.scene, store.faces);
-    const hitId = hitTestItem(p, store.scene, drawOrder, store.faces);
+    const hitId = hitTestItemContentAware(p, store.scene, drawOrder, store.faces);
     if (hitId === null) {
       if (!m.shift) store.selectedIds = new Set<string>(); // 点空白清选（Shift 保选）
       renderFrame();
@@ -2807,7 +2807,7 @@ export function createEditor(
    *  用户裁决"只保留拖一个放一个"）；双击物品：角度归零（拒绝式，任务书 A）。 */
   function onDoubleClick(p: Vec2, fromTouch = false): void {
     const drawOrder = computeDrawOrder(store.scene, store.faces);
-    const hitId = hitTestItem(p, store.scene, drawOrder, store.faces);
+    const hitId = hitTestItemContentAware(p, store.scene, drawOrder, store.faces);
     if (hitId !== null) {
       // 双击物品（§5.6 拒绝式）：0° 归零也要过引擎裁决——旋转 0° 后 footprint
       // 需能放进面（通常恒成立，但超大物品旋转域外接矩形可能越界）；null 保持原角度。
@@ -3364,7 +3364,7 @@ export function createEditor(
      * 触屏不走这里（走 armBlankTouch 的三态仲裁：短拖 pan / 长按移背景）。 */
     if (e.pointerType === 'mouse' && e.button === 0 && !spaceDown) {
       const p = toDesign(e);
-      const hitId = hitTestItem(p, store.scene, computeDrawOrder(store.scene, store.faces), store.faces);
+      const hitId = hitTestItemContentAware(p, store.scene, computeDrawOrder(store.scene, store.faces), store.faces);
       if (hitId === null) {
         e.preventDefault();
         // 空白点击的既有语义（清选）必须保留：先走一次 onPointerDown（内部
@@ -3384,7 +3384,7 @@ export function createEditor(
      * 截流，不喂引擎管线（Idle 本也 no-op，但避免污染 pendingMove）。 */
     if (e.pointerType === 'touch' && e.button === 0) {
       const p = toDesign(e);
-      const hitId = hitTestItem(p, store.scene, computeDrawOrder(store.scene, store.faces), store.faces);
+      const hitId = hitTestItemContentAware(p, store.scene, computeDrawOrder(store.scene, store.faces), store.faces);
       if (hitId === null) {
         onPointerDown(p, readModifiers(e));
         armBlankTouch(e);

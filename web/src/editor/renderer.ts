@@ -72,10 +72,14 @@ export interface ViewTransform {
 }
 
 /** 由画布元素实际 CSS 尺寸计算 letterbox 视图变换（【2026-11-10 画布参数化】
- *  设计画布 = 当前文档画布 designCanvas()，normalizeProject 注入随文档切换） */
+ *  设计画布 = 当前文档画布 designCanvas()，normalizeProject 注入随文档切换）。
+ *  【2026-11-15 fit 钳制 ≤1（壳图清晰度升级批）】fit 基底 scale 钳 ≤1：大屏
+ *  （4K 等）不再把 1152 源的壳图上采样拉伸（1.8× 上采样 = 糊），改为居中留白
+ *  （画布外是页面底色，预期行为）。只钳 fit 基底——用户手动 zoom>1 的放大看
+ *  细节路径（composeZoomView 基底×zoom）不受影响。 */
 export function computeView(cw: number, ch: number): ViewTransform {
   const cv = designCanvas();
-  const scale = Math.min(cw / cv.width, ch / cv.height);
+  const scale = Math.min(1, cw / cv.width, ch / cv.height);
   return { scale, offsetX: (cw - cv.width * scale) / 2, offsetY: (ch - cv.height * scale) / 2 };
 }
 
@@ -361,13 +365,62 @@ let roomShellLoaded = false;
 let roomShellFailed = false;
 /** 运行时壳配置（【2026-11-06 波次2】初始 null——preset.ROOM_SHELL 缺省已随
  *  数据搬家删除，背景完全来自项目文档；applyProject 必在首帧前 setRoomShell
- *  注入。null 期间 drawShell 空守卫不画壳（透明底），绝不回落写死背景）。 */
+ *  注入。null 期间 drawShell 空守卫不画壳（透明底），绝不回落写死背景）。
+ *  crop 恒为 **1152 源像素空间**量测（project.template.json 原样）——1448 高清档
+ *  的源区换算在 drawShellImage 绘制时按档位完成，cfg 本体不变形（文档态纯净）。 */
 let roomShellCfg: Readonly<{ src: string; x: number; y: number; w: number; h: number; crop?: readonly [number, number, number, number] }> | null = null;
-export function ensureRoomShell(): void {
-  if (roomShellCfg === null || roomShellLoaded || roomShellFailed) return;
+
+/* ---------------- 高清壳动态选图（2026-11-15 壳图清晰度升级批） ----------------
+ * 现役六套 shell.webp 全是 1152×864 源；大屏（4K/视网膜）fit 渲染要 1.8× 上
+ * 采样 → 糊。壳域新增同目录 shell-1448.webp（1448×1086，四角透明）；加载按
+ * 需求动态选档：
+ *  - 屏幕档：画布可用宽 × devicePixelRatio > SHELL_HIRES_THRESHOLD（=1152×1.2，
+ *    渲染需求超过 1152 源才算高清屏——普通笔记本 dpr=1 宽<1382 不拉，手机不受
+ *    影响）→ 拉 shell-1448.webp；404 静默回落 1152 原档（老缓存/未同步模板零硬
+ *    依赖）。首载定档，跨屏拖动不翻转（最小实现；导出恒用大图兜底画质）。
+ *  - 导出档：export 两处出口先 ensureHiresShellReady() 恒升级 1448（缺失则保持
+ *    现档照常导出）——full/background 与屏幕同一 roomShellImg，升级即全链受益。
+ *  - crop 换算：roomShellHiRes 时 drawShellImage 把 1152 空间 crop ×1448/1152
+ *    后再用（源区随图走，绘制矩形/几何零变化）。 */
+
+/** 高清档判定阈值：渲染需求（设备像素宽）超过它才拉 1448 源。 */
+const SHELL_HIRES_THRESHOLD = 1152 * 1.2;
+/** 1448 源 / 1152 源的尺寸比（drawShellImage 源区换算系数）。 */
+const SHELL_HIRES_SCALE = 1448 / 1152;
+/** 当前 roomShellImg 是否 1448 高清档（false = 1152 原档/回落档）。 */
+let roomShellHiRes = false;
+/** 壳图加载代数（竞态守卫）：导出升级（ensureHiresShellReady）可能在 1152 首载
+ *  在途时并发拉 1448——晚到的旧代 onload 不得覆盖已就位的新代位图。 */
+let shellLoadGen = 0;
+
+/** 项目文档壳 src（…/shell.webp）→ 同目录高清档（…/shell-1448.webp）；
+ *  非 shell.webp 形态（用户自定义背景）返回 null——高清档只对模板壳存在。 */
+function hiresSrcOf(src: string): string | null {
+  if (!src.endsWith('/shell.webp')) return null;
+  return src.slice(0, -'shell.webp'.length) + 'shell-1448.webp';
+}
+
+/** 屏幕高清档需求判定：画布可用宽（#stage 内容盒，同 resize() 口径）× dpr
+ *  是否超过 1152 源的 1.2 倍冗余线。 */
+function shellWantsHiRes(): boolean {
+  const stageEl = document.getElementById('stage');
+  if (stageEl === null) return false;
+  const cs = getComputedStyle(stageEl);
+  const availW = Math.max(0, stageEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+  const dpr = window.devicePixelRatio || 1;
+  return availW * dpr > SHELL_HIRES_THRESHOLD;
+}
+
+/** 单次壳图加载（src + 可选回落档）：高清 404 时静默换回落 src 再试一次；
+ *  两级都失败才置 roomShellFailed（透明底降级，与既有语义一致）。
+ *  代数守卫：onload 只在仍是当前代（未被 setRoomShell/导出升级取代）时落位。 */
+function loadShellImg(src: string, fallbackSrc: string | null): void {
+  const gen = ++shellLoadGen;
   const img = new Image();
   img.onload = () => {
+    if (gen !== shellLoadGen) return; // 旧代晚到：新代位图已接管，丢弃
     roomShellImg = img;
+    roomShellHiRes = fallbackSrc !== null; // 走了高清档（fallback 在手 = src 是 1448）
     roomShellLoaded = true;
     /* 【2026-11-06 视觉走查 WARN 修复】渲染是事件驱动的：壳图晚于首帧就绪时，
      * 若此后无任何输入事件，画布停在"家具悬空在空白底"——广播一次 resize 让
@@ -375,10 +428,58 @@ export function ensureRoomShell(): void {
     window.dispatchEvent(new Event('resize'));
   };
   img.onerror = () => {
+    if (gen !== shellLoadGen) return; // 旧代晚到：失败也作废
+    if (fallbackSrc !== null) {
+      console.warn(`[editor] 高清壳缺失，回落 1152 版: ${src}`);
+      loadShellImg(fallbackSrc, null);
+      return;
+    }
     roomShellFailed = true;
     console.warn(`[editor] 背景壳图加载失败（透明底渲染/导出背景为空）: ${roomShellCfg?.src ?? '(无配置)'}`);
   };
-  img.src = roomShellCfg.src;
+  img.src = src;
+}
+
+export function ensureRoomShell(): void {
+  if (roomShellCfg === null || roomShellLoaded || roomShellFailed) return;
+  const hi = hiresSrcOf(roomShellCfg.src);
+  if (hi !== null && shellWantsHiRes()) {
+    loadShellImg(hi, roomShellCfg.src); // 高清屏：1448 优先，404 回落 1152
+  } else {
+    loadShellImg(roomShellCfg.src, null);
+  }
+}
+
+/**
+ * 导出恒用大图（【2026-11-15 壳图清晰度升级批】export 两处出口调用）：
+ * 当前壳已是 1448 档（或项目背景非模板壳/1448 缺失）立即落定；否则拉 1448 并
+ * **热替换** roomShellImg（drawShellImage 按档位换算 crop，绘制几何零变化；
+ * shellBlitCache 按 img 引用失效自动重烘）。1448 加载失败 resolve(false)——
+ * 导出照常走当前档，不阻塞（与 roomShellReady 超时放行同一降级哲学）。
+ */
+export async function ensureHiresShellReady(): Promise<boolean> {
+  if (roomShellCfg === null) return false;
+  const hi = hiresSrcOf(roomShellCfg.src);
+  if (hi === null) return false; // 非模板壳：无高清档概念
+  if (roomShellHiRes) return true;
+  const gen = ++shellLoadGen; // 升级即换代：在途 1152 首载落位时被代数守卫丢弃
+  roomShellLoaded = false;
+  roomShellFailed = false;
+  return await new Promise<boolean>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      roomShellImg = img;
+      roomShellHiRes = true;
+      roomShellLoaded = true;
+      window.dispatchEvent(new Event('resize')); // 屏幕帧同步吃高清（blit 缓存按 img 引用失效）
+      resolve(true);
+    };
+    img.onerror = () => {
+      if (gen === shellLoadGen) roomShellFailed = true; // 无回落档可回：按失败落定（导出照常透明底哲学）
+      resolve(false);
+    };
+    img.src = hi;
+  });
 }
 
 /** 替换背景壳（src/绘制矩形）并触发重载；调用方须保证新几何（七点）与图对齐。
@@ -393,6 +494,8 @@ export function setRoomShell(cfg: { src: string; x: number; y: number; w: number
   roomShellLoaded = false;
   roomShellFailed = false;
   roomShellImg = null;
+  roomShellHiRes = false;
+  shellLoadGen++; // 作废在途旧代加载（换壳语义）
   ensureRoomShell();
 }
 
@@ -432,15 +535,22 @@ export function drawShellBackground(ctx: CanvasRenderingContext2D): void {
  *  - 超时（ROOM_SHELL_READY_TIMEOUT_MS）也 resolve（不 reject）——导出继续，
  *    与"单张素材失败不阻塞整批"的降级哲学一致。
  * 注意：不缓存 promise——setRoomShell 换壳后再次调用会重新等待新图就位。
+ * 【2026-11-15 导出恒用大图】等待前先 ensureHiresShellReady()：屏幕档是 1152
+ * （普通笔记本）时导出升级拉 1448 并热替换 roomShellImg；1448 缺失/失败落定
+ * false，照常走当前档导出（不阻塞）。已加载成功路径同样先升级——导出坞展开
+ * 时即换（早于任何绘制消费），full/background 与屏幕全链受益。
  */
 export function roomShellReady(): Promise<void> {
-  if (roomShellImg !== null || roomShellFailed) return Promise.resolve();
+  const upgrade = ensureHiresShellReady(); // fire-first-then-wait：升级先行，不等它拦路
+  if (roomShellImg !== null || roomShellFailed) {
+    return Promise.resolve(upgrade.then(() => undefined));
+  }
   ensureRoomShell(); // 幂等：未启动则启动加载
   return new Promise<void>((resolve) => {
     const t0 = Date.now();
     const tick = (): void => {
       if (roomShellImg !== null || roomShellFailed || Date.now() - t0 >= ROOM_SHELL_READY_TIMEOUT_MS) {
-        resolve();
+        void upgrade.then(() => resolve());
         return;
       }
       window.setTimeout(tick, 50);
@@ -463,11 +573,15 @@ function drawShellImage(ctx: CanvasRenderingContext2D): void {
   if (cfg.crop) {
     // 【2026-11-05 等比缩放版】源区 = 房间内容区；等比缩放使**高度**对齐画布
     // 上下边（不变形），水平方向居中、两侧留纸色空白（用户裁决：别变形、左右留白）
-    const [sx, sy, sw, sh] = cfg.crop;
+    // 【2026-11-15 高清壳】crop 恒为 1152 空间量测；1448 高清档按 1448/1152
+    // 等比放大源区（绘制矩形 dx/dy/dw/dh 公式不动，几何零变化）。
+    const [sx0, sy0, sw0, sh0] = cfg.crop;
+    const k = roomShellHiRes ? SHELL_HIRES_SCALE : 1;
+    const [sx, sy, sw, sh] = [sx0 * k, sy0 * k, sw0 * k, sh0 * k];
     // 【2026-11-05 用户定稿】高度贴合：等比缩放使房间内容**上下边贴满画布**
     // （全屋完整可见），水平居中、两侧留纸色空白；等比、不变形。
-    const k = cfg.h / sh;
-    const dw = sw * k, dh = sh * k;
+    const s = cfg.h / sh;
+    const dw = sw * s, dh = sh * s;
     const dx = cfg.x + (cfg.w - dw) / 2;
     const dy = cfg.y;
     ctx.drawImage(roomShellImg, sx, sy, sw, sh, dx, dy, dw, dh);

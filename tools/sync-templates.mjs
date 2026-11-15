@@ -51,6 +51,9 @@ const DST_ROOT = join(repoRoot, 'web', 'public', 'templates')
 // 不删多余文件"语义，存量由本批手动删除，出列防回流）。
 const SERVE_FILES = [
   'shell.webp',
+  // 【2026-11-15 壳图清晰度升级批】1448×1086 高清档（编辑器大屏动态选图 +
+  // 导出恒用大图；1152 shell.webp 仍为缺省档，老缓存零硬依赖——404 自动回落）
+  'shell-1448.webp',
   'og.jpg',
   // 2026-11-13 展示批：完整造景（scene）/ AI 平铺纸样（showcase）/
   // 编辑器导出坞真实预览（export-preview）/ 程序化纸样（print-sheet）

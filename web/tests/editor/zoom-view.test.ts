@@ -42,7 +42,7 @@ describe('clampZoom', () => {
 });
 
 describe('composeZoomView', () => {
-  const base = computeView(1600, 900); // 16:9 容器：scale=1.25、offset=0
+  const base = computeView(1600, 900); // 【2026-11-15 fit 钳制 ≤1】容器 1600×900 > 画布 1280×720：scale=1（不再 1.25 上采样）、offset=(160,90)
   it('zoom=1 pan=0 时等于基底', () => {
     expect(composeZoomView(base, 1, 0, 0)).toEqual(base);
   });
@@ -51,6 +51,38 @@ describe('composeZoomView', () => {
     expect(v.scale).toBeCloseTo(base.scale * 2);
     expect(v.offsetX).toBe(base.offsetX + 30);
     expect(v.offsetY).toBe(base.offsetY - 50);
+  });
+});
+
+describe('computeView fit 钳制 ≤1（2026-11-15 壳图清晰度升级批）', () => {
+  it('大屏容器不放大：4K 宽度 scale 钳 1、画布居中四周留白（壳图源 1152 不上采样）', () => {
+    const v = computeView(2560, 1440); // 4K 一半：2560/1280=2、1440/720=2 → 钳 1
+    expect(v.scale).toBe(1);
+    expect(v.offsetX).toBe((2560 - 1280) / 2);
+    expect(v.offsetY).toBe((1440 - 720) / 2);
+  });
+  it('4K 整屏（3840×2160）同样钳 1', () => {
+    const v = computeView(3840, 2160);
+    expect(v.scale).toBe(1);
+    expect(v.offsetX).toBe((3840 - 1280) / 2);
+    expect(v.offsetY).toBe((2160 - 720) / 2);
+  });
+  it('小于画布的容器：contain 缩放原语义不变（钳制只作用于 >1 段）', () => {
+    const v = computeView(640, 480); // min(0.5, 2/3) = 0.5
+    expect(v.scale).toBe(0.5);
+    expect(v.offsetX).toBe(0);
+    expect(v.offsetY).toBe((480 - 720 * 0.5) / 2);
+  });
+  it('非正比大容器：钳 1 后仍居中（短边贴满、长边留白）', () => {
+    const v = computeView(1920, 800); // 1920/1280=1.5、800/720≈1.111 → 钳 1
+    expect(v.scale).toBe(1);
+    expect(v.offsetX).toBe((1920 - 1280) / 2);
+    expect(v.offsetY).toBe((800 - 720) / 2);
+  });
+  it('用户手动 zoom>1 放大看细节不受钳制影响（composeZoomView 基底×zoom）', () => {
+    const base = computeView(2560, 1440); // fit 基底 scale=1
+    const v = composeZoomView(base, 2, 0, 0); // 手动 200%
+    expect(v.scale).toBe(2);
   });
 });
 
