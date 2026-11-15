@@ -49,6 +49,12 @@ import { useEffect, useState } from 'react';
  *   条；导出需免费账号——与 FAQ/CTA 注脚同口径）；内链 /editor?template=
  *   （主 CTA 同款深链）+ /templates + /online。**不链**教程页 slug
  *   /blog/how-to-make-your-own-stickers（并行工单在建，避免竞态断链）。
+ *
+ * 2026-11-15 CTA 上提（用户反馈：主行动按钮埋在 1 H2 + 4 段正文之后）：
+ * 主 CTA（Open in the editor — Free，/editor?template=<id>）复制到 lede
+ * 之后、hero 图之前——首屏即见行动点，移动端不被 hero 大图挤掉；原位置
+ * （What's inside 网格之后）按钮保留，长文首屏+文末双 CTA。useSEO/
+ * JSON-LD/双轨词面不动。
  */
 
 /**
@@ -268,6 +274,25 @@ export function TemplateLandingPage({
       <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">{t.name}</h1>
       <p className="mt-4 text-lg leading-7 text-muted-foreground">{description}</p>
 
+      {/* ---- 2026-11-15 CTA 上提（用户反馈：主行动按钮原先埋在 1 个 H2 +
+          4 段正文之后，要滚过全部介绍才见主 CTA）——首屏即见行动点：位置 =
+          lede（导语）之后、hero 图之前。与文末主 CTA 同款标记（同一
+          editorUrl、同一 class 契约），双 CTA 符合长文惯例（首屏 + 文末
+          收口）。移动端：CTA 在 eyebrow→H1→lede 之后即渲染，先于 hero 图
+          （1280×960 大图）——首屏不被 hero 挤掉。 ---- */}
+      <div className="mt-6">
+        <a
+          href={editorUrl}
+          className="inline-flex items-center rounded-xl bg-primary px-8 py-3 text-base font-semibold text-primary-foreground shadow transition hover:opacity-90"
+        >
+          Open in the editor — Free
+        </a>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Instant, no sign-up to play, no waiting — the template loads as-is.
+          Exporting your sticker pack takes a free account.
+        </p>
+      </div>
+
       {/* ---- 2026-11-13 v2 用户裁决：hero 要「完整造景」，不是平铺纸样 ----
           showcase = 房间装满家具的成品造景（人物/家具齐全，一眼看懂成品长什么样）；
           sheet 平铺纸样下移到 What you print（「造景 → 打印成纸」的因果叙事）。
@@ -336,7 +361,9 @@ export function TemplateLandingPage({
         </section>
       )}
 
-      {/* 主 CTA（真链接）：预生成模板直开编辑器——零等待、零登录。 */}
+      {/* 文末主 CTA（2026-11-15 上提批保留：首屏已有同款入口，此处按长文
+          惯例在正文收口处再给一次行动点）——真链接：预生成模板直开编辑器，
+          零等待、零登录。标记与首屏 CTA 同款（editorUrl 同一深链）。 */}
       <div className="mt-8">
         <a
           href={editorUrl}
