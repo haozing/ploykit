@@ -122,6 +122,14 @@ export const TEMPLATE_TAGS: Record<string, string[]> = {
   room_shell_gingerbread: ['Christmas', 'Food'],
   room_shell_dino: ['Kids', 'Animals'],
   room_shell_christmas: ['Christmas', 'Cozy'],
+  // 2026-11-17 七套新主题（docs/research-new-themes-batch-2026-11-16.md）
+  room_shell_space: ['Kids', 'Space'],
+  room_shell_construction: ['Kids', 'Construction'],
+  room_shell_ocean: ['Kids', 'Animals', 'Ocean'],
+  room_shell_expedition: ['Kids', 'Animals', 'Dinosaurs'],
+  room_shell_farm: ['Kids', 'Animals', 'Farm'],
+  room_shell_woodland: ['Animals', 'Forest', 'Cozy'],
+  room_shell_easter: ['Seasonal', 'Animals', 'Easter'],
 };
 
 /** 取模板标签（未入表 → 空数组）。 */
@@ -162,6 +170,21 @@ export const TEMPLATE_DESCRIPTIONS: Record<string, string> = {
     'A friendly dinosaur kids room in soft sage green — a two-wall, one-floor isometric room with a painted dino mural over the corner. Drag the 30 included stickers into place: a plush brontosaurus, a hatching egg lamp, a volcano night light, footprint rugs and wooden dino toys. Print the finished scene at home or share it as an image.',
   room_shell_christmas:
     'A cozy Christmas living room in deep pine green and warm honey wood — a two-wall, one-floor isometric room ready for the night before Christmas. Drag the 30 included stickers into place: a lit tree with a golden star, a brick fireplace with hung stockings, an advent calendar and a snowy window, wrapped gifts, a sleeping corgi and a toy train. Print the finished scene at home or share it as an image.',
+  // 2026-11-17 七套新主题（词面照 research-new-themes-batch §3；三段式与既有条目同构）
+  room_shell_space:
+    'A metallic space cabin in deep navy and silver grey — a two-wall, one-floor isometric room with a nebula window and amber console lights along the floor seams. Drag the 30 included stickers into place: control consoles and a starmap rug, a rocket model and astronaut helmet, star charts and supply crates, and a moon-rock specimen shelf. Print the finished scene at home or share it as an image.',
+  room_shell_construction:
+    'A toy construction depot in safety yellow and concrete grey — a two-wall, one-floor isometric room with corrugated panels and striped beams. Drag the 30 included stickers into place: toy excavators, bulldozers and cement trucks, traffic cones and brick stacks, safety helmets and a blueprint board, plus tire stacks and a blueprint mat. Print the finished scene at home or share it as an image.',
+  room_shell_ocean:
+    'An underwater coral room in sea-teal and coral pink — a two-wall, one-floor isometric scene with reef walls and a sandy seabed. Drag the 30 included stickers into place: a curious octopus and a sea turtle, coral clusters and kelp fronds, shells, starfish and a coral-pattern rug. Print the finished scene at home or share it as an image.',
+  room_shell_expedition:
+    'A jungle expedition camp in deep fern green and earth brown — a two-wall, one-floor isometric room with a volcano skyline above the canopy. Drag the 30 included stickers into place: a safari tent and equipment racks, rope and compass boards, fossil dig trays and trail gear, and friendly dinosaur figures. Print the finished scene at home or share it as an image.',
+  room_shell_farm:
+    'A red barn interior in hay gold and barn red — a two-wall, one-floor isometric room with wood plank walls and a gingham trim band. Drag the 30 included stickers into place: dairy cows and sheep, a toy tractor and milk churns, hay bales and feeding troughs, and a gingham picnic rug. Print the finished scene at home or share it as an image.',
+  room_shell_woodland:
+    'A cozy tree-hollow in bark brown and moss green — a two-wall, one-floor isometric room with autumn leaves along the top beams. Drag the 30 included stickers into place: a fox, squirrels and an owl, red-capped mushrooms and acorn baskets, a tree-hollow bookshelf and a mossy floor mat. Print the finished scene at home or share it as an image.',
+  room_shell_easter:
+    'A spring farmhouse in soft cream and meadow green — a two-wall, one-floor isometric room with ivy along the top rails and a wildflower lawn. Drag the 30 included stickers into place: white and brown bunnies, a chick and a basket of painted eggs, carrot stands and a gingham picnic mat. Print the finished scene at home or share it as an image.',
 };
 
 /** 取模板正文文案：命中文案表用长文，否则给通用兜底（含模板名）。 */

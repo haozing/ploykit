@@ -1,0 +1,115 @@
+{
+  "id": "room_shell_woodland",
+  "name": "Woodland Friends Sticker Scene",
+  "status": "published",
+  "previewUrl": "/templates/room_shell_woodland/shell.webp",
+  "projectDocBase": "/templates/room_shell_woodland/project.template.json",
+  "faces": {
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    },
+    "floor": {
+      "slots": 18
+    }
+  },
+  "sheets": [
+    {
+      "id": "wall_left_furniture",
+      "label": "A面树屋家具与储物",
+      "class": "billboard",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/cabinet_wall_left.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a round tree stump stool with visible growth rings and a mossy top",
+        "a woven acorn basket filled with acorns and hazelnuts",
+        "a tree hollow bookshelf built into a trunk with rows of picture books",
+        "a wooden crate stack filled with pinecones and small twigs",
+        "a wooden lantern stand holding a glowing mushroom lantern",
+        "a twig broom leaning against a small wooden log rack"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_right_furniture",
+      "label": "B面松鼠与鸟巢角落",
+      "class": "billboard",
+      "orientation": "wall_right",
+      "refs": [
+        "refs/desk_wall_right.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a hollow log squirrel den box with a round door and a small acorn handle",
+        "a bird nest basket shelf holding a soft nest with three pale blue eggs",
+        "a wooden shelf lined with glass jars of acorns, nuts and golden honey",
+        "a wooden planter shelf holding a small pot of green ferns",
+        "a wooden basket shelf filled with pinecones and dried leaves",
+        "a wooden shelf holding two glass jars of amber honey with dippers"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_decor",
+      "label": "B面秋叶藤蔓墙饰",
+      "class": "wall_decor",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/style_wall_decor.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a hanging garland of woven green vines with small leaves",
+        "a wall-mounted log slice with a cluster of red-capped mushrooms growing on it",
+        "a bird nest wall wreath made of twigs holding three pale blue eggs",
+        "a string of pressed golden autumn leaves with small acorns",
+        "a round wooden squirrel silhouette wall plaque",
+        "a twig wreath decorated with felt acorns and a small orange bow"
+      ],
+      "count": 6
+    },
+    {
+      "id": "free_standing",
+      "label": "地面森林动物与蘑菇",
+      "class": "billboard",
+      "orientation": "center",
+      "refs": [
+        "refs/plant_center.webp",
+        "refs/bear_center.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a friendly orange fox sitting with a fluffy white-tipped tail and pointy ears",
+        "a large cluster of red-capped mushrooms with white spots and cream stems",
+        "a friendly reddish-brown squirrel holding an acorn with a big bushy tail",
+        "a friendly round brown owl with big golden eyes and folded wings",
+        "a gentle spotted fawn with long ears and thin legs",
+        "a neat pile of golden and orange autumn leaves with a few small twigs"
+      ],
+      "count": 6
+    },
+    {
+      "id": "rug_floor",
+      "label": "地面苔藓与坚果垫",
+      "class": "rug_floor",
+      "orientation": "flat_top",
+      "refs": [
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a rectangular mossy green floor mat with a soft moss texture",
+        "an oval nut platter mat printed with acorns, hazelnuts and small twigs",
+        "a leaf scatter doormat printed with golden and orange autumn leaves",
+        "a round braided twig rug with a woven border",
+        "a mushroom print floor mat with red-capped mushroom spots",
+        "a forest trail runner rug with mossy green and brown stripes"
+      ],
+      "count": 6
+    }
+  ]
+}

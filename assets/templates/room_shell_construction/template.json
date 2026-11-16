@@ -1,0 +1,115 @@
+{
+  "id": "room_shell_construction",
+  "name": "Construction Site Sticker Scene",
+  "status": "published",
+  "previewUrl": "/templates/room_shell_construction/shell.webp",
+  "projectDocBase": "/templates/room_shell_construction/project.template.json",
+  "faces": {
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    },
+    "floor": {
+      "slots": 18
+    }
+  },
+  "sheets": [
+    {
+      "id": "wall_left_furniture",
+      "label": "A面玩具工程车",
+      "class": "billboard",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/cabinet_wall_left.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "large toy excavator with an articulated arm and a bright yellow bucket",
+        "toy bulldozer with a wide blade and rubber tracks",
+        "toy crane with a rotating boom and a small hook",
+        "toy dump truck with a tipping bed",
+        "toy cement mixer truck with a rotating striped drum",
+        "toy forklift with a small wooden pallet"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_right_furniture",
+      "label": "B面工具与安全装备",
+      "class": "billboard",
+      "orientation": "wall_right",
+      "refs": [
+        "refs/desk_wall_right.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "wooden hard hat rack with three hard hats in yellow, orange and white",
+        "large blueprint drafting board with pinned site plans",
+        "tool pegboard with wrenches, hammers and screwdrivers",
+        "safety vest rack with two orange reflective vests",
+        "tall metal locker with a yellow and black hazard stripe",
+        "wooden site notice board with pinned work memos"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_decor",
+      "label": "A面警示与派对装饰",
+      "class": "wall_decor",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/style_wall_decor.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "yellow triangular warning sign with a black toy excavator silhouette",
+        "round hard hat area sign with an orange border",
+        "construction party banner with yellow and orange bunting",
+        "framed blueprint poster of a toy excavator",
+        "striped safety tape wall border decal",
+        "round site emblem plaque with a crossed shovel and wrench"
+      ],
+      "count": 6
+    },
+    {
+      "id": "free_standing",
+      "label": "工地地面摆件",
+      "class": "billboard",
+      "orientation": "center",
+      "refs": [
+        "refs/plant_center.webp",
+        "refs/bear_center.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "stack of two rubber tires with a wooden block",
+        "group of three orange traffic cones",
+        "small pile of red bricks on a wooden pallet",
+        "wooden sawhorse with a folded tool belt",
+        "toy road roller with a bright yellow drum",
+        "small toy wheelbarrow filled with sand"
+      ],
+      "count": 6
+    },
+    {
+      "id": "rug_floor",
+      "label": "地面蓝图垫与地垫",
+      "class": "rug_floor",
+      "orientation": "flat_top",
+      "refs": [
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "rectangular construction blueprint mat with white site plans",
+        "round parts tray mat with tool outlines",
+        "oval rug printed with a toy excavator pattern",
+        "rectangular rug with yellow and black hazard stripes",
+        "round rug with a tire tread border",
+        "mud footprint doormat with brown boot prints"
+      ],
+      "count": 6
+    }
+  ]
+}

@@ -1,0 +1,244 @@
+{
+  "background": {
+    "src": "/templates/room_shell_easter/shell.webp",
+    "x": 0,
+    "y": 0,
+    "w": 960.0,
+    "h": 859,
+    "crop": [
+      105.0,
+      10.0,
+      939.0,
+      840.0
+    ]
+  },
+  "assets": [
+    {
+      "id": "piece-01",
+      "label": "Carrot Stand",
+      "src": "/templates/room_shell_easter/pack/piece-01.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-02",
+      "label": "Rabbit Hutch",
+      "src": "/templates/room_shell_easter/pack/piece-02.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-03",
+      "label": "Egg Basket Shelf",
+      "src": "/templates/room_shell_easter/pack/piece-03.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-04",
+      "label": "Vegetable Crate Stack",
+      "src": "/templates/room_shell_easter/pack/piece-04.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-05",
+      "label": "Seed Packet Shelf",
+      "src": "/templates/room_shell_easter/pack/piece-05.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-06",
+      "label": "Garden Tool Rack",
+      "src": "/templates/room_shell_easter/pack/piece-06.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-07",
+      "label": "Farmhouse Window",
+      "src": "/templates/room_shell_easter/pack/piece-07.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-08",
+      "label": "Wicker Blanket Shelf",
+      "src": "/templates/room_shell_easter/pack/piece-08.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-09",
+      "label": "Painted Egg Shelf",
+      "src": "/templates/room_shell_easter/pack/piece-09.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-10",
+      "label": "Flour Bin",
+      "src": "/templates/room_shell_easter/pack/piece-10.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-11",
+      "label": "Milking Stool",
+      "src": "/templates/room_shell_easter/pack/piece-11.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-12",
+      "label": "Preserve Shelf",
+      "src": "/templates/room_shell_easter/pack/piece-12.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-13",
+      "label": "Spring Vine Wreath",
+      "src": "/templates/room_shell_easter/pack/piece-13.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-14",
+      "label": "Daisy Garland",
+      "src": "/templates/room_shell_easter/pack/piece-14.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-15",
+      "label": "Easter Egg String",
+      "src": "/templates/room_shell_easter/pack/piece-15.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-16",
+      "label": "Watering Can Hook",
+      "src": "/templates/room_shell_easter/pack/piece-16.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-17",
+      "label": "Bunny Family Plaque",
+      "src": "/templates/room_shell_easter/pack/piece-17.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-18",
+      "label": "Gingham Bunting",
+      "src": "/templates/room_shell_easter/pack/piece-18.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-19",
+      "label": "Giant Bunny",
+      "src": "/templates/room_shell_easter/pack/piece-19.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-20",
+      "label": "Easter Egg Basket",
+      "src": "/templates/room_shell_easter/pack/piece-20.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-21",
+      "label": "Baby Bunny",
+      "src": "/templates/room_shell_easter/pack/piece-21.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-22",
+      "label": "Chick",
+      "src": "/templates/room_shell_easter/pack/piece-22.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-23",
+      "label": "Hay Bale",
+      "src": "/templates/room_shell_easter/pack/piece-23.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-24",
+      "label": "Egg Cluster",
+      "src": "/templates/room_shell_easter/pack/piece-24.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-25",
+      "label": "Gingham Picnic Mat",
+      "src": "/templates/room_shell_easter/pack/piece-25.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-26",
+      "label": "Egg Pattern Mat",
+      "src": "/templates/room_shell_easter/pack/piece-26.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-27",
+      "label": "Daisy Scatter Mat",
+      "src": "/templates/room_shell_easter/pack/piece-27.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-28",
+      "label": "Carrot Print Runner",
+      "src": "/templates/room_shell_easter/pack/piece-28.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-29",
+      "label": "Clover Doormat",
+      "src": "/templates/room_shell_easter/pack/piece-29.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-30",
+      "label": "Braided Grass Rug",
+      "src": "/templates/room_shell_easter/pack/piece-30.webp",
+      "wpx": 200
+    }
+  ],
+  "scene": {
+    "schemaVersion": 4,
+    "scene": {
+      "id": "sc_tpl_room_shell_easter",
+      "projectionMode": "perspective",
+      "geometry": {
+        "points": {
+          "pInnerTop": {
+            "x": 364.343795,
+            "y": -10.261616
+          },
+          "pInnerBottom": {
+            "x": 366.713337,
+            "y": 284.342227
+          },
+          "pOuterLeftTop": {
+            "x": 5.865978,
+            "y": 192.107002
+          },
+          "pOuterLeftBottom": {
+            "x": 7.107167,
+            "y": 567.371922
+          },
+          "pOuterRightTop": {
+            "x": 954.134022,
+            "y": 175.402045
+          },
+          "pOuterRightBottom": {
+            "x": 954.134022,
+            "y": 531.456265
+          },
+          "pNearCenter": {
+            "x": 552.101771,
+            "y": 849.089084
+          }
+        }
+      },
+      "items": [],
+      "recycleBin": {
+        "entries": []
+      },
+      "canvas": {
+        "x": 960.0,
+        "y": 859
+      }
+    }
+  }
+}

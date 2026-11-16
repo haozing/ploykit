@@ -1,0 +1,244 @@
+{
+  "background": {
+    "src": "/templates/room_shell_woodland/shell.webp",
+    "x": 0,
+    "y": 0,
+    "w": 960.0,
+    "h": 832,
+    "crop": [
+      85.0,
+      4.0,
+      989.0,
+      857.0
+    ]
+  },
+  "assets": [
+    {
+      "id": "piece-01",
+      "label": "Tree Hollow Bookshelf",
+      "src": "/templates/room_shell_woodland/pack/piece-01.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-02",
+      "label": "Acorn Basket",
+      "src": "/templates/room_shell_woodland/pack/piece-02.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-03",
+      "label": "Tree Stump Stool",
+      "src": "/templates/room_shell_woodland/pack/piece-03.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-04",
+      "label": "Mushroom Lantern",
+      "src": "/templates/room_shell_woodland/pack/piece-04.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-05",
+      "label": "Twig Broom Rack",
+      "src": "/templates/room_shell_woodland/pack/piece-05.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-06",
+      "label": "Pinecone Crate",
+      "src": "/templates/room_shell_woodland/pack/piece-06.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-07",
+      "label": "Squirrel Den Box",
+      "src": "/templates/room_shell_woodland/pack/piece-07.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-08",
+      "label": "Bird Nest Shelf",
+      "src": "/templates/room_shell_woodland/pack/piece-08.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-09",
+      "label": "Acorn Jar Shelf",
+      "src": "/templates/room_shell_woodland/pack/piece-09.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-10",
+      "label": "Fern Planter Shelf",
+      "src": "/templates/room_shell_woodland/pack/piece-10.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-11",
+      "label": "Pinecone Basket Shelf",
+      "src": "/templates/room_shell_woodland/pack/piece-11.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-12",
+      "label": "Honey Jar Shelf",
+      "src": "/templates/room_shell_woodland/pack/piece-12.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-13",
+      "label": "Mushroom Log Slice",
+      "src": "/templates/room_shell_woodland/pack/piece-13.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-14",
+      "label": "Bird Nest Wreath",
+      "src": "/templates/room_shell_woodland/pack/piece-14.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-15",
+      "label": "Vine Garland",
+      "src": "/templates/room_shell_woodland/pack/piece-15.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-16",
+      "label": "Acorn Wreath",
+      "src": "/templates/room_shell_woodland/pack/piece-16.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-17",
+      "label": "Squirrel Plaque",
+      "src": "/templates/room_shell_woodland/pack/piece-17.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-18",
+      "label": "Autumn Leaf String",
+      "src": "/templates/room_shell_woodland/pack/piece-18.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-19",
+      "label": "Fox",
+      "src": "/templates/room_shell_woodland/pack/piece-19.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-20",
+      "label": "Mushroom Cluster",
+      "src": "/templates/room_shell_woodland/pack/piece-20.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-21",
+      "label": "Owl",
+      "src": "/templates/room_shell_woodland/pack/piece-21.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-22",
+      "label": "Squirrel",
+      "src": "/templates/room_shell_woodland/pack/piece-22.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-23",
+      "label": "Fawn",
+      "src": "/templates/room_shell_woodland/pack/piece-23.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-24",
+      "label": "Leaf Pile",
+      "src": "/templates/room_shell_woodland/pack/piece-24.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-25",
+      "label": "Mossy Floor Mat",
+      "src": "/templates/room_shell_woodland/pack/piece-25.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-26",
+      "label": "Nut Platter Mat",
+      "src": "/templates/room_shell_woodland/pack/piece-26.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-27",
+      "label": "Leaf Scatter Mat",
+      "src": "/templates/room_shell_woodland/pack/piece-27.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-28",
+      "label": "Forest Trail Runner",
+      "src": "/templates/room_shell_woodland/pack/piece-28.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-29",
+      "label": "Mushroom Print Mat",
+      "src": "/templates/room_shell_woodland/pack/piece-29.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-30",
+      "label": "Braided Twig Rug",
+      "src": "/templates/room_shell_woodland/pack/piece-30.webp",
+      "wpx": 200
+    }
+  ],
+  "scene": {
+    "schemaVersion": 4,
+    "scene": {
+      "id": "sc_tpl_room_shell_woodland",
+      "projectionMode": "perspective",
+      "geometry": {
+        "points": {
+          "pInnerTop": {
+            "x": 364.354627,
+            "y": -9.939074
+          },
+          "pInnerBottom": {
+            "x": 366.723946,
+            "y": 275.404811
+          },
+          "pOuterLeftTop": {
+            "x": 5.910381,
+            "y": 186.068714
+          },
+          "pOuterLeftBottom": {
+            "x": 7.151454,
+            "y": 549.538346
+          },
+          "pOuterRightTop": {
+            "x": 954.089619,
+            "y": 169.888826
+          },
+          "pOuterRightBottom": {
+            "x": 954.089619,
+            "y": 514.751586
+          },
+          "pNearCenter": {
+            "x": 552.095018,
+            "y": 822.400603
+          }
+        }
+      },
+      "items": [],
+      "recycleBin": {
+        "entries": []
+      },
+      "canvas": {
+        "x": 960.0,
+        "y": 832
+      }
+    }
+  }
+}

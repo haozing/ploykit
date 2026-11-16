@@ -1,0 +1,115 @@
+{
+  "id": "room_shell_ocean",
+  "name": "Ocean World Sticker Scene",
+  "status": "published",
+  "previewUrl": "/templates/room_shell_ocean/shell.webp",
+  "projectDocBase": "/templates/room_shell_ocean/project.template.json",
+  "faces": {
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    },
+    "floor": {
+      "slots": 18
+    }
+  },
+  "sheets": [
+    {
+      "id": "wall_left_furniture",
+      "label": "A面珊瑚与海藻",
+      "class": "billboard",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/cabinet_wall_left.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a wide branching coral cluster with layered pink and orange branches",
+        "a tall stand of wavy kelp seaweed with broad curling fronds",
+        "a layered reef rock formation stacked from rounded gray and beige stones",
+        "a large round brain coral dome with winding ridges",
+        "a soft cluster of sea anemones with waving tentacles",
+        "a group of tall tube sponges with striped coral and cream bodies"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_right_furniture",
+      "label": "B面海景装备与陈列",
+      "class": "billboard",
+      "orientation": "wall_right",
+      "refs": [
+        "refs/desk_wall_right.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a wooden dive gear rack holding a dive mask, a snorkel and a pair of fins",
+        "a low wall shelf lined with rows of seashells and pearl-white coral pieces",
+        "a round porthole window frame showing a painted coral reef seascape with tiny fish",
+        "a glass fishing float net hung from a wooden hook with three round floats",
+        "a coral-encrusted wooden treasure chest with its lid open and pearls inside",
+        "a woven seagrass basket filled with smooth sea glass pieces"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_decor",
+      "label": "B面墙面海景装饰",
+      "class": "wall_decor",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/style_wall_decor.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a round seashell wreath made of scallop and spiral shells",
+        "a round driftwood wall plaque painted with a flowing school of tiny fish",
+        "a coral branch wall plaque mounted on a driftwood board",
+        "a curling ocean wave wall scroll painted in blue and white",
+        "a strand of pearl garland with small shell charms",
+        "a row of starfish wall hooks mounted on a wooden strip"
+      ],
+      "count": 6
+    },
+    {
+      "id": "free_standing",
+      "label": "海底主视觉与散件",
+      "class": "billboard",
+      "orientation": "center",
+      "refs": [
+        "refs/plant_center.webp",
+        "refs/bear_center.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a large friendly octopus with curling arms and gentle round eyes",
+        "a friendly sea turtle with a patterned shell and wide flippers",
+        "a small shoal of tiny fish carved from one piece of pale driftwood",
+        "a red starfish with rounded arms and small bumps",
+        "a large spiral seashell resting on a little sand mound",
+        "a soft coral mound with small polyps and tiny leaves"
+      ],
+      "count": 6
+    },
+    {
+      "id": "rug_floor",
+      "label": "地面珊瑚毯与珍珠垫",
+      "class": "rug_floor",
+      "orientation": "flat_top",
+      "refs": [
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a round coral pattern rug with branching coral motifs",
+        "an oval pearl tray mat with a printed pearl strand border",
+        "a scatter floor mat printed with small seashells",
+        "a round woven seagrass rug with a rope border",
+        "a striped runner rug in sea blue and sand gold",
+        "a sand dollar doormat with a radial shell pattern"
+      ],
+      "count": 6
+    }
+  ]
+}

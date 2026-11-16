@@ -1,0 +1,115 @@
+{
+  "id": "room_shell_expedition",
+  "name": "Dino Expedition Sticker Scene",
+  "status": "published",
+  "previewUrl": "/templates/room_shell_expedition/shell.webp",
+  "projectDocBase": "/templates/room_shell_expedition/project.template.json",
+  "faces": {
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    },
+    "floor": {
+      "slots": 18
+    }
+  },
+  "sheets": [
+    {
+      "id": "wall_left_furniture",
+      "label": "A面探险营地装备",
+      "class": "billboard",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/cabinet_wall_left.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a canvas expedition tent with a flap door and rope ties",
+        "a camp equipment rack holding backpacks, lanterns and tool rolls",
+        "a coiled climbing rope hanging on a wooden peg rack",
+        "a stack of wooden supply crates with painted labels",
+        "a camp cooking stove with a kettle and two tin cups",
+        "a wooden expedition signpost with three arrow boards"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_right_furniture",
+      "label": "B面科考台与补给",
+      "class": "billboard",
+      "orientation": "wall_right",
+      "refs": [
+        "refs/desk_wall_right.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a wooden field desk with a specimen drawer and an open map",
+        "a specimen shelf with small fossil casts and a magnifier",
+        "a lantern stand holding two glowing camp lanterns",
+        "a wooden water barrel with a long wooden ladle",
+        "a wooden bench with a folded canvas field toolkit",
+        "a wooden rack holding three rolled map tubes"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_decor",
+      "label": "B面丛林墙面装饰",
+      "class": "wall_decor",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/style_wall_decor.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a fern leaf garland hanger with layered green fronds",
+        "a round compass wall board with a painted red needle",
+        "a framed volcano landscape painting with orange lava glow",
+        "a dinosaur bone wall plaque showing a painted skeleton",
+        "a jungle green pennant banner with three triangle flags",
+        "a round jungle badge plaque with a leaf and a boot print"
+      ],
+      "count": 6
+    },
+    {
+      "id": "free_standing",
+      "label": "地面恐龙与探勘散件",
+      "class": "billboard",
+      "orientation": "center",
+      "refs": [
+        "refs/plant_center.webp",
+        "refs/bear_center.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a friendly green tyrannosaurus rex model with tiny arms and a big grin",
+        "a friendly triceratops model with three horns and a wide frill",
+        "a three-toed dinosaur footprint cast fossil in gray stone",
+        "a spiral ammonite fossil stone with ridged rings",
+        "a pair of field binoculars with a leather strap",
+        "a canvas explorer backpack with pockets and a bedroll"
+      ],
+      "count": 6
+    },
+    {
+      "id": "rug_floor",
+      "label": "地面丛林垫与矿石盘",
+      "class": "rug_floor",
+      "orientation": "flat_top",
+      "refs": [
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a jungle leaf play mat with layered fern prints",
+        "a mineral specimen tray mat with printed stones",
+        "a campfire ring floor mat with painted logs and stones",
+        "a dinosaur footprint doormat with three-toed prints",
+        "a mossy stone stepping mat with rounded stones",
+        "a canvas expedition runner rug with a rope border"
+      ],
+      "count": 6
+    }
+  ]
+}

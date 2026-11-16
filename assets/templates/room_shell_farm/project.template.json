@@ -1,0 +1,244 @@
+{
+  "background": {
+    "src": "/templates/room_shell_farm/shell.webp",
+    "x": 0,
+    "y": 0,
+    "w": 960.0,
+    "h": 781,
+    "crop": [
+      57.0,
+      9.0,
+      1038.0,
+      844.0
+    ]
+  },
+  "assets": [
+    {
+      "id": "piece-01",
+      "label": "Tool Rack",
+      "src": "/templates/room_shell_farm/pack/piece-01.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-02",
+      "label": "Hay Bale Stack",
+      "src": "/templates/room_shell_farm/pack/piece-02.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-03",
+      "label": "Feed Trough",
+      "src": "/templates/room_shell_farm/pack/piece-03.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-04",
+      "label": "Wheelbarrow",
+      "src": "/templates/room_shell_farm/pack/piece-04.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-05",
+      "label": "Grain Sacks",
+      "src": "/templates/room_shell_farm/pack/piece-05.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-06",
+      "label": "Milking Stool",
+      "src": "/templates/room_shell_farm/pack/piece-06.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-07",
+      "label": "Barn Window",
+      "src": "/templates/room_shell_farm/pack/piece-07.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-08",
+      "label": "Milk Can Rack",
+      "src": "/templates/room_shell_farm/pack/piece-08.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-09",
+      "label": "Nesting Box",
+      "src": "/templates/room_shell_farm/pack/piece-09.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-10",
+      "label": "Butter Churn",
+      "src": "/templates/room_shell_farm/pack/piece-10.webp",
+      "wpx": 185
+    },
+    {
+      "id": "piece-11",
+      "label": "Preserve Shelf",
+      "src": "/templates/room_shell_farm/pack/piece-11.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-12",
+      "label": "Cheese Board",
+      "src": "/templates/room_shell_farm/pack/piece-12.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-13",
+      "label": "Barn Quilt Plaque",
+      "src": "/templates/room_shell_farm/pack/piece-13.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-14",
+      "label": "Hay Twine Wreath",
+      "src": "/templates/room_shell_farm/pack/piece-14.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-15",
+      "label": "Rooster Plaque",
+      "src": "/templates/room_shell_farm/pack/piece-15.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-16",
+      "label": "Crossed Barn Boards",
+      "src": "/templates/room_shell_farm/pack/piece-16.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-17",
+      "label": "Cow Bell Hanger",
+      "src": "/templates/room_shell_farm/pack/piece-17.webp",
+      "wpx": 178
+    },
+    {
+      "id": "piece-18",
+      "label": "Horseshoe Hooks",
+      "src": "/templates/room_shell_farm/pack/piece-18.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-19",
+      "label": "Dairy Cow",
+      "src": "/templates/room_shell_farm/pack/piece-19.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-20",
+      "label": "Toy Tractor",
+      "src": "/templates/room_shell_farm/pack/piece-20.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-21",
+      "label": "Sheep",
+      "src": "/templates/room_shell_farm/pack/piece-21.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-22",
+      "label": "Piglet",
+      "src": "/templates/room_shell_farm/pack/piece-22.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-23",
+      "label": "Duckling",
+      "src": "/templates/room_shell_farm/pack/piece-23.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-24",
+      "label": "Hay Mound",
+      "src": "/templates/room_shell_farm/pack/piece-24.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-25",
+      "label": "Gingham Mat",
+      "src": "/templates/room_shell_farm/pack/piece-25.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-26",
+      "label": "Braided Straw Rug",
+      "src": "/templates/room_shell_farm/pack/piece-26.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-27",
+      "label": "Egg Basket Mat",
+      "src": "/templates/room_shell_farm/pack/piece-27.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-28",
+      "label": "Hay Scatter Doormat",
+      "src": "/templates/room_shell_farm/pack/piece-28.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-29",
+      "label": "Plaid Runner Rug",
+      "src": "/templates/room_shell_farm/pack/piece-29.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-30",
+      "label": "Feed Sack Mat",
+      "src": "/templates/room_shell_farm/pack/piece-30.webp",
+      "wpx": 200
+    }
+  ],
+  "scene": {
+    "schemaVersion": 4,
+    "scene": {
+      "id": "sc_tpl_room_shell_farm",
+      "projectionMode": "perspective",
+      "geometry": {
+        "points": {
+          "pInnerTop": {
+            "x": 364.31011,
+            "y": -9.329828
+          },
+          "pInnerBottom": {
+            "x": 366.680342,
+            "y": 258.523026
+          },
+          "pOuterLeftTop": {
+            "x": 5.727886,
+            "y": 174.66306
+          },
+          "pOuterLeftBottom": {
+            "x": 6.969436,
+            "y": 515.852702
+          },
+          "pOuterRightTop": {
+            "x": 954.272114,
+            "y": 159.474968
+          },
+          "pOuterRightBottom": {
+            "x": 954.272114,
+            "y": 483.198304
+          },
+          "pNearCenter": {
+            "x": 552.12277,
+            "y": 771.989028
+          }
+        }
+      },
+      "items": [],
+      "recycleBin": {
+        "entries": []
+      },
+      "canvas": {
+        "x": 960.0,
+        "y": 781
+      }
+    }
+  }
+}

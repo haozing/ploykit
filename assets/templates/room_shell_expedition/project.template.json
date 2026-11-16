@@ -1,0 +1,244 @@
+{
+  "background": {
+    "src": "/templates/room_shell_expedition/shell.webp",
+    "x": 0,
+    "y": 0,
+    "w": 960.0,
+    "h": 803,
+    "crop": [
+      72.0,
+      9.0,
+      1010.0,
+      845.0
+    ]
+  },
+  "assets": [
+    {
+      "id": "piece-01",
+      "label": "Rope Coil Rack",
+      "src": "/templates/room_shell_expedition/pack/piece-01.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-02",
+      "label": "Equipment Rack",
+      "src": "/templates/room_shell_expedition/pack/piece-02.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-03",
+      "label": "Expedition Tent",
+      "src": "/templates/room_shell_expedition/pack/piece-03.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-04",
+      "label": "Signpost",
+      "src": "/templates/room_shell_expedition/pack/piece-04.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-05",
+      "label": "Camp Stove",
+      "src": "/templates/room_shell_expedition/pack/piece-05.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-06",
+      "label": "Supply Crates",
+      "src": "/templates/room_shell_expedition/pack/piece-06.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-07",
+      "label": "Lantern Stand",
+      "src": "/templates/room_shell_expedition/pack/piece-07.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-08",
+      "label": "Specimen Shelf",
+      "src": "/templates/room_shell_expedition/pack/piece-08.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-09",
+      "label": "Field Desk",
+      "src": "/templates/room_shell_expedition/pack/piece-09.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-10",
+      "label": "Map Tube Rack",
+      "src": "/templates/room_shell_expedition/pack/piece-10.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-11",
+      "label": "Field Bench",
+      "src": "/templates/room_shell_expedition/pack/piece-11.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-12",
+      "label": "Water Barrel",
+      "src": "/templates/room_shell_expedition/pack/piece-12.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-13",
+      "label": "Fern Garland",
+      "src": "/templates/room_shell_expedition/pack/piece-13.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-14",
+      "label": "Volcano Painting",
+      "src": "/templates/room_shell_expedition/pack/piece-14.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-15",
+      "label": "Compass Board",
+      "src": "/templates/room_shell_expedition/pack/piece-15.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-16",
+      "label": "Bone Plaque",
+      "src": "/templates/room_shell_expedition/pack/piece-16.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-17",
+      "label": "Jungle Badge",
+      "src": "/templates/room_shell_expedition/pack/piece-17.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-18",
+      "label": "Jungle Banner",
+      "src": "/templates/room_shell_expedition/pack/piece-18.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-19",
+      "label": "T-Rex Model",
+      "src": "/templates/room_shell_expedition/pack/piece-19.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-20",
+      "label": "Triceratops Model",
+      "src": "/templates/room_shell_expedition/pack/piece-20.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-21",
+      "label": "Footprint Fossil",
+      "src": "/templates/room_shell_expedition/pack/piece-21.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-22",
+      "label": "Ammonite Fossil",
+      "src": "/templates/room_shell_expedition/pack/piece-22.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-23",
+      "label": "Binoculars",
+      "src": "/templates/room_shell_expedition/pack/piece-23.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-24",
+      "label": "Explorer Backpack",
+      "src": "/templates/room_shell_expedition/pack/piece-24.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-25",
+      "label": "Mineral Tray Mat",
+      "src": "/templates/room_shell_expedition/pack/piece-25.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-26",
+      "label": "Jungle Leaf Mat",
+      "src": "/templates/room_shell_expedition/pack/piece-26.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-27",
+      "label": "Campfire Ring Mat",
+      "src": "/templates/room_shell_expedition/pack/piece-27.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-28",
+      "label": "Expedition Runner",
+      "src": "/templates/room_shell_expedition/pack/piece-28.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-29",
+      "label": "Mossy Stone Mat",
+      "src": "/templates/room_shell_expedition/pack/piece-29.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-30",
+      "label": "Footprint Doormat",
+      "src": "/templates/room_shell_expedition/pack/piece-30.webp",
+      "wpx": 200
+    }
+  ],
+  "scene": {
+    "schemaVersion": 4,
+    "scene": {
+      "id": "sc_tpl_room_shell_expedition",
+      "projectionMode": "perspective",
+      "geometry": {
+        "points": {
+          "pInnerTop": {
+            "x": 364.396848,
+            "y": -9.59264
+          },
+          "pInnerBottom": {
+            "x": 366.765302,
+            "y": 265.805365
+          },
+          "pOuterLeftTop": {
+            "x": 6.083467,
+            "y": 179.583146
+          },
+          "pOuterLeftBottom": {
+            "x": 7.324086,
+            "y": 530.383764
+          },
+          "pOuterRightTop": {
+            "x": 953.916533,
+            "y": 163.96722
+          },
+          "pOuterRightBottom": {
+            "x": 953.916533,
+            "y": 496.809523
+          },
+          "pNearCenter": {
+            "x": 552.068697,
+            "y": 793.735197
+          }
+        }
+      },
+      "items": [],
+      "recycleBin": {
+        "entries": []
+      },
+      "canvas": {
+        "x": 960.0,
+        "y": 803
+      }
+    }
+  }
+}

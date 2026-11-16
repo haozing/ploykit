@@ -1,0 +1,244 @@
+{
+  "background": {
+    "src": "/templates/room_shell_ocean/shell.webp",
+    "x": 0,
+    "y": 0,
+    "w": 960.0,
+    "h": 853,
+    "crop": [
+      107.0,
+      18.0,
+      939.0,
+      834.0
+    ]
+  },
+  "assets": [
+    {
+      "id": "piece-01",
+      "label": "Kelp Stand",
+      "src": "/templates/room_shell_ocean/pack/piece-01.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-02",
+      "label": "Branching Coral",
+      "src": "/templates/room_shell_ocean/pack/piece-02.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-03",
+      "label": "Reef Rocks",
+      "src": "/templates/room_shell_ocean/pack/piece-03.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-04",
+      "label": "Tube Sponges",
+      "src": "/templates/room_shell_ocean/pack/piece-04.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-05",
+      "label": "Sea Anemones",
+      "src": "/templates/room_shell_ocean/pack/piece-05.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-06",
+      "label": "Brain Coral",
+      "src": "/templates/room_shell_ocean/pack/piece-06.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-07",
+      "label": "Dive Gear Rack",
+      "src": "/templates/room_shell_ocean/pack/piece-07.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-08",
+      "label": "Shell Shelf",
+      "src": "/templates/room_shell_ocean/pack/piece-08.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-09",
+      "label": "Porthole Seascape",
+      "src": "/templates/room_shell_ocean/pack/piece-09.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-10",
+      "label": "Fishing Float Net",
+      "src": "/templates/room_shell_ocean/pack/piece-10.webp",
+      "wpx": 182
+    },
+    {
+      "id": "piece-11",
+      "label": "Treasure Chest",
+      "src": "/templates/room_shell_ocean/pack/piece-11.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-12",
+      "label": "Sea Glass Basket",
+      "src": "/templates/room_shell_ocean/pack/piece-12.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-13",
+      "label": "Coral Branch Plaque",
+      "src": "/templates/room_shell_ocean/pack/piece-13.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-14",
+      "label": "Seashell Wreath",
+      "src": "/templates/room_shell_ocean/pack/piece-14.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-15",
+      "label": "Fish School Decoration",
+      "src": "/templates/room_shell_ocean/pack/piece-15.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-16",
+      "label": "Wave Scroll",
+      "src": "/templates/room_shell_ocean/pack/piece-16.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-17",
+      "label": "Pearl Garland",
+      "src": "/templates/room_shell_ocean/pack/piece-17.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-18",
+      "label": "Starfish Hooks",
+      "src": "/templates/room_shell_ocean/pack/piece-18.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-19",
+      "label": "Giant Octopus",
+      "src": "/templates/room_shell_ocean/pack/piece-19.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-20",
+      "label": "Sea Turtle",
+      "src": "/templates/room_shell_ocean/pack/piece-20.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-21",
+      "label": "Tiny Fish School",
+      "src": "/templates/room_shell_ocean/pack/piece-21.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-22",
+      "label": "Starfish",
+      "src": "/templates/room_shell_ocean/pack/piece-22.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-23",
+      "label": "Spiral Seashell",
+      "src": "/templates/room_shell_ocean/pack/piece-23.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-24",
+      "label": "Coral Mound",
+      "src": "/templates/room_shell_ocean/pack/piece-24.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-25",
+      "label": "Pearl Tray Mat",
+      "src": "/templates/room_shell_ocean/pack/piece-25.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-26",
+      "label": "Seashell Scatter Mat",
+      "src": "/templates/room_shell_ocean/pack/piece-26.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-27",
+      "label": "Coral Pattern Rug",
+      "src": "/templates/room_shell_ocean/pack/piece-27.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-28",
+      "label": "Striped Runner Rug",
+      "src": "/templates/room_shell_ocean/pack/piece-28.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-29",
+      "label": "Seagrass Rug",
+      "src": "/templates/room_shell_ocean/pack/piece-29.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-30",
+      "label": "Sand Dollar Doormat",
+      "src": "/templates/room_shell_ocean/pack/piece-30.webp",
+      "wpx": 200
+    }
+  ],
+  "scene": {
+    "schemaVersion": 4,
+    "scene": {
+      "id": "sc_tpl_room_shell_ocean",
+      "projectionMode": "perspective",
+      "geometry": {
+        "points": {
+          "pInnerTop": {
+            "x": 364.325391,
+            "y": -10.18994
+          },
+          "pInnerBottom": {
+            "x": 366.69531,
+            "y": 282.356135
+          },
+          "pOuterLeftTop": {
+            "x": 5.79053,
+            "y": 190.76516
+          },
+          "pOuterLeftBottom": {
+            "x": 7.031916,
+            "y": 563.408905
+          },
+          "pOuterRightTop": {
+            "x": 954.20947,
+            "y": 174.176885
+          },
+          "pOuterRightBottom": {
+            "x": 954.20947,
+            "y": 527.744114
+          },
+          "pNearCenter": {
+            "x": 552.113244,
+            "y": 843.158311
+          }
+        }
+      },
+      "items": [],
+      "recycleBin": {
+        "entries": []
+      },
+      "canvas": {
+        "x": 960.0,
+        "y": 853
+      }
+    }
+  }
+}

@@ -1,0 +1,244 @@
+{
+  "background": {
+    "src": "/templates/room_shell_space/shell.webp",
+    "x": 0,
+    "y": 0,
+    "w": 960.0,
+    "h": 750,
+    "crop": [
+      27.0,
+      2.4,
+      1098.7,
+      858.4
+    ]
+  },
+  "assets": [
+    {
+      "id": "piece-01",
+      "label": "Supply Rack",
+      "src": "/templates/room_shell_space/pack/piece-01.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-02",
+      "label": "Pilot Chair",
+      "src": "/templates/room_shell_space/pack/piece-02.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-03",
+      "label": "Control Console",
+      "src": "/templates/room_shell_space/pack/piece-03.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-04",
+      "label": "Equipment Locker",
+      "src": "/templates/room_shell_space/pack/piece-04.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-05",
+      "label": "Workbench",
+      "src": "/templates/room_shell_space/pack/piece-05.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-06",
+      "label": "Oxygen Tank Rack",
+      "src": "/templates/room_shell_space/pack/piece-06.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-07",
+      "label": "Spacesuit Rack",
+      "src": "/templates/room_shell_space/pack/piece-07.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-08",
+      "label": "Equipment Cabinet",
+      "src": "/templates/room_shell_space/pack/piece-08.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-09",
+      "label": "Oxygen Station",
+      "src": "/templates/room_shell_space/pack/piece-09.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-10",
+      "label": "Comms Station",
+      "src": "/templates/room_shell_space/pack/piece-10.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-11",
+      "label": "Cargo Crates",
+      "src": "/templates/room_shell_space/pack/piece-11.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-12",
+      "label": "Folding Workbench",
+      "src": "/templates/room_shell_space/pack/piece-12.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-13",
+      "label": "Mission Patch",
+      "src": "/templates/room_shell_space/pack/piece-13.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-14",
+      "label": "Star Map",
+      "src": "/templates/room_shell_space/pack/piece-14.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-15",
+      "label": "Porthole",
+      "src": "/templates/room_shell_space/pack/piece-15.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-16",
+      "label": "Solar System Plaque",
+      "src": "/templates/room_shell_space/pack/piece-16.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-17",
+      "label": "Orbit Clock",
+      "src": "/templates/room_shell_space/pack/piece-17.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-18",
+      "label": "Planet Plaque",
+      "src": "/templates/room_shell_space/pack/piece-18.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-19",
+      "label": "Rocket Model",
+      "src": "/templates/room_shell_space/pack/piece-19.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-20",
+      "label": "Astronaut Helmet",
+      "src": "/templates/room_shell_space/pack/piece-20.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-21",
+      "label": "Toolbox",
+      "src": "/templates/room_shell_space/pack/piece-21.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-22",
+      "label": "Moon Rock",
+      "src": "/templates/room_shell_space/pack/piece-22.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-23",
+      "label": "Earth Globe",
+      "src": "/templates/room_shell_space/pack/piece-23.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-24",
+      "label": "Mission Logbooks",
+      "src": "/templates/room_shell_space/pack/piece-24.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-25",
+      "label": "Star Map Rug",
+      "src": "/templates/room_shell_space/pack/piece-25.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-26",
+      "label": "Solar System Rug",
+      "src": "/templates/room_shell_space/pack/piece-26.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-27",
+      "label": "Quilted Star Mat",
+      "src": "/templates/room_shell_space/pack/piece-27.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-28",
+      "label": "Crater Rug",
+      "src": "/templates/room_shell_space/pack/piece-28.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-29",
+      "label": "Striped Runner Rug",
+      "src": "/templates/room_shell_space/pack/piece-29.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-30",
+      "label": "Parts Tray Mat",
+      "src": "/templates/room_shell_space/pack/piece-30.webp",
+      "wpx": 200
+    }
+  ],
+  "scene": {
+    "schemaVersion": 4,
+    "scene": {
+      "id": "sc_tpl_room_shell_space",
+      "projectionMode": "perspective",
+      "geometry": {
+        "points": {
+          "pInnerTop": {
+            "x": 364.378088,
+            "y": -8.959502
+          },
+          "pInnerBottom": {
+            "x": 366.746927,
+            "y": 248.261549
+          },
+          "pOuterLeftTop": {
+            "x": 6.006563,
+            "y": 167.730211
+          },
+          "pOuterLeftBottom": {
+            "x": 7.247384,
+            "y": 495.377114
+          },
+          "pOuterRightTop": {
+            "x": 953.993437,
+            "y": 153.144975
+          },
+          "pOuterRightBottom": {
+            "x": 953.993437,
+            "y": 464.018858
+          },
+          "pNearCenter": {
+            "x": 552.080392,
+            "y": 741.346697
+          }
+        }
+      },
+      "items": [],
+      "recycleBin": {
+        "entries": []
+      },
+      "canvas": {
+        "x": 960.0,
+        "y": 750
+      }
+    }
+  }
+}

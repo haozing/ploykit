@@ -1,0 +1,244 @@
+{
+  "background": {
+    "src": "/templates/room_shell_construction/shell.webp",
+    "x": 0,
+    "y": 0,
+    "w": 960.0,
+    "h": 829,
+    "crop": [
+      93.0,
+      15.0,
+      971.0,
+      838.0
+    ]
+  },
+  "assets": [
+    {
+      "id": "piece-01",
+      "label": "Toy Excavator",
+      "src": "/templates/room_shell_construction/pack/piece-01.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-02",
+      "label": "Toy Bulldozer",
+      "src": "/templates/room_shell_construction/pack/piece-02.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-03",
+      "label": "Toy Excavator",
+      "src": "/templates/room_shell_construction/pack/piece-03.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-04",
+      "label": "Toy Bulldozer",
+      "src": "/templates/room_shell_construction/pack/piece-04.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-05",
+      "label": "Toy Crane",
+      "src": "/templates/room_shell_construction/pack/piece-05.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-06",
+      "label": "Dump Truck",
+      "src": "/templates/room_shell_construction/pack/piece-06.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-07",
+      "label": "Blueprint Board",
+      "src": "/templates/room_shell_construction/pack/piece-07.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-08",
+      "label": "Tool Pegboard",
+      "src": "/templates/room_shell_construction/pack/piece-08.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-09",
+      "label": "Hard Hat Rack",
+      "src": "/templates/room_shell_construction/pack/piece-09.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-10",
+      "label": "Site Locker",
+      "src": "/templates/room_shell_construction/pack/piece-10.webp",
+      "wpx": 185
+    },
+    {
+      "id": "piece-11",
+      "label": "Notice Board",
+      "src": "/templates/room_shell_construction/pack/piece-11.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-12",
+      "label": "Safety Vest Rack",
+      "src": "/templates/room_shell_construction/pack/piece-12.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-13",
+      "label": "Warning Sign",
+      "src": "/templates/room_shell_construction/pack/piece-13.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-14",
+      "label": "Party Banner",
+      "src": "/templates/room_shell_construction/pack/piece-14.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-15",
+      "label": "Hard Hat Sign",
+      "src": "/templates/room_shell_construction/pack/piece-15.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-16",
+      "label": "Blueprint Poster",
+      "src": "/templates/room_shell_construction/pack/piece-16.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-17",
+      "label": "Site Emblem",
+      "src": "/templates/room_shell_construction/pack/piece-17.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-18",
+      "label": "Safety Tape Decal",
+      "src": "/templates/room_shell_construction/pack/piece-18.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-19",
+      "label": "Traffic Cones",
+      "src": "/templates/room_shell_construction/pack/piece-19.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-20",
+      "label": "Brick Pile",
+      "src": "/templates/room_shell_construction/pack/piece-20.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-21",
+      "label": "Tire Stack",
+      "src": "/templates/room_shell_construction/pack/piece-21.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-22",
+      "label": "Road Roller",
+      "src": "/templates/room_shell_construction/pack/piece-22.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-23",
+      "label": "Sawhorse",
+      "src": "/templates/room_shell_construction/pack/piece-23.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-24",
+      "label": "Toy Wheelbarrow",
+      "src": "/templates/room_shell_construction/pack/piece-24.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-25",
+      "label": "Blueprint Mat",
+      "src": "/templates/room_shell_construction/pack/piece-25.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-26",
+      "label": "Parts Tray Mat",
+      "src": "/templates/room_shell_construction/pack/piece-26.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-27",
+      "label": "Excavator Rug",
+      "src": "/templates/room_shell_construction/pack/piece-27.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-28",
+      "label": "Hazard Stripe Rug",
+      "src": "/templates/room_shell_construction/pack/piece-28.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-29",
+      "label": "Tire Tread Rug",
+      "src": "/templates/room_shell_construction/pack/piece-29.webp",
+      "wpx": 200
+    },
+    {
+      "id": "piece-30",
+      "label": "Mud Footprint Doormat",
+      "src": "/templates/room_shell_construction/pack/piece-30.webp",
+      "wpx": 200
+    }
+  ],
+  "scene": {
+    "schemaVersion": 4,
+    "scene": {
+      "id": "sc_tpl_room_shell_construction",
+      "projectionMode": "perspective",
+      "geometry": {
+        "points": {
+          "pInnerTop": {
+            "x": 364.30377,
+            "y": -9.903236
+          },
+          "pInnerBottom": {
+            "x": 366.674132,
+            "y": 274.411765
+          },
+          "pOuterLeftTop": {
+            "x": 5.701893,
+            "y": 185.397793
+          },
+          "pOuterLeftBottom": {
+            "x": 6.943511,
+            "y": 547.556837
+          },
+          "pOuterRightTop": {
+            "x": 954.298107,
+            "y": 169.276246
+          },
+          "pOuterRightBottom": {
+            "x": 954.298107,
+            "y": 512.895511
+          },
+          "pNearCenter": {
+            "x": 552.126723,
+            "y": 819.435216
+          }
+        }
+      },
+      "items": [],
+      "recycleBin": {
+        "entries": []
+      },
+      "canvas": {
+        "x": 960.0,
+        "y": 829
+      }
+    }
+  }
+}

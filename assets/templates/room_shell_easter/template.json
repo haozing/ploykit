@@ -1,0 +1,115 @@
+{
+  "id": "room_shell_easter",
+  "name": "Easter Bunny Farm Sticker Scene",
+  "status": "published",
+  "previewUrl": "/templates/room_shell_easter/shell.webp",
+  "projectDocBase": "/templates/room_shell_easter/project.template.json",
+  "faces": {
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    },
+    "floor": {
+      "slots": 18
+    }
+  },
+  "sheets": [
+    {
+      "id": "wall_left_furniture",
+      "label": "A面兔窝与复活节储物",
+      "class": "billboard",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/cabinet_wall_left.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a cozy wooden rabbit hutch box with a round door and soft straw bedding",
+        "a woven wicker wall basket shelf filled with painted Easter eggs",
+        "a wooden carrot stand holding bunches of orange carrots with green tops",
+        "a wooden crate stack filled with carrots, radishes and spring onions",
+        "a small wooden seed shelf holding rows of flower seed packets",
+        "a wooden garden tool rack holding a trowel, a hand rake and a small watering can"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_right_furniture",
+      "label": "B面农场窗与彩蛋架",
+      "class": "billboard",
+      "orientation": "wall_right",
+      "refs": [
+        "refs/desk_wall_right.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a farmhouse window frame with four panes and a yellow gingham curtain",
+        "a wooden shelf lined with painted Easter eggs in a straw-lined carton",
+        "a wicker basket shelf holding folded gingham blankets and loose straw",
+        "a wooden milking stool with a small metal pail",
+        "a wooden flour bin with a scoop and a folded linen cloth",
+        "a wooden wall shelf lined with glass jars of spring preserves"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_decor",
+      "label": "B面春藤与彩蛋挂饰",
+      "class": "wall_decor",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/style_wall_decor.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a spring vine wreath with small white daisies and green leaves",
+        "a hanging garland of white daisies with soft green stems",
+        "a string of painted Easter eggs in pink, yellow and blue",
+        "a round bunny family wall plaque with three white rabbits",
+        "a gingham bunting banner with pastel triangle flags",
+        "a galvanized metal watering can hanging from a wooden wall hook with a small daisy sprig"
+      ],
+      "count": 6
+    },
+    {
+      "id": "free_standing",
+      "label": "地面兔子与小鸡",
+      "class": "billboard",
+      "orientation": "center",
+      "refs": [
+        "refs/plant_center.webp",
+        "refs/bear_center.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a friendly large white rabbit sitting with long ears and a pink nose",
+        "a large woven Easter basket overflowing with painted eggs",
+        "a friendly speckled brown baby rabbit with a tiny cottontail",
+        "a fluffy yellow chick standing with tiny orange feet",
+        "a cluster of painted Easter eggs in pink, yellow and blue with dot patterns",
+        "a small golden hay bale with a tuft of loose straw"
+      ],
+      "count": 6
+    },
+    {
+      "id": "rug_floor",
+      "label": "地面格纹野餐垫",
+      "class": "rug_floor",
+      "orientation": "flat_top",
+      "refs": [
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a rectangular gingham picnic mat in spring green and white checks",
+        "an oval egg pattern mat printed with pink, yellow and blue eggs",
+        "a daisy scatter doormat printed with white daisies and green leaves",
+        "a round braided grass rug with a soft green border",
+        "a carrot print runner rug in orange and spring green",
+        "a clover print floor mat with small green clover leaves"
+      ],
+      "count": 6
+    }
+  ]
+}

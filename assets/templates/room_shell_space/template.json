@@ -1,0 +1,115 @@
+{
+  "id": "room_shell_space",
+  "name": "Space Adventure Sticker Scene",
+  "status": "published",
+  "previewUrl": "/templates/room_shell_space/shell.webp",
+  "projectDocBase": "/templates/room_shell_space/project.template.json",
+  "faces": {
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    },
+    "floor": {
+      "slots": 18
+    }
+  },
+  "sheets": [
+    {
+      "id": "wall_left_furniture",
+      "label": "A面控制台与物资架",
+      "class": "billboard",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/cabinet_wall_left.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "wide control console with glowing amber buttons and three round screens",
+        "tall metal supply rack with sealed silver food pouches and tool bins",
+        "silver gray pilot chair with an amber seat cushion",
+        "compact equipment locker with a hazard striped door",
+        "metal workbench with shallow tool drawers",
+        "rack holding two silver oxygen tanks"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_right_furniture",
+      "label": "B面舱内装备",
+      "class": "billboard",
+      "orientation": "wall_right",
+      "refs": [
+        "refs/desk_wall_right.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "astronaut spacesuit hanging rack with a white suit, helmet and boots",
+        "mission equipment cabinet with a retractable work surface",
+        "oxygen recharge station with two silver tanks and amber gauges",
+        "stack of strapped cargo crates with blue labels",
+        "folding metal workbench with a small vise",
+        "communications station with a small round antenna dish"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_decor",
+      "label": "A面墙面装饰",
+      "class": "wall_decor",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/style_wall_decor.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "round porthole window frame showing a deep blue starfield with tiny stars",
+        "star map poster with golden constellation lines",
+        "mission patch banner with an embroidered rocket emblem",
+        "round wall plaque showing a painted solar system chart with planets on orbit rings",
+        "wall clock with orbit rings and amber hands",
+        "single round planet wall plaque showing a ringed gas planet"
+      ],
+      "count": 6
+    },
+    {
+      "id": "free_standing",
+      "label": "舱中立式摆件",
+      "class": "billboard",
+      "orientation": "center",
+      "refs": [
+        "refs/plant_center.webp",
+        "refs/bear_center.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "tall model rocket with white and orange fins and a round porthole",
+        "astronaut helmet with a reflective amber visor",
+        "lunar rock specimen on a small metal display stand",
+        "open metal toolbox with wrenches and spare bolts",
+        "small globe of planet Earth on a tilted stand",
+        "stack of mission logbooks with a small pencil cup"
+      ],
+      "count": 6
+    },
+    {
+      "id": "rug_floor",
+      "label": "地面舱毯与垫",
+      "class": "rug_floor",
+      "orientation": "flat_top",
+      "refs": [
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "round star map rug with golden constellation lines",
+        "oval rug with a printed solar system pattern",
+        "dark blue quilted floor mat with tiny embroidered stars",
+        "round crater patterned rug in silver gray",
+        "rectangular parts tray mat with tool outlines",
+        "striped floor runner rug in deep blue and amber"
+      ],
+      "count": 6
+    }
+  ]
+}

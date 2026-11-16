@@ -1,0 +1,115 @@
+{
+  "id": "room_shell_farm",
+  "name": "Farm Days Sticker Scene",
+  "status": "published",
+  "previewUrl": "/templates/room_shell_farm/shell.webp",
+  "projectDocBase": "/templates/room_shell_farm/project.template.json",
+  "faces": {
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    },
+    "floor": {
+      "slots": 18
+    }
+  },
+  "sheets": [
+    {
+      "id": "wall_left_furniture",
+      "label": "A面干草与饲料",
+      "class": "billboard",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/cabinet_wall_left.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a neat stack of rectangular golden hay bales tied with twine",
+        "a long wooden feed trough filled with fresh hay",
+        "a wooden tool rack holding a pitchfork, a shovel and a straw broom",
+        "a wooden wheelbarrow filled with golden hay",
+        "a stack of burlap grain sacks with stitched labels",
+        "a wooden milking stool with a small metal pail"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_right_furniture",
+      "label": "B面谷仓窗与奶品架",
+      "class": "billboard",
+      "orientation": "wall_right",
+      "refs": [
+        "refs/desk_wall_right.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a barn window frame with four panes and a red gingham curtain",
+        "a milk can rack holding two tall silver milk cans",
+        "a wooden chicken nesting box with straw and two eggs",
+        "a wooden wall shelf lined with glass jars of preserves",
+        "a tall wooden butter churn on a stand",
+        "a wooden board holding a round wheel of cheese"
+      ],
+      "count": 6
+    },
+    {
+      "id": "wall_decor",
+      "label": "B面谷仓格纹装饰",
+      "class": "wall_decor",
+      "orientation": "wall_left",
+      "refs": [
+        "refs/style_wall_decor.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a square barn quilt wall plaque with a red and cream gingham pattern",
+        "a round rooster wall plaque with a painted farm emblem",
+        "a hay twine wreath with small dried flowers",
+        "a horseshoe wall hook rack mounted on a wooden strip",
+        "a pair of crossed wooden barn boards as a wall decoration",
+        "a cow bell wall hanger with a leather strap"
+      ],
+      "count": 6
+    },
+    {
+      "id": "free_standing",
+      "label": "地面农场动物与草垛",
+      "class": "billboard",
+      "orientation": "center",
+      "refs": [
+        "refs/plant_center.webp",
+        "refs/bear_center.webp",
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a friendly brown and white dairy cow with a small brass bell",
+        "a red toy farm tractor with big black wheels and a silver exhaust pipe",
+        "a fluffy white sheep with a round wool coat and small hooves",
+        "a small pink piglet with floppy ears and a curly tail",
+        "a yellow duckling with a tiny orange beak and webbed feet",
+        "a round golden hay mound with loose straw sticking out"
+      ],
+      "count": 6
+    },
+    {
+      "id": "rug_floor",
+      "label": "地面格纹毯与草垫",
+      "class": "rug_floor",
+      "orientation": "flat_top",
+      "refs": [
+        "refs/style_interior.jpg"
+      ],
+      "items": [
+        "a rectangular gingham checkered floor mat in red and cream",
+        "an oval egg basket mat with printed eggs and straw",
+        "a round braided straw rug with a thick braided border",
+        "a hay scatter doormat printed with loose straw",
+        "a plaid runner rug in barn red and hay gold",
+        "a rectangular woven feed sack mat with stitched edges"
+      ],
+      "count": 6
+    }
+  ]
+}
