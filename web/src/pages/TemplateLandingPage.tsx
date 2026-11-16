@@ -1,6 +1,6 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
-import { MOCK_TEMPLATES, exportPreviewUrl, normalizeTemplateSrc, sceneUrl, templateDescription, templateMetaDescription, type TemplateInfo } from '../lib/templates';
+import { MOCK_TEMPLATES, exportPreviewUrl, ledeSegments, normalizeTemplateSrc, sceneUrl, templateDescription, templateMetaDescription, type TemplateInfo } from '../lib/templates';
 import { SITE_NAME_EN } from '../lib/site';
 import { jsonLd } from '../lib/jsonld';
 import { useEffect, useState } from 'react';
@@ -181,6 +181,11 @@ export function TemplateLandingPage({
     t = (slug ? MOCK_TEMPLATES.find((m) => m.id === slug) : undefined) ?? (slug === null ? MOCK_TEMPLATES[0]! : null);
   }
   const description = t ? templateDescription(t) : '';
+  // lede 内链（2026-11-17 手工族批次）：命中 LEDE_LINKS 时 lede 段按短语劈
+  // 三段、短语渲染为站内锚（详见 ledeSegments 头注）；未命中 = null → 下方
+  // 按纯文本字符串渲染，其余 5 套模板路径逐字节不变。SEO 元数据（title/
+  // meta description/JSON-LD）继续吃 description 纯文本，词面零改动。
+  const lede = t ? ledeSegments(t.id, description) : null;
   const ogImage = t ? `/templates/${t.id}/og.jpg` : '/templates/room_shell_B/og.jpg';
 
   // What's inside 贴纸网格数据（2026-11-13 用户裁决：必须**静态渲染**）。
@@ -272,7 +277,22 @@ export function TemplateLandingPage({
         it at home
       </p>
       <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">{t.name}</h1>
-      <p className="mt-4 text-lg leading-7 text-muted-foreground">{description}</p>
+      {/* lede：命中内链映射 → 短语为真锚（nativity → 教程文）；否则纯文本
+          （原路径，其他模板不受影响）。整体 class 契约不变。 */}
+      {lede ? (
+        <p className="mt-4 text-lg leading-7 text-muted-foreground">
+          {lede.before}
+          <a
+            href={lede.href}
+            className="font-semibold text-primary underline underline-offset-4 hover:opacity-90"
+          >
+            {lede.phrase}
+          </a>
+          {lede.after}
+        </p>
+      ) : (
+        <p className="mt-4 text-lg leading-7 text-muted-foreground">{description}</p>
+      )}
 
       {/* ---- 2026-11-15 CTA 上提（用户反馈：主行动按钮原先埋在 1 个 H2 +
           4 段正文之后，要滚过全部介绍才见主 CTA）——首屏即见行动点：位置 =

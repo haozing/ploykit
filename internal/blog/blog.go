@@ -95,21 +95,46 @@ func BySlug(ctx context.Context, pool *pgxpool.Pool, slug string) (Post, bool, e
 // quickjs-inside，GSC 复盘判为孤儿薄页）。种子清单已删，但 ON CONFLICT DO
 // NOTHING 只插不删——存量 DB 里那两行由迁移 1019 负责移除（含 down 回填）。
 func Seed(ctx context.Context, pool *pgxpool.Pool) error {
-	const (
-		tutorialSlug    = "how-to-make-your-own-stickers"
-		tutorialTitle   = "How to Make Your Own Stickers: Print, Cut and Stick (A Complete Guide)"
-		tutorialExcerpt = "How to make your own stickers at home with a regular printer: pick the sticker paper, print the sheet, cut it four ways, and dodge the classic mistakes."
-	)
-	tutorial, err := content.ReadFile("content/" + tutorialSlug + ".md")
-	if err != nil {
-		return err
+	type seedPost struct {
+		slug, title, excerpt string
 	}
-	if _, err := pool.Exec(ctx,
-		`INSERT INTO blog_post (slug, title, excerpt, content) VALUES ($1, $2, $3, $4)
-		 ON CONFLICT (slug) DO NOTHING`,
-		tutorialSlug, tutorialTitle, tutorialExcerpt, string(tutorial),
-	); err != nil {
-		return err
+	// 首灌纪律（docs/seo 批次 2026-11-16）：excerpt ≤155 字符一次定稿——
+	// ON CONFLICT DO NOTHING 意味着首灌后这两行不可再改（修订走新 slug）。
+	seeds := []seedPost{
+		{
+			slug:    "how-to-make-your-own-stickers",
+			title:   "How to Make Your Own Stickers: Print, Cut and Stick (A Complete Guide)",
+			excerpt: "How to make your own stickers at home with a regular printer: pick the sticker paper, print the sheet, cut it four ways, and dodge the classic mistakes.",
+		},
+		{
+			// nativity/popsicle 手工族（docs/research-nativity-popsicle-cluster-2026-11-16.md）：
+			// 主词 popsicle stick nativity scene（US 110/KD13），SERP 全手工博客
+			// 形态（材料清单+分步+变体+FAQ）。差异化 = 人物来自可打印模板而非手绘
+			// （"Don't draw the figures — print them"）。cta 内嵌材料清单与 Step 1：
+			// /templates/room_shell_nativity + print-sheet 直链（部署即公开 URL）。
+			slug:    "popsicle-stick-nativity-scene",
+			title:   "Popsicle Stick Nativity Scene — Free Printable Template",
+			excerpt: "Build a popsicle stick nativity scene from a free printable template: print, cut, glue to craft sticks, and set the stable on the mantel.",
+		},
 	}
-	return nil
+	var firstErr error
+	for _, s := range seeds {
+		body, err := content.ReadFile("content/" + s.slug + ".md")
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if _, err := pool.Exec(ctx,
+			`INSERT INTO blog_post (slug, title, excerpt, content) VALUES ($1, $2, $3, $4)
+			 ON CONFLICT (slug) DO NOTHING`,
+			s.slug, s.title, s.excerpt, string(body),
+		); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	return firstErr
 }

@@ -141,6 +141,13 @@ export function allTemplateTags(list: TemplateInfo[]): string[] {
  * description 后注入的方案留给集成阶段——本表是 id 命中时的前端兜底）。
  * 长文正文（非 meta description）：情绪导语 + 玩法 + 导出三段式，服务长尾词
  * landing page 的内容深度要求（SEO 审计 C 项：薄页 → ≥3 段支撑内容）。
+ *
+ * nativity 条目 2026-11-16 手工族追加（docs/research-nativity-popsicle-cluster-
+ * 2026-11-16.md 动作 1）：品牌句与既有三段式零改动，文末追加 popsicle-stick
+ * craft 段（"Beyond the sticker scene, ..."）——覆盖 printable template +
+ * popsicle craft 两类意图（词面：popsicle-stick nativity craft / nativity craft
+ * for kids / nativity sheet）。括号内提及的教程文 slug
+ * /blog/popsicle-stick-nativity-scene 随本批一起上线。
  */
 export const TEMPLATE_DESCRIPTIONS: Record<string, string> = {
   room_shell_A:
@@ -148,7 +155,7 @@ export const TEMPLATE_DESCRIPTIONS: Record<string, string> = {
   room_shell_B:
     'A warm wooden cabin in cream-and-brown tones — a two-wall, one-floor isometric room that is ready to furnish. Drag the 30 included stickers into place: beds and bookshelves lean on the walls, rugs lie flat on the floor, and every piece snaps into perspective. Print the finished scene at home or share it as an image.',
   room_shell_nativity:
-    'A gentle wooden nativity stable in honey-brown and straw gold — a two-wall, one-floor isometric room ready for the Christmas story. Drag the 30 included stickers into place: the manger and Star of Bethlehem, the Holy Family, sheep, donkey and ox, oil lamps and golden hay. Print the finished scene at home or share it as an image.',
+    'A gentle wooden nativity stable in honey-brown and straw gold — a two-wall, one-floor isometric room ready for the Christmas story. Drag the 30 included stickers into place: the manger and Star of Bethlehem, the Holy Family, sheep, donkey and ox, oil lamps and golden hay. Print the finished scene at home or share it as an image. Beyond the sticker scene, the same printable doubles as a popsicle-stick nativity craft: print the free nativity sheet, cut out the stable and figures along the dashed lines, and glue each piece to a craft stick to build a standing manger scene for the mantel — a nativity craft for kids that skips the drawing step entirely (full walkthrough in our popsicle stick nativity scene guide).',
   room_shell_gingerbread:
     'A cozy gingerbread cottage in baked brown and icing white — a candy kitchen waiting to be decorated. Drag the 30 included stickers into place: gingerbread men, candy canes, gumdrops, peppermint swirls, sugar snow and a candy stove. Print the finished scene at home or share it as an image.',
   room_shell_dino:
@@ -163,6 +170,53 @@ export function templateDescription(t: TemplateInfo): string {
     TEMPLATE_DESCRIPTIONS[t.id] ??
     `${t.name}: a free printable 2.5D sticker scene template. Drag the included stickers into the room, arrange your little world, then print it at home or share it as an image.`
   );
+}
+
+/**
+ * lede 段的内链标记（2026-11-17 手工族批次，用户批准追加授权）：description
+ * 表是纯文本，词面零改动——只在渲染层把指定括号短语升格为站内锚链接。
+ * id 键控，未命中 = null（其余 5 套模板的纯文本渲染路径逐字节不变）。
+ */
+export interface LedeLink {
+  /** 必须逐字出现在 description 里的纯文本短语（渲染层按它劈三段）。 */
+  phrase: string;
+  /** 锚链接目标（站内相对路径）。 */
+  href: string;
+}
+
+/**
+ * nativity 条目的 lede 内链：括号内的教程文提及 → 真锚（三向内链收口——
+ * 教程文 → 详情页 + /templates 已由种子正文承担，这里是详情页 → 教程文的
+ * 最后一条边）。phrase 与 room_shell_nativity 条目文案逐字对齐（改文案必
+ * 同步改这里，web/tests/blog-content.test.ts 有守漂移断言）。
+ */
+export const LEDE_LINKS: Record<string, LedeLink> = {
+  room_shell_nativity: {
+    phrase: 'our popsicle stick nativity scene guide',
+    href: '/blog/popsicle-stick-nativity-scene',
+  },
+};
+
+/**
+ * 纯文本 lede → 富渲染片段：命中 LEDE_LINKS 且 phrase 在场时按短语劈三段
+ * （前文 / 链接短语 / 后文）并带回 href；未命中或词面漂移（phrase 找不到）
+ * 返回 null，调用方回落纯文本字符串渲染（渐进增强，永不因数据漂移炸页面）。
+ * JSON-LD 侧继续吃 templateDescription() 纯文本——本函数只管可视渲染。
+ */
+export function ledeSegments(
+  templateId: string,
+  description: string,
+): { before: string; phrase: string; after: string; href: string } | null {
+  const link = LEDE_LINKS[templateId];
+  if (!link) return null;
+  const idx = description.indexOf(link.phrase);
+  if (idx < 0) return null;
+  return {
+    before: description.slice(0, idx),
+    phrase: link.phrase,
+    after: description.slice(idx + link.phrase.length),
+    href: link.href,
+  };
 }
 
 /**

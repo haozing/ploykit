@@ -90,6 +90,7 @@ func TestSeedAndList(t *testing.T) {
 		slugs[p.Slug] = true
 	}
 	require.True(t, slugs["how-to-make-your-own-stickers"], "教程文必须在种子清单里")
+	require.True(t, slugs["popsicle-stick-nativity-scene"], "nativity 教程文必须在种子清单里")
 	// GSC 复盘 P0（docs/seo-review-2026-11-14.md）：两篇中文 demo 下架。
 	// 种子清单已删 + 迁移 1019 删行，迁移全应用后这里必须见不到它们；
 	// sitemap 的 blog 枚举正是 List（renderx.go RegisterPaths）。
@@ -116,4 +117,33 @@ func TestSeedAndList(t *testing.T) {
 	for _, marker := range []string{"## Step 1", "## FAQ", "| Paper |", "| --- | --- | --- |", "](/online)", "](/templates)"} {
 		require.Contains(t, p.Content, marker, "教程文缺少结构化标记 %q", marker)
 	}
+
+	// nativity/popsicle 手工族教程文（docs/research-nativity-popsicle-cluster-2026-11-16.md）：
+	// 1200+ 词、材料清单表格、两条 PAA 原问、三向内链（→ nativity 详情页 +
+	// /templates；print-sheet 直链）。excerpt ≤155 是首灌纪律（种子
+	// ON CONFLICT DO NOTHING，首灌后不可改）。
+	n, ok, err := BySlug(ctx, pool, "popsicle-stick-nativity-scene")
+	require.NoError(t, err)
+	require.True(t, ok, "nativity 教程文必须在种子清单里")
+	require.NotEmpty(t, n.Excerpt)
+	require.LessOrEqual(t, len(n.Excerpt), 155, "nativity 教程文 excerpt ≤155 字符")
+	nWords := strings.Fields(n.Content)
+	require.GreaterOrEqual(t, len(nWords), 1200, "nativity 教程文词量（SEO 批次要求 1200+）")
+	require.LessOrEqual(t, len(nWords), 2500, "nativity 教程文词量上限（防注水）")
+	for _, marker := range []string{
+		"## What you need",
+		"## Step 1",
+		"## Step 5",
+		"## FAQ",
+		"| Supply |",          // 材料清单表格（渲染器 GFM 管道表）
+		"| --- | --- | --- |", // 表格分隔行
+		"How do you make a manger from popsicle sticks?",     // PAA 原问 1
+		"How can I display my nativity scene?",               // PAA 原问 2
+		"](/templates/room_shell_nativity)",                  // → nativity 详情页
+		"](/templates/room_shell_nativity/print-sheet.webp)", // print-sheet 直链
+		"](/templates)", // → 模板集合页
+	} {
+		require.Contains(t, n.Content, marker, "nativity 教程文缺少结构化标记 %q", marker)
+	}
+	require.NotContains(t, n.Content, "](http", "nativity 教程文内链应全站内（外链不入正文）")
 }
