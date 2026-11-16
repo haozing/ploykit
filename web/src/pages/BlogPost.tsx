@@ -84,7 +84,10 @@ function BlogBlocks({ content }: { content: string }) {
                     <tr key={r}>
                       {row.map((cell, c) => (
                         <td key={c} className="border border-gray-300 px-3 py-2 align-top">
-                          {cell}
+                          {/* 表格单元格同样走行内解析——材料清单里的链接
+                              （[text](/path)）此前被原样输出为死文本，教程文
+                              的两个转化链接都在表格里（2026-11-16 修复） */}
+                          {renderInline(parseInline(cell))}
                         </td>
                       ))}
                     </tr>
