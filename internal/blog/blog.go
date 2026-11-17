@@ -102,7 +102,11 @@ func BySlug(ctx context.Context, pool *pgxpool.Pool, slug string) (Post, bool, e
 // 历史注记：这里曾种子过两篇中文框架自述 demo（hello-renderx、
 // quickjs-inside，GSC 复盘判为孤儿薄页）。种子清单已删，但本函数只插不删——
 // 存量 DB 里那两行由迁移 1019 负责移除（含 down 回填）。
-func Seed(ctx context.Context, pool *pgxpool.Pool) error {
+//
+// 返回值是本轮**真实变更**（新插或内容真改）的 slug 清单，供调用方做
+// IndexNow 推送（cmd/app main.go：发布=改 .md+重新部署=启动期 Seed）——
+// 无变更的例行重启返回空清单，天然零推送、不打扰引擎。
+func Seed(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 	type seedPost struct {
 		slug, title, excerpt string
 	}
@@ -126,6 +130,7 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 		},
 	}
 	var firstErr error
+	var changed []string
 	for _, s := range seeds {
 		body, err := content.ReadFile("content/" + s.slug + ".md")
 		if err != nil {
@@ -136,7 +141,8 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 		}
 		// WHERE：只有三列真变了才写库。无变化的例行重启不产生写放大与
 		// WAL 抖动，也让「二次 Seed 幂等」在测试里可断言（rows affected == 0）。
-		if _, err := pool.Exec(ctx,
+		// RowsAffected：新插=1、真改=1、无变化=0——>0 即进 changed 清单。
+		tag, err := pool.Exec(ctx,
 			`INSERT INTO blog_post (slug, title, excerpt, content) VALUES ($1, $2, $3, $4)
 			 ON CONFLICT (slug) DO UPDATE
 			   SET title = EXCLUDED.title,
@@ -146,11 +152,16 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 			      OR blog_post.excerpt IS DISTINCT FROM EXCLUDED.excerpt
 			      OR blog_post.content IS DISTINCT FROM EXCLUDED.content`,
 			s.slug, s.title, s.excerpt, string(body),
-		); err != nil {
+		)
+		if err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
+			continue
+		}
+		if tag.RowsAffected() > 0 {
+			changed = append(changed, s.slug)
 		}
 	}
-	return firstErr
+	return changed, firstErr
 }

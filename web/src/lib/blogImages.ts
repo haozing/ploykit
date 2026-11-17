@@ -24,9 +24,9 @@ export interface BlogImageMeta {  width: number;
 
 export const BLOG_IMAGES: Record<string, BlogImageMeta> = {
   // ---- 模板资产：how-to 教程文（真实导出管线产出，非 AI 生图） ----
-  // 导出坞真实预览（白纸 + 成品造景 + 贴纸网格 + 虚线刀线），
-  // 由编辑器自身渲染管线抓取，与用户点开导出坞看到的完全同一张。
-  '/templates/room_shell_A/export-preview.webp': { width: 900, height: 900 },
+  // 商品展示卡（2026-11-17 C2 定稿：微暖底 + 成品造景 + 背景壳 +
+  // 全件白边贴纸 + 柔影），produce.build_export_preview 本地合成。
+  '/templates/room_shell_A/export-preview.webp': { width: 900, height: 1288 },
   // 真实导出纸样：贴纸 + 浅灰虚线裁切线。
   '/templates/room_shell_A/print-sheet.webp': { width: 1200, height: 1280 },
   // AI 平铺纸样（纸上的房间 + 贴纸 + 虚线），「过程」叙事用图。

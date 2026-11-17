@@ -302,10 +302,12 @@ export function HomePage({
                   </span>
                 </div>
               </div>
-              {/* 对比卡 = **编辑器导出坞真实预览**（2026-11-13 用户裁决：
-                  右下角要放编辑器右侧那张，不是 AI 桌面平铺图）。图由
-                  tmp/gen_dock_batch.mjs 从编辑器自身渲染管线抓取：白纸 +
-                  左上成品 + 右上背景 + 下方贴纸网格（透明留白+浅灰虚线）。
+              {/* 对比卡 = **商品展示卡 export-preview**（2026-11-13 用户裁决：
+                  右下角要放导出视角那张，不是 AI 桌面平铺图）。图由
+                  tmp/themes-batch/produce.py build_export_preview() 本地合成
+                  （2026-11-17 C2 定稿）：微暖底 + 左上成品 + 右上背景 +
+                  下方全件白边贴纸 + 柔影，900×1288；重导走
+                  tmp/dock-unify/regen_previews.py。
                   【2026-11-13 v5 用户裁决】恢复 mk-rot-l2 旋转 + 右下角外探
                   定位（-right/-bottom 负偏移）；far 影（小件远影档）。
                   md 起叠右下；移动端落文档流跟在主卡后，不遮挡。 */}
@@ -318,7 +320,7 @@ export function HomePage({
                     src={exportPreviewUrl('room_shell_B')}
                     alt="The editor's export preview for this scene — the printed sheet with the room render, a bare backdrop, and every sticker laid out with dashed cut lines"
                     width={900}
-                    height={900}
+                    height={1288}
                     loading="lazy"
                     className="w-full rounded-[8px]"
                   />

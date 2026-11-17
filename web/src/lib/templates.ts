@@ -63,10 +63,12 @@ export function showcaseUrl(id: string): string {
 }
 
 /**
- * 编辑器导出坞预览（export-preview.webp，900×~770）：**真实**编辑器产物——
- * 白纸、左上成品造景、右上背景、下方贴纸网格（透明留白 + 浅灰虚线）、
- * 右下 "N stickers"。由 tmp/gen_dock_batch.mjs 用编辑器自身渲染管线抓取，
- * 与用户点开导出坞看到的完全同一张（首页右下对比卡）。
+ * 商品展示卡（export-preview.webp，恒定 900×1288）：营销视角的贴纸商品卡——
+ * 微暖底、左上成品造景、右上背景壳、下方全部 pack 件（die-cut 白边 + 柔影）、
+ * 右下 "N stickers"。由 tmp/themes-batch/produce.py 的 build_export_preview()
+ * 本地合成（13 套统一重导走 tmp/dock-unify/regen_previews.py）。
+ * 注意：虚线裁切线只在真实导出/打印纸（print-sheet.webp 与编辑器导出），
+ * 本卡是商品展示视角，无裁切线（2026-11-17 C2 定稿）。
  */
 export function exportPreviewUrl(id: string): string {
   return `/templates/${id}/export-preview.webp`;

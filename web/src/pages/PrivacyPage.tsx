@@ -8,7 +8,7 @@ import { SITE_CONTACT_EMAIL, SITE_NAME_EN } from '../lib/site';
  * Mode 口径：儿童流量关闭个性化广告信号）；③ AI 数据去向（MVP 如实 + V1.1
  * 段落预留，不写未经核实的"绝不训练"）；④ 儿童向声明（家长须知 / 不向儿童
  * 个性化广告 / 不售儿童信息 / V1.1 账号 age gate 预留）；⑤ 第三方处理器
- * 清单（按实：GA4（可选启用）/ hiapi.ai / Amazon Associates
+ * 清单（按实：GA4（可选启用）/ Amazon Associates
  * 占位）；⑥ 联系方式 / 变更记录 / 用户权利（如实）。
  */
 
@@ -89,14 +89,14 @@ export function PrivacyPage() {
           </p>
           <ul>
             <li>what is sent: the room template's scene images plus the style/theme description you typed (optional, up to 200 characters);</li>
-            <li>who processes it: our AI provider, hiapi.ai, solely to produce the sticker images;</li>
+            <li>who processes it: the AI image provider we use, solely to produce the sticker images;</li>
             <li>what we keep: generation results (sticker images and metadata) so your editor session can load them; typed descriptions are kept only as part of that generation record;</li>
             <li>what never happens: we do not use your text or scenes to build advertising profiles, and we do not publish them.</li>
           </ul>
           <p>
             <em>Reserved for a future version:</em> as features grow, prompts and
-            reference images may flow through third-party AI channels beyond
-            hiapi.ai. Whether any provider trains on such content will be stated
+            reference images may flow through additional third-party AI
+            channels. Whether any provider trains on such content will be stated
             here only after we verify the provider's terms — we will not claim
             "never used for training" until we can stand behind it.
           </p>
@@ -126,16 +126,6 @@ export function PrivacyPage() {
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td>hiapi.ai</td>
-                <td>AI image generation of sticker packs</td>
-                <td>When you start a generation</td>
-              </tr>
-              <tr>
-                <td>hiapi.ai</td>
-                <td>AI image generation of sticker packs</td>
-                <td>When you start a generation</td>
-              </tr>
               <tr>
                 <td>Google Analytics 4</td>
                 <td>Anonymous visit statistics, personalization signals off</td>

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/haozing/ploykit/platform/egressx"
 	"github.com/haozing/ploykit/platform/renderx"
 	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
@@ -34,6 +35,9 @@ var renderxDisallowPaths = []string{"/api/", "/uploads/", "/app", "/account", "/
 //
 // SEO companions across the three startup states:
 //   - /robots.txt always serves (static config).
+//   - /{key}.txt (IndexNow 归属验证文件) serves whenever INDEXNOW_KEY is set —
+//     static content, valid in every startup state (mounted next to robots,
+//     before the SSR bundle check).
 //   - /sitemap.xml serves when PUBLIC_BASE_URL holds a valid absolute origin
 //     AND the render pipeline is enabled (the route table comes from the SSR
 //     bundle). Both missing pieces are loudly logged, and robots.txt never
@@ -57,6 +61,16 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 			// 清单抽出为包级 var renderxDisallowPaths（契约测试钉住其内容）。
 			Disallow: renderxDisallowPaths,
 		})))
+	}
+
+	// IndexNow 归属验证文件（ploykit v0.30.0）：https://host/{key}.txt 返回 key
+	// 原文。INDEXNOW_KEY 设置即挂载——静态内容，与 robots.txt 同区、在下方 SSR
+	// bundle 检查之前注册，降级模式下同样服务。key 由 env 驱动，换 key 只改
+	// 配置重启、免重建；格式非法由 IndexNowKeyHandler 构造期 panic 拦在启动期。
+	// 装配期以字面量注册——Go 1.22 ServeMux 通配符必须整段（"/{key}.txt" 不是
+	// 合法 pattern），字面量恰好就是协议抓取的唯一 URL。
+	if key := env("INDEXNOW_KEY", ""); key != "" {
+		mux.Handle("/"+key+".txt", wrap(renderx.IndexNowKeyHandler(key)))
 	}
 
 	registerBlogLoaders(pool)
@@ -171,6 +185,44 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 	return h, eng, true, nil
 }
 
+// notifyIndexNow 在启动期把 Seed 检出的博客变更推给 IndexNow（Bing/Yandex 等
+// 引擎共用的即时推送协议，抓取从「天」级提速到「小时」级）。本产品的「发布」=
+// 改 .md + 重新部署 = 启动期 Seed 检出真实变更，所以这里是唯一的推送位——
+// 例行重启零变更、INDEXNOW_KEY/PUBLIC_BASE_URL 缺一，都静默跳过（本地 dev
+// 天然不推）。调用方已起 goroutine，失败只记日志：发布本身已经落库，推送是
+// 锦上添花，绝不反向影响启动。
+//
+// 出站走 egressx（ADR 0007）：renderx.IndexNow 的默认客户端刻意不带 egress
+// 姿态（自建内网索引器场景），egress 责任在注入方——本产品统一注入 egressx。
+func notifyIndexNow(changedSlugs []string, log *slog.Logger) {
+	key := env("INDEXNOW_KEY", "")
+	baseURL, _ := validatedBaseURL(env("PUBLIC_BASE_URL", ""))
+	if key == "" || baseURL == "" || len(changedSlugs) == 0 {
+		return
+	}
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Host == "" {
+		return
+	}
+	client, err := egressx.NewHTTPClient(egressx.Opts{Timeout: 30 * time.Second})
+	if err != nil {
+		log.Warn("indexnow: egressx 客户端构建失败，跳过推送", "err", err)
+		return
+	}
+	urls := make([]string, 0, len(changedSlugs)+1)
+	for _, s := range changedSlugs {
+		urls = append(urls, baseURL+"/blog/"+s)
+	}
+	urls = append(urls, baseURL+"/blog") // 索引页连带（最新一篇变了列表就变）
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	if err := renderx.IndexNow(ctx, renderx.IndexNowDeps{Key: key, Host: u.Host, Client: client}, urls); err != nil {
+		log.Warn("indexnow: 推送失败（不影响发布）", "err", err, "urls", len(urls))
+		return
+	}
+	log.Info("indexnow: 已推送博客变更", "slugs", changedSlugs)
+}
+
 // shellHeadFromFS 从内嵌前端产物里解析 Vite 壳，供文档组装继承壳 head
 // （favicon/theme-color/modulepreload）与 html/body 属性。缺 index.html
 // （未构建的 checkout）降级为零值并告警——渲染照常，只是不继承。
@@ -237,6 +289,7 @@ func registerBlogLoaders(pool *pgxpool.Pool) {
 //     动 created_at，是刻意取舍：把「内容改了多少」变成可信时间戳需要修订
 //     表，当前没有，编一个 updated_at 反而会骗爬虫）；
 //   - '/blog'：全表最大 created_at（索引页的最新变动就是最新一篇）。
+//
 // 查询失败同样 ok=false——sitemap 的降级优先级高于完整性，绝不让一个统计
 // 查询把整份 sitemap 打成 500（框架语义同款）。
 func blogSitemapLastmod(pool *pgxpool.Pool) func(ctx context.Context, route renderx.RouteSpec, location string, params renderx.Params) (time.Time, bool) {

@@ -80,8 +80,13 @@ func TestSeedAndList(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(ctx, t)
 
-	require.NoError(t, Seed(ctx, pool), "首次种子")
-	require.NoError(t, Seed(ctx, pool), "重复种子必须幂等")
+	// 共享 dev 库上无法假设空表（前次运行/开发服务可能已种子过）：首跑只保证
+	// 「种子到齐」，变更清单断言放在幂等二跑上（这才是零推送依赖的契约）。
+	_, err := Seed(ctx, pool)
+	require.NoError(t, err, "首次种子（脏库上可能已是幂等空转）")
+	changed, err := Seed(ctx, pool)
+	require.NoError(t, err, "重复种子必须幂等")
+	require.Empty(t, changed, "无变化的重复种子不得报告变更（IndexNow 零推送的前提）")
 
 	posts, err := List(ctx, pool)
 	require.NoError(t, err)
@@ -172,7 +177,13 @@ func TestSeedUpdatesChangedContent(t *testing.T) {
 	applyProductMigrations(ctx, t, pool)
 
 	const slug = "how-to-make-your-own-stickers"
-	require.NoError(t, Seed(ctx, pool), "首灌")
+	// 共享 dev 库上首跑可能空转：先删本测试关心的那一行，逼 Seed 走真 INSERT
+	// 路径（删的是种子自己的行，本轮 Seed 随即恢复，不碰其他数据）。
+	_, err := pool.Exec(ctx, `DELETE FROM blog_post WHERE slug = $1`, slug)
+	require.NoError(t, err, "预删种子行")
+	changed, err := Seed(ctx, pool)
+	require.NoError(t, err, "首灌")
+	require.Contains(t, changed, slug, "新插路径（RowsAffected=1）必须报告变更")
 	before, ok, err := BySlug(ctx, pool, slug)
 	require.NoError(t, err)
 	require.True(t, ok)
@@ -183,7 +194,9 @@ func TestSeedUpdatesChangedContent(t *testing.T) {
 		slug, "Sentinel title", "Sentinel body")
 	require.NoError(t, err)
 
-	require.NoError(t, Seed(ctx, pool), "改稿后二次种子（应 UPDATE 回 .md 内容）")
+	changed, err = Seed(ctx, pool)
+	require.NoError(t, err, "改稿后二次种子（应 UPDATE 回 .md 内容）")
+	require.Equal(t, []string{slug}, changed, "只有被改稿的 slug 报告变更")
 	after, ok, err := BySlug(ctx, pool, slug)
 	require.NoError(t, err)
 	require.True(t, ok)
@@ -195,7 +208,9 @@ func TestSeedUpdatesChangedContent(t *testing.T) {
 		"created_at 保留不动（发布日期不随改稿漂移）")
 
 	// 幂等：内容一致时再跑一次，不应产生变更。
-	require.NoError(t, Seed(ctx, pool), "内容一致时再种子")
+	changed, err = Seed(ctx, pool)
+	require.NoError(t, err, "内容一致时再种子")
+	require.Empty(t, changed, "内容一致不得报告变更")
 	again, ok, err := BySlug(ctx, pool, slug)
 	require.NoError(t, err)
 	require.True(t, ok)

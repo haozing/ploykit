@@ -413,9 +413,16 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := blog.Seed(ctx, pool); err != nil {
+	changedSlugs, err := blog.Seed(ctx, pool)
+	if err != nil {
 		log.Error("blog seed", "err", err)
 		os.Exit(1)
+	}
+	// IndexNow 推送（ploykit v0.30.0）：本产品的「发布」=改 .md+重新部署=启动期
+	// Seed 检出真实变更。只推变更的 slug + /blog 索引——例行重启零变更零推送；
+	// INDEXNOW_KEY/PUBLIC_BASE_URL 缺一即静默跳过（本地 dev 天然不推）。
+	if len(changedSlugs) > 0 {
+		go notifyIndexNow(changedSlugs, log)
 	}
 	// 套餐种子（ploykit v0.28.0 billing.SeedPlans）：声明式覆盖框架 007 迁移的
 	// 中文名 + CNY 基线——英文站不能显示「免费版/专业版」，也不能让收美元的产品
