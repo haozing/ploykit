@@ -23,16 +23,9 @@ export const WORK_FULL_HEIGHT = 1201;
 export const WORK_PRODUCT_WIDTH = 900;
 export const WORK_PRODUCT_HEIGHT = 1100;
 
-/** JSON-LD / og:url 需要的站点绝对地址（canonical 已由 SSR 拼好，本常量
- *  只服务 body 内联结构化数据与分享卡尺寸语义）。 */
-export const SITE_URL = 'https://www.stickerscenemaker.com';
-
-/** 相对路径 → 站点绝对 URL（JSON-LD contentUrl / BreadcrumbList item 等
- *  schema.org 要求可达 URL 的字段专用；已绝对的原样返回）。 */
-export function absoluteUrl(path: string): string {
-  if (/^https?:\/\//.test(path)) return path;
-  return `${SITE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
-}
+/** JSON-LD / og:url 需要的站点绝对地址 —— 2026-11-17 迁入 lib/site.ts（语义
+ *  归位：本站所有结构化数据共用）；此处 re-export 保持既有 import 路径可用。 */
+export { SITE_URL, absoluteUrl } from './site';
 
 /** /assets/works/index.json 的一条作品元数据（列表卡与首页精选卡共用）。 */
 export interface WorkListItem {

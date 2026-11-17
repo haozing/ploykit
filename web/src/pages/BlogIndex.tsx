@@ -1,6 +1,7 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
-import { SITE_NAME_EN } from '../lib/site';
+import { absoluteUrl, SITE_NAME_EN } from '../lib/site';
+import { jsonLd, WEBSITE_NODE } from '../lib/jsonld';
 
 /**
  * 博客索引 /blog（SEO 工单 1 前置依赖：此前全站 0 内链指向 /blog/*，
@@ -17,6 +18,46 @@ export interface BlogIndexItem {
   title: string;
   excerpt: string;
   created_at?: string;
+}
+
+/**
+ * 索引页结构化数据（2026-11-17）：Blog 节点 + blogPost 列表（headline / url /
+ * datePublished）。空列表时不渲染——空 Blog 图对爬虫毫无信息量。
+ * head 栅栏禁 script，只能放 body（与 TemplatePickPage/HomePage 同款）。
+ */
+function BlogIndexJsonLd({ posts }: { posts: BlogIndexItem[] }) {
+  if (posts.length === 0) return null;
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{
+        __html: jsonLd({
+          '@context': 'https://schema.org',
+          '@graph': [
+            WEBSITE_NODE,
+            {
+              '@type': 'Blog',
+              '@id': `${absoluteUrl('/blog')}#blog`,
+              name: `Sticker making guides · ${SITE_NAME_EN}`,
+              url: absoluteUrl('/blog'),
+              isPartOf: { '@id': '/#website' },
+              inLanguage: 'en',
+            },
+            ...posts.map((p) => ({
+              '@type': 'BlogPosting',
+              headline: p.title,
+              description: p.excerpt,
+              url: absoluteUrl(`/blog/${p.slug}`),
+              ...(p.created_at && /^\d{4}-\d{2}-\d{2}/.test(p.created_at)
+                ? { datePublished: p.created_at.slice(0, 10) }
+                : {}),
+              isPartOf: { '@id': `${absoluteUrl('/blog')}#blog` },
+            })),
+          ],
+        }),
+      }}
+    />
+  );
 }
 
 export function BlogIndex({ posts }: { posts?: BlogIndexItem[] }) {
@@ -102,6 +143,7 @@ export function BlogIndex({ posts }: { posts?: BlogIndexItem[] }) {
         )}
       </main>
       <SiteFooter />
+      <BlogIndexJsonLd posts={list} />
     </div>
   );
 }

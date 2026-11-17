@@ -69,11 +69,21 @@ function SiteFooter() {
   );
 }
 
-/** 文档/关于页正文章节：mk-prose 容器（mk-ink 正文 + mk-blue-ink 链接语言）。 */
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** 文档/关于页正文章节：mk-prose 容器（mk-ink 正文 + mk-blue-ink 链接语言）。
+ *  可选的 id 用于页内锚点：Quick start 里 `href="#exporting"` 指向本节时，
+ *  没有 id 就是断链（2026-11-17 修——出链一直存在，落点从未渲染）。 */
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id?: string;
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="mk-prose mt-10">
-      <h2>{title}</h2>
+    <section id={id} className="mk-prose mt-10">
+      <h2 id={id ? `${id}-h` : undefined}>{title}</h2>
       {children}
     </section>
   );
@@ -175,7 +185,7 @@ export function Docs() {
           between devices. Everything else keeps working without an account.
         </p>
       </Section>
-      <Section title="Exporting">
+      <Section id="exporting" title="Exporting">
         <p>
           Exporting requires a free account (sign-in is only asked for at this step).
           Three ways out, depending on what you want to do with your scene:

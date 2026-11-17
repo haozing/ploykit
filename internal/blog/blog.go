@@ -88,18 +88,26 @@ func BySlug(ctx context.Context, pool *pgxpool.Pool, slug string) (Post, bool, e
 	return p, true, nil
 }
 
-// Seed 把声明式内容灌进 blog_post（幂等：已存在的 slug 不覆盖——线上手改
-// 的标题/摘要不会被启动回滚；内容修订走新 slug 或显式迁移）。
+// Seed 把声明式内容灌进 blog_post（幂等：内容与库内一致时不写库；有差异时
+// UPDATE 现存的 slug，created_at 保留不动）。
+//
+// 2026-11-17 语义变更（此前是 ON CONFLICT DO NOTHING）：DO NOTHING 意味着
+// 改 internal/blog/content/*.md 对已上线的行**完全无效**——.md 从「真源」
+// 退化成「首灌快照」，任何文案修订都得写迁移或换 slug。产品没有管理端，
+// 也不打算有，那条保护保护的是一个不存在的写入方，反而制造了「改了不生效」
+// 的静默陷阱。现在 .md 重新是唯一真源：改文件 → 重启进程 → DB 跟随。
+// 显式迁移仍然是**删除**文章的唯一路径（种子只插/改自己清单里的 slug，
+// 从不移除未列出的行）。
 //
 // 历史注记：这里曾种子过两篇中文框架自述 demo（hello-renderx、
-// quickjs-inside，GSC 复盘判为孤儿薄页）。种子清单已删，但 ON CONFLICT DO
-// NOTHING 只插不删——存量 DB 里那两行由迁移 1019 负责移除（含 down 回填）。
+// quickjs-inside，GSC 复盘判为孤儿薄页）。种子清单已删，但本函数只插不删——
+// 存量 DB 里那两行由迁移 1019 负责移除（含 down 回填）。
 func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 	type seedPost struct {
 		slug, title, excerpt string
 	}
-	// 首灌纪律（docs/seo 批次 2026-11-16）：excerpt ≤155 字符一次定稿——
-	// ON CONFLICT DO NOTHING 意味着首灌后这两行不可再改（修订走新 slug）。
+	// excerpt ≤155 字符是 SEO description 预算；改文案时同步守住（blog_test.go
+	// 有断言）。标题/H1/正文现在都可以随 .md 修订生效。
 	seeds := []seedPost{
 		{
 			slug:    "how-to-make-your-own-stickers",
@@ -126,9 +134,17 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 			}
 			continue
 		}
+		// WHERE：只有三列真变了才写库。无变化的例行重启不产生写放大与
+		// WAL 抖动，也让「二次 Seed 幂等」在测试里可断言（rows affected == 0）。
 		if _, err := pool.Exec(ctx,
 			`INSERT INTO blog_post (slug, title, excerpt, content) VALUES ($1, $2, $3, $4)
-			 ON CONFLICT (slug) DO NOTHING`,
+			 ON CONFLICT (slug) DO UPDATE
+			   SET title = EXCLUDED.title,
+			       excerpt = EXCLUDED.excerpt,
+			       content = EXCLUDED.content
+			   WHERE blog_post.title IS DISTINCT FROM EXCLUDED.title
+			      OR blog_post.excerpt IS DISTINCT FROM EXCLUDED.excerpt
+			      OR blog_post.content IS DISTINCT FROM EXCLUDED.content`,
 			s.slug, s.title, s.excerpt, string(body),
 		); err != nil {
 			if firstErr == nil {

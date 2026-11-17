@@ -47,8 +47,8 @@ import { useEffect, useState } from 'react';
  * - 新增 "How to print this template" 三步段（打开编辑器 → 导出打印版 →
  *   打印机设置）：步骤事实严格守既有基线（导出坞 A4/A3 刀线 + 100mm 校验
  *   条；导出需免费账号——与 FAQ/CTA 注脚同口径）；内链 /editor?template=
- *   （主 CTA 同款深链）+ /templates + /online。**不链**教程页 slug
- *   /blog/how-to-make-your-own-stickers（并行工单在建，避免竞态断链）。
+ *   （主 CTA 同款深链）+ /templates + /online + 教程文 /blog/how-to-make-your-own-stickers
+ *   （2026-11-17 回补；原注「不链教程页（并行工单在建）」已过期）。
  *
  * 2026-11-15 CTA 上提（用户反馈：主行动按钮埋在 1 H2 + 4 段正文之后）：
  * 主 CTA（Open in the editor — Free，/editor?template=<id>）复制到 lede
@@ -499,9 +499,9 @@ export function TemplateLandingPage({
           长尾）。真实三步：打开编辑器 → 导出打印版 → 打印机设置。步骤事实
           守既有基线：导出坞出 A4/A3 刀线页 + 100mm 校验条（与上方卖点列表
           同源）；导出需免费账号（与 FAQ / 主 CTA 注脚同口径，不夸大）。
-          内链：/editor?template=（主 CTA 同款深链）、/templates、/online——
-          不链教程页 slug /blog/how-to-make-your-own-stickers（并行工单在
-          建，避免竞态断链）。 ---- */}
+          内链：/editor?template=（主 CTA 同款深链）、/templates、/online、
+          /blog/how-to-make-your-own-stickers（2026-11-17 回补——当初的
+          「并行工单在建」已过期，教程文早已上线）。 ---- */}
       <section className="mt-10" aria-labelledby="how-to-print">
         <h2 id="how-to-print" className="text-2xl font-bold tracking-tight text-foreground">
           How to print this template
@@ -548,6 +548,21 @@ export function TemplateLandingPage({
             online sticker maker
           </a>
           .
+        </p>
+        {/* 2026-11-17 回补：教程文 slug /blog/how-to-make-your-own-stickers 早已
+            上线（当初的「并行工单在建，避免竞态断链」已过期）。这条边让所有
+            模板详情页 → 教程文都有上下文锚，补上两篇文不对称的入链结构；
+            教程文侧对应的出链在 Step 2 段（blog → 模板集合页 + 工具）. */}
+        <p className="mt-3 text-base leading-7 text-muted-foreground">
+          New to printing at home?{' '}
+          <a
+            href="/blog/how-to-make-your-own-stickers"
+            className="font-semibold text-primary underline underline-offset-4 hover:opacity-90"
+          >
+            The sticker-making guide
+          </a>{' '}
+          covers paper choice, print settings and the four ways to cut — the
+          details that apply to every template on this site.
         </p>
       </section>
 

@@ -384,7 +384,10 @@ a.mk-card:focus-visible .mk-hover-reveal {
   filter: drop-shadow(6px 8px 0 rgba(31, 31, 31, 0.85));
 }
 
-/* ---- 法务/文档页正文排版（privacy/terms；平实语气，无花活） ---- */
+/* ---- 法务/文档/博客正文排版（privacy/terms/docs/blog；平实语气，无花活） ----
+   2026-11-17 博客渲染器扩展批补：h3 / ol / figure / img / figcaption /
+   details / summary 全部纳入本容器，博客正文因此从裸 Tailwind gray 切回
+   mk-* 主题（与站头站脚同谱），一处改样式全站正文随动。 */
 .mk-prose h2 {
   font-family: var(--mk-font-fun);
   font-weight: 800;
@@ -392,6 +395,21 @@ a.mk-card:focus-visible .mk-hover-reveal {
   margin-top: 2.5rem;
   margin-bottom: 0.75rem;
   font-size: 1.25rem;
+}
+.mk-prose h3 {
+  font-family: var(--mk-font-fun);
+  font-weight: 800;
+  color: var(--mk-ink);
+  margin-top: 1.75rem;
+  margin-bottom: 0.5rem;
+  font-size: 1.0625rem;
+}
+/* 锚点落位：标题 id 由 blogContent.slugify 生成，TOC 用 #id 直达；预留
+   一条标题栏的呼吸量，贴顶跳转时标题不至于贴边（header 非 sticky，此处
+   只需视觉余量，不是遮挡补偿）。 */
+.mk-prose h2[id],
+.mk-prose h3[id] {
+  scroll-margin-top: 1.5rem;
 }
 .mk-prose p,
 .mk-prose li {
@@ -402,6 +420,11 @@ a.mk-card:focus-visible .mk-hover-reveal {
 .mk-prose ul {
   list-style: disc;
   padding-left: 1.25rem;
+}
+/* 有序列表：教程的分步序列（2026-11-17 新增 ol 块类型）。 */
+.mk-prose ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
 }
 .mk-prose a {
   /* 2026-11-09 精雕轮（裁决 7 跨页面）：deep 3.38:1 不达 AA，
@@ -426,6 +449,79 @@ a.mk-card:focus-visible .mk-hover-reveal {
 .mk-prose th {
   background: var(--mk-accent-soft);
   font-family: var(--mk-font-fun);
+}
+/* 正文配图（块级 image 块 → figure + img + figcaption）：宽度钳在正文栏内，
+   高度按注册表尺寸等比（渲染层输出 width/height，防 CLS），图注降一级。 */
+.mk-prose figure {
+  margin: 1.5rem 0;
+}
+.mk-prose figure img {
+  width: 100%;
+  height: auto;
+  border: 2px solid var(--mk-line);
+  border-radius: 0.75rem;
+  background: var(--mk-paper);
+}
+.mk-prose figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--mk-ink-soft);
+}
+/* FAQ 折叠（groupFaqSections → details/summary）：与模板页 LANDING_FAQ 同语言。 */
+.mk-prose details {
+  margin: 0.5rem 0;
+  border: 2px solid var(--mk-line);
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.875rem;
+}
+.mk-prose summary {
+  cursor: pointer;
+  font-family: var(--mk-font-fun);
+  font-weight: 800;
+  color: var(--mk-ink);
+  scroll-margin-top: 1.5rem;
+}
+.mk-prose details p:last-child {
+  margin-bottom: 0.25rem;
+}
+
+/* 目录（BlogPost 的 h2 TOC，真 <a href="#id"> 零 JS）：纸面框 + 两栏压缩
+   纵向高度；锚点跳转落位由 mk-prose h2/h3 的 scroll-margin-top 承担。 */
+.mk-toc {
+  border: 2px solid var(--mk-line);
+  border-radius: 0.75rem;
+  background: var(--mk-accent-soft);
+  padding: 0.875rem 1.125rem;
+}
+.mk-toc-title {
+  font-family: var(--mk-font-fun);
+  font-weight: 800;
+  color: var(--mk-ink);
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
+}
+.mk-toc ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+  columns: 1;
+}
+@media (min-width: 640px) {
+  .mk-toc ol {
+    columns: 2;
+    column-gap: 1.5rem;
+  }
+}
+.mk-toc li {
+  break-inside: avoid;
+  margin-bottom: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.mk-toc a {
+  color: var(--mk-blue-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* ============================================================

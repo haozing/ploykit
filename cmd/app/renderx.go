@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/haozing/ploykit/platform/renderx"
 	"github.com/haozing/ploykit/platform/storagex"
@@ -118,7 +119,13 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 	if baseURL != "" {
 		sitemapURL := baseURL + "/sitemap.xml"
 		mountRobots(sitemapURL)
-		mux.Handle("/sitemap.xml", wrap(renderx.SitemapHandler(routes, baseURL, renderx.SitemapOptions{})))
+		mux.Handle("/sitemap.xml", wrap(renderx.SitemapHandler(routes, baseURL, renderx.SitemapOptions{
+			// 2026-11-17：blog 三处入口带 lastmod（此前全站 sitemap 无 lastmod）。
+			// 只对 blog 生效——模板/作品的「更新时间」语义在 themes 表与静态
+			// 资产文件里，没有可信的时间戳来源，宁可省略也不编造（框架对
+			// ok=false 的处理是退化成 loc-only，不会 500）。
+			Lastmod: blogSitemapLastmod(pool),
+		})))
 	} else {
 		mountRobots("")
 		slog.Warn("PUBLIC_BASE_URL 未设置或非法：/sitemap.xml 未挂载（robots.txt 仍服务）")
@@ -222,6 +229,44 @@ func registerBlogLoaders(pool *pgxpool.Pool) {
 	renderx.RegisterDep("/", "/blog/:slug")
 	// 文章增删连带失效索引列表（与 '/gallery' ← '/gallery/:id' 同语义）。
 	renderx.RegisterDep("/blog", "/blog/:slug")
+}
+
+// blogSitemapLastmod 是 sitemap 的 lastmod 回调（2026-11-17）：只覆盖 blog 两条
+// 路由，其余一律 ok=false（退化为 loc-only）。
+//   - '/blog/<slug>'：该文的 created_at（文章是发布日期即更新时间——改稿不
+//     动 created_at，是刻意取舍：把「内容改了多少」变成可信时间戳需要修订
+//     表，当前没有，编一个 updated_at 反而会骗爬虫）；
+//   - '/blog'：全表最大 created_at（索引页的最新变动就是最新一篇）。
+// 查询失败同样 ok=false——sitemap 的降级优先级高于完整性，绝不让一个统计
+// 查询把整份 sitemap 打成 500（框架语义同款）。
+func blogSitemapLastmod(pool *pgxpool.Pool) func(ctx context.Context, route renderx.RouteSpec, location string, params renderx.Params) (time.Time, bool) {
+	return func(ctx context.Context, route renderx.RouteSpec, location string, params renderx.Params) (time.Time, bool) {
+		switch route.Path {
+		case "/blog/:slug":
+			slug, ok := params["slug"]
+			if !ok {
+				return time.Time{}, false
+			}
+			p, found, err := blog.BySlug(ctx, pool, slug)
+			if err != nil || !found {
+				return time.Time{}, false
+			}
+			return p.CreatedAt, true
+		case "/blog":
+			sums, err := blog.ListSummaries(ctx, pool)
+			if err != nil || len(sums) == 0 {
+				return time.Time{}, false
+			}
+			newest := sums[0].CreatedAt // ListSummaries 按 created_at DESC
+			for _, s := range sums[1:] {
+				if s.CreatedAt.After(newest) {
+					newest = s.CreatedAt
+				}
+			}
+			return newest, true
+		}
+		return time.Time{}, false
+	}
 }
 
 // registerStaticDataLoaders registers the renderx Paths/Loader/Dep set for the

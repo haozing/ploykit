@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
@@ -112,16 +113,23 @@ func TestSeedAndList(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok, "BySlug 必须取到教程文")
 	require.NotEmpty(t, p.Excerpt)
+	require.LessOrEqual(t, len(p.Excerpt), 155, "教程文 excerpt ≤155 字符（meta description 预算）")
 	words := strings.Fields(p.Content)
 	require.GreaterOrEqual(t, len(words), 1500, "教程文词量（SEO 工单 1 要求 1500+）")
-	for _, marker := range []string{"## Step 1", "## FAQ", "| Paper |", "| --- | --- | --- |", "](/online)", "](/templates)"} {
+	for _, marker := range []string{
+		"## Step 1", "## FAQ", "| Paper |", "| --- | --- | --- |", "](/online)", "](/templates)",
+		// 2026-11-17 渲染器扩展批：主词词面 + 块级图片 + blog→blog 内链
+		"how to make your own stickers",
+		"](/templates/room_shell_A/export-preview.webp)",
+		"](/blog/popsicle-stick-nativity-scene)",
+	} {
 		require.Contains(t, p.Content, marker, "教程文缺少结构化标记 %q", marker)
 	}
 
 	// nativity/popsicle 手工族教程文（docs/research-nativity-popsicle-cluster-2026-11-16.md）：
 	// 1200+ 词、材料清单表格、两条 PAA 原问、三向内链（→ nativity 详情页 +
-	// /templates；print-sheet 直链）。excerpt ≤155 是首灌纪律（种子
-	// ON CONFLICT DO NOTHING，首灌后不可改）。
+	// /templates；print-sheet 直链）、真实产品产出配图。excerpt ≤155 是 SEO
+	// description 预算；改稿走 .md（Seed 已改为内容变更即 UPDATE）。
 	n, ok, err := BySlug(ctx, pool, "popsicle-stick-nativity-scene")
 	require.NoError(t, err)
 	require.True(t, ok, "nativity 教程文必须在种子清单里")
@@ -142,8 +150,55 @@ func TestSeedAndList(t *testing.T) {
 		"](/templates/room_shell_nativity)",                  // → nativity 详情页
 		"](/templates/room_shell_nativity/print-sheet.webp)", // print-sheet 直链
 		"](/templates)", // → 模板集合页
+		// 2026-11-17：块级图片（纸样 + 成品造景）
+		"](/templates/room_shell_nativity/scene.webp)",
 	} {
 		require.Contains(t, n.Content, marker, "nativity 教程文缺少结构化标记 %q", marker)
 	}
 	require.NotContains(t, n.Content, "](http", "nativity 教程文内链应全站内（外链不入正文）")
+	// 陈旧事实守卫（2026-11-17）：末段曾写「five more printable sticker
+	// scenes」，模板库已 13 套且会继续增——正文不该钉死数量。
+	require.NotContains(t, n.Content, "five more printable sticker scenes",
+		"nativity 教程文不得写死模板数量（模板库会增长）")
+}
+
+// Seed 的内容修订语义（2026-11-17 从 ON CONFLICT DO NOTHING 改为变更即
+// UPDATE）：.md 是唯一真源——改了文件，重启进程就该看到新正文，而 created_at
+// 保留（文章发布日期不随改稿漂移）；内容与库内一致时不产生写操作。
+func TestSeedUpdatesChangedContent(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	pool := newTestPool(ctx, t)
+	applyProductMigrations(ctx, t, pool)
+
+	const slug = "how-to-make-your-own-stickers"
+	require.NoError(t, Seed(ctx, pool), "首灌")
+	before, ok, err := BySlug(ctx, pool, slug)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	// 模拟「.md 改稿」：把库里这行改成哨兵内容，再跑一次 Seed。
+	_, err = pool.Exec(ctx,
+		`UPDATE blog_post SET title = $2, content = $3 WHERE slug = $1`,
+		slug, "Sentinel title", "Sentinel body")
+	require.NoError(t, err)
+
+	require.NoError(t, Seed(ctx, pool), "改稿后二次种子（应 UPDATE 回 .md 内容）")
+	after, ok, err := BySlug(ctx, pool, slug)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NotEqual(t, "Sentinel title", after.Title, "Seed 必须把 .md 的标题写回库")
+	require.NotEqual(t, "Sentinel body", after.Content, "Seed 必须把 .md 的正文写回库")
+	require.Equal(t, before.Title, after.Title, "标题回到 .md 真源")
+	require.Equal(t, before.Content, after.Content, "正文回到 .md 真源")
+	require.True(t, before.CreatedAt.Equal(after.CreatedAt),
+		"created_at 保留不动（发布日期不随改稿漂移）")
+
+	// 幂等：内容一致时再跑一次，不应产生变更。
+	require.NoError(t, Seed(ctx, pool), "内容一致时再种子")
+	again, ok, err := BySlug(ctx, pool, slug)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, after.Content, again.Content)
+	require.True(t, after.CreatedAt.Equal(again.CreatedAt))
 }

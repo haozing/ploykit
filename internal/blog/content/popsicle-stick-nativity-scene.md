@@ -21,6 +21,10 @@ Open the [nativity scene template](/templates/room_shell_nativity) and print the
 
 If you want the full 30-piece set — sheep, an ox, hay rugs, lanterns, stable furniture — or a different paper size, open the template in the [editor](/editor?template=room_shell_nativity) and take the print-ready pages from the export dock: A4 or A3 sheets with crop marks, ready for any home printer. Exporting takes a free account; the ready-made sheet above does not.
 
+![The ready-made nativity sheet: the stable backdrop on top, the cut-ready figures below, each outlined with a light-gray dashed cut line](/templates/room_shell_nativity/print-sheet.webp)
+
+Print it exactly like this and you already own every piece the build needs — the stable, the Holy Family, the manger, the star, the donkey and the props — with the cut lines drawn for you.
+
 ## Step 2 — Cut out the pieces
 
 Cut along the dashed lines with regular scissors. The pieces are drawn with a small transparent margin outside the artwork, so you do not need to be precise — a thin white edge around each figure reads as intentional, the same way store-bought die-cut stickers look. Cut the stable backdrop out as one piece, keeping its outline; the two walls and the straw floor are already drawn at a fixed isometric angle, which is what makes the flat print read as a three-dimensional corner stable.
@@ -96,4 +100,6 @@ About an hour of hands-on time spread across a morning: ten minutes printing and
 
 ## Print the template and build it this week
 
-Every piece you need is one click away: the free [Nativity Stable template](/templates/room_shell_nativity) prints as-is with no account, and the [template collection](/templates) has five more printable sticker scenes if the stable is only the beginning of your December crafting. The stable goes up in an afternoon; the story it holds tends to stay up all season.
+Every piece you need is one click away: the free [Nativity Stable template](/templates/room_shell_nativity) prints as-is with no account, and the [template collection](/templates) holds a growing library of printable sticker scenes — other rooms, other holidays, same print-and-cut workflow — if the stable is only the beginning of your December crafting. The stable goes up in an afternoon; the story it holds tends to stay up all season.
+
+![The nativity scene as a finished sticker scene: the stable corner with the Holy Family, the star and the stable animals arranged inside](/templates/room_shell_nativity/scene.webp)

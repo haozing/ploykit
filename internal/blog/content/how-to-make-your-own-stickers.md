@@ -1,4 +1,4 @@
-Making your own stickers at home is one of the cheapest craft projects there is: a regular printer, one pack of sticker paper, and a pair of scissors will get you a finished sheet in under an hour. This guide walks through the whole process — choosing paper that actually matches your printer, laying out the sheet, printing, and four different ways to cut — plus the mistakes that ruin most first attempts, so you can skip them.
+Learning how to make your own stickers at home is one of the cheapest craft projects there is: a regular printer, one pack of sticker paper, and a pair of scissors will get you a finished sheet in under an hour. This guide walks through the whole process — choosing paper that actually matches your printer, laying out the sheet, printing, and four different ways to cut — plus the mistakes that ruin most first attempts, so you can skip them.
 
 The steps below work for any kind of DIY stickers: fan art, journaling flakes, logo stickers for a small business, or full sticker scenes built from ready-made templates. Nothing here requires design software or a cutting machine, although we will point out where one helps.
 
@@ -46,21 +46,31 @@ You have three honest options for getting artwork onto the page:
 
 Whichever route you take, save the final artwork as PNG (or PDF) at full size. Screens lie: what looks sharp on a monitor at 100% zoom is the minimum you should send to the printer.
 
+If you would rather start from a finished scene than a blank canvas, the [popsicle stick nativity guide](/blog/popsicle-stick-nativity-scene) walks the same print-cut-glue process through one specific project — a printable nativity stable built onto craft sticks — which is a good second read once your first sheet is dry.
+
 ## Step 2 — Lay out your sticker sheet
 
 Lay the artwork out on a canvas the size of your paper — 8.5 by 11 inches for US Letter, A4 elsewhere — so what you see is exactly what prints. Space shapes at least a quarter inch apart: a little breathing room makes every cut easier and lets stickers keep a thin white border, which reads as "professionally made" more than edge-to-edge shapes do. Keep everything a half inch away from the sheet edges, because most printers cannot print into their own margins and will cut off anything you place there.
 
 If arranging shapes on a canvas sounds like the tedious part, that is exactly the step our [free online sticker maker](/online) automates: you assemble stickers from AI-designed sticker packs, and the editor lays them out on a print-ready sheet at 300 DPI. There are also ready-made [printable sticker scene templates](/templates) you can open, tweak, and print without arranging anything yourself. Doing the layout by hand in any editor works fine too — the sheet just needs to end up as one flat image or PDF at 300 DPI.
 
+![The editor's export dock: the finished scene at the top, the background and the sticker grid laid out on one print-ready sheet](/templates/room_shell_A/export-preview.webp)
+
+That screenshot is the whole layout step, done: one scene on a sheet, every sticker with a transparent margin and a light-gray dashed cut line, ready to print. Nothing about it needs design software — which is the point of doing this at home instead of ordering from a print shop.
+
 One mistake that is easy to miss here: do not mirror or flip your artwork. Flipping is required for iron-on transfers, not for stickers — a mirrored sticker prints backwards and the whole sheet is waste.
 
 ## Step 3 — Print your stickers
 
-- Set the printer dialog to **Actual size** (or 100% scale). "Fit to page" silently enlarges or shrinks your sheet and shifts every crop line.
-- Pick the media type that matches your paper — "Photo" or "Matte photo paper" for inkjet vinyl, "Labels" or "Thick paper" for laser label sheets.
-- Use the highest quality setting for the final sheet; draft mode is fine for your first test print on plain paper.
-- Feed one sheet at a time, printed side oriented per your printer's manual (most home inkjets print on the "down" side of the tray).
-- Inkjet only: let the sheet dry ten to fifteen minutes before cutting. Laser output is dry the moment it leaves the printer.
+1. Set the printer dialog to **Actual size** (or 100% scale). "Fit to page" silently enlarges or shrinks your sheet and shifts every crop line.
+2. Pick the media type that matches your paper — "Photo" or "Matte photo paper" for inkjet vinyl, "Labels" or "Thick paper" for laser label sheets.
+3. Use the highest quality setting for the final sheet; draft mode is fine for your first test print on plain paper.
+4. Feed one sheet at a time, printed side oriented per your printer's manual (most home inkjets print on the "down" side of the tray).
+5. Inkjet only: let the sheet dry ten to fifteen minutes before cutting. Laser output is dry the moment it leaves the printer.
+
+![A real exported print sheet: the artwork sits inside the page margin, and every sticker is outlined with a light-gray dashed cut line](/templates/room_shell_A/print-sheet.webp)
+
+That sheet is what "correct" looks like coming out of the printer: the artwork keeps a half-inch buffer from every edge so nothing lands in the printer's unprintable margin, and the dashed lines give your scissors somewhere to aim. If your print looks different — art running past the edge, or cut lines missing — the scale setting is almost always the culprit.
 
 A test print on cheap plain paper first costs you nothing and catches most layout mistakes — wrong scale, missing margins, backwards art — before they cost you a vinyl sheet.
 
@@ -78,6 +88,10 @@ For die-cutting, pick your weapon:
 | Cutting machine | $150+ | Dozens of identical stickers, complex outlines | Print-then-cut needs calibration; kiss-cutting takes practice |
 
 Honest advice: scissors handle a first sheet perfectly well. A cutting machine earns its price only once you are producing the same design repeatedly — for one-off sheets it is an expensive pair of scissors.
+
+![Sticker sheets laid out flat: the room scene and its sticker grid printed side by side, with dashed cut lines around every piece](/templates/room_shell_A/showcase.webp)
+
+This is the part most guides skip: a sticker sheet is a layout, not just a print. Seeing the whole sheet flat — scene above, grid of pieces below — is the fastest way to spot a sticker that is too close to its neighbour before you start cutting.
 
 ## Make your stickers waterproof (optional)
 
