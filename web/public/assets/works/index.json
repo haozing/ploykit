@@ -1,32 +1,199 @@
 {
   "works": [
     {
-      "slug": "warmth-showcase-room",
-      "title": "Warmth Showcase Room",
+      "slug": "nativity-stable-scene",
+      "title": "Nativity Stable Sticker Scene",
       "author": "Sticker Scene Maker Team",
       "tags": [
-        "Living Room",
-        "Warm Tones",
-        "Showcase"
+        "Nativity",
+        "Christmas",
+        "Stable"
       ],
       "remixCount": 0,
-      "cover": "/assets/works/warmth-showcase-room/card.webp",
-      "projectDocUrl": "/assets/works/warmth-showcase-room/project_doc.json",
-      "servedFrom": "static"
+      "cover": "/assets/works/nativity-stable-scene/card.webp",
+      "templateId": "room_shell_nativity"
     },
     {
-      "slug": "cream-candy-room",
-      "title": "Cream Candy Room",
+      "slug": "christmas-tree-room",
+      "title": "Christmas Tree Room Sticker Scene",
       "author": "Sticker Scene Maker Team",
       "tags": [
-        "Playful",
-        "Toys",
-        "Cream"
+        "Christmas",
+        "Tree",
+        "Living Room"
       ],
       "remixCount": 0,
-      "cover": "/assets/works/cream-candy-room/card.webp",
-      "projectDocUrl": "/assets/works/cream-candy-room/project_doc.json",
-      "servedFrom": "static"
+      "cover": "/assets/works/christmas-tree-room/card.webp",
+      "templateId": "room_shell_christmas"
+    },
+    {
+      "slug": "ocean-coral-reef-room",
+      "title": "Ocean World Sticker Scene",
+      "author": "Sticker Scene Maker Team",
+      "tags": [
+        "Ocean",
+        "Coral Reef",
+        "Sea Life"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/ocean-coral-reef-room/card.webp",
+      "templateId": "room_shell_ocean"
+    },
+    {
+      "slug": "dino-kids-playroom",
+      "title": "Dino Kids Room Sticker Scene",
+      "author": "Sticker Scene Maker Team",
+      "tags": [
+        "Dinosaur",
+        "Kids Room",
+        "Playroom"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/dino-kids-playroom/card.webp",
+      "templateId": "room_shell_dino"
+    },
+    {
+      "slug": "space-adventure-room",
+      "title": "Space Adventure Sticker Scene",
+      "author": "Sticker Scene Maker Team",
+      "tags": [
+        "Space",
+        "Kids Room",
+        "Adventure"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/space-adventure-room/card.webp",
+      "templateId": "room_shell_space"
+    },
+    {
+      "slug": "gingerbread-kitchen-scene",
+      "title": "Gingerbread House Sticker Scene",
+      "author": "Sticker Scene Maker Team",
+      "tags": [
+        "Gingerbread",
+        "Christmas",
+        "Kitchen"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/gingerbread-kitchen-scene/card.webp",
+      "templateId": "room_shell_gingerbread"
+    },
+    {
+      "slug": "construction-site-scene",
+      "title": "Construction Site Sticker Scene",
+      "author": "Sticker Scene Maker Team",
+      "tags": [
+        "Construction",
+        "Trucks",
+        "Kids Room"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/construction-site-scene/card.webp",
+      "templateId": "room_shell_construction"
+    },
+    {
+      "slug": "farm-days-scene",
+      "title": "Farm Days Sticker Scene",
+      "author": "Sticker Scene Maker Team",
+      "tags": [
+        "Farm",
+        "Animals",
+        "Countryside"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/farm-days-scene/card.webp",
+      "templateId": "room_shell_farm"
+    },
+    {
+      "slug": "woodland-friends-room",
+      "title": "Woodland Friends Sticker Scene",
+      "author": "Sticker Scene Maker Team",
+      "tags": [
+        "Woodland",
+        "Animals",
+        "Forest"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/woodland-friends-room/card.webp",
+      "templateId": "room_shell_woodland"
+    },
+    {
+      "slug": "expedition-base-room",
+      "title": "Dino Expedition Sticker Scene",
+      "author": "Sticker Scene Maker Team",
+      "tags": [
+        "Expedition",
+        "Adventure",
+        "Kids Room"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/expedition-base-room/card.webp",
+      "templateId": "room_shell_expedition"
+    },
+    {
+      "slug": "easter-bunny-farm-scene",
+      "title": "Easter Bunny Farm Sticker Scene",
+      "author": "Sticker Scene Maker Team",
+      "tags": [
+        "Easter",
+        "Bunny",
+        "Spring"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/easter-bunny-farm-scene/card.webp",
+      "templateId": "room_shell_easter"
+    },
+    {
+      "slug": "garden-cottage-scene",
+      "title": "Garden Cottage Sticker Scene",
+      "author": "Sticker Scene Maker Team",
+      "tags": [
+        "Cottage",
+        "Garden",
+        "Miniature Room"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/garden-cottage-scene/card.webp",
+      "templateId": "room_shell_A"
+    },
+    {
+      "slug": "warm-cabin-scene",
+      "title": "Warm Cabin Sticker Scene",
+      "author": "Sticker Scene Maker Team",
+      "tags": [
+        "Cabin",
+        "Cozy",
+        "Living Room"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/warm-cabin-scene/card.webp",
+      "templateId": "room_shell_B"
+    },
+    {
+      "slug": "nativity-manger-full-scene",
+      "title": "Nativity Manger Full Sticker Scene",
+      "author": "Sticker Scene Maker Team",
+      "tags": [
+        "Nativity",
+        "Manger",
+        "Christmas"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/nativity-manger-full-scene/card.webp",
+      "templateId": "room_shell_nativity"
+    },
+    {
+      "slug": "nativity-family-scene",
+      "title": "Nativity Family Sticker Scene",
+      "author": "Sticker Scene Maker Team",
+      "tags": [
+        "Nativity",
+        "Christmas",
+        "Miniature Room"
+      ],
+      "remixCount": 0,
+      "cover": "/assets/works/nativity-family-scene/card.webp",
+      "templateId": "room_shell_nativity"
     }
   ]
 }
