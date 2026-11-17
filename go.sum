@@ -70,12 +70,8 @@ github.com/gorilla/securecookie v1.1.2 h1:YCIWL56dvtr73r6715mJs5ZvhtnY73hBvEF8kX
 github.com/gorilla/securecookie v1.1.2/go.mod h1:NfCASbcHqRSY+3a8tlWJwsQap2VX5pwzwo4h3eOamfo=
 github.com/gorilla/websocket v1.5.3 h1:saDtZ6Pbx/0u+bgYQ3q96pZgCzfhKXGPqt7kZ72aNNg=
 github.com/gorilla/websocket v1.5.3/go.mod h1:YR8l580nyteQvAITg2hZ9XVh4b55+EU/adAjf1fMHhE=
-github.com/haozing/ploykit v0.27.0 h1:OwOfuGbR3cXX6jiOs08sfEX76DuswEyPKA4ZcCDRGJo=
-github.com/haozing/ploykit v0.27.0/go.mod h1:QhNx0tuvMZpN6RRsm6xPCFHMKLp34UIQN0mzvdgdeH0=
-github.com/haozing/ploykit v0.28.0 h1:dePwwyuy91f2urnyM6tzoCiQ53XsmUkpsgHSQ9nVBOw=
-github.com/haozing/ploykit v0.28.0/go.mod h1:QhNx0tuvMZpN6RRsm6xPCFHMKLp34UIQN0mzvdgdeH0=
-github.com/haozing/ploykit v0.29.0 h1:Sbij8fDZKJlxr28ojVKsDAha53m5v7kGLyCBrM0/kzA=
-github.com/haozing/ploykit v0.29.0/go.mod h1:QhNx0tuvMZpN6RRsm6xPCFHMKLp34UIQN0mzvdgdeH0=
+github.com/haozing/ploykit v0.33.1 h1:F7dVzaviH4Y09ir3uLAv0t94bfIyoXp1FEb8xkzIyss=
+github.com/haozing/ploykit v0.33.1/go.mod h1:Jjvr0z9WOf0B7giafSaLGQXfyubprGiygYjLePBrgh4=
 github.com/jackc/pgerrcode v0.0.0-20240316143900-6e2875d9b438 h1:Dj0L5fhJ9F82ZJyVOmBx6msDp/kfd1t9GRfny/mfJA0=
 github.com/jackc/pgerrcode v0.0.0-20240316143900-6e2875d9b438/go.mod h1:a/s9Lp5W7n/DD0VrVoyJ00FbP2ytTPDVOivvn2bMlds=
 github.com/jackc/pgpassfile v1.0.0 h1:/6Hmqy13Ss2zCq62VdNG8tM1wchn8zjSGOBJ6icpsIM=
