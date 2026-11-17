@@ -1,0 +1,110 @@
+{
+  "slug": "garden-cottage-scene",
+  "title": "Garden Cottage Sticker Scene",
+  "author": "Sticker Scene Maker Team",
+  "tags": [
+    "Cottage",
+    "Garden",
+    "Miniature Room"
+  ],
+  "remixCount": 0,
+  "derivedFrom": null,
+  "projectDocUrl": "/assets/works/garden-cottage-scene/project_doc.json",
+  "remixTemplateId": "room_shell_A",
+  "fullImage": "/assets/works/garden-cottage-scene/full.webp",
+  "stickers": [
+    {
+      "index": 1,
+      "label": "Oak Plant Shelf",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/01.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 2,
+      "label": "Botanical Print",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/02.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 3,
+      "label": "Twig Wall Mirror",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/03.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 4,
+      "label": "Wall Peg Rail",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/04.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 5,
+      "label": "Picnic Basket",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/05.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 6,
+      "label": "Cottage Wardrobe",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/06.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 7,
+      "label": "Carved Flower Chair",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/07.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 8,
+      "label": "Side Table",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/08.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 9,
+      "label": "Potting Bench",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/09.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 10,
+      "label": "Garden Dresser",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/10.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 11,
+      "label": "Lemon Tree Pot",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/11.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 12,
+      "label": "Daisy Lawn Rug",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/12.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 13,
+      "label": "Garden Parasol",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/13.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 14,
+      "label": "Watering Can",
+      "thumb": "/assets/works/garden-cottage-scene/thumbs/14.png",
+      "renderMode": "billboard"
+    }
+  ],
+  "print": {
+    "boardWidthsMm": [
+      300,
+      420,
+      500,
+      600
+    ]
+  },
+  "cover": "/assets/works/garden-cottage-scene/card.webp"
+}

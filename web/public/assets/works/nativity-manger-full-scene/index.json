@@ -1,0 +1,116 @@
+{
+  "slug": "nativity-manger-full-scene",
+  "title": "Nativity Manger Full Sticker Scene",
+  "author": "Sticker Scene Maker Team",
+  "tags": [
+    "Nativity",
+    "Manger",
+    "Christmas"
+  ],
+  "remixCount": 0,
+  "derivedFrom": null,
+  "projectDocUrl": "/assets/works/nativity-manger-full-scene/project_doc.json",
+  "remixTemplateId": "room_shell_nativity",
+  "fullImage": "/assets/works/nativity-manger-full-scene/full.webp",
+  "stickers": [
+    {
+      "index": 1,
+      "label": "Straw Wreath",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/01.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 2,
+      "label": "Oil Lantern",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/02.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 3,
+      "label": "Water Trough",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/03.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 4,
+      "label": "Joseph",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/04.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 5,
+      "label": "Storage Chest",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/05.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 6,
+      "label": "Mary",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/06.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 7,
+      "label": "Spinning Wheel",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/07.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 8,
+      "label": "Golden Hay Bed",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/08.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 9,
+      "label": "Baby Jesus",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/09.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 10,
+      "label": "Donkey",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/10.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 11,
+      "label": "Firewood Stack",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/11.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 12,
+      "label": "Lamb",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/12.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 13,
+      "label": "Plank Bench",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/13.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 14,
+      "label": "Wool Blanket",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/14.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 15,
+      "label": "Hay Rack",
+      "thumb": "/assets/works/nativity-manger-full-scene/thumbs/15.png",
+      "renderMode": "billboard"
+    }
+  ],
+  "print": {
+    "boardWidthsMm": [
+      300,
+      420,
+      500,
+      600
+    ]
+  },
+  "cover": "/assets/works/nativity-manger-full-scene/card.webp"
+}

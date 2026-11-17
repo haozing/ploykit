@@ -1,0 +1,122 @@
+{
+  "slug": "farm-days-scene",
+  "title": "Farm Days Sticker Scene",
+  "author": "Sticker Scene Maker Team",
+  "tags": [
+    "Farm",
+    "Animals",
+    "Countryside"
+  ],
+  "remixCount": 0,
+  "derivedFrom": null,
+  "projectDocUrl": "/assets/works/farm-days-scene/project_doc.json",
+  "remixTemplateId": "room_shell_farm",
+  "fullImage": "/assets/works/farm-days-scene/full.webp",
+  "stickers": [
+    {
+      "index": 1,
+      "label": "Barn Window",
+      "thumb": "/assets/works/farm-days-scene/thumbs/01.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 2,
+      "label": "Barn Quilt Plaque",
+      "thumb": "/assets/works/farm-days-scene/thumbs/02.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 3,
+      "label": "Dairy Cow",
+      "thumb": "/assets/works/farm-days-scene/thumbs/03.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 4,
+      "label": "Sheep",
+      "thumb": "/assets/works/farm-days-scene/thumbs/04.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 5,
+      "label": "Piglet",
+      "thumb": "/assets/works/farm-days-scene/thumbs/05.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 6,
+      "label": "Duckling",
+      "thumb": "/assets/works/farm-days-scene/thumbs/06.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 7,
+      "label": "Hay Mound",
+      "thumb": "/assets/works/farm-days-scene/thumbs/07.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 8,
+      "label": "Gingham Mat",
+      "thumb": "/assets/works/farm-days-scene/thumbs/08.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 9,
+      "label": "Hay Twine Wreath",
+      "thumb": "/assets/works/farm-days-scene/thumbs/09.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 10,
+      "label": "Rooster Plaque",
+      "thumb": "/assets/works/farm-days-scene/thumbs/10.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 11,
+      "label": "Milk Can Rack",
+      "thumb": "/assets/works/farm-days-scene/thumbs/11.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 12,
+      "label": "Toy Tractor",
+      "thumb": "/assets/works/farm-days-scene/thumbs/12.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 13,
+      "label": "Tool Rack",
+      "thumb": "/assets/works/farm-days-scene/thumbs/13.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 14,
+      "label": "Hay Bale Stack",
+      "thumb": "/assets/works/farm-days-scene/thumbs/14.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 15,
+      "label": "Feed Trough",
+      "thumb": "/assets/works/farm-days-scene/thumbs/15.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 16,
+      "label": "Duckling",
+      "thumb": "/assets/works/farm-days-scene/thumbs/06.png",
+      "renderMode": "billboard"
+    }
+  ],
+  "print": {
+    "boardWidthsMm": [
+      300,
+      420,
+      500,
+      600
+    ]
+  },
+  "cover": "/assets/works/farm-days-scene/card.webp"
+}

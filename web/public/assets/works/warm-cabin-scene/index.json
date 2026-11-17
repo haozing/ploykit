@@ -1,0 +1,122 @@
+{
+  "slug": "warm-cabin-scene",
+  "title": "Warm Cabin Sticker Scene",
+  "author": "Sticker Scene Maker Team",
+  "tags": [
+    "Cabin",
+    "Cozy",
+    "Living Room"
+  ],
+  "remixCount": 0,
+  "derivedFrom": null,
+  "projectDocUrl": "/assets/works/warm-cabin-scene/project_doc.json",
+  "remixTemplateId": "room_shell_B",
+  "fullImage": "/assets/works/warm-cabin-scene/full.webp",
+  "stickers": [
+    {
+      "index": 1,
+      "label": "Wardrobe",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/01.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 2,
+      "label": "Patchwork Quilt Bed",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/02.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 3,
+      "label": "Wall Mirror",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/03.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 4,
+      "label": "Writing Desk",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/04.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 5,
+      "label": "Wall Clock",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/05.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 6,
+      "label": "Dried Flower Vase",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/06.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 7,
+      "label": "Bookshelf",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/07.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 8,
+      "label": "Landscape Painting",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/08.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 9,
+      "label": "Wall Tapestry",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/09.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 10,
+      "label": "Diamond Pattern Rug",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/10.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 11,
+      "label": "Teddy Bear",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/11.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 12,
+      "label": "Book Stack",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/12.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 13,
+      "label": "Potted Plant",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/13.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 14,
+      "label": "Woven Basket",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/14.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 15,
+      "label": "Cushion Bench",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/15.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 16,
+      "label": "Mirror Dresser",
+      "thumb": "/assets/works/warm-cabin-scene/thumbs/16.png",
+      "renderMode": "billboard"
+    }
+  ],
+  "print": {
+    "boardWidthsMm": [
+      300,
+      420,
+      500,
+      600
+    ]
+  },
+  "cover": "/assets/works/warm-cabin-scene/card.webp"
+}

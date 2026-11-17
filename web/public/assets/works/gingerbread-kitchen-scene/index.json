@@ -1,0 +1,104 @@
+{
+  "slug": "gingerbread-kitchen-scene",
+  "title": "Gingerbread House Sticker Scene",
+  "author": "Sticker Scene Maker Team",
+  "tags": [
+    "Gingerbread",
+    "Christmas",
+    "Kitchen"
+  ],
+  "remixCount": 0,
+  "derivedFrom": null,
+  "projectDocUrl": "/assets/works/gingerbread-kitchen-scene/project_doc.json",
+  "remixTemplateId": "room_shell_gingerbread",
+  "fullImage": "/assets/works/gingerbread-kitchen-scene/full.webp",
+  "stickers": [
+    {
+      "index": 1,
+      "label": "Gingerbread Cupboard",
+      "thumb": "/assets/works/gingerbread-kitchen-scene/thumbs/01.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 2,
+      "label": "Brick Oven",
+      "thumb": "/assets/works/gingerbread-kitchen-scene/thumbs/02.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 3,
+      "label": "Candy Jar Cupboard",
+      "thumb": "/assets/works/gingerbread-kitchen-scene/thumbs/03.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 4,
+      "label": "Candy Cane Mirror",
+      "thumb": "/assets/works/gingerbread-kitchen-scene/thumbs/04.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 5,
+      "label": "Peppermint Clock",
+      "thumb": "/assets/works/gingerbread-kitchen-scene/thumbs/05.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 6,
+      "label": "Peppermint Rug",
+      "thumb": "/assets/works/gingerbread-kitchen-scene/thumbs/06.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 7,
+      "label": "Gingerbread Cookie",
+      "thumb": "/assets/works/gingerbread-kitchen-scene/thumbs/07.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 8,
+      "label": "Candy Garland",
+      "thumb": "/assets/works/gingerbread-kitchen-scene/thumbs/08.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 9,
+      "label": "Candy Cane Teapot",
+      "thumb": "/assets/works/gingerbread-kitchen-scene/thumbs/09.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 10,
+      "label": "Gumdrop Jar",
+      "thumb": "/assets/works/gingerbread-kitchen-scene/thumbs/10.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 11,
+      "label": "Gingerbread Desk",
+      "thumb": "/assets/works/gingerbread-kitchen-scene/thumbs/11.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 12,
+      "label": "Gumdrop Stool",
+      "thumb": "/assets/works/gingerbread-kitchen-scene/thumbs/12.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 13,
+      "label": "Marshmallow Bench",
+      "thumb": "/assets/works/gingerbread-kitchen-scene/thumbs/13.png",
+      "renderMode": "billboard"
+    }
+  ],
+  "print": {
+    "boardWidthsMm": [
+      300,
+      420,
+      500,
+      600
+    ]
+  },
+  "cover": "/assets/works/gingerbread-kitchen-scene/card.webp"
+}

@@ -1,0 +1,128 @@
+{
+  "slug": "construction-site-scene",
+  "title": "Construction Site Sticker Scene",
+  "author": "Sticker Scene Maker Team",
+  "tags": [
+    "Construction",
+    "Trucks",
+    "Kids Room"
+  ],
+  "remixCount": 0,
+  "derivedFrom": null,
+  "projectDocUrl": "/assets/works/construction-site-scene/project_doc.json",
+  "remixTemplateId": "room_shell_construction",
+  "fullImage": "/assets/works/construction-site-scene/full.webp",
+  "stickers": [
+    {
+      "index": 1,
+      "label": "Toy Excavator",
+      "thumb": "/assets/works/construction-site-scene/thumbs/01.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 2,
+      "label": "Toy Bulldozer",
+      "thumb": "/assets/works/construction-site-scene/thumbs/02.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 3,
+      "label": "Toy Excavator",
+      "thumb": "/assets/works/construction-site-scene/thumbs/03.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 4,
+      "label": "Safety Vest Rack",
+      "thumb": "/assets/works/construction-site-scene/thumbs/04.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 5,
+      "label": "Party Banner",
+      "thumb": "/assets/works/construction-site-scene/thumbs/05.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 6,
+      "label": "Toy Bulldozer",
+      "thumb": "/assets/works/construction-site-scene/thumbs/06.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 7,
+      "label": "Toy Crane",
+      "thumb": "/assets/works/construction-site-scene/thumbs/07.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 8,
+      "label": "Dump Truck",
+      "thumb": "/assets/works/construction-site-scene/thumbs/08.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 9,
+      "label": "Blueprint Board",
+      "thumb": "/assets/works/construction-site-scene/thumbs/09.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 10,
+      "label": "Hard Hat Sign",
+      "thumb": "/assets/works/construction-site-scene/thumbs/10.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 11,
+      "label": "Tire Stack",
+      "thumb": "/assets/works/construction-site-scene/thumbs/11.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 12,
+      "label": "Blueprint Mat",
+      "thumb": "/assets/works/construction-site-scene/thumbs/12.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 13,
+      "label": "Brick Pile",
+      "thumb": "/assets/works/construction-site-scene/thumbs/13.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 14,
+      "label": "Traffic Cones",
+      "thumb": "/assets/works/construction-site-scene/thumbs/14.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 15,
+      "label": "Tool Pegboard",
+      "thumb": "/assets/works/construction-site-scene/thumbs/15.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 16,
+      "label": "Hard Hat Rack",
+      "thumb": "/assets/works/construction-site-scene/thumbs/16.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 17,
+      "label": "Blueprint Poster",
+      "thumb": "/assets/works/construction-site-scene/thumbs/17.png",
+      "renderMode": "billboard"
+    }
+  ],
+  "print": {
+    "boardWidthsMm": [
+      300,
+      420,
+      500,
+      600
+    ]
+  },
+  "cover": "/assets/works/construction-site-scene/card.webp"
+}

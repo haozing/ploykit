@@ -1,0 +1,104 @@
+{
+  "slug": "expedition-base-room",
+  "title": "Dino Expedition Sticker Scene",
+  "author": "Sticker Scene Maker Team",
+  "tags": [
+    "Expedition",
+    "Adventure",
+    "Kids Room"
+  ],
+  "remixCount": 0,
+  "derivedFrom": null,
+  "projectDocUrl": "/assets/works/expedition-base-room/project_doc.json",
+  "remixTemplateId": "room_shell_expedition",
+  "fullImage": "/assets/works/expedition-base-room/full.webp",
+  "stickers": [
+    {
+      "index": 1,
+      "label": "T-Rex Model",
+      "thumb": "/assets/works/expedition-base-room/thumbs/01.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 2,
+      "label": "Triceratops Model",
+      "thumb": "/assets/works/expedition-base-room/thumbs/02.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 3,
+      "label": "Jungle Leaf Mat",
+      "thumb": "/assets/works/expedition-base-room/thumbs/03.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 4,
+      "label": "Volcano Painting",
+      "thumb": "/assets/works/expedition-base-room/thumbs/04.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 5,
+      "label": "Bone Plaque",
+      "thumb": "/assets/works/expedition-base-room/thumbs/05.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 6,
+      "label": "Footprint Fossil",
+      "thumb": "/assets/works/expedition-base-room/thumbs/06.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 7,
+      "label": "Field Bench",
+      "thumb": "/assets/works/expedition-base-room/thumbs/07.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 8,
+      "label": "Water Barrel",
+      "thumb": "/assets/works/expedition-base-room/thumbs/08.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 9,
+      "label": "Field Desk",
+      "thumb": "/assets/works/expedition-base-room/thumbs/09.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 10,
+      "label": "Camp Stove",
+      "thumb": "/assets/works/expedition-base-room/thumbs/10.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 11,
+      "label": "Supply Crates",
+      "thumb": "/assets/works/expedition-base-room/thumbs/11.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 12,
+      "label": "Equipment Rack",
+      "thumb": "/assets/works/expedition-base-room/thumbs/12.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 13,
+      "label": "Rope Coil Rack",
+      "thumb": "/assets/works/expedition-base-room/thumbs/13.png",
+      "renderMode": "billboard"
+    }
+  ],
+  "print": {
+    "boardWidthsMm": [
+      300,
+      420,
+      500,
+      600
+    ]
+  },
+  "cover": "/assets/works/expedition-base-room/card.webp"
+}

@@ -1,0 +1,110 @@
+{
+  "slug": "easter-bunny-farm-scene",
+  "title": "Easter Bunny Farm Sticker Scene",
+  "author": "Sticker Scene Maker Team",
+  "tags": [
+    "Easter",
+    "Bunny",
+    "Spring"
+  ],
+  "remixCount": 0,
+  "derivedFrom": null,
+  "projectDocUrl": "/assets/works/easter-bunny-farm-scene/project_doc.json",
+  "remixTemplateId": "room_shell_easter",
+  "fullImage": "/assets/works/easter-bunny-farm-scene/full.webp",
+  "stickers": [
+    {
+      "index": 1,
+      "label": "Giant Bunny",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/01.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 2,
+      "label": "Chick",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/02.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 3,
+      "label": "Egg Pattern Mat",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/03.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 4,
+      "label": "Easter Egg Basket",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/04.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 5,
+      "label": "Bunny Family Plaque",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/05.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 6,
+      "label": "Preserve Shelf",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/06.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 7,
+      "label": "Watering Can Hook",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/07.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 8,
+      "label": "Farmhouse Window",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/08.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 9,
+      "label": "Seed Packet Shelf",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/09.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 10,
+      "label": "Baby Bunny",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/10.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 11,
+      "label": "Flour Bin",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/11.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 12,
+      "label": "Garden Tool Rack",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/12.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 13,
+      "label": "Milking Stool",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/13.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 14,
+      "label": "Vegetable Crate Stack",
+      "thumb": "/assets/works/easter-bunny-farm-scene/thumbs/14.png",
+      "renderMode": "billboard"
+    }
+  ],
+  "print": {
+    "boardWidthsMm": [
+      300,
+      420,
+      500,
+      600
+    ]
+  },
+  "cover": "/assets/works/easter-bunny-farm-scene/card.webp"
+}

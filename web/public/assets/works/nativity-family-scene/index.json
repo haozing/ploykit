@@ -1,0 +1,80 @@
+{
+  "slug": "nativity-family-scene",
+  "title": "Nativity Family Sticker Scene",
+  "author": "Sticker Scene Maker Team",
+  "tags": [
+    "Nativity",
+    "Christmas",
+    "Miniature Room"
+  ],
+  "remixCount": 0,
+  "derivedFrom": null,
+  "projectDocUrl": "/assets/works/nativity-family-scene/project_doc.json",
+  "remixTemplateId": "room_shell_nativity",
+  "fullImage": "/assets/works/nativity-family-scene/full.webp",
+  "stickers": [
+    {
+      "index": 1,
+      "label": "Gift Chests",
+      "thumb": "/assets/works/nativity-family-scene/thumbs/01.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 2,
+      "label": "Hay Rack",
+      "thumb": "/assets/works/nativity-family-scene/thumbs/02.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 3,
+      "label": "Stable Window",
+      "thumb": "/assets/works/nativity-family-scene/thumbs/03.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 4,
+      "label": "Donkey",
+      "thumb": "/assets/works/nativity-family-scene/thumbs/04.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 5,
+      "label": "Braided Rug",
+      "thumb": "/assets/works/nativity-family-scene/thumbs/05.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 6,
+      "label": "Mary",
+      "thumb": "/assets/works/nativity-family-scene/thumbs/06.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 7,
+      "label": "Joseph",
+      "thumb": "/assets/works/nativity-family-scene/thumbs/07.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 8,
+      "label": "Baby Jesus",
+      "thumb": "/assets/works/nativity-family-scene/thumbs/08.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 9,
+      "label": "Oil Lantern",
+      "thumb": "/assets/works/nativity-family-scene/thumbs/09.png",
+      "renderMode": "billboard"
+    }
+  ],
+  "print": {
+    "boardWidthsMm": [
+      300,
+      420,
+      500,
+      600
+    ]
+  },
+  "cover": "/assets/works/nativity-family-scene/card.webp"
+}

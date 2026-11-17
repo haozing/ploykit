@@ -1,0 +1,104 @@
+{
+  "slug": "nativity-stable-scene",
+  "title": "Nativity Stable Sticker Scene",
+  "author": "Sticker Scene Maker Team",
+  "tags": [
+    "Nativity",
+    "Christmas",
+    "Stable"
+  ],
+  "remixCount": 0,
+  "derivedFrom": null,
+  "projectDocUrl": "/assets/works/nativity-stable-scene/project_doc.json",
+  "remixTemplateId": "room_shell_nativity",
+  "fullImage": "/assets/works/nativity-stable-scene/full.webp",
+  "stickers": [
+    {
+      "index": 1,
+      "label": "Palm Branch",
+      "thumb": "/assets/works/nativity-stable-scene/thumbs/01.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 2,
+      "label": "Oil Lamp Sconce",
+      "thumb": "/assets/works/nativity-stable-scene/thumbs/02.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 3,
+      "label": "Clay Jug Table",
+      "thumb": "/assets/works/nativity-stable-scene/thumbs/03.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 4,
+      "label": "Joseph",
+      "thumb": "/assets/works/nativity-stable-scene/thumbs/04.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 5,
+      "label": "Mary",
+      "thumb": "/assets/works/nativity-stable-scene/thumbs/05.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 6,
+      "label": "Milking Stool",
+      "thumb": "/assets/works/nativity-stable-scene/thumbs/06.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 7,
+      "label": "Ox",
+      "thumb": "/assets/works/nativity-stable-scene/thumbs/07.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 8,
+      "label": "Striped Floor Cloth",
+      "thumb": "/assets/works/nativity-stable-scene/thumbs/08.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 9,
+      "label": "Firewood Stack",
+      "thumb": "/assets/works/nativity-stable-scene/thumbs/09.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 10,
+      "label": "Hay Rack",
+      "thumb": "/assets/works/nativity-stable-scene/thumbs/10.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 11,
+      "label": "Baby Jesus",
+      "thumb": "/assets/works/nativity-stable-scene/thumbs/11.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 12,
+      "label": "Rustic Cabinet",
+      "thumb": "/assets/works/nativity-stable-scene/thumbs/12.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 13,
+      "label": "Lamb",
+      "thumb": "/assets/works/nativity-stable-scene/thumbs/13.png",
+      "renderMode": "billboard"
+    }
+  ],
+  "print": {
+    "boardWidthsMm": [
+      300,
+      420,
+      500,
+      600
+    ]
+  },
+  "cover": "/assets/works/nativity-stable-scene/card.webp"
+}

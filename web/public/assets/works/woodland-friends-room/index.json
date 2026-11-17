@@ -1,0 +1,104 @@
+{
+  "slug": "woodland-friends-room",
+  "title": "Woodland Friends Sticker Scene",
+  "author": "Sticker Scene Maker Team",
+  "tags": [
+    "Woodland",
+    "Animals",
+    "Forest"
+  ],
+  "remixCount": 0,
+  "derivedFrom": null,
+  "projectDocUrl": "/assets/works/woodland-friends-room/project_doc.json",
+  "remixTemplateId": "room_shell_woodland",
+  "fullImage": "/assets/works/woodland-friends-room/full.webp",
+  "stickers": [
+    {
+      "index": 1,
+      "label": "Tree Hollow Bookshelf",
+      "thumb": "/assets/works/woodland-friends-room/thumbs/01.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 2,
+      "label": "Squirrel Den Box",
+      "thumb": "/assets/works/woodland-friends-room/thumbs/02.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 3,
+      "label": "Owl",
+      "thumb": "/assets/works/woodland-friends-room/thumbs/03.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 4,
+      "label": "Squirrel",
+      "thumb": "/assets/works/woodland-friends-room/thumbs/04.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 5,
+      "label": "Mushroom Print Mat",
+      "thumb": "/assets/works/woodland-friends-room/thumbs/05.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 6,
+      "label": "Fawn",
+      "thumb": "/assets/works/woodland-friends-room/thumbs/06.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 7,
+      "label": "Mushroom Cluster",
+      "thumb": "/assets/works/woodland-friends-room/thumbs/07.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 8,
+      "label": "Acorn Wreath",
+      "thumb": "/assets/works/woodland-friends-room/thumbs/08.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 9,
+      "label": "Bird Nest Shelf",
+      "thumb": "/assets/works/woodland-friends-room/thumbs/09.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 10,
+      "label": "Honey Jar Shelf",
+      "thumb": "/assets/works/woodland-friends-room/thumbs/10.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 11,
+      "label": "Tree Stump Stool",
+      "thumb": "/assets/works/woodland-friends-room/thumbs/11.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 12,
+      "label": "Mushroom Log Slice",
+      "thumb": "/assets/works/woodland-friends-room/thumbs/12.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 13,
+      "label": "Fern Planter Shelf",
+      "thumb": "/assets/works/woodland-friends-room/thumbs/13.png",
+      "renderMode": "billboard"
+    }
+  ],
+  "print": {
+    "boardWidthsMm": [
+      300,
+      420,
+      500,
+      600
+    ]
+  },
+  "cover": "/assets/works/woodland-friends-room/card.webp"
+}

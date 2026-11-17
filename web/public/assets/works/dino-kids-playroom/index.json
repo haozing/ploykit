@@ -1,0 +1,110 @@
+{
+  "slug": "dino-kids-playroom",
+  "title": "Dino Kids Room Sticker Scene",
+  "author": "Sticker Scene Maker Team",
+  "tags": [
+    "Dinosaur",
+    "Kids Room",
+    "Playroom"
+  ],
+  "remixCount": 0,
+  "derivedFrom": null,
+  "projectDocUrl": "/assets/works/dino-kids-playroom/project_doc.json",
+  "remixTemplateId": "room_shell_dino",
+  "fullImage": "/assets/works/dino-kids-playroom/full.webp",
+  "stickers": [
+    {
+      "index": 1,
+      "label": "Dino Wall Clock",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/01.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 2,
+      "label": "Fern Wardrobe",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/02.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 3,
+      "label": "Dino Painting",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/03.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 4,
+      "label": "Potted Fern",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/04.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 5,
+      "label": "Dino Desk",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/05.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 6,
+      "label": "Pterodactyl Mobile",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/06.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 7,
+      "label": "Plush Dino Bench",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/07.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 8,
+      "label": "Sage Shag Rug",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/08.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 9,
+      "label": "Dino Toy Basket",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/09.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 10,
+      "label": "Dino Bed",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/10.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 11,
+      "label": "Egg Chair",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/11.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 12,
+      "label": "Dino Toy Chest",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/12.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 13,
+      "label": "Plush Brontosaurus",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/13.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 14,
+      "label": "Dino Egg Shelf",
+      "thumb": "/assets/works/dino-kids-playroom/thumbs/14.png",
+      "renderMode": "billboard"
+    }
+  ],
+  "print": {
+    "boardWidthsMm": [
+      300,
+      420,
+      500,
+      600
+    ]
+  },
+  "cover": "/assets/works/dino-kids-playroom/card.webp"
+}

@@ -1,0 +1,92 @@
+{
+  "slug": "space-adventure-room",
+  "title": "Space Adventure Sticker Scene",
+  "author": "Sticker Scene Maker Team",
+  "tags": [
+    "Space",
+    "Kids Room",
+    "Adventure"
+  ],
+  "remixCount": 0,
+  "derivedFrom": null,
+  "projectDocUrl": "/assets/works/space-adventure-room/project_doc.json",
+  "remixTemplateId": "room_shell_space",
+  "fullImage": "/assets/works/space-adventure-room/full.webp",
+  "stickers": [
+    {
+      "index": 1,
+      "label": "Pilot Chair",
+      "thumb": "/assets/works/space-adventure-room/thumbs/01.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 2,
+      "label": "Equipment Cabinet",
+      "thumb": "/assets/works/space-adventure-room/thumbs/02.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 3,
+      "label": "Cargo Crates",
+      "thumb": "/assets/works/space-adventure-room/thumbs/03.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 4,
+      "label": "Porthole",
+      "thumb": "/assets/works/space-adventure-room/thumbs/04.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 5,
+      "label": "Mission Patch",
+      "thumb": "/assets/works/space-adventure-room/thumbs/05.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 6,
+      "label": "Comms Station",
+      "thumb": "/assets/works/space-adventure-room/thumbs/06.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 7,
+      "label": "Spacesuit Rack",
+      "thumb": "/assets/works/space-adventure-room/thumbs/07.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 8,
+      "label": "Toolbox",
+      "thumb": "/assets/works/space-adventure-room/thumbs/08.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 9,
+      "label": "Solar System Rug",
+      "thumb": "/assets/works/space-adventure-room/thumbs/09.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 10,
+      "label": "Star Map",
+      "thumb": "/assets/works/space-adventure-room/thumbs/10.png",
+      "renderMode": "billboard"
+    },
+    {
+      "index": 11,
+      "label": "Rocket Model",
+      "thumb": "/assets/works/space-adventure-room/thumbs/11.png",
+      "renderMode": "billboard"
+    }
+  ],
+  "print": {
+    "boardWidthsMm": [
+      300,
+      420,
+      500,
+      600
+    ]
+  },
+  "cover": "/assets/works/space-adventure-room/card.webp"
+}
