@@ -66,6 +66,10 @@ build:
 	go run ./cmd/themeexport -out data/theme-export
 	# P1-8：prerender 必须拿到 og:* 绝对化基址（缺失即 exit 1 硬失败）；
 	# 本地构建回落 http://localhost:8080，发布构建请显式传真实站点 origin。
+	# DATABASE_URL（2026-11-18 僵尸页修复）：与 themeexport 同款显式回落——
+	# cmd/render 早年自带 5437 回落（被另一项目容器占用的端口），曾从外库
+	# 枚举已下架博文烘焙进产物；现回落已修 5439 且 prerender 前会跑迁移对齐，
+	# 但构建 DB 与 themeexport 必须同库才一致，故这里同样显式声明。
 	# warm 清单（docs/12 落地轮）：'/' 与 '/gallery'、'/gallery/:id' 有 Loader
 	# （首页精选区/gallery 数据源）——不在 warm 里会被静默跳过构建期预渲染
 	# （renderx：有 Loader 未 warm = 首访运行期渲染）。
@@ -78,6 +82,7 @@ build:
 	# 2026-11-14 SEO 工单 1（docs/seo-page-plan-2026-11-14.md）：/blog/:slug
 	# 有 Loader（cmd/render 注册 Paths+Loader，按 blog_post 枚举）——不在 warm
 	# 里教程页就只有首访运行期渲染，构建期不出静态 HTML。
+	DATABASE_URL=$${DATABASE_URL:-postgres://pk:pk@localhost:5439/pk?sslmode=disable} \
 	PUBLIC_BASE_URL=$${PUBLIC_BASE_URL:-http://localhost:8080} \
 	go run ./cmd/render prerender --warm=/,/templates,/templates/:id,/gallery,/gallery/:id,/blog,/blog/:slug
 	node tools/precompress.mjs web/dist

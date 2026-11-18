@@ -15,6 +15,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/haozing/ploykit/migrations"
+	"github.com/haozing/ploykit/platform/pgmigrate"
 	"github.com/haozing/ploykit/platform/renderx"
 	"myproduct/cmd/internal/worksindex"
 	"myproduct/internal/blog"
@@ -280,6 +282,39 @@ func main() {
 	}
 
 	outDir := filepath.Join(web, "dist", "prerender")
+
+	// 构建期 DB 对齐（2026-11-18 僵尸页修复）：prerender 从构建机 DB 枚举动态页
+	// （/blog/:slug ← blog.List）。此前 DB 里有什么完全取决于「这台机器上次哪个
+	// 进程跑过迁移/种子」——迁移只在 cmd/app 启动时应用，构建流程不跑也不校验，
+	// 已下架 slug 会被照常枚举并烘焙进 go:embed 产物；生产端启动期迁移删行也
+	// 救不回静态产物（命中优先于 SSR）→ 僵尸 200。故在 prerender 前与 cmd/app
+	// 启动期同序对齐：框架迁移 + 产品迁移 + blog.Seed，构建产物由此只反映迁移
+	// 目录与 .md 的当前真相。产品迁移走 os.DirFS 读 cmd/app/migrations（本 CLI
+	// 只在构建机仓库根运行；embed 无法跨包引 ../app，同盘同文件即零漂移）。
+	// 任一步失败 = 构建失败（G5 同款：静默产出错数据比失败更贵）。
+	dbpool, err := db(ctx)
+	if err != nil {
+		log.Error("构建 DB 连接失败（prerender 动态页需要；DATABASE_URL 或本地回落 5439）", "err", err)
+		os.Exit(1)
+	}
+	if err := pgmigrate.Up(ctx, dbpool, migrations.FS, "."); err != nil {
+		log.Error("framework migrate（构建期对齐）", "err", err)
+		os.Exit(1)
+	}
+	productMigrations := os.DirFS(filepath.Join(wd, "cmd", "app", "migrations"))
+	if err := pgmigrate.Up(ctx, dbpool, productMigrations, "."); err != nil {
+		log.Error("product migrate（构建期对齐）", "err", err)
+		os.Exit(1)
+	}
+	if changed, err := blog.Seed(ctx, dbpool); err != nil {
+		log.Error("blog seed（构建期对齐）", "err", err)
+		os.Exit(1)
+	} else if len(changed) > 0 {
+		// 构建期 Seed 变更不推 IndexNow——那是运行期启动（cmd/app）的职责。
+		log.Info("blog seed（构建期对齐）检出变更", "slugs", changed)
+	}
+	log.Info("build db aligned")
+
 	manifest, err := renderx.Prerender(ctx, renderx.PrerenderDeps{
 		Renderer:   pool,
 		OutDir:     outDir,
@@ -406,7 +441,12 @@ func db(ctx context.Context) (*pgxpool.Pool, error) {
 	dbOnce.Do(func() {
 		url := os.Getenv("DATABASE_URL")
 		if url == "" {
-			url = "postgres://pk:pk@localhost:5437/pk?sslmode=disable"
+			// 回落必须与 cmd/app / make backend / themeexport 同源（5439）。
+			// 这里曾写成 5437——被另一个项目（pk-video-l3b-db）的容器占着：
+			// 2026-11-17 构建从那台外库枚举出两篇已下架 demo 博文烘焙进产物，
+			// 生产端删行也救不回 embed 静态命中 → 线上僵尸 200。本机默认值
+			// 只服务 make build 本地链路；其他环境一律显式传 DATABASE_URL。
+			url = "postgres://pk:pk@localhost:5439/pk?sslmode=disable"
 		}
 		pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
@@ -415,7 +455,7 @@ func db(ctx context.Context) (*pgxpool.Pool, error) {
 			err = p.Ping(pingCtx)
 		}
 		if err != nil {
-			dbErr = fmt.Errorf("数据库连接（--warm 预热需要 DATABASE_URL）: %w", err)
+			dbErr = fmt.Errorf("数据库连接（prerender 动态页枚举/Loader 需要 DATABASE_URL）: %w", err)
 			return
 		}
 		dbPool = p
