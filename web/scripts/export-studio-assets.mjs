@@ -24,7 +24,7 @@
  * 纪律：只新增本文件；src/ 只读；不改已有 video-*.mjs。
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pw from 'playwright-core';
@@ -380,14 +380,26 @@ async function bakePageFns(page) {
       return { dataUrl: cropDataUrl(bctx, bbox), rect: bbox };
     };
 
-    // 托盘页：清屏后 drawTray(t, placed, 0)，裁剪纸带+页点区域
-    window.__bakeTray = (t, placed) => {
+    // 托盘页：清屏后 drawTray(t, placed, 0)，裁剪纸带+页点区域。
+    // noCount（2026-11-18，活计数 v2）：true 时临时摘除 header 计数 fillText
+    // （"n / 30"）——该数字改由 IR text 宿主 + counter 链原生表达，烘焙像素
+    // 里再留一份会造成双层残影。托盘其余像素（左标签/页点/格子）不动。
+    window.__bakeTray = (t, placed, noCount) => {
       const { bctx, drawTray, payload: pl, cardRect: crFn } = Bk;
       bctx.setTransform(1, 0, 0, 1, 0, 0);
       bctx.globalCompositeOperation = 'source-over';
       bctx.globalAlpha = 1;
       bctx.clearRect(0, 0, 1080, 1920);
-      drawTray(t, placed, 0);
+      const origFillText = bctx.fillText.bind(bctx);
+      if (noCount) {
+        // 屏蔽右计数整行（drawTray 里唯一的计数 fillText 是 `${placed} / ${total}`；
+        // CTA msg / 勾格无 fillText，不受影响）——数字层改由 IR 原生表达。
+        bctx.fillText = function (text, ...args) {
+          if (typeof text === 'string' && text.includes(' / ')) return;
+          return origFillText(text, ...args);
+        };
+      }
+      try { drawTray(t, placed, 0); } finally { bctx.fillText = origFillText; }
       const TR = pl.tray;
       const cr = crFn(t);
       const gridX = cr.dx + (cr.dw - TR.gridW) / 2;
@@ -417,6 +429,8 @@ async function bakePageFns(page) {
     // 整帧底图：t=1.4 起点态（素墙空房 + 满托盘第 1 页 + 计数 0/30，无字无幽灵）。
     // 不能用 drawComposite(t=1.4)——钩子字/徽章已可见会烘进底图；这里复刻
     // drawComposite 的底纹+卡片段但跳过文案层。
+    // v2（2026-11-18，活计数）：计数 "0 / 30" 不再烘进底图（noCount）——
+    // 数字由 IR text 宿主 + counter 链驱动，烘焙副本会成双层残影。
     window.__bakeBase = () => {
       const Bk2 = window.__bake;
       const { bctx, B: comp, payload: pl, cardRect: crFn, drawTray, E, roundRectPath, clamp01, grainPattern } = Bk2;
@@ -476,8 +490,13 @@ async function bakePageFns(page) {
       roundRectPath(bctx, cr.dx + 1, cr.dy + 1, cr.dw - 2, cr.dh - 2, 25);
       bctx.stroke();
       bctx.restore();
-      // 3) 托盘第 1 页满格（含页点 + 计数 0/30）
-      drawTray(t, 0, 0);
+      // 3) 托盘第 1 页满格（含页点；计数已由 noCount 摘除）
+      const origFillTextB = bctx.fillText.bind(bctx);
+      bctx.fillText = function (text, ...args) {
+        if (typeof text === 'string' && text.includes(' / ')) return;
+        return origFillTextB(text, ...args);
+      };
+      try { drawTray(t, 0, 0); } finally { bctx.fillText = origFillTextB; }
       return { dataUrl: comp.toDataURL('image/jpeg', 0.92) };
     };
 
@@ -576,14 +595,15 @@ async function main() {
       if ((i + 1) % 10 === 0) console.log(`  … ${i + 1}/${PAYLOAD.items.length} 件`);
     }
 
-    // 3) 托盘页（p1 烘在底图里，只导 p2/p3）+ 勾格
+    // 3) 托盘页（p1 烘在底图里，只导 p2/p3）+ 勾格。
+    //    v2（活计数）：noCount=true——右计数 "n / 30" 不进托盘页像素。
     const landedAt = (t) => C.ITEMS.filter((it) => t >= it.start + C.DUR).length;
     const trayJobs = [
       ['tray-p2.png', manifest.pageRefTimes[1], landedAt(manifest.pageRefTimes[1])],
       ['tray-p3.png', manifest.pageRefTimes[2], landedAt(manifest.pageRefTimes[2])],
     ];
     for (const [file, t, placed] of trayJobs) {
-      const r = await page.evaluate(({ tt, pc }) => window.__bakeTray(tt, pc), { tt: t, pc: placed });
+      const r = await page.evaluate(({ tt, pc }) => window.__bakeTray(tt, pc, true), { tt: t, pc: placed });
       writeFileSync(path.join(ASSET_DIR, file), Buffer.from(r.dataUrl.split(',')[1], 'base64'));
       manifest.trayPages.push({ file, rect: r.rect, at: t, placed });
     }
@@ -621,6 +641,78 @@ async function main() {
         manifest.items[k].page = queries[k].pg;
         manifest.items[k].cellRect = rects[k];
       }
+    }
+
+    // 6) 活计数几何（v2，2026-11-18）：右侧 "n / 30" 改由 IR text 宿主 + counter 链
+    //    原生表达。这里量出三页参考态的锚点几何（右对齐点 + 基线）与每个
+    //    n∈[0,30] 的整串宽（Baloo 800 26px，页面已加载品牌字体，measureText
+    //    与原片 drawTray 同一闭包同一字体状态）。
+    //    语义差异如实记录：原片计数随每次落件做 26→35px 的弹性 pop + 引擎微缩
+    //    （cr.dw(t)），IR 链是静态 26px 定位（跳变时刻正确、无 pop 缩放、无
+    //    引擎 z 变化）；右锚恒定 → 视觉重心稳。
+    {
+      const probe = await page.evaluate(() => {
+        const { bctx, payload: pl, cardRect: crFn, FF } = window.__bake;
+        const N = pl.items.length;
+        const widths = {};
+        for (let n = 0; n <= N; n++) {
+          bctx.font = FF(800, 26);
+          widths[n] = bctx.measureText(`${n} / ${N}`).width;
+        }
+        const anchors = [1.5, pl.flips[0] + 0.3, pl.flips[1] + 0.3].map((t) => {
+          const cr = crFn(t);
+          return {
+            refT: t,
+            rightX: cr.dx + cr.dw - 42, // drawTray 的右对齐 x
+            baselineY: pl.tray.y + 19,  // drawTray 的 y（alphabetic 基线）
+          };
+        });
+        return { widths, anchors, total: N };
+      });
+      manifest.counter = probe;
+    }
+
+    // 6b) 字效文本几何（v2 实验数据）：hook 双词 / badge 一行 的词宽与布局
+    //     （Baloo 800 已加载，measureText 与原片 drawHook/drawBadge 同一闭包）。
+    //     hook 布局复刻 drawHook：gapW=size*0.30，行内逐词居中排布，词中心
+    //     y=hp.y1（textBaseline middle）；badge 文本中心 (540, bd.y+2)，
+    //     框 bw=tw+56, bh=84。
+    {
+      const probe = await page.evaluate(() => {
+        const { bctx, FF, payload: pl } = window.__bake;
+        const hp = pl.hook, bd = pl.badge;
+        bctx.font = FF(800, hp.size);
+        const words = hp.line1;
+        const widths = words.map((w) => bctx.measureText(w).width);
+        const gapW = hp.size * 0.30;
+        const total = widths.reduce((a, b) => a + b, 0) + gapW * (words.length - 1);
+        let x = 540 - total / 2;
+        const wordRects = words.map((w, i) => {
+          const cx = x + widths[i] / 2;
+          x += widths[i] + gapW;
+          return { text: w, cx, cy: hp.y1, w: widths[i] };
+        });
+        bctx.font = FF(800, bd.size);
+        const bdw = bctx.measureText(bd.text).width;
+        return {
+          hook: { size: hp.size, gapW, total, wordRects, fontPx: hp.size },
+          badge: { text: bd.text, size: bd.size, tw: bdw, bw: bdw + 56, bh: 84, cx: 540, cy: bd.y + 2 },
+        };
+      });
+      manifest.textGeom = probe;
+    }
+
+    // 7) 品牌字体（fontAssets，照 export-speedrun-assets 首战配方）：Baloo 2
+    //    Variable 拷入资产目录，family 遮蔽 "Noto Sans SC Sub"（.el-text 字体栈
+    //    第一名）→ 声明规则赢，计数 text 宿主自动用上 Baloo 字形（拉丁数字）。
+    //    限制如实记录：.el-text 锁 400 字重 → 原片计数 800 会偏细。
+    {
+      const fontSrc = path.join(ROOT, 'web', 'node_modules', '@fontsource-variable', 'baloo-2', 'files', 'baloo-2-latin-wght-normal.woff2');
+      copyFileSync(fontSrc, path.join(ASSET_DIR, 'baloo.woff2'));
+      manifest.fontAsset = {
+        file: 'baloo.woff2', key: 'video/toolsite/baloo.woff2',
+        family: 'Noto Sans SC Sub', weight: '1 1000',
+      };
     }
 
     writeFileSync(path.join(PILOT_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2));

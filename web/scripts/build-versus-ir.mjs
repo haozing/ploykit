@@ -91,7 +91,17 @@ for (const side of ['L', 'R']) {
 elements.push({ id: 'divider', type: 'shape', color: 'rgba(255,255,255,0.16)',
   x: 538.5, y: 560, w: 3, h: m.cardL.dy + m.cardL.dh - 560, z: 15 });
 
-/* 6) UI 层（全部 atFrame） */
+/* 6) UI 层（全部 atFrame）。
+ * v3 试验记录（2026-11-18，v0.33.1 text 化）：cap/question 曾试拆 text 元素
+ * （cap 1 个 + question 5 词各带配色/stagger），渲染帧分区 PSNR 裁决——
+ *   cap      v1(PNG)-vs-orig 38.1dB → text 化 9.0dB
+ *   question v1(PNG)-vs-orig 32.9dB → text 化 10.4dB
+ * 双双塌方（>3dB 阈值），主因：text 无描边/投影（原片 6-8px 深描边+投影是
+ * 深底可读性的主体）、.el-text 锁 400 字重（原片 600/800）、cap 的 Nunito
+ * 被 Baloo 遮蔽字体顶替。裁决：**回退保留 PNG**——value 在维护性，但视觉
+ * 损失不可接受；pill/vs/badge 本就是形状层（text 不可表达的边界）。
+ * 试验资产保留：manifest.textGeom（词宽几何）+ assets/baloo.woff2，
+ * 待框架补 .el-text stroke/字重后可复活。 */
 {
   const u = m.ui.cap;
   elements.push({ id: 'el_cap', type: 'image', src: `video/versus/${u.file}`,
@@ -133,6 +143,8 @@ elements.push({ id: 'divider', type: 'shape', color: 'rgba(255,255,255,0.16)',
       { id: nid('rt'), type: 'rotate', fromValue: -7, toValue: 0, durationFrames: 11, easing: 'power2.out', atFrame: F(m.timeAt) },
     ] });
 }
+// question：保留 PNG（v3 拆词 text 试验已回退，见上方试验记录——原片逐词
+// 盖章弹入由整张 PNG 的 fadeIn+scaleIn 近似，v1 语义不变）。
 {
   const u = m.ui.question;
   elements.push({ id: 'el_question', type: 'image', src: `video/versus/${u.file}`,
@@ -168,8 +180,9 @@ const ir = {
   script: 'two rooms enter. team ginger or team dino?',
   words: [], // 零假锚词：全部动画走 atFrame（v0.32.1）
   effects: [], elements,
+  // fontAssets 省略：v3 text 化试验回退后无 text 元素消费（资产与几何留档）
 };
 
 writeFileSync(path.join(PILOT_DIR, 'ir.json'), JSON.stringify(ir));
 const nAnim = elements.reduce((s, e) => s + (e.animations?.length ?? 0), 0);
-console.log(`[ir-v2] elements=${elements.length}（v1:73） words=0（v1:37） animations=${nAnim} frames=${DUR_FRAMES} → ${path.join(PILOT_DIR, 'ir.json')}`);
+console.log(`[ir-v3] elements=${elements.length}（v2:45） animations=${nAnim} frames=${DUR_FRAMES} → ${path.join(PILOT_DIR, 'ir.json')}`);

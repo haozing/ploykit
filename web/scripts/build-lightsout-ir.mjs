@@ -16,12 +16,17 @@
  *   night-full        → 满夜·含辉光终态整帧：fadeIn(39f, linear) @NIGHT_T+0.7
  *                       复刻辉光滞后 0.7s + 线性 1.3s 两段 ramp——两层叠加的
  *                       任意中间帧 = 原片 drawNight(na, na2) 的合成近似
- *   capOpen/cap PNG   → 开场/收尾字幕：fadeIn/fadeOut 全部窗口锚定（无词锚）
+ *   capOpen PNG      → 开场字幕保留 PNG（v2 试 text 化后回退：白字无描边在亮卡面
+ *                       上白上白不可读——可感退化，见 6a 注释里的直方图证据）
+ *   cap text 化      → 收尾字幕（v0.33.1 扫尾保留项）：text 宿主（Nunito 400 62px
+ *                       白字）+ nunito.woff2 以 family "Noto Sans SC Sub" weight
+ *                       "1 1000" 注册（speedrun baloo 配方同款遮蔽法）。夜景底上
+ *                       白字可读（区域实测白墨 11.6%），代价 400 字重/无描边已记录。
  *
  * 帧钟（§7.0）：frame = ceil(t × fps)；零词锚（words=[]），动画全 atFrame/窗口。
  * 用法：node web/scripts/build-lightsout-ir.mjs → .runtime/videos/lightsout-pilot/ir.json
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,6 +34,22 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(SCRIPT_DIR, '..', '..');
 const PILOT_DIR = path.join(ROOT, '.runtime', 'videos', 'lightsout-pilot');
 const manifest = JSON.parse(readFileSync(path.join(PILOT_DIR, 'manifest.json'), 'utf8'));
+
+/* ==================== v2: 品牌字体就位（nunito.woff2 → assets/） ====================
+ * speedrun 的字体由 export-speedrun-assets.mjs 拷入；本轮只改 build 脚本 →
+ * 此处自足：从 web/node_modules 拷 Nunito latin variable 进资产目录 + 回填
+ * manifest.fontAsset（幂等：已存在则跳过拷贝）。 */
+const FONT_SRC = path.join(ROOT, 'web', 'node_modules', '@fontsource-variable', 'nunito', 'files', 'nunito-latin-wght-normal.woff2');
+const FONT_DST = path.join(PILOT_DIR, 'assets', 'nunito.woff2');
+if (!manifest.fontAsset) {
+  if (!existsSync(FONT_DST)) copyFileSync(FONT_SRC, FONT_DST);
+  manifest.fontAsset = {
+    file: 'nunito.woff2', key: 'video/toolsite/nunito.woff2',
+    family: 'Noto Sans SC Sub', weight: '1 1000',
+  };
+  writeFileSync(path.join(PILOT_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  console.log('[font] nunito.woff2 → assets/ + manifest.fontAsset 回填');
+}
 
 /* ==================== 帧时钟 ==================== */
 const FPS = 30; // 原片 18fps 不在 IR 合法集 {24,25,30,50,60} → 升 30，按墙钟对帧
@@ -120,9 +141,13 @@ for (const it of manifest.items) {
   }));
 }
 
-/* 6) 字幕两件（PNG，Baloo/Nunito 已进像素）：
-      capOpen 0.5–3.2s：fadeIn 0.5s + fadeOut 0.6s（窗口锚定=淡出收在窗尾）
-      cap 14.5s–末：fadeIn 0.8s + fadeOut 0.5s 收尾 */
+/* 6a) 开场字幕 capOpen：保留 PNG（v2 试 text 化后回退——实测可感退化）。
+ *     回退依据（t=2.0s 字形带 y862-942 luma 直方图，orig/v1/v2 对比）：
+ *       orig/v1 有 8.2% 纯暗描边墨（strokeW=5 #171009）——白字落在亮卡面
+ *       （bg 行 luma 188-213）上，可读性完全由描边承载；
+ *       v2 text 化后暗墨 0.0%、白字 luma 230 vs 背景 213 → 白上白，
+ *       开场字幕不可读（虽然全帧 PSNR 仅 -2.03dB < 3dB 阈值，但可感性明确）。
+ *     PNG（Nunito 900 62px + 5px 描边已进像素）保留为正确形态。 */
 {
   const t = manifest.texts.capOpen;
   elements.push(el({
@@ -135,11 +160,26 @@ for (const it of manifest.items) {
     ],
   }));
 }
+
+/* 6b) 收尾字幕 cap：text 化（v2 保留——夜景底上白字可读，正收益成立）。
+ *     几何推导（Chromium measureText 实测，Nunito latin variable 400 @62px）：
+ *       'goodnight, little room.' 宽 615.93px
+ *     原片 textAlign:center + textBaseline:middle 于 (540, 895)：
+ *       div 宽 = 文本宽，x = 540 - w/2；行盒高 = 62 × 1.35 = 83.7，
+ *       行内文字垂直居中 → div y = 895 - 83.7/2 ≈ 853
+ *     代价（如实记录）：原片 Nunito 900 + 5px 描边 → text 化锁 400 无描边；
+ *     夜景底（t=14.9 字形带 63-78% 中暗像素）白字仍清晰（v2 白墨 11.6% 可见，
+ *     全帧 PSNR -2.11dB，区域可读性实测保留）。 */
 {
   const t = manifest.texts.cap;
+  const CAP_FS = 62;
+  const CAP_LH = CAP_FS * 1.35;
+  const capY = 895;
   elements.push(el({
-    id: 'el_cap_end', type: 'image', src: `video/toolsite/${t.file}`,
-    x: t.rect.x, y: t.rect.y, w: t.rect.w, h: t.rect.h, z: 320,
+    id: 'el_cap_end', type: 'text', text: 'goodnight, little room.',
+    color: '#ffffff', fontSize: CAP_FS,
+    x: Math.round(540 - 615.93 / 2), y: Math.round(capY - CAP_LH / 2),
+    w: Math.round(615.93), h: Math.round(CAP_LH), z: 320,
     startFrame: F(t.inAt), endFrame: LAST_F,
     animations: [
       { id: nid('fi'), type: 'fadeIn', durationFrames: 24, easing: 'power2.out' },
@@ -148,6 +188,14 @@ for (const it of manifest.items) {
   }));
 }
 
+/* 7) fontAssets（v2）：Nunito Variable 挂为品牌字体（speedrun baloo 配方同款）。
+ *    family 遮蔽消费：.el-text 字体栈第一名 "Noto Sans SC Sub" 同名注册、
+ *    weight "1 1000" 全区间覆盖 → 后声明规则赢，字幕字形换 Nunito（原片字幕
+ *    即 Nunito，字形族正确；weight 锁 400 + 无描边为已记录代价）。 */
+const fontAssets = manifest.fontAsset
+  ? [{ key: manifest.fontAsset.key, family: manifest.fontAsset.family, weight: manifest.fontAsset.weight }]
+  : [];
+
 const ir = {
   schemaVersion: 1,
   meta: { fps: FPS, width: 1080, height: 1920, durationSec: manifest.total },
@@ -155,7 +203,8 @@ const ir = {
   words: [],
   effects: [],
   elements,
+  fontAssets,
 };
 
 writeFileSync(path.join(PILOT_DIR, 'ir.json'), JSON.stringify(ir));
-console.log(`[ir] elements=${elements.length} words=0 frames=${DUR_FRAMES} → ${path.join(PILOT_DIR, 'ir.json')}`);
+console.log(`[ir] elements=${elements.length} effects=0 fonts=${fontAssets.length} words=0 frames=${DUR_FRAMES} → ${path.join(PILOT_DIR, 'ir.json')}`);

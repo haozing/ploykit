@@ -19,7 +19,7 @@
  *   manifest.json               IR 生成器所需全部常量与矩形
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pw from 'playwright-core';
@@ -355,8 +355,52 @@ async function main() {
       if (side === 'R') manifest.order = await page.evaluate(() =>
         window.__bake.payload.items.map((it) => it.id));
 
+      // 4) 文本几何（v2 实验数据，2026-11-18）：cap 一行 / question 逐词的
+      //    measureText 宽与中心（字体已加载，与原片 strokeTextMain/drawWordLine
+      //    同一闭包）。cap：Nunito 600 50px 居中 (540,300)；question：Baloo 800
+      //    42px 居中 (540,1100)，词色 i==1 橙 #ffb59a / i==4 绿 #b9d8b0 / 其余白。
+      if (side === 'R') {
+        const probe = await page.evaluate(() => {
+          const { bctx } = window.__bake;
+          const capText = 'two rooms enter.';
+          bctx.font = '600 50px "Nunito Variable"';
+          const capW = bctx.measureText(capText).width;
+          const qText = 'TEAM GINGER or TEAM DINO?';
+          const qFont = '800 42px "Baloo 2 Variable"';
+          bctx.font = qFont;
+          const spaceW = bctx.measureText(' ').width;
+          const ws = qText.split(' ').map((w) => ({ w, width: bctx.measureText(w).width }));
+          const total = ws.reduce((s, x) => s + x.width, 0) + spaceW * (ws.length - 1);
+          let x = 540 - total / 2;
+          const wordRects = ws.map((word, i) => {
+            const cx = x + word.width / 2;
+            x += word.width + spaceW;
+            return { text: word.w, cx, w: word.width };
+          });
+          return {
+            cap: { text: capText, font: '600 50px', size: 50, cx: 540, cy: 300, w: capW },
+            question: { font: qFont, size: 42, cy: 1100, spaceW, total, wordRects },
+          };
+        });
+        manifest.textGeom = probe;
+      }
+
       jsErrors.length > 0 && console.warn(`[warn] ${side} console ×${jsErrors.length}: ${jsErrors[0]}`);
       await page.close();
+    }
+
+    // 5) 品牌字体（fontAssets，照 export-speedrun-assets 首战配方）：Baloo 2
+    //    Variable 拷入资产目录，family 遮蔽 "Noto Sans SC Sub"（.el-text 字体栈
+    //    第一名）→ 声明规则赢。已知限制如实保留：.el-text 锁 400 字重（原片
+    //    question 800/cap 600 均偏细）、无 textAlign、cap 原片 Nunito（遮蔽后
+    //    cap 也走 Baloo 字形——字体差记录在案）、无描边/投影（text 无 stroke）。
+    {
+      const fontSrc = path.join(ROOT, 'web', 'node_modules', '@fontsource-variable', 'baloo-2', 'files', 'baloo-2-latin-wght-normal.woff2');
+      copyFileSync(fontSrc, path.join(ASSET_DIR, 'baloo.woff2'));
+      manifest.fontAsset = {
+        file: 'baloo.woff2', key: 'video/versus/baloo.woff2',
+        family: 'Noto Sans SC Sub', weight: '1 1000',
+      };
     }
 
     writeFileSync(path.join(PILOT_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2));

@@ -10,7 +10,13 @@
  *                     atFrame==0 的动画 from 值会 build 期应用（坑 3）——rain 全部 at>0 无此坑
  *   tray-p2/p3      → 窗口元素翻页硬切
  *   check-tile ×30  → 落地时刻亮起
- *   hook/label/cta  → 字效 PNG（Baloo 烘进像素）
+ *   hook/label/cta  → 字效 PNG（v0.33.1 扫尾评估：三件均保留 PNG——
+ *                     hook 是 hormozi 双色钩子（"ZERO HANDS." #F7C204 高亮 +
+ *                     4px #171009 描边 + 阴影，ink 分析 25% 描边墨/17% 黄），
+ *                     label 是 die-cut 标签（白 pill + 虚线 #FFE9A6 内框），
+ *                     cta 是 footer pill（白底条 + 深字）——后两者属形状造型；
+ *                     text 化代价（400 字重/无描边/无双色）在 hook 上三杀，
+ *                     标签/CTA 是形状件非纯字效。判定：无正收益，不 text 化）
  *
  * 近似声明（vs 原片）：
  *   - 弧线横向（arcAmp easeOutCubic）与 easeOutCubic 垂直合成简化为 power2.out 直线 +
@@ -19,6 +25,9 @@
  *   - settle 呼吸（全员 1.02 缩放脉冲）省略
  *   - 迟到者（i18 墙 decal）飘降 = move + scaleIn 近似（降落伞曲线 + 摆动不可表达）
  *   - 运镜缓推（z 1.01→1.05）省略——位姿烘焙自末值参考帧
+ *   - settle 呼吸（settleT 后全员 1.02 缩放脉冲，sin(π·sp) 0.55s）仍省略——
+ *     v0.33.1 可用 scaleIn 1→1.02 + scaleIn 1.02→1 两段链表达（费 60 动画），
+ *     但幅度 2% 的同步脉冲在中远景几乎不可感知，正收益不足（维持 v1 决策）
  *
  * 用法：node web/scripts/build-rain-ir.mjs → .runtime/videos/rain-pilot/ir.json
  */
