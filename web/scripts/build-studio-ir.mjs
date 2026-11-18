@@ -197,17 +197,10 @@ for (const it of manifest.items) {
 /* 6) 活计数（v2 补功能，v0.33.1 counter 链）：
  *    1 个 text 宿主 + 31 段离散 counter（from=to=n）。
  *
- *    ⚠ 框架实证（2026-11-18，本 pilot 探针发现，与 speedrun/polished 探针
- *    结论相反的关键事实）：capx 渲染走 __player.seek → tl.pause(t)（GSAP
- *    suppressEvents=TRUE）——onUpdate 的 DOM 写在 seek 帧从不触发，计数文本
- *    只由段的 tl.set 落点驱动。counter 的 dur = min(1.2, max(0.3, 余量))
- *    ——段中段钳到 1.2s 上限 → set 落点 = at + 1.2s（滞后 36 帧；speedrun
- *    源码注释「SET_LAG_F = 36」即此，本 pilot 首次实测证实）。speedrun 的
- *    probe-speedrun-v2 用的是 tl.pause(t, false)（suppressEvents=FALSE），
- *    onUpdate 会触发——两套语义不同，旧探针高估了链的 seek 精度（polished
- *    链在 capx seek 下同样滞后最多 6 计数，已复测确认）。
- *    修正：atFrame = F(land) - 36（把 set 落点精确对准 land 帧；首段 at 仍
- *    ≥0），探针（probe-studio-counter.mjs，tl.pause(t) 同款语义）逐帧断言。
+ *    ✅ v0.33.2 框架修复后（2026-11-18）：离散段（from==to）不再走 tween——
+ *    单个零时长 tl.set 落在锚帧本身，翻值精确、无重叠、任意 seek 确定。
+ *    旧 -36 帧补偿已移除（v0.33.1 时代的 dur 钳 1.2s 落点漂移 workaround）。
+ *    探针（probe-studio-counter.mjs）逐帧断言不变。
  *
  *    format '{v} / 30' 复刻原片 `${placed} / ${total}`（空格环绕斜杠）。
  *    定位：中心锚（原片右锚 pop 不可表达；rightX 三页 895.7/897.8/900.0 漂移
@@ -236,11 +229,10 @@ const effects = [];
   }));
   effects.push({ id: 'cf_00', type: 'counter', atFrame: 0, targetElementId: 'cnt_host',
     params: { from: 0, to: 0, format: '{v} / 30', color: '#5a3f22' } });
-  const SET_LAG_F = Math.round(1.2 * FPS); // counter dur 中段钳 1.2s 上限 → set 落点滞后量
   const lands = manifest.items.map((it) => it.land).sort((a, b) => a - b);
   for (let n = 1; n <= N; n++) {
     effects.push({ id: `cf_${String(n).padStart(2, '0')}`, type: 'counter',
-      atFrame: Math.max(0, F(lands[n - 1]) - SET_LAG_F),
+      atFrame: F(lands[n - 1]),
       targetElementId: 'cnt_host',
       params: { from: n, to: n, format: '{v} / 30', color: '#5a3f22' } });
   }

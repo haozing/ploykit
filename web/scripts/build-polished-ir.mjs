@@ -129,7 +129,7 @@ const effects = [];
     effects.push({ id: `cf_${String(n).padStart(2, '0')}`, type: 'counter',
       atFrame: F(lands[n - 1]),
       targetElementId: 'cnt_host',
-      params: { from: n - 1, to: n, format: '{v}/30', color: '#5a3f22' } });
+      params: { from: n, to: n, format: '{v}/30', color: '#5a3f22' } }); // v0.33.2 离散 set：land 帧精确翻值
   }
 }
 
