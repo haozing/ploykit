@@ -26,7 +26,7 @@ import (
 // routes_contract_test.go 钉住 /editor 仍 Disallow、营销页（/gallery /online
 // /privacy /terms /pricing）保持可收录——改这里必须同时改测试）。
 // 应用壳页（CSR 路由）只有空 root，抓了也是空页；API 与上传对象同理。
-var renderxDisallowPaths = []string{"/api/", "/uploads/", "/app", "/account", "/settings", "/admin", "/dev/", "/editor"}
+var renderxDisallowPaths = []string{"/api/", "/uploads/", "/app", "/account", "/settings", "/admin", "/dev/", "/editor", "/__renderx/"}
 
 // renderxHandler assembles the render pipeline and registers the SEO
 // companion routes on mux. wrap (the traffic-counting middleware, nil =
@@ -129,6 +129,15 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 	if err := renderx.Reconcile(routes); err != nil {
 		return nil, eng, false, fmt.Errorf("注册表对账: %w", err)
 	}
+
+	// props-on-navigation 的服务端半边（@ploykit/runtime/router-tanstack
+	// createPropsLoader，2026-11-23）：SPA 导航到 Loader 页时客户端取 props；
+	// 非 static 页 / 无 Loader → 204，客户端按空态渲染。与页面同授权面
+	// （营销页全公开），字面量 pattern 天然优先于 renderx.Handler 的 "/" 兜底。
+	mux.Handle("GET /__renderx/props", wrap(renderx.PropsHandler(renderx.PropsHandlerDeps{
+		Routes: routes,
+		Warn:   func(format string, args ...any) { slog.Warn(fmt.Sprintf(format, args...)) },
+	})))
 
 	if baseURL != "" {
 		sitemapURL := baseURL + "/sitemap.xml"

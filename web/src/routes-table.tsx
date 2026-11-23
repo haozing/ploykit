@@ -1,5 +1,5 @@
 import { routeTable, type RouteSpec } from '@ploykit/runtime/routes';
-import { tanstackAssembler } from '@ploykit/runtime/router-tanstack';
+import { tanstackAssembler, createPropsLoader } from '@ploykit/runtime/router-tanstack';
 import { lazyPage } from '@ploykit/runtime';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { BlogPost } from './pages/BlogPost';
@@ -204,6 +204,34 @@ function CatchAll() {
   return <NotFoundPage />;
 }
 
+/** 路由级渲染错误兜底（框架 v0.35.0 `defaultErrorComponent`）：此前 TanStack
+ *  默认组件是英文调试风的 "Something went wrong! Show Error"（2026-11-23 报障的
+ *  一半原因）。无依赖的内联样式，错误页不引入额外 chunk；恢复/回首页都给出口。 */
+function RouteError({ error, reset }: { error: unknown; reset: () => void }) {
+  return (
+    <div className="mx-auto max-w-3xl px-6 py-16">
+      <h1 className="mk-heading text-3xl">This page failed to render</h1>
+      <p className="mt-3 text-lg" style={{ color: 'var(--mk-ink-soft)' }}>
+        Something went wrong on our side. You can try loading the page again,
+        or head back to the homepage.
+      </p>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <button type="button" className="mk-btn mk-btn-primary" onClick={reset}>
+          Try again
+        </button>
+        <a href="/" className="mk-btn mk-btn-ghost">
+          Back to home
+        </a>
+      </div>
+      {error instanceof Error && error.message ? (
+        <p className="mt-4 text-xs" style={{ color: 'var(--mk-ink-soft)' }}>
+          {error.message}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function buildRouteTable(auth: AuthRouteSpecs) {
   return routeTable(
   {
@@ -304,6 +332,13 @@ export function buildRouteTable(auth: AuthRouteSpecs) {
     // 首帧都走这条路径（PloykitProvider 的 auth 拉取在 useEffect 里，同步渲染
     // 不触发网络；Toaster 渲染空壳 section）。
     wrapInRouter: (children) => <AppProviders>{children}</AppProviders>,
+    // props-on-navigation（2026-11-23）：SPA 导航到 Loader 页（首页/模板/
+    // gallery/blog）时向 GET /__renderx/props 取 props——此前导航目标拿不到
+    // props（首页回落单条 mock 模板，刷新才恢复）。首屏仍走 SSR props 脚本，
+    // 水合字节不变；服务端半边见 cmd/app/renderx.go 同批挂载。
+    loadProps: createPropsLoader(),
+    // TanStack 路由级默认错误 UI（英文调试风）换成产品错误页；见 RouteError。
+    defaultErrorComponent: RouteError,
   }),
 );
 }
