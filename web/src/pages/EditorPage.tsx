@@ -1,5 +1,4 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
 import { useAuth, useSEO } from '@ploykit/hooks';
 import { apiFetch, isApiError } from '@ploykit/client';
 import {
@@ -91,10 +90,11 @@ export function EditorPage() {
   // useSEO 只在水合后把标题更新到位。
   useSEO({ title: 'Editor · Sticker Scene Maker' });
   // 返回首页（2026-11-11 触摸/加载审计快赢①）：编辑器此前无任何退出入口。
-  // SPA navigate 而非 history.back/整页跳——深链新标签的 back 会离开站点，
-  // 且首编辑建档后 URL 参数已被抹（来源页不可靠）；卸载 cleanup 的 flushNow
-  // 兜底最后一次编辑落盘，无需未保存确认（TaskProgressCard 同款导航先例）。
-  const navigate = useNavigate();
+  // 2026-11-23 改整页跳：编辑器是 CSR 壳（无 Loader props），SPA navigate 到
+  // '/' 会让 HomePage 拿不到 { templates } → 回落 MOCK_TEMPLATES（只剩 1 个
+  // 模板），刷新才恢复全部。首页是 SSR/static + Go Loader 页，跨出 CSR 岛必须
+  // 走真实文档加载。卸载 cleanup 的 flushNow 兜底最后一次编辑落盘，无需未保存
+  // 确认（先例同 TaskProgressCard 的导航语义，但那只跳表单页，无 loader 数据）。
 
   const hostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<EditorApi | null>(null);
@@ -314,13 +314,14 @@ export function EditorPage() {
     <div className="ls-editor">
       <div id="statusbar">
         {/* 返回首页（2026-11-11）：undo/redo 同族圆钮，复用 .round-btn 与 coarse
-            44px 热区；点击 SPA 跳 /（导航语义见上方 useNavigate 注）。 */}
+            44px 热区；2026-11-23 起整页跳 /（首页是 SSR/static + Loader 页，
+            SPA 导航会丢 props → 只出 1 个 mock 模板，原因见上方注释）。 */}
         <button
           type="button"
           className="round-btn"
           id="btn-home"
           title="Back to Home"
-          onClick={() => void navigate({ to: '/' })}
+          onClick={() => window.location.assign('/')}
         >
           ⌂
         </button>

@@ -227,27 +227,43 @@ function BlogJsonLd({ post, image }: { post: BlogPostData; image: { src: string;
   )
 }
 
-export function BlogPost({ post }: { post: BlogPostData }) {
+export function BlogPost({ post }: { post?: BlogPostData | null }) {
   // 正文解析一次：TOC / 图片 / JSON-LD / 渲染共用同一份块序列（且标题 id
   // 只在这里生成一次——两处各自 parse 会拿到不同的去重结果）。
-  const blocks = useMemo(() => groupFaqSections(parseBlogContent(post.content)), [post.content])
+  // post 可缺省（2026-11-23）：未知 slug / 客户端导航拿不到 Loader props 时，
+  // 旧实现裸解构 post.content → TypeError → 被路由级默认错误组件接住成
+  // 「Something went wrong! Show Error」一句话，没有 404 页。
+  const content = post?.content ?? ''
+  const blocks = useMemo(() => groupFaqSections(parseBlogContent(content)), [content])
   const heroImage = useMemo(() => firstBlogImage(blocks), [blocks])
-  const date = publishedDate(post.created_at)
+  const date = post ? publishedDate(post.created_at) : null
 
-  useSEO({
-    title: post.title,
-    description: post.excerpt,
-    canonical: `/blog/${post.slug}`,
-    ogSiteName: SITE_NAME_EN,
-    ogLocale: 'en_US',
-    ogType: 'article',
-    // 详情页分享卡：优先用正文首张已登记配图（真实文章配图比站点通用卡更
-    // 贴题），无配图时回落到站点默认 og.jpg。
-    ogImage: heroImage?.src ?? DEFAULT_OG_IMAGE,
-    ogImageAlt: heroImage ? post.title : `${SITE_NAME_EN} — free printable sticker templates`,
-    ogImageWidth: heroImage?.width ?? 1200,
-    ogImageHeight: heroImage?.height ?? 630,
-  })
+  useSEO(
+    post
+      ? {
+          title: post.title,
+          description: post.excerpt,
+          canonical: `/blog/${post.slug}`,
+          ogSiteName: SITE_NAME_EN,
+          ogLocale: 'en_US',
+          ogType: 'article',
+          // 详情页分享卡：优先用正文首张已登记配图（真实文章配图比站点通用卡更
+          // 贴题），无配图时回落到站点默认 og.jpg。
+          ogImage: heroImage?.src ?? DEFAULT_OG_IMAGE,
+          ogImageAlt: heroImage ? post.title : `${SITE_NAME_EN} — free printable sticker templates`,
+          ogImageWidth: heroImage?.width ?? 1200,
+          ogImageHeight: heroImage?.height ?? 630,
+        }
+      : {
+          // not-found 空态：404 由服务端状态码承担，canonical 指回索引页。
+          title: `Article not found · ${SITE_NAME_EN}`,
+          description:
+            'This article does not exist or is no longer published. Browse the sticker-making guides instead.',
+          canonical: '/blog',
+          ogSiteName: SITE_NAME_EN,
+          ogLocale: 'en_US',
+        },
+  )
 
   // ---- In-flow sign-in（框架 SignInModal 的产品接线）----
   // 「收藏到任务列表」是登录后动作。未登录点收藏不跳走（保住阅读上下文）：
@@ -259,7 +275,34 @@ export function BlogPost({ post }: { post: BlogPostData }) {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
 
+  // 全部 hooks 之后早退（rules of hooks）：与 GalleryDetailPage 同款 not-found 空态。
+  if (!post) {
+    return (
+      <div className="min-h-screen bg-[var(--mk-paper)]">
+        <SiteHeader />
+        <main className="mx-auto max-w-3xl px-6 py-16">
+          <p className="mk-pill">404</p>
+          <h1 className="mk-heading mt-4 text-3xl sm:text-4xl">Article not found</h1>
+          <p className="mt-4 text-lg" style={{ color: 'var(--mk-ink-soft)' }}>
+            This article does not exist or is no longer published. Browse the
+            sticker-making guides instead.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <a href="/blog" className="mk-btn mk-btn-primary">
+              All sticker guides
+            </a>
+            <a href="/" className="mk-btn mk-btn-ghost">
+              Back to home
+            </a>
+          </div>
+        </main>
+        <SiteFooter />
+      </div>
+    )
+  }
+
   const collect = async () => {
+    if (!post) return
     setSaving(true)
     try {
       await apiFetch('/api/tasks', {

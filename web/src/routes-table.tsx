@@ -1,7 +1,7 @@
-import { Navigate } from '@tanstack/react-router';
 import { routeTable, type RouteSpec } from '@ploykit/runtime/routes';
 import { tanstackAssembler } from '@ploykit/runtime/router-tanstack';
 import { lazyPage } from '@ploykit/runtime';
+import { NotFoundPage } from './pages/NotFoundPage';
 import { BlogPost } from './pages/BlogPost';
 import { BlogIndex } from './pages/BlogIndex';
 import { About, Docs } from './pages/StaticPages';
@@ -196,10 +196,12 @@ const Editor = lazyPage('EditorPage', () =>
   import('./pages/EditorPage').then((m) => ({ default: m.EditorPage })),
 );
 
-// 兜底：未知路径回首页。同步实现——它渲染在任何页面之前，走懒加载只会
-// 让 404 多等一次网络往返。
+// 兜底：未知路径 → 真 404 页（2026-11-23）。此前是 `<Navigate to="/" replace />`
+// ——未知 URL 硬载时 Go 侧给 404 + CSR 壳，客户端却跳回首页：用户看不到 404 页，
+// URL 也被改写成 '/'。同步实现——它渲染在任何页面之前，走懒加载只会让 404 多等
+// 一次网络往返（HTTP 状态码仍由 Go 侧 mux 兜底给出）。
 function CatchAll() {
-  return <Navigate to="/" replace />;
+  return <NotFoundPage />;
 }
 
 export function buildRouteTable(auth: AuthRouteSpecs) {
