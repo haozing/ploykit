@@ -9,6 +9,26 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [0.35.1] — 2026-11-23
+
+Release correction. v0.35.0 published `@ploykit/hooks@0.10.0`, but its sibling
+`@ploykit/client` had not been republished since the workspace hydration gate
+landed (commit 180a42f, v0.30.0): the registry tarball for 0.7.8 lacks
+`armWorkspaceGate` / `signalWorkspaceReady`, so hooks' development-condition
+source (`./src/index.ts`) and its dist both fail to resolve against a clean
+`npm install`. Found immediately when the tool-site product bumped to 0.10.0
+(`tsc`: "Module '@ploykit/client' has no exported member 'armWorkspaceGate'").
+
+### Changed
+- npm: `@ploykit/client` **0.7.9** — publishes the hydration-gate exports that
+  have been in source since v0.30.0 (no other source change). `@ploykit/hooks`
+  **0.10.1** — dependency `@ploykit/client ^0.7.9` so the gate APIs are
+  guaranteed. No runtime behaviour change beyond the exports reaching consumers.
+
+### Notes
+- Products pinned to `@ploykit/client ^0.7.x` pick 0.7.9 up on the next
+  install; no API change is required on their side.
+
 ## [0.35.0] — 2026-11-23
 
 Feature release (Go + npm). Motivated by a product field report with two
