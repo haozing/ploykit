@@ -74,6 +74,9 @@ export interface WorkPrint {
 export interface WorkDetail {
   slug: string;
   title: string;
+  /** 每页唯一的作品导语（2026-11-23 SEO 内容批）：详情页正文首段 + meta
+   *  description 双用；缺省时回落标题+作者模板句。 */
+  description?: string;
   author: string;
   tags: string[];
   remixCount: number;

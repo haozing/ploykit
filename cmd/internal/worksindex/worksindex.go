@@ -61,8 +61,11 @@ type Print struct {
 
 // Work is one <slug>/index.json (gallery detail page content).
 type Work struct {
-	Slug          string   `json:"slug"`
-	Title         string   `json:"title"`
+	Slug  string `json:"slug"`
+	Title string `json:"title"`
+	// Description 是每页唯一的作品导语（2026-11-23 SEO 内容批）：详情页正文
+	// 首段 + meta description 双用；缺省时页面回落到模板句（旧数据零改动）。
+	Description   string   `json:"description,omitempty"`
 	Author        string   `json:"author"`
 	Tags          []string `json:"tags"`
 	RemixCount    int      `json:"remixCount"`

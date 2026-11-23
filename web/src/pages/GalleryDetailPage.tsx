@@ -38,6 +38,19 @@ import { jsonLd } from '../lib/jsonld';
 
 const BOARD_WIDTHS_DEFAULT = [300, 420, 500, 600];
 
+/** 作品导语 → meta description：优先首句整句（≤ max+30，SERP 不见半句），
+ *  否则 158 字符按词边界截断；空值返回 null（调用方回落标题+作者模板句）。 */
+function metaFromDescription(text: string | undefined, max = 158): string | null {
+  if (!text) return null;
+  const flat = text.trim().replace(/\s+/g, ' ');
+  const first = /^[^.!?]+[.!?]/.exec(flat)?.[0];
+  if (first && first.length <= max + 30) return first;
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max);
+  const at = cut.lastIndexOf(' ');
+  return `${(at > 40 ? cut.slice(0, at) : cut).replace(/[.,;:—–-]+$/, '')}…`;
+}
+
 /** 详情 JSON-LD：ImageObject（成品）+ BreadcrumbList（首页→列表→本页）。
  *  schema.org 要求 contentUrl/thumbnail/item 为绝对可达 URL（相对路径不合
  *  规范，site-audit-2026-11-13 P1-2）——统一走 works.ts absoluteUrl。
@@ -54,7 +67,8 @@ function WorkJsonLd({ work }: { work: WorkDetail }) {
       {
         '@type': 'ImageObject',
         name: `${work.title} · ${SITE_NAME_EN} sticker scene`,
-        description: `A finished 2.5D sticker room scene by ${work.author}, openable and editable in the free ${SITE_NAME_EN} editor.`,
+        description: work.description ??
+          `A finished 2.5D sticker room scene by ${work.author}, openable and editable in the free ${SITE_NAME_EN} editor.`,
         contentUrl: absoluteUrl(work.fullImage),
         thumbnailUrl: absoluteUrl(thumb),
         thumbnail: {
@@ -102,7 +116,9 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
       ? `${work.title} — Printable Sticker Scene by ${work.author} · ${SITE_NAME_EN}`
       : `Scene not found · ${SITE_NAME_EN}`,
     description: seoReady
-      ? `${work.title}: a finished miniature sticker scene by ${work.author}. Open it in the free editor and edit this style with one click — no sign-up.`
+      ? // 有 description 用每页唯一导语（2026-11-23 SEO 内容批），缺省回落模板句
+        metaFromDescription(work.description) ??
+        `${work.title}: a finished miniature sticker scene by ${work.author}. Open it in the free editor and edit this style with one click — no sign-up.`
       : 'This sticker scene does not exist or is no longer published.',
     canonical: seoReady ? `/gallery/${work.slug}` : '/gallery',
     ogSiteName: SITE_NAME_EN,
@@ -142,6 +158,8 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
     ? work.print.boardWidthsMm
     : BOARD_WIDTHS_DEFAULT;
   const sheetImage = work.productImage;
+  // nativity 族额外挂手工教程内链（三件 nativity 作品 tags 均含 Nativity）
+  const isNativity = work.tags.some((t) => t.toLowerCase() === 'nativity');
 
   return (
     <div>
@@ -183,6 +201,15 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
               </span>
             ))}
           </div>
+        )}
+
+        {/* 作品导语（2026-11-23 SEO 内容批）：每页唯一的正文首段，15 个
+            gallery 详情页此前只有 350 词左右的模板化版面，这是主要加深位；
+            缺 description 的旧数据不渲染本段（零破坏）。 */}
+        {work.description && (
+          <p className="mt-4 max-w-3xl text-lg leading-8" style={{ color: 'var(--mk-ink)' }}>
+            {work.description}
+          </p>
         )}
 
         {/* 主/次 CTA（remix 链路：id 化入口，works.ts remixEditorUrl 裁决） */}
@@ -348,6 +375,70 @@ export function GalleryDetailPage({ work }: { work?: WorkDetail | null }) {
             and reporting open in a future update — until then every scene here
             is hand-picked by the team.
           </p>
+        </section>
+
+        {/* 内链闭环（2026-11-23 SEO 内容批）：gallery 详情此前只有 remix 谱系
+            与编辑器 CTA，是站内唯一不给模板/教程导权的页面。三条上下文锚：
+            同款模板落地页 / 打印教程 / nativity 手工教程（仅 nativity 族）。 */}
+        <section className="mt-8" aria-label="Related pages">
+          <h2 className="mk-heading text-lg">Make your own version</h2>
+          <ul className="mt-3 space-y-2 text-sm leading-6" style={{ color: 'var(--mk-ink)' }}>
+            {work.remixTemplateId && (
+              <li>
+                This room is built on the{' '}
+                <a
+                  href={`/templates/${work.remixTemplateId}`}
+                  className="font-semibold underline underline-offset-4 hover:opacity-90"
+                  style={{ color: 'var(--mk-accent)' }}
+                >
+                  printable sticker template
+                </a>{' '}
+                — open it in the editor, arrange your own scene, or print it as it is.
+              </li>
+            )}
+            <li>
+              Printing at home for the first time?{' '}
+              <a
+                href="/blog/how-to-make-your-own-stickers"
+                className="font-semibold underline underline-offset-4 hover:opacity-90"
+                style={{ color: 'var(--mk-accent)' }}
+              >
+                The sticker-making guide
+              </a>{' '}
+              covers paper choice, print settings and the four ways to cut.
+            </li>
+            {isNativity && (
+              <li>
+                Making a Christmas craft with kids?{' '}
+                <a
+                  href="/blog/popsicle-stick-nativity-scene"
+                  className="font-semibold underline underline-offset-4 hover:opacity-90"
+                  style={{ color: 'var(--mk-accent)' }}
+                >
+                  The popsicle-stick nativity guide
+                </a>{' '}
+                turns a printed sheet into a standing manger scene.
+              </li>
+            )}
+            <li>
+              <a
+                href="/gallery"
+                className="font-semibold underline underline-offset-4 hover:opacity-90"
+                style={{ color: 'var(--mk-accent)' }}
+              >
+                Browse all sticker scenes
+              </a>
+              , or{' '}
+              <a
+                href="/templates"
+                className="font-semibold underline underline-offset-4 hover:opacity-90"
+                style={{ color: 'var(--mk-accent)' }}
+              >
+                browse every printable template
+              </a>
+              .
+            </li>
+          </ul>
         </section>
 
         <WorkJsonLd work={work} />
