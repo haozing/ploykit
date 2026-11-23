@@ -9,6 +9,45 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [0.35.0] — 2026-11-23
+
+Feature release (Go + npm). Motivated by a product field report with two
+production bugs: an unknown blog slug crashed the page into TanStack's
+one-line English error (`Something went wrong! Show Error`) instead of a 404
+page, and the homepage fell back to a single mock template after an SPA
+navigation from the editor (a refresh fixed it).
+
+### Added
+- **props-on-navigation** (`@ploykit/runtime/router-tanstack`):
+  `tanstackAssembler({ loadProps })` + `createPropsLoader()`. SPA navigation to
+  a Loader page fetches its props from the new `GET /__renderx/props` endpoint
+  and re-renders in place. Initial hydration is untouched — the bridge skips
+  the hydrated page, so SSR output and hydration are byte-identical.
+- **`renderx.PropsHandler`** (`platform/renderx`): the server half. `200
+  {pageId, props}` / `204` no static route or no Loader / `404` Loader returned
+  `ErrPageNotFound` / `500` loader error (logged via `Warn`). `no-store`.
+- **`defaultErrorComponent` / `defaultNotFoundComponent`** in
+  `tanstackAssembler` options — replaces TanStack's debug-style default error
+  UI with the product's own error / 404 component (UI-only; HTTP status codes
+  remain Go's).
+- **`useSEO` `robots`** (`@ploykit/hooks`): opt-in `noindex` control. Sticky
+  like canonical; `false` actively removes an existing robots tag (the browser
+  runtime now treats an empty-content robots entry as a delete).
+
+### Changed
+- npm: `@ploykit/runtime` 0.11.0 · `@ploykit/hooks` 0.10.0 (dep
+  `@ploykit/runtime ^0.11.0`) · `@ploykit/ui` 2.10.0 (peer
+  `@ploykit/hooks ^0.10.0`).
+- example: mounts `PropsHandler` + adds `/__renderx/` to robots Disallow;
+  wires `loadProps: createPropsLoader()`.
+
+### Tests
+- runtime: product error/notFound components render in place of TanStack's
+  defaults; props-on-nav DOM test (first render never fetches, navigation
+  fetches and re-renders).
+- renderx: `PropsHandler` status matrix (200/204/404/500 + bad method/path).
+- hooks: robots set / clear / sticky semantics.
+
 ## [0.34.2] — 2026-11-18
 
 Go-only patch release. Same leak class as 0.34.1, found by the Woodland format

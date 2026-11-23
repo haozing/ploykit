@@ -15,7 +15,7 @@ function Probe(props: SeoMeta) {
 beforeEach(() => {
   document.title = ''
   document.head
-    .querySelectorAll('meta[name="description"],meta[property^="og:"],meta[name^="twitter:"],link[rel="canonical"]')
+    .querySelectorAll('meta[name="description"],meta[name="robots"],meta[property^="og:"],meta[name^="twitter:"],link[rel="canonical"]')
     .forEach((el) => el.remove())
 })
 
@@ -53,7 +53,25 @@ describe('useSEO（经 @ploykit/runtime 指令通道）', () => {
     expect(document.head.querySelector('meta[property^="og:"]')).toBeNull()
     expect(document.head.querySelector('meta[name^="twitter:"]')).toBeNull()
     expect(document.head.querySelector('meta[name="description"]')).toBeNull()
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull()
     expect(document.head.querySelector('link[rel="canonical"]')).toBeNull()
+  })
+
+  it('robots：显式传入落位；robots:false 清除既有标签（不粘到下一页）', () => {
+    const { rerender } = render(<Probe title="404 页" robots="noindex, follow" />)
+    const metas = document.head.querySelectorAll('meta[name="robots"]')
+    expect(metas).toHaveLength(1)
+    expect(metas[0]).toHaveAttribute('content', 'noindex, follow')
+    rerender(<Probe title="正常页" robots={false} />)
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull()
+  })
+
+  it('robots 缺省 = sticky（与 canonical 同语义，清除须显式 false）', () => {
+    const { rerender } = render(<Probe title="A" robots="noindex" />)
+    rerender(<Probe title="B" />)
+    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
+    rerender(<Probe title="C" robots={false} />)
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull()
   })
 })
 

@@ -1,6 +1,6 @@
 {
   "name": "@ploykit/ui",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -34,7 +34,7 @@
     "tailwind.css"
   ],
   "peerDependencies": {
-    "@ploykit/hooks": "^0.9.0",
+    "@ploykit/hooks": "^0.10.0",
     "@tanstack/react-query": "^5.0.0",
     "@tanstack/react-router": "^1.170.0",
     "react": "^19.0.0",

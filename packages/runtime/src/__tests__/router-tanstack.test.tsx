@@ -7,6 +7,8 @@
 //      → pageId 映射（镜像 router-react-router 的 router 无关测试风格）。
 // 注意：本文件 import '@tanstack/react-router' 是被测面本身，不受主桶
 // router 无关哨兵（router-agnostic.test.tsx）约束。
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,6 +16,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { routeTable } from '../routes'
 import {
+  clearTanstackSsrLocation,
   ESBUILD_ALIASES,
   matchTanstackPage,
   PRELUDE_SHIMS,
@@ -25,6 +28,9 @@ import {
 
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..')
 
+// React 19：jsdom 测试环境默认未声明 act 环境，act() 每次调用都会告警。
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
 function Home({ marker }: { marker?: string }) {
   return (
     <h1>
@@ -33,8 +39,12 @@ function Home({ marker }: { marker?: string }) {
   )
 }
 
-function Work() {
-  return <p>work-page-content</p>
+function Work({ marker }: { marker?: string }) {
+  return (
+    <p>
+      work-page-content{marker ? <i data-marker={marker}>:{marker}</i> : null}
+    </p>
+  )
 }
 
 const table = routeTable(
@@ -213,6 +223,95 @@ describe('客户端水合同构（#418 整树重建回归）', () => {
       root.unmount()
     } finally {
       errSpy.mockRestore()
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 2026-11-23 三项欠账：错误/404 兜底组件 + props-on-nav
+// ---------------------------------------------------------------------------
+
+describe('tanstackAssembler 兜底组件（defaultErrorComponent / defaultNotFoundComponent）', () => {
+  it('路由渲染错误 → 产品错误组件（不再是 TanStack 默认 "Something went wrong"）', async () => {
+    clearTanstackSsrLocation() // 浏览器模式：CatchBoundary 的默认错误 UI 就在这里出现
+    window.history.replaceState({}, '', '/boom')
+    const Boom = () => {
+      throw new Error('boom')
+    }
+    const boomTable = routeTable(
+      { '/boom': { component: Boom, render: 'static' } },
+      tanstackAssembler({
+        defaultErrorComponent: ({ error }: { error: unknown }) => (
+          <p>custom-error:{String((error as Error)?.message ?? error)}</p>
+        ),
+      }),
+    )
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const root = createRoot(el)
+    try {
+      await act(async () => {
+        root.render(boomTable.routes())
+      })
+      expect(el.textContent).toContain('custom-error:boom')
+      expect(el.textContent).not.toContain('Something went wrong')
+    } finally {
+      root.unmount()
+      el.remove()
+      errSpy.mockRestore()
+      window.history.replaceState({}, '', '/')
+    }
+  })
+
+  it('无匹配路由 → 产品 404 组件', () => {
+    const nfTable = routeTable(
+      { '/': { component: Home, render: 'static' } },
+      tanstackAssembler({ defaultNotFoundComponent: () => <p>custom-not-found</p> }),
+    )
+    const html = ssrRender(nfTable.routes(), '/missing')
+    expect(html).toContain('custom-not-found')
+  })
+})
+
+describe('props-on-nav（SPA 导航补 Loader props）', () => {
+  it('导航到缺 props 的页面 → loadProps 拉取并按 pageId 原地重渲染；首屏不触发', async () => {
+    clearTanstackSsrLocation() // 浏览器模式
+    window.history.replaceState({}, '', '/')
+    const loadProps = vi.fn(async (pathname: string) => {
+      if (pathname === '/works/one') return { marker: 'from-nav' }
+      return undefined
+    })
+    const navTable = routeTable(
+      {
+        '/': { component: Home, render: 'static' },
+        '/works/:slug': { component: Work, render: 'static' },
+      },
+      tanstackAssembler({ loadProps }),
+    )
+
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const root = createRoot(el)
+    try {
+      await act(async () => {
+        root.render(navTable.routes({ home: { marker: 'from-ssr' } }))
+      })
+      expect(el.textContent).toContain('home-content:from-ssr')
+      // 首屏（= hydrate 的那一页）不触发网络
+      expect(loadProps).not.toHaveBeenCalled()
+
+      await act(async () => {
+        window.history.pushState({}, '', '/works/one')
+        window.dispatchEvent(new PopStateEvent('popstate'))
+        await new Promise((r) => setTimeout(r, 0))
+      })
+
+      expect(loadProps).toHaveBeenCalledWith('/works/one')
+      expect(el.textContent).toContain('work-page-content:from-nav')
+    } finally {
+      root.unmount()
+      el.remove()
     }
   })
 })

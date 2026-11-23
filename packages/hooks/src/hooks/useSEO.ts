@@ -4,6 +4,17 @@ import { emitDirective, type HeadEntry } from '@ploykit/runtime'
 export interface SeoMeta {
   title?: string
   description?: string
+  /** <meta name="robots"> content, e.g. 'noindex, follow'. Opt-in: pages that
+   * don't pass it emit no robots meta at all (never ship a site-wide default
+   * here — an accidental 'noindex' default deindexes every page). Typical
+   * use: a not-found view that SPA-navigates in place.
+   *
+   * Semantics are sticky like canonical/title: omitting the field leaves the
+   * current tag alone. Pass `false` to actively REMOVE it — a page navigating
+   * away from a noindex view must do that, or the noindex would follow the
+   * user (SEO footgun). `false` is emitted as an empty-content marker and the
+   * browser runtime deletes any existing robots meta instead of writing it. */
+  robots?: string | false
   ogImage?: string
   /** Absolute or root-relative URL for <link rel="canonical">. The runtime
    * keeps canonical a singleton: SPA navigation updates it in place. The
@@ -60,6 +71,14 @@ export function useSEO(meta: SeoMeta): void {
   if (meta.title) entries.push({ tag: 'title', children: meta.title })
   if (meta.description) {
     entries.push({ tag: 'meta', attrs: { name: 'description', content: meta.description } })
+  }
+  // robots 只在显式传入时输出（见 SeoMeta.robots 注释：任何默认值都是事故）。
+  // false = 清除约定（空 content 标记，浏览器侧删除既有 robots meta）。
+  if (meta.robots !== undefined) {
+    entries.push({
+      tag: 'meta',
+      attrs: { name: 'robots', content: meta.robots === false ? '' : meta.robots },
+    })
   }
 
   // OG essentials mirror what the page already declares (the industry default:

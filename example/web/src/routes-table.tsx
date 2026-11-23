@@ -1,7 +1,7 @@
 import { useSEO } from '@ploykit/hooks';
 import { Navigate } from '@tanstack/react-router';
 import { routeTable, type RouteSpec } from '@ploykit/runtime/routes';
-import { tanstackAssembler } from '@ploykit/runtime/router-tanstack';
+import { tanstackAssembler, createPropsLoader } from '@ploykit/runtime/router-tanstack';
 import { lazyPage } from '@ploykit/runtime';
 import { LandingPage } from '@ploykit/ui';
 import { BlogPost } from './pages/BlogPost';
@@ -325,6 +325,10 @@ export function buildRouteTable(auth: AuthRouteSpecs) {
     // 首帧都走这条路径（PloykitProvider 的 auth 拉取在 useEffect 里，同步渲染
     // 不触发网络；Toaster 渲染空壳 section）。
     wrapInRouter: (children) => <AppProviders>{children}</AppProviders>,
+    // props-on-navigation：SPA 导航到 Loader 页时向 GET /__renderx/props 取
+    // props（example/cmd/app/renderx.go 同批挂载）。首屏仍走 SSR props 脚本，
+    // 水合字节不变。
+    loadProps: createPropsLoader(),
   }),
 );
 }

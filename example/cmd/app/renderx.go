@@ -49,7 +49,9 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 		mux.Handle("/robots.txt", wrap(renderx.RobotsHandler(renderx.RobotsOptions{
 			SitemapURL: sitemapURL,
 			// 应用壳页（CSR 路由）只有空 root，抓了也是空页；API 与上传对象同理。
-			Disallow: []string{"/api/", "/uploads/", "/app", "/account", "/settings", "/admin", "/dev/"},
+			// /__renderx/ 是客户端取 Loader props 的内部端点（props-on-navigation），
+			// 不进索引。
+			Disallow: []string{"/api/", "/uploads/", "/app", "/account", "/settings", "/admin", "/dev/", "/__renderx/"},
 		})))
 	}
 
@@ -132,6 +134,16 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 	if err := renderx.Reconcile(routes); err != nil {
 		return nil, eng, false, fmt.Errorf("注册表对账: %w", err)
 	}
+
+	// props-on-navigation 的服务端半边（@ploykit/runtime/router-tanstack
+	// createPropsLoader）：SPA 导航到 Loader 页时客户端取 props；非 static 页
+	// 或无 Loader 返回 204，客户端按空态渲染。与页面同一授权面（marketing 页
+	// 全公开），挂载位置必须在 renderx.Handler 的兜底之前——Go 1.22 ServeMux
+	// 按 pattern 特异性路由，字面量 pattern 天然优先于 "/" 兜底。
+	mux.Handle("GET /__renderx/props", wrap(renderx.PropsHandler(renderx.PropsHandlerDeps{
+		Routes: routes,
+		Warn:   func(format string, args ...any) { slog.Warn(fmt.Sprintf(format, args...)) },
+	})))
 
 	if baseURL != "" {
 		sitemapURL := baseURL + "/sitemap.xml"

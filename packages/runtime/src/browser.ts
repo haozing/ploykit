@@ -63,6 +63,16 @@ function keyedUpsertMeta(entry: HeadEntry): boolean {
   const keyAttr = 'name' in attrs ? 'name' : 'property' in attrs ? 'property' : null
   if (!keyAttr) return false
   const wanted = attrs[keyAttr]
+  // 清除约定（@ploykit/hooks useSEO robots:false）：空 content 的 robots 表示
+  // "删除既有 robots meta"而不是写空标签——noindex 绝不能随 SPA 导航粘到下一
+  // 页（SEO footgun）。只对 robots 生效；其它 meta 的粘性是既定语义。
+  if (keyAttr === 'name' && wanted === 'robots' && (attrs.content ?? '') === '') {
+    const metas = document.head.getElementsByTagName('meta')
+    for (let i = metas.length - 1; i >= 0; i--) {
+      if ((metas[i].getAttribute('name') ?? '').trim().toLowerCase() === 'robots') metas[i].remove()
+    }
+    return true
+  }
   const metas = document.head.getElementsByTagName('meta')
   for (let i = 0; i < metas.length; i++) {
     if (metas[i].getAttribute(keyAttr) === wanted) {

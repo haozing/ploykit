@@ -212,6 +212,12 @@ export default routeTable({
 - `render: 'static'` pages must be **synchronous imports**; lazy-loading one produces an empty body (§2.2).
 - Config surface = capability surface: `render` is exactly `'static' | 'csr'`, and the orthogonal `hydrate` is exactly `'none' | 'load'` (see §2.1).
 
+**Assembler options (TanStack adapter).** `tanstackAssembler({ ... })` (from `@ploykit/runtime/router-tanstack`) accepts:
+
+- `wrapInRouter(children)` — product providers inside the router context (required when they call `useLocation`/`useNavigate`).
+- `loadProps(pathname)` — fill Loader props after an SPA navigation; pair with `renderx.PropsHandler` (§4.4.1). Omit it and navigation targets render with their own empty state.
+- `defaultErrorComponent` / `defaultNotFoundComponent` — replace TanStack's English debug fallback (`Something went wrong! Show Error`) with the product's own error / 404 component. UI-only: HTTP status codes still come from Go.
+
 ### 4.2 Page components: indistinguishable from plain React
 
 ```tsx
@@ -356,6 +362,29 @@ return map[string]any{"loaderData": map[string]any{"work": w}}, nil   // WRONG
 The component then renders with an empty props object and **nothing reports an error** — the page silently renders its loading/empty shell. If a page renders but shows no data, check the loader's return shape first: every key the component destructures must be a top-level key of the loader's map.
 
 (The example wires registration + Handler mount; it does not call `Invalidate`/`Refresh` from a publish hook yet — until a hook exists, runtime-cached pages age out via TTL and buildId versioning.)
+
+### 4.4.1 props-on-navigation: SPA navigation keeps Loader pages fed
+
+The SSR props script only carries the page that was hydrated. Before v0.35.0, an SPA navigation to another Loader page handed it `undefined` props (field report 2026-11-23: the homepage fell back to a single-item mock template list after editor → home; a refresh fixed it). The TanStack assembler now accepts a `loadProps` callback and asks the product for the missing props after navigation:
+
+```ts
+// web/src/routes-table.tsx — one factory shared by entry-client and entry-server
+import { tanstackAssembler, createPropsLoader } from '@ploykit/runtime/router-tanstack'
+
+tanstackAssembler({ loadProps: createPropsLoader() })   // default endpoint: /__renderx/props
+```
+
+```go
+// cmd/app/renderx.go — the server half, mounted next to the page handler
+mux.Handle("GET /__renderx/props", wrap(renderx.PropsHandler(renderx.PropsHandlerDeps{
+    Routes: routes,
+    Warn:   func(format string, args ...any) { slog.Warn(fmt.Sprintf(format, args...)) },
+})))
+```
+
+Status contract: `200 {"pageId","props"}`; `204` = no static route or no Loader (the page renders its own empty state); `404` = the Loader returned `ErrPageNotFound`; `500` = a real loader error (logged via `Warn`). Responses are `no-store`. The bridge skips the hydrated page, so first render/hydration is byte-identical with or without `loadProps`; SSR output does not change at all.
+
+Security boundary: the endpoint runs the same Loaders that render the pages, so mount it wherever those pages are reachable. Do not expose tenant-scoped loaders to anonymous callers through it (that would be an authorization change, not a rendering one). Keep it out of search indexes (`Disallow: /__renderx/` in robots.txt, as the example does).
 
 ### 4.5 Handler mounting and the build chain
 
@@ -653,6 +682,8 @@ export function useSEO(meta: {
 ```
 
 og prefixes, twitter cards, and the layout-overrides-page merge policy — all at this layer. URL absolutization is deliberately **not** at this layer: `og:image`/`twitter:image`/`og:url` — and the `link[rel=canonical]` href since v0.27.0 (§5.6.3) — are absolutized against the deployment origin by the Go assembly step — the hook cannot know `PUBLIC_BASE_URL`, and crawlers read only the first HTML, which the Go layer produces. The framework knows nothing about "SEO" — with one deliberate exception in the runtime's browser branch: `link[rel=canonical]` is applied as a **singleton** (SPA navigation updates the existing element's href in place instead of appending a duplicate, the same identity-keyed treatment `meta[name|property]` already gets; hydration adopts an SSR-emitted canonical rather than adding a second one). A duplicated canonical is worse than a missing one — crawlers may treat it as ambiguous — so the identity semantics live in `@ploykit/runtime`, and every `link` that is not canonical keeps plain exact-match dedup behavior (`preload` etc.). Matching trims whitespace and is case-insensitive on both sides (browser upsert and Go's `AuditSEO`). Two product-side rules complete the story: canonical is **sticky** (a page emitting none inherits the previous one — declare your own where that is wrong), and **one page, one canonical** (the SSR head path does not dedupe; duplicate emits are caught by the `cmd/render` audit via `SEOSignals.CanonicalCount`). Future `useJsonLd()` grows in the same pattern (note: JSON-LD needs a `<script>` head entry, which the §9 tag fence denies today — it would ride a deliberate allowlist exception, still no pipeline change).
+
+**`robots` (v0.35.0).** `useSEO` also accepts `robots?: string | false`. It is opt-in — omit it and no tag is emitted — and sticky like canonical: a later page that omits it leaves the current `<meta name="robots">` alone. Pass `false` to actively remove it; the browser runtime treats an empty-content robots entry as a delete (the only tag with that convention). Never ship a default value: an accidental site-wide `noindex` is an SEO outage, and a not-found view that SPA-navigates away must clear its own tag.
 
 ---
 

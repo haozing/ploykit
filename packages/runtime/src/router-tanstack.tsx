@@ -21,7 +21,7 @@
 // This module is imported ONLY by consumers that chose TanStack Router
 // (mirroring @ploykit/runtime/router-react-router); the main barrel stays
 // router-agnostic.
-import { createElement } from 'react'
+import { createElement, Fragment, useEffect, useRef, useSyncExternalStore } from 'react'
 import {
   createMemoryHistory,
   createBrowserHistory,
@@ -30,7 +30,9 @@ import {
   createRouter,
   Outlet,
   RouterProvider,
+  useRouterState,
 } from '@tanstack/react-router'
+import type { ErrorRouteComponent, NotFoundRouteComponent } from '@tanstack/react-router'
 import type { ReactElement } from 'react'
 import type { PageSpec, RouteAssembler } from './routes'
 
@@ -163,6 +165,128 @@ function readSsrLocation(): string | null {
 }
 
 // ---------------------------------------------------------------------------
+// props-on-navigation (2026-11-23)
+// ---------------------------------------------------------------------------
+
+/**
+ * Client-side props loader for SPA navigation. The initial harness payload
+ * (`propsByPageId`, from the SSR props script) only covers the page that was
+ * hydrated; navigating to another Loader-driven page used to hand it
+ * `undefined` props (field report 2026-11-23: the homepage fell back to its
+ * single-item mock template list after editor → home, and a refresh fixed it).
+ * With `loadProps` configured, the framework fetches the missing props after
+ * navigation and re-renders the route in place.
+ *
+ * Return the page's props object, or undefined when the page has no loader
+ * (the caller treats it as settled: no retry, page renders its own empty state).
+ */
+export type LoadPageProps = (pathname: string) => Promise<Record<string, unknown> | undefined>
+
+/** Endpoint convention paired with Go-side renderx.PropsHandler. */
+export const PROPS_ENDPOINT = '/__renderx/props'
+
+/**
+ * Fetch-based LoadPageProps against a mount of renderx.PropsHandler.
+ * Non-2xx (204 = page has no loader), non-object bodies and network errors
+ * all resolve to undefined — a props fetch must never take the page down.
+ */
+export function createPropsLoader(endpoint: string = PROPS_ENDPOINT): LoadPageProps {
+  return async (pathname) => {
+    try {
+      const res = await fetch(`${endpoint}?path=${encodeURIComponent(pathname)}`, {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      })
+      if (!res.ok) return undefined
+      const body = (await res.json()) as { props?: unknown }
+      return body && typeof body.props === 'object' && body.props !== null
+        ? (body.props as Record<string, unknown>)
+        : undefined
+    } catch {
+      return undefined
+    }
+  }
+}
+
+/** pageId → props store: hydrated props are the initial values; SPA navigation
+ * tops it up through loadProps. Route components subscribe with
+ * useSyncExternalStore, so props arriving after navigation re-render in place,
+ * independent of TanStack's loader/hydration path. Initial render/hydration is
+ * byte-identical to before: getServerSnapshot reads the same initial map. */
+interface PagePropsStore {
+  get(pageId: string): object | undefined
+  subscribe(listener: () => void): () => void
+  ensure(pageId: string, pathname: string, load: LoadPageProps): void
+}
+
+function createPagePropsStore(initial?: Record<string, unknown>): PagePropsStore {
+  const props = new Map<string, object>()
+  if (initial) {
+    for (const [pageId, value] of Object.entries(initial)) {
+      if (value && typeof value === 'object') props.set(pageId, value as object)
+    }
+  }
+  // settled: fetched-but-empty or failed — never retry on every navigation.
+  const settled = new Set<string>()
+  const inflight = new Set<string>()
+  const listeners = new Set<() => void>()
+  const notify = () => {
+    for (const listener of listeners) listener()
+  }
+  return {
+    get: (pageId) => props.get(pageId),
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    ensure(pageId, pathname, load) {
+      if (props.has(pageId) || settled.has(pageId) || inflight.has(pageId)) return
+      inflight.add(pageId)
+      load(pathname)
+        .then((next) => {
+          inflight.delete(pageId)
+          if (next && typeof next === 'object') {
+            props.set(pageId, next)
+            notify()
+          } else {
+            settled.add(pageId)
+          }
+        })
+        .catch((err) => {
+          inflight.delete(pageId)
+          settled.add(pageId)
+          console.error('[ploykit/runtime] loadProps(%s) 失败：%o', pathname, err)
+        })
+    },
+  }
+}
+
+/** Watches SPA navigation and tops up missing Loader props. The initial
+ * location (the hydrated page, whose props came from the props script) is
+ * skipped — only real navigations trigger a fetch. */
+function PropsNavBridge({
+  store,
+  pages,
+  loadProps,
+  initialPageId,
+}: {
+  store: PagePropsStore
+  pages: ReadonlyArray<PageSpec>
+  loadProps: LoadPageProps
+  initialPageId: string | null
+}) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  useEffect(() => {
+    const pageId = matchTanstackPage(pathname, pages)
+    if (!pageId || pageId === initialPageId) return
+    store.ensure(pageId, pathname, loadProps)
+  }, [pathname, pages, store, loadProps, initialPageId])
+  return null
+}
+
+// ---------------------------------------------------------------------------
 // The mount component: router construction at render time
 // ---------------------------------------------------------------------------
 
@@ -171,6 +295,12 @@ interface TanstackRouterMountProps {
   propsByPageId?: Record<string, unknown>
   /** Product providers mounted inside the router context (InnerWrap). */
   wrapInRouter?: (children: ReactElement) => ReactElement
+  /** SPA 导航补 props（见文件上方 props-on-navigation 注释）。 */
+  loadProps?: LoadPageProps
+  /** 路由渲染错误兜底；不传保持 TanStack 默认（英文调试风，产品应覆盖）。 */
+  defaultErrorComponent?: ErrorRouteComponent
+  /** 无匹配路由兜底；产品用 '/*' 兜底路由时无需此项。 */
+  defaultNotFoundComponent?: NotFoundRouteComponent
 }
 
 /**
@@ -190,9 +320,23 @@ interface TanstackRouterMountProps {
  * blow up). Transitioner's layout-effect load() re-runs afterwards on the
  * client's normal async path and converges to the same result.
  */
-function TanstackRouterMount({ pages, propsByPageId, wrapInRouter }: TanstackRouterMountProps) {
+function TanstackRouterMount({
+  pages,
+  propsByPageId,
+  wrapInRouter,
+  loadProps,
+  defaultErrorComponent,
+  defaultNotFoundComponent,
+}: TanstackRouterMountProps) {
   const ssrLocation = readSsrLocation()
   const location = ssrLocation ?? window.location.pathname + window.location.search + window.location.hash
+
+  // props store：SSR 每渲染一份、客户端整个会话一份。首屏 props 来自 props
+  // 脚本；SPA 导航的缺口由 loadProps 补齐（见文件上方注释）。
+  const storeRef = useRef<PagePropsStore | null>(null)
+  if (!storeRef.current) storeRef.current = createPagePropsStore(propsByPageId)
+  const propsStore = storeRef.current
+  const initialPageId = matchTanstackPage(location.split('?')[0] ?? '/', pages)
 
   const rootRoute = createRootRoute({
     component: () => createElement(Outlet),
@@ -207,8 +351,14 @@ function TanstackRouterMount({ pages, propsByPageId, wrapInRouter }: TanstackRou
     // nothing. Forward the hook and keep the reference so hovering a link
     // downloads the target route's chunk before the click.
     const page = p.component as typeof p.component & { preload?: () => void }
-    const RouteComponent = () =>
-      createElement(page, propsByPageId?.[p.pageId] as object | undefined)
+    const RouteComponent = () => {
+      const pageProps = useSyncExternalStore(
+        propsStore.subscribe,
+        () => propsStore.get(p.pageId),
+        () => propsStore.get(p.pageId),
+      )
+      return createElement(page, pageProps)
+    }
     if (page.preload) {
       ;(RouteComponent as typeof RouteComponent & { preload?: () => void }).preload = page.preload
     }
@@ -236,12 +386,36 @@ function TanstackRouterMount({ pages, propsByPageId, wrapInRouter }: TanstackRou
     // 'intent' rather than 'render' keeps it off the critical path: nothing is
     // fetched for links the user never approaches.
     defaultPreload: 'intent',
+    // 路由渲染错误的兜底组件。TanStack 默认是英文调试风的
+    // "Something went wrong! Show Error"——field report 2026-11-23：blog 详情页
+    // 裸崩（缺空态）时用户只看到这一句话，产品传自己的 PageError 覆盖。
+    defaultErrorComponent,
+    // 无匹配路由的兜底组件（产品通常用 '/*' 兜底路由；本项留给直接用
+    // TanStack notFound 语义的消费方）。
+    defaultNotFoundComponent,
     // Product providers that need the router context (useLocation/useNavigate
     // inside them) mount here — inside RouterProvider's context, around the
-    // rendered match tree.
-    InnerWrap: wrapInRouter
-      ? ({ children }: { children: ReactElement }) => wrapInRouter(children)
-      : undefined,
+    // rendered match tree. props-on-nav 的桥也挂在这里（需要在 router 上下文
+    // 内订阅 location），且要在产品 provider 内部之前——两者互不依赖。
+    InnerWrap:
+      loadProps || wrapInRouter
+        ? ({ children }: { children: ReactElement }) => {
+            const inner = loadProps
+              ? createElement(
+                  Fragment,
+                  null,
+                  createElement(PropsNavBridge, {
+                    store: propsStore,
+                    pages,
+                    loadProps,
+                    initialPageId,
+                  }),
+                  children,
+                )
+              : children
+            return wrapInRouter ? wrapInRouter(inner) : inner
+          }
+        : undefined,
   })
 
   // [hydration parity，fragility register +1] Matches.js (1.170.45) 在客户端
@@ -319,6 +493,18 @@ export interface TanstackAssemblerOptions {
    * renders and hydration.
    */
   wrapInRouter?: (children: ReactElement) => ReactElement
+  /**
+   * SPA 导航补 Loader props（见 LoadPageProps / createPropsLoader）。不传时
+   * 行为与旧版逐字节一致：导航目标只能拿首屏 props，其余渲染空态。
+   */
+  loadProps?: LoadPageProps
+  /**
+   * 路由渲染错误的兜底组件。TanStack 默认组件是英文调试风的
+   * "Something went wrong! Show Error"；产品应传入自己的错误页。
+   */
+  defaultErrorComponent?: ErrorRouteComponent
+  /** 无匹配路由的兜底组件（多数产品用 '/*' 兜底路由，无需此项）。 */
+  defaultNotFoundComponent?: NotFoundRouteComponent
 }
 
 /**
@@ -335,6 +521,9 @@ export function tanstackAssembler(opts?: TanstackAssemblerOptions): RouteAssembl
         pages,
         propsByPageId,
         wrapInRouter: opts?.wrapInRouter,
+        loadProps: opts?.loadProps,
+        defaultErrorComponent: opts?.defaultErrorComponent,
+        defaultNotFoundComponent: opts?.defaultNotFoundComponent,
       })
     },
   }
