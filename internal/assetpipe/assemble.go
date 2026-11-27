@@ -34,7 +34,8 @@ const (
 	// 按比例只有 ~59px——在货架缩略图与画布里都点不中、看不清。线上 13 套件件
 	// ~200px（同质件统一手感）。90 约为线上的一半：小件仍明显小于大件（层级
 	// 保住），又足够大好操作。这是手感值，看了实际效果可调。
-	minWpx = 90
+	minWpx     = 90
+	cropMargin = 6.0 // 裁切区外侧余量（源像素）：吸收墙外缘 2px 描边与抗锯齿
 	// legacyFaceSlots 是 faces.slots 兼容字段的线上惯用值
 	//（= internal/sticker/engine.go DefaultSlots；13 套已上线包一律 18）。
 	legacyFaceSlots = 18
@@ -127,7 +128,14 @@ func (r *Run) StepG(th *Theme, packID, outDir, assetBase, status string) error {
 	// 下限的逆换算用与 Build **同一个 k**（k = 960/cropW，crop 在这里就能算——
 	// 它只依赖七点）：最终 wpx = round(wpxA3 × k) ≥ minWpx ⇔ wpxA3 ≥ minWpx/k。
 	// 用别的基准（如「房间宽」）逆推会差舍入余量（实测差 1px：91 vs 90）。
-	crop := roomCrop(seven, scaled(pts.FAb, sx, sy))
+	//
+	// 裁切区必须包含 **IBu（墙外缘顶）**：七点的 pInnerTop 是墙**内缘**顶，白模
+	// 墙有厚度（WallT=18），外缘顶比内缘顶高 19px（1448 空间）——只按七点裁会把
+	// 两面墙顶带交汇的尖角整块切掉（2026-11-27 用户报障「上方少了一个角」，实测
+	// A2 内容最上沿 y=65 而裁切从 78.8 起，被切 13.8px）。外侧再留 cropMargin
+	// 吸收墙缘 2px 描边与外扩抗锯齿（线上 farm 包约 6px 余量）。
+	crop := roomCrop(seven, cropMargin, a2.Rect.Dx(), a2.Rect.Dy(),
+		scaled(pts.FAb, sx, sy), scaled(pts.IBu, sx, sy))
 	buildK := float64(canvasW) / crop[2]        // A3 像素 → 画布 px（= Build 的 k）
 	wpxFloor := int(math.Ceil(minWpx / buildK)) // 画布下限 → A3 空间
 	if wpxFloor < 1 {
@@ -316,10 +324,13 @@ func (r *Run) StepG(th *Theme, packID, outDir, assetBase, status string) error {
 	return nil
 }
 
-// roomCrop 由七点外接矩形算房间裁切区（A2 像素空间）。extra 是额外入框的
-// 点（FAb 地台底——裁切区要含完整地台立面）。墙顶出画（负 y）时上边界取
-// 0——A2 图里墙面本来就裁到画布顶，几何与视觉一致。
-func roomCrop(seven map[string]xy, extra ...xy) []float64 {
+// roomCrop 由七点外接矩形算房间裁切区（源图像素空间，返回 [x, y, w, h]）。
+//
+// extra 是额外入框的点：**IBu（墙外缘顶）** 必须在——七点的 pInnerTop 只是墙
+// 内缘顶，墙有厚度，外缘顶更高，漏了就把墙顶带尖角切掉；**FAb（地台底）** 同理
+// （地台立面要完整）。margin 是外扩余量，clamp 到源图边界内（越界裁切会让编辑器
+// 画到透明区）。
+func roomCrop(seven map[string]xy, margin float64, imgW, imgH int, extra ...xy) []float64 {
 	x0, y0 := 1e09, 1e09
 	x1, y1 := -1e09, -1e09
 	for _, p := range seven {
@@ -334,8 +345,16 @@ func roomCrop(seven map[string]xy, extra ...xy) []float64 {
 		x1 = math.Max(x1, p.X)
 		y1 = math.Max(y1, p.Y)
 	}
-	if y0 < 0 {
-		y0 = 0
+	x0, y0 = x0-margin, y0-margin
+	x1, y1 = x1+margin, y1+margin
+	// clamp 到源图（越界无意义，编辑器会把边外画成透明）。
+	if imgW > 0 && imgH > 0 {
+		x0 = math.Max(0, x0)
+		y0 = math.Max(0, y0)
+		x1 = math.Min(float64(imgW), x1)
+		y1 = math.Min(float64(imgH), y1)
+	} else if y0 < 0 {
+		y0 = 0 // 兜底：墙顶出画时贴顶
 	}
 	// crop 契约是 [x, y, w, h]（与线上包一致：57+1038≤1152 可验证），不是 [x0,y0,x1,y1]。
 	return []float64{round1(x0), round1(y0), round1(x1 - x0), round1(y1 - y0)}

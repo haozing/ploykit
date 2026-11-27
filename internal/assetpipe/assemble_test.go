@@ -196,6 +196,24 @@ func TestStepGAssemblesPack(t *testing.T) {
 	if got := project.Background.Crop[2]; got < 800 || got > 830 {
 		t.Errorf("crop 宽 = %v, want ≈811.5（房间宽 A2 缩放）", got)
 	}
+	// 裁切区上边界必须包住 **墙外缘顶 IBu**，不能只到七点的 pInnerTop（墙内缘顶）。
+	// 回归 2026-11-27 用户报障「上方少了一个角」：只按七点裁把墙顶带交汇的尖角
+	// 切掉 13.8px（A2 内容最上沿 y=65 vs 裁切起点 78.8）。
+	// 夹具 A2 = 1152×864；IBu 在 1448 空间的 y=80 → 源图 y≈63.6；margin 6 →
+	// 裁切上边界应 ≈57.6，明显高于内缘顶（y≈78.8）。
+	sh := DefaultShell()
+	sp := BuildShellPoints(sh)
+	sy2 := 864.0 / float64(ShellHeight)
+	innerTopY := round1(sp.Iu.Y * sy2)
+	outerTopY := round1(sp.IBu.Y * sy2)
+	if project.Background.Crop[1] > outerTopY {
+		t.Errorf("crop 上边界 %v 高于不了墙外缘顶 %v —— 墙顶会被切掉（IBu 未入框）",
+			project.Background.Crop[1], outerTopY)
+	}
+	if project.Background.Crop[1] >= innerTopY {
+		t.Errorf("crop 上边界 %v ≥ 墙内缘顶 %v —— 说明只按七点裁切，墙顶带被切",
+			project.Background.Crop[1], innerTopY)
+	}
 
 	// pack 产物：只有 piece-NN.png（包装脚本转 webp）。pack/ 里**不能有**别的
 	// 文件——sync-templates 对 pack/ 递归全拷不看扩展名，13 套线上包的 pack/
