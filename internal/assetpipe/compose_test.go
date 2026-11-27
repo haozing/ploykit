@@ -105,18 +105,79 @@ func TestCutStyledPerfectAlignment(t *testing.T) {
 	if m.Holes > 0.01 {
 		t.Errorf("完全对齐时漏底应 ≈0, got %.3f", m.Holes)
 	}
-	// 剪影必须等于蒙版（姿势锁）：输出尺寸 = 蒙版 bbox（90×90，不含 5px 透明边），
-	// 蒙版内全不透明。
+	// 剪影必须等于蒙版（姿势锁）：输出尺寸 = 蒙版 bbox（90×90，不含 5px 透明边）。
+	// 内部实心（alpha=255），边界 1px 羽化——2026-11-27 起 alpha 不再是硬二值
+	//（与 C 步 cutout.CutSticker 的 erode=1/feather=1 同配方）。
 	it := items[0].Image
 	if it.Rect.Dx() != 90 || it.Rect.Dy() != 90 {
 		t.Fatalf("输出尺寸 = %dx%d, want 90×90（蒙版 bbox）", it.Rect.Dx(), it.Rect.Dy())
 	}
-	for y := 0; y < 90; y++ {
-		for x := 0; x < 90; x++ {
+	for y := 4; y < 86; y++ {
+		for x := 4; x < 86; x++ {
 			if a := it.Pix[it.PixOffset(x, y)+3]; a != 255 {
-				t.Fatalf("alpha at (%d,%d) = %d, want 255（蒙版内有空洞）", x, y, a)
+				t.Fatalf("内部 alpha at (%d,%d) = %d, want 255（内部应实心）", x, y, a)
 			}
 		}
+	}
+	soft := 0
+	for y := 0; y < 90; y++ {
+		for x := 0; x < 90; x++ {
+			if a := it.Pix[it.PixOffset(x, y)+3]; a > 0 && a < 255 {
+				soft++
+			}
+		}
+	}
+	if soft == 0 {
+		t.Error("边界没有半透明像素——alpha 仍是硬二值（应有 1px 羽化）")
+	}
+}
+
+// 蒙版内最外圈是白纸（F1 只做表面重绘，物件画不到蒙版边界）→ 切完不能留白边。
+//
+// 2026-11-27 用户报障「这批物品裁边没有之前的干净」：线上 candy 12 件立体件
+// 边缘 7–46% 的像素接近纯白（平面件走 C 步、有 erode+feather，白晕 0）。
+// 根因两处：① 补洞把蒙版外的白纸当成已知像素，白色被掺回来；② 输出 alpha 是
+// 硬二值、没有 erode/feather。本测试钉住修复后的行为。
+func TestCutStyledRemovesWhiteFringe(t *testing.T) {
+	mask := solidItem(100, 100, color.NRGBA{0, 0, 0, 255}) // 件 = 90×90（含 5px 透明边）
+	W, H := 1536, 1032
+	styled := image.NewNRGBA(image.Rect(0, 0, W, H))
+	draw.Draw(styled, styled.Bounds(), &image.Uniform{color.NRGBA{255, 255, 255, 255}}, image.Point{}, draw.Src)
+	// 复现真实 F1 输出的形态：AI 件最外约 2px 是与白纸混合的抗锯齿色（238 灰，
+	// 与纯白色差 ≈35 > KeyDist 26 —— 不算背景也不算洞），里面才是本体色。
+	// 这圈浅灰被 contain 缩放到蒙版尺寸后，就成了成品边缘的白晕。
+	// 厚度按真实产物实测取 2px（实测白边深度：1px 708 / 2px 204 / ≥3px 可忽略）。
+	draw.Draw(styled, image.Rect(118, 118, 202, 202), &image.Uniform{color.NRGBA{238, 238, 238, 255}}, image.Point{}, draw.Src)
+	draw.Draw(styled, image.Rect(120, 120, 200, 200), &image.Uniform{color.NRGBA{120, 60, 30, 255}}, image.Point{}, draw.Src)
+
+	items, err := CutStyled(styled, []*image.NRGBA{mask}, StyledOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	it := items[0].Image
+	w, h := it.Rect.Dx(), it.Rect.Dy()
+
+	// 口径：在「可见像素」（alpha ≥ 64）里统计接近纯白的占比。件本体是深棕
+	// （120,60,30），近白像素只可能来自那圈抗锯齿环。修复前该比例与边缘白晕
+	// 同量级（真实产物 7–46%）；修复后应趋近 0。
+	vis, white := 0, 0
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			i := it.PixOffset(x, y)
+			if it.Pix[i+3] < 64 {
+				continue
+			}
+			vis++
+			if it.Pix[i] >= 235 && it.Pix[i+1] >= 235 && it.Pix[i+2] >= 235 {
+				white++
+			}
+		}
+	}
+	if vis == 0 {
+		t.Fatal("没有可见像素——测试构造有问题")
+	}
+	if pct := float64(white) / float64(vis) * 100; pct > 2 {
+		t.Errorf("可见像素里近白 %.1f%%（%d/%d），want ≤2%%——白边没被去掉", pct, white, vis)
 	}
 }
 
