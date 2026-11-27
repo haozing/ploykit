@@ -70,7 +70,18 @@
   display: flex; align-items: center; gap: 6px;
 }
 /* 物品库：一排三个的白卡缩略图（2px 描边 + 厚底） */
-.ls-editor #asset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; } /* minmax(0,·)：列可收缩到内容以下，长物品名（Brontosaurus）不再撑出横向滑条 */
+.ls-editor #asset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); /* minmax(0,·)：列可收缩到内容以下，长物品名（Brontosaurus）不再撑出横向滑条 */
+  gap: 9px;
+  /* 行按内容高度排、整块贴顶（2026-11-27 用户报障「侧边栏上下距离太大」）：
+     本网格在 #panel 里 flex:1 —— 面板比内容高时，align-content 缺省 stretch 会把
+     auto 行高拉平吃掉剩余高度。30 件模板（10 行）内容撑满/溢出面板，看不出来；
+     candy 17 件只有 6 行：剩余高度摊进 6 行 → 卡片被拉成 125px 高（内容 83px），
+     每行之间空出一大段。start 让行保持自然高度。
+     与移动端两行矩阵既有的「两行贴顶；不拉伸行高吃满容器」同一条纪律。 */
+  align-content: start;
+}
 .ls-editor .asset-card {
   background: var(--card); border: 2px solid var(--line); border-bottom-width: 4px;
   border-radius: var(--radius); padding: 6px 4px 5px; cursor: pointer; text-align: center;
