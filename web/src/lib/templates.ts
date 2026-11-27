@@ -132,6 +132,8 @@ export const TEMPLATE_TAGS: Record<string, string[]> = {
   room_shell_farm: ['Kids', 'Animals', 'Farm'],
   room_shell_woodland: ['Animals', 'Forest', 'Cozy'],
   room_shell_easter: ['Seasonal', 'Animals', 'Easter'],
+  // 2026-11-27 v2 素材生产线首个主题（AI 自由摆件 + 图生 3D 统一机位）
+  room_shell_candy: ['Food', 'Cozy', 'Kids'],
 };
 
 /** 取模板标签（未入表 → 空数组）。 */
@@ -187,6 +189,10 @@ export const TEMPLATE_DESCRIPTIONS: Record<string, string> = {
     'A cozy tree-hollow in bark brown and moss green — a two-wall, one-floor isometric room with autumn leaves along the top beams. Drag the 30 included stickers into place: a fox, squirrels and an owl, red-capped mushrooms and acorn baskets, a tree-hollow bookshelf and a mossy floor mat. Print the finished scene at home or share it as an image.',
   room_shell_easter:
     'A spring farmhouse in soft cream and meadow green — a two-wall, one-floor isometric room with ivy along the top rails and a wildflower lawn. Drag the 30 included stickers into place: white and brown bunnies, a chick and a basket of painted eggs, carrot stands and a gingham picnic mat. Print the finished scene at home or share it as an image.',
+  // 2026-11-27 v2 生产线首主题（assets/templates/room_shell_candy，17 件）。
+  // 件数照 pack 实际写（不是模板通用的 30）——文案与包内容必须一致。
+  room_shell_candy:
+    'A pastel candy sweet shop in pink stripe and mint green — a two-wall, one-floor isometric room with candy-stripe wallpaper and a honey-wood floor. Drag the 17 included stickers into place: a glass candy counter and a three-tier sweet stand, jars of lollipops and bonbons, a vintage candy scale on its wooden cabinet and a green candy table, plus lollipop pictures and a pink rug. Print the finished scene at home or share it as an image.',
 };
 
 /** 取模板正文文案：命中文案表用长文，否则给通用兜底（含模板名）。 */

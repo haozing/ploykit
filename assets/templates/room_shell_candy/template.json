@@ -1,0 +1,73 @@
+{
+  "faces": {
+    "floor": {
+      "slots": 18
+    },
+    "left": {
+      "slots": 18
+    },
+    "right": {
+      "slots": 18
+    }
+  },
+  "id": "room_shell_candy",
+  "name": "Candy Sweet Shop Sticker Scene",
+  "previewUrl": "/templates/room_shell_candy/shell.webp",
+  "projectDocBase": "/templates/room_shell_candy/project.template.json",
+  "sheets": [
+    {
+      "id": "wall_left_decor",
+      "label": "A面墙饰与挂件",
+      "class": "wall_decor",
+      "orientation": "wall_left",
+      "items": [
+        "a framed wall art of a swirled lollipop",
+        "a small wall-mounted shelf with a pink canister and a trailing plant"
+      ],
+      "count": 2
+    },
+    {
+      "id": "wall_right_decor",
+      "label": "B面墙饰与挂件",
+      "class": "wall_decor",
+      "orientation": "wall_right",
+      "items": [
+        "a green framed window with a white lace curtain",
+        "a framed wall art of a peppermint swirl candy",
+        "a wooden peg rail with hanging swirled candies"
+      ],
+      "count": 3
+    },
+    {
+      "id": "free_standing",
+      "label": "落地陈设",
+      "class": "billboard",
+      "orientation": "center",
+      "items": [
+        "a small round wooden side table with a glass candy jar on top",
+        "a wooden barrel filled with striped lollipops",
+        "a wooden cabinet with a red vintage candy scale on top",
+        "a glass vase holding a bouquet of swirled lollipops",
+        "a long wooden display counter with a glass case full of chocolates and candies",
+        "a glass jar filled with red candies",
+        "a green candy table with a white top and a lower storage shelf",
+        "a cluster of glass jars filled with colorful candies",
+        "a wooden tray of wrapped strawberry candies",
+        "a white pitcher with a bouquet of small flowers",
+        "a three tier wooden stand filled with candies and macarons"
+      ],
+      "count": 11
+    },
+    {
+      "id": "rug_floor",
+      "label": "地面贴饰",
+      "class": "rug_floor",
+      "orientation": "flat_top",
+      "items": [
+        "a pink bordered rug with fringe lying on the floor"
+      ],
+      "count": 1
+    }
+  ],
+  "status": "published"
+}
