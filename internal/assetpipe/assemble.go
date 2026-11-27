@@ -13,8 +13,10 @@ import (
 
 // G 步：把 run 产物装配成产品主题包（assets/templates/<packID>/）。
 //
-// 输入（run 内）：b0/scene-manifest.json（含 face）、g/manifest.json（成品清单）、
-// a1/shell-white.png（2× 打印源）、a2/shell-styled.png（风格底图）、a3/scene.png（满摆场景）。
+// 输入（run 内）：b0/scene-manifest.json（含 face）、g/<id>.png 成品件、
+// a2/shell-styled.png（风格底图 → shell + shell-1448 两档）、a3/scene.png（满摆场景）。
+// **A1 白模不进任何产品文件**——它是几何基准（七点来源）与 i2i 垫图，纯色面
+// 渲染大屏/导出会很刺眼（2026-11-27 线上事故）。
 // 输出（产品树）：template.json（faces+sheets 的 Manifest DTO）、
 // project.template.json（projectdoc.Build 组装的编辑器文档）、shell/scene/pack 图。
 //
@@ -203,7 +205,15 @@ func (r *Run) StepG(th *Theme, packID, outDir, assetBase, status string) error {
 	if err := copyFile(r.PathFor(StepA3, "scene.png"), filepath.Join(outDir, "scene.png")); err != nil {
 		return err
 	}
-	if err := copyFile(r.PathFor(StepA1, "shell-white.png"), filepath.Join(outDir, "shell-1448.png")); err != nil {
+	// 2× 壳图源 = **A2 风格壳等比放大到 1448×1086**（A2 是 1152×864，同比 1.2569）。
+	//
+	// ⚠️ 绝不能拿 A1 白模当 2× 源：A1 是参数化白模（纯色面 + 描边），而编辑器
+	// 在大屏（设备像素宽超阈值）和**导出两处出口**都会优先加载 shell-1448——
+	// 2026-11-27 线上事故：candy 的 shell-1448 装的是 A1 白模，编辑器画布与
+	// 导出预览都渲染成蓝/橙/绿纯色房间（色数 351≈A1 的 344，A2 是 1116）。
+	// 线上 13 套的 shell-1448 都是风格化壳（art 数 1000+ / 或与 1152 同设计）。
+	hiShell := ScaleTo(a2, ShellWidth, ShellHeight)
+	if err := WritePNG(filepath.Join(outDir, "shell-1448.png"), hiShell); err != nil {
 		return err
 	}
 	// piece-NN ↔ 语义 id/描述 的溯源映射：落 **run 目录**（g/pack-index.json），

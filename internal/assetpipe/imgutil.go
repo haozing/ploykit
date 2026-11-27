@@ -64,7 +64,7 @@ func encodePNG(w io.Writer, img image.Image) error {
 func WritePNG(path string, img image.Image) error { return writePNG(path, img) }
 
 // FitContain 把 src 等比缩放后放进 maxW×maxH，返回缩放后的图（不补边）。
-// 用于 E2 拼图前的归一化。
+// 用于 E2 拼图前的归一化。只缩不放（k>=1 原样返回）。
 func FitContain(src *image.NRGBA, maxW, maxH int) *image.NRGBA {
 	w, h := src.Rect.Dx(), src.Rect.Dy()
 	if w <= 0 || h <= 0 {
@@ -79,6 +79,17 @@ func FitContain(src *image.NRGBA, maxW, maxH int) *image.NRGBA {
 	}
 	nw, nh := max(1, int(float64(w)*k)), max(1, int(float64(h)*k))
 	dst := image.NewNRGBA(image.Rect(0, 0, nw, nh))
+	draw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Over, nil)
+	return dst
+}
+
+// ScaleTo 把 src 精确缩放到 w×h（不保持宽高比——调用方保证比例一致）。
+// 用于 G 步生成 2× 壳图（A2 风格壳 1152×864 → 1448×1086，同比 1.2569）。
+func ScaleTo(src *image.NRGBA, w, h int) *image.NRGBA {
+	if w <= 0 || h <= 0 || src.Rect.Dx() == w && src.Rect.Dy() == h {
+		return src
+	}
+	dst := image.NewNRGBA(image.Rect(0, 0, w, h))
 	draw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Over, nil)
 	return dst
 }

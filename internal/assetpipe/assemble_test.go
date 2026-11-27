@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/color"
+	"image/draw"
 	"math"
 	"os"
 	"path/filepath"
@@ -38,16 +39,19 @@ func gTestManifest(t *testing.T, dir string) {
 
 func gTestImages(t *testing.T, run *Run) {
 	t.Helper()
-	mk := func(step Step, name string, w, h int) {
+	// 各源图用**不同纯色**填充：G 步要按内容区分来源（尤其 shell-1448 必须来自
+	// A2 而非 A1），全黑夹具会让「抄错源」的 bug 测不出来。
+	mk := func(step Step, name string, w, h int, c color.NRGBA) {
 		img := image.NewNRGBA(image.Rect(0, 0, w, h))
-		img.Set(0, 0, color.NRGBA{255, 255, 255, 255})
+		draw.Draw(img, img.Bounds(), &image.Uniform{c}, image.Point{}, draw.Src)
 		if err := WritePNG(run.PathFor(step, name), img); err != nil {
 			t.Fatal(err)
 		}
 	}
-	mk(StepA2, "shell-styled.png", 1152, 864) // A2 尺寸决定七点缩放
-	mk(StepA3, "scene.png", 1152, 864)
-	mk(StepA1, "shell-white.png", 1448, 1086)
+	// A2 风格壳 = 品红，A1 白模 = 青，A3 场景 = 黄。
+	mk(StepA2, "shell-styled.png", 1152, 864, color.NRGBA{220, 40, 160, 255})
+	mk(StepA3, "scene.png", 1152, 864, color.NRGBA{240, 220, 40, 255})
+	mk(StepA1, "shell-white.png", 1448, 1086, color.NRGBA{40, 200, 220, 255})
 	for _, id := range []string{"lollipop_frame", "candy_counter"} {
 		img := image.NewNRGBA(image.Rect(0, 0, 60, 40))
 		if err := WritePNG(run.PathFor(StepG, id+".png"), img); err != nil {
@@ -150,6 +154,27 @@ func TestStepGAssemblesPack(t *testing.T) {
 	}
 	if a1.Label != "candy_counter" {
 		t.Errorf("未写 label 应回退 id, got %q", a1.Label)
+	}
+
+	// 2× 壳图必须是 **A2 风格壳**的放大版（1448×1086），绝不能是 A1 白模。
+	// 回归 2026-11-27 线上事故：shell-1448 装成 A1 白模，编辑器大屏与导出预览
+	// 全部渲染成纯色房间（A1 是参数化白模：纯色面+描边）。
+	// 夹具 A2=品红、A1=青，按像素颜色判定来源（全黑夹具测不出抄错源）。
+	hi, err := LoadImage(filepath.Join(out, "shell-1448.png"))
+	if err != nil {
+		t.Fatalf("shell-1448.png 缺失: %v", err)
+	}
+	if got := hi.Rect.Size(); got.X != 1448 || got.Y != 1086 {
+		t.Errorf("shell-1448 尺寸 = %v, want 1448×1086", got)
+	}
+	px := hi.NRGBAAt(hi.Rect.Dx()/2, hi.Rect.Dy()/2)
+	// 品红（A2）≈ (220,40,160)；青（A1）≈ (40,200,220)。R 通道是最强区分位。
+	if px.R < 150 {
+		t.Errorf("shell-1448 中心色 = %v —— 来自 A1 白模（青）而非 A2 风格壳（品红）；"+
+			"编辑器大屏与导出会渲染成纯色房间", px)
+	}
+	if px.G > 150 {
+		t.Errorf("shell-1448 中心色 = %v —— 更像 A1 白模（含大量绿），来源可疑", px)
 	}
 
 	// 七点齐全且在画布内（1e-6 容差：Build 重标定乘法会有 960.0000000000001
