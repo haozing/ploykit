@@ -1,0 +1,35 @@
+{
+  "name": "editorial-diagram-pack",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared editorial diagram primitives: comparison split, flow/protocol nodes, capability cards, vertical labels, icons, loop-back and curved connectors, and editorial styles.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "semantic-node-compiler": "file:../node-compiler",
+    "node-pack-sdk": "file:../node-pack-sdk"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
+  }
+}

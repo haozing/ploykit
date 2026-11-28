@@ -1,0 +1,41 @@
+{
+  "name": "video-composer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Video-level orchestration over the public semantic Node Compiler: sequential scenes, global windows and the serializable Video Artifact.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "demo:complex": "tsx examples/complex-explainer.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "semantic-node-compiler": "file:../node-compiler"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "explainer-pack": "file:../explainer-pack",
+    "tsx": "4.19.2",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
+  }
+}

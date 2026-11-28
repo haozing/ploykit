@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="1080" height="1920">
+  <title>The stage: a night sky, a horizon light, a floor</title>
+  <desc>The backdrop of film 01. One freely drawn drawing, frozen as one still part: the gradient sky, the soft light on the horizon and the floor could not be made from ordinary shapes without a hard edge somewhere.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d0718"/>
+      <stop offset="0.38" stop-color="#241544"/>
+      <stop offset="0.66" stop-color="#3b1d5e"/>
+      <stop offset="1" stop-color="#1a1033"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a2560"/>
+      <stop offset="0.25" stop-color="#1f1338"/>
+      <stop offset="1" stop-color="#0a0514"/>
+    </linearGradient>
+    <radialGradient id="light" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffd98a" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#e0a6ff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#c9a0ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="vignette" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.35"/>
+      <stop offset="0.18" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="0.8" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.4"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-60%" width="140%" height="220%">
+      <feGaussianBlur stdDeviation="60"/>
+    </filter>
+  </defs>
+
+  <!-- the sky -->
+  <rect x="0" y="0" width="1080" height="1920" fill="url(#sky)"/>
+
+  <!-- stars: a scatter of small dots, brighter towards the top -->
+  <g fill="#fff6dc">
+    <circle cx="96" cy="150" r="2.2" opacity="0.8"/>
+    <circle cx="210" cy="92" r="1.5" opacity="0.55"/>
+    <circle cx="318" cy="176" r="1.8" opacity="0.7"/>
+    <circle cx="470" cy="70" r="2.0" opacity="0.6"/>
+    <circle cx="596" cy="142" r="1.4" opacity="0.5"/>
+    <circle cx="712" cy="58" r="2.4" opacity="0.8"/>
+    <circle cx="826" cy="128" r="1.6" opacity="0.6"/>
+    <circle cx="948" cy="196" r="1.9" opacity="0.7"/>
+    <circle cx="1014" cy="86" r="1.3" opacity="0.45"/>
+    <circle cx="150" cy="268" r="1.3" opacity="0.4"/>
+    <circle cx="392" cy="300" r="1.6" opacity="0.5"/>
+    <circle cx="640" cy="248" r="1.2" opacity="0.4"/>
+    <circle cx="880" cy="316" r="1.5" opacity="0.45"/>
+    <circle cx="60" cy="420" r="1.2" opacity="0.3"/>
+    <circle cx="520" cy="392" r="1.2" opacity="0.3"/>
+    <circle cx="1020" cy="440" r="1.3" opacity="0.3"/>
+    <circle cx="252" cy="486" r="1.1" opacity="0.25"/>
+    <circle cx="764" cy="470" r="1.2" opacity="0.25"/>
+  </g>
+
+  <!-- the floor, from the horizon line down -->
+  <rect x="0" y="1400" width="1080" height="520" fill="url(#floor)"/>
+
+  <!-- the light on the horizon: a wide, soft glow where the parts stand -->
+  <ellipse cx="540" cy="1398" rx="620" ry="130" fill="url(#light)" filter="url(#soft)"/>
+  <ellipse cx="540" cy="1400" rx="540" ry="14" fill="#ffe7b0" opacity="0.35" filter="url(#soft)"/>
+
+  <!-- a faint grid on the floor, for depth -->
+  <g stroke="#b9b3d6" stroke-opacity="0.07" stroke-width="2" fill="none">
+    <path d="M0 1400 L1080 1400"/>
+    <path d="M0 1466 L1080 1466"/>
+    <path d="M0 1552 L1080 1552"/>
+    <path d="M0 1664 L1080 1664"/>
+    <path d="M0 1806 L1080 1806"/>
+    <path d="M540 1400 L540 1920"/>
+    <path d="M540 1400 L300 1920"/>
+    <path d="M540 1400 L780 1920"/>
+    <path d="M540 1400 L60 1920"/>
+    <path d="M540 1400 L1020 1920"/>
+  </g>
+
+  <!-- the vignette: darker at the very top and bottom, so type reads there -->
+  <rect x="0" y="0" width="1080" height="1920" fill="url(#vignette)"/>
+</svg>

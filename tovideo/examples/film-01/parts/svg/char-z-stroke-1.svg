@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="183 85 363 410" width="363" height="410">
+<defs>
+<filter id="glow-z" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/>
+      <feFlood flood-color="#9fb4ff" flood-opacity="0.85" result="tint"/>
+      <feComposite in="tint" in2="blur" operator="in" result="halo"/>
+      <feMerge>
+        <feMergeNode in="halo"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+<linearGradient id="ink-z" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f1f7"/>
+      <stop offset="0.55" stop-color="#dcd8e6"/>
+      <stop offset="1" stop-color="#b9b3cb"/>
+    </linearGradient>
+<radialGradient id="cheek" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff7fa5" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ff7fa5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+<g id="char-z">
+  <g transform="translate(268 128)">
+    <path d="M64 292 C 62 318 58 336 48 348" fill="none" stroke="#e9e4f4" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M138 292 C 140 318 144 336 154 348" fill="none" stroke="#e9e4f4" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <ellipse cx="42" cy="352" rx="19" ry="9" fill="none" stroke="#e9e4f4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <ellipse cx="162" cy="352" rx="19" ry="9" fill="none" stroke="#e9e4f4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</g>
+</svg>

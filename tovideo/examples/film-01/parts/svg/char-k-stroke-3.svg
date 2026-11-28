@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="478 209 384 272" width="384" height="272">
+<defs>
+<filter id="glow-k" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/>
+      <feFlood flood-color="#5fd6c8" flood-opacity="0.8" result="tint"/>
+      <feComposite in="tint" in2="blur" operator="in" result="halo"/>
+      <feMerge>
+        <feMergeNode in="halo"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+<linearGradient id="ink-k" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a405e"/>
+      <stop offset="0.6" stop-color="#262b42"/>
+      <stop offset="1" stop-color="#171a2b"/>
+    </linearGradient>
+<linearGradient id="gloss-cream" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f6efe0" stop-opacity="0.35"/>
+      <stop offset="0.5" stop-color="#f6efe0" stop-opacity="1"/>
+      <stop offset="1" stop-color="#f6efe0" stop-opacity="0.45"/>
+    </linearGradient>
+<radialGradient id="cheek" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff7fa5" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ff7fa5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+<g id="char-k">
+  <g transform="translate(585 250)">
+    <path d="M4 130 C -26 136 -56 134 -82 124" fill="none" stroke="#e9e4f4" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M166 130 C 196 136 226 134 252 124" fill="none" stroke="#e9e4f4" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="-88" cy="122" r="13" fill="none" stroke="#e9e4f4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="258" cy="122" r="13" fill="none" stroke="#e9e4f4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M34 46 L50 58 L34 70" fill="none" stroke="#e9e4f4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M60 70 L80 70" fill="none" stroke="#e9e4f4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M48 100 Q58 88 68 100" fill="none" stroke="#e9e4f4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M102 100 Q112 88 122 100" fill="none" stroke="#e9e4f4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M70 112 Q85 104 100 112 Q100 134 85 134 Q70 134 70 112 Z" fill="none" stroke="#e9e4f4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M78 126 Q85 120 92 126 Q92 133 85 133 Q78 133 78 126 Z" fill="none" stroke="#e9e4f4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <ellipse cx="40" cy="114" rx="14" ry="7" fill="none" stroke="#e9e4f4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <ellipse cx="130" cy="114" rx="14" ry="7" fill="none" stroke="#e9e4f4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</g>
+</svg>

@@ -1,0 +1,37 @@
+{
+  "specVersion": "5",
+  "nodeId": "card-composition",
+  "layout": { "mode": "free" },
+  "children": [
+    {
+      "id": "card-a",
+      "type": "node-instance",
+      "definition": "card",
+      "inputs": { "title": "本地确定性求解", "accent": "#3e7bfa" },
+      "frame": { "x": 64, "y": 150, "width": 360, "height": 220 },
+      "role": "data"
+    },
+    {
+      "id": "card-b",
+      "type": "node-instance",
+      "definition": "card",
+      "inputs": { "title": "后端适配渲染", "accent": "#2f9e44" },
+      "frame": { "x": 536, "y": 150, "width": 360, "height": 220 },
+      "windowOffset": 6,
+      "role": "data"
+    }
+  ],
+  "relations": [
+    {
+      "id": "flow",
+      "type": "connect",
+      "from": { "ref": "card-a", "anchor": "right" },
+      "to": { "ref": "card-b", "anchor": "left" },
+      "strokeWidth": 2
+    }
+  ],
+  "motions": [
+    { "id": "flow-draw", "preset": "draw", "target": "flow", "after": ["card-a.enter.end", "card-b.enter.end"] }
+  ],
+  "timeline": { "end": 120 }
+}

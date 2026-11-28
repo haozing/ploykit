@@ -1,0 +1,39 @@
+{
+  "specVersion": "5",
+  "nodeId": "invalid-mixed",
+  "children": [
+    {
+      "id": "bad-frame",
+      "type": "rect",
+      "fill": "accent",
+      "frame": { "x": 0, "y": 0, "width": 100, "height": 60 }
+    },
+    {
+      "id": "bad-gradient",
+      "type": "rect",
+      "fill": "linear-gradient(red, blue)",
+      "size": { "height": 80 }
+    },
+    {
+      "id": "bad-url",
+      "type": "text",
+      "text": "logo",
+      "fill": "url(https://evil.example/logo.png)"
+    },
+    {
+      "id": "bad-path",
+      "type": "path",
+      "points": [
+        { "x": 0, "y": 0 },
+        { "x": 10, "y": 10 }
+      ],
+      "size": { "width": 10 }
+    },
+    {
+      "id": "bad-extra",
+      "type": "rect",
+      "fill": "surface",
+      "border": "1px solid red"
+    }
+  ]
+}

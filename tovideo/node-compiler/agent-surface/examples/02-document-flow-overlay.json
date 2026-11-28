@@ -1,0 +1,42 @@
+{
+  "specVersion": "5",
+  "nodeId": "doc-with-overlay",
+  "children": [
+    {
+      "id": "title",
+      "type": "text",
+      "text": "架构概览",
+      "textStyle": "title",
+      "role": "title"
+    },
+    {
+      "id": "panel",
+      "type": "rect",
+      "fill": "surface",
+      "stroke": "stroke",
+      "strokeWidth": 1,
+      "size": { "height": 240 },
+      "radius": 16,
+      "role": "data"
+    },
+    {
+      "id": "panel-label",
+      "type": "text",
+      "text": "语义布局：不写坐标",
+      "textStyle": "label",
+      "role": "label",
+      "place": { "within": "panel", "at": "top-left", "inset": 20 }
+    },
+    {
+      "id": "caption",
+      "type": "text",
+      "text": "后续内容继续参与文档流",
+      "textStyle": "caption",
+      "role": "label"
+    }
+  ],
+  "motions": [
+    { "id": "content-in", "preset": "fade-in", "target": ["title", "panel", "caption"] }
+  ],
+  "timeline": { "end": 40 }
+}

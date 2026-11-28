@@ -1,0 +1,73 @@
+{
+  "name": "semantic-node-compiler",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Semantic animation node compiler: Node Intent -> Node Artifact, with pure deterministic solvers.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./algorithms": {
+      "types": "./dist/algorithms.d.ts",
+      "import": "./dist/algorithms.js"
+    },
+    "./artifacts": {
+      "types": "./dist/artifacts.d.ts",
+      "import": "./dist/artifacts.js"
+    },
+    "./spi": {
+      "types": "./dist/spi/index.d.ts",
+      "import": "./dist/spi/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "demo": "tsx examples/demo.ts",
+    "demo:composition": "tsx examples/composition.ts",
+    "verify:artifact": "tsx scripts/verify-artifact.ts",
+    "verify:dist": "tsx scripts/verify-dist.ts",
+    "determinism:repeat": "tsx scripts/determinism-matrix.ts",
+    "determinism:matrix": "tsx scripts/determinism-matrix.ts --matrix",
+    "agent:install": "npm --prefix agent-surface install",
+    "agent:verify": "node agent-surface/verify.mjs",
+    "agent:verify:schema": "node agent-surface/verify.mjs --schema-only",
+    "agent:mcp": "node agent-surface/mcp/server.mjs",
+    "agent:mcp:selftest": "node agent-surface/mcp/selftest.mjs",
+    "render:install": "npm --prefix renderer install",
+    "render:artifact": "npm --prefix renderer run video -- --artifact ../examples/out/artifact.json --out out/artifact",
+    "render:bundle": "npm --prefix renderer run video -- --artifact ../examples/out/composition-bundle.json --out out/composition-bundle",
+    "render:check": "npm --prefix renderer run check -- --artifact ../examples/out/artifact.json --out out/check",
+    "render:measure-check": "npm --prefix renderer run measure:check",
+    "verify:render": "npm run build && npm --prefix renderer run typecheck && npm --prefix renderer run check -- --artifact ../examples/out/artifact.json --out out/verify-render && npm --prefix renderer run measure:check",
+    "waapi:install": "npm --prefix backend-waapi install",
+    "waapi:typecheck": "npm --prefix backend-waapi run typecheck",
+    "waapi:artifact": "npm --prefix backend-waapi run render -- --artifact ../examples/out/artifact.json --out out/artifact --frames 0,5,7,12,14,22,45,68,89 --repeat 2 && npm --prefix backend-waapi run compare -- --waapi out/artifact --track-a ../renderer/out/artifact --artifact ../examples/out/artifact.json",
+    "waapi:bundle": "npm --prefix backend-waapi run render -- --artifact ../examples/out/composition-bundle.json --out out/composition-bundle --frames 0,5,7,12,18,19,24,30,31,60,90,119 --repeat 2 && npm --prefix backend-waapi run compare -- --waapi out/composition-bundle --track-a ../renderer/out/composition-bundle --artifact ../examples/out/composition-bundle.json",
+    "waapi:selftest": "npm --prefix backend-waapi run selftest",
+    "verify:waapi": "npm run build && npm --prefix renderer run render -- --artifact ../examples/out/artifact.json --out out/artifact && npm --prefix backend-waapi run typecheck && npm --prefix backend-waapi run selftest",
+    "trial:language": "tsx language-trial/run.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

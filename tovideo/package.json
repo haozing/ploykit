@@ -1,0 +1,27 @@
+{
+  "name": "tovideo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Semantic animation node compiler and video packs: Node Intent -> deterministic Node Artifact, playable by any host.",
+  "workspaces": [
+    "node-compiler",
+    "node-pack-sdk",
+    "free-scene-sanitize",
+    "free-scene",
+    "measurement-resvg",
+    "assets-local-svg",
+    "video-composer",
+    "explainer-pack",
+    "editorial-diagram-pack",
+    "authoring-review",
+    "hyperframes-adapter",
+    "packages/tovideo"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspaces --if-present",
+    "verify:boundaries": "node scripts/check-boundaries.mjs",
+    "verify:host-isolation": "node scripts/verify-host-isolation.mjs"
+  }
+}

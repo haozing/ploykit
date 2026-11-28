@@ -1,0 +1,137 @@
+{
+ "film": "C:/Users/bzlih/AppData/Local/Temp/film01-reg3/film-01-final.mp4",
+ "frames": 900,
+ "seconds": 30,
+ "av": {
+  "hitsFound": 88,
+  "beatsWithAKick": 73,
+  "maxErrorMs": 3.552713678800501e-12,
+  "missing": 0,
+  "beatsWithoutAKick": 2,
+  "firstBeatErrorsMs": [
+   0,
+   0,
+   0,
+   -2.220446049250313e-13,
+   0,
+   0,
+   -4.440892098500626e-13,
+   -4.440892098500626e-13,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "picture": {
+  "framesChecked": 404,
+  "still": 404,
+  "movedUnexpectedly": 0,
+  "firstUnexpectedMoves": [],
+  "entrancesThatMovedNothing": [],
+  "exitsThatMovedNothing": [],
+  "goneThatMovedNothing": [],
+  "movingSpans": [
+   {
+    "from": 97,
+    "to": 104,
+    "framesStillInTheFirstHalf": [],
+    "changedInTotal": 2450,
+    "lastFrameThatMoved": 103,
+    "stillAfter": true,
+    "after": 105
+   },
+   {
+    "from": 217,
+    "to": 240,
+    "framesStillInTheFirstHalf": [],
+    "changedInTotal": 4059,
+    "lastFrameThatMoved": 233,
+    "stillAfter": true,
+    "after": 241
+   },
+   {
+    "from": 337,
+    "to": 348,
+    "framesStillInTheFirstHalf": [],
+    "changedInTotal": 5102,
+    "lastFrameThatMoved": 347,
+    "stillAfter": true,
+    "after": 349
+   },
+   {
+    "from": 445,
+    "to": 452,
+    "framesStillInTheFirstHalf": [],
+    "changedInTotal": 7937,
+    "lastFrameThatMoved": 451,
+    "stillAfter": true,
+    "after": 453
+   },
+   {
+    "from": 469,
+    "to": 480,
+    "framesStillInTheFirstHalf": [],
+    "changedInTotal": 2644,
+    "lastFrameThatMoved": 480,
+    "stillAfter": true,
+    "after": 481
+   },
+   {
+    "from": 493,
+    "to": 504,
+    "framesStillInTheFirstHalf": [],
+    "changedInTotal": 2647,
+    "lastFrameThatMoved": 504,
+    "stillAfter": true,
+    "after": 505
+   },
+   {
+    "from": 529,
+    "to": 536,
+    "framesStillInTheFirstHalf": [],
+    "changedInTotal": 7902,
+    "lastFrameThatMoved": 535,
+    "stillAfter": true,
+    "after": 537
+   },
+   {
+    "from": 553,
+    "to": 560,
+    "framesStillInTheFirstHalf": [],
+    "changedInTotal": 7766,
+    "lastFrameThatMoved": 559,
+    "stillAfter": true,
+    "after": 561
+   },
+   {
+    "from": 865,
+    "to": 872,
+    "framesStillInTheFirstHalf": [],
+    "changedInTotal": 60714,
+    "lastFrameThatMoved": 872,
+    "stillAfter": true,
+    "after": 873
+   },
+   {
+    "from": 877,
+    "to": 882,
+    "framesStillInTheFirstHalf": [],
+    "changedInTotal": 6292,
+    "lastFrameThatMoved": 881,
+    "stillAfter": true,
+    "after": 883
+   },
+   {
+    "from": 889,
+    "to": 894,
+    "framesStillInTheFirstHalf": [],
+    "changedInTotal": 5501,
+    "lastFrameThatMoved": 894,
+    "stillAfter": true,
+    "after": 895
+   }
+  ],
+  "named": []
+ }
+}

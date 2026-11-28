@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="98 518 884 884" width="884" height="884">
+  <title>The stamp: FROZEN, a seal struck on a package</title>
+  <desc>Act II of film 01. The seal that marks the moment a drawing becomes a package. Drawn as a ring with the word inside and four ticks, in the film's gold. It is scaled down onto the card by the host (scaleIn), so it is drawn large and lands small.</desc>
+  <defs>
+    <radialGradient id="face" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#4a3577"/>
+      <stop offset="0.78" stop-color="#33235a"/>
+      <stop offset="1" stop-color="#241a3d"/>
+    </radialGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="16" result="b"/>
+      <feFlood flood-color="#ffd98a" flood-opacity="0.75"/>
+      <feComposite in2="b" operator="in" result="halo"/>
+      <feMerge><feMergeNode in="halo"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#glow)">
+    <circle cx="540" cy="960" r="360" fill="url(#face)" stroke="#ffd98a" stroke-width="16"/>
+    <circle cx="540" cy="960" r="316" fill="none" stroke="#ffd98a" stroke-width="4" stroke-opacity="0.7"/>
+    <!-- four ticks, at the quarters -->
+    <g stroke="#ffd98a" stroke-width="10" stroke-linecap="round">
+      <path d="M540 566 L540 610"/><path d="M540 1310 L540 1354"/>
+      <path d="M146 960 L190 960"/><path d="M890 960 L934 960"/>
+    </g>
+  </g>
+  <g fill="#fff3d6" font-family="'Noto Sans SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">
+    <text x="540" y="905" font-size="150" font-weight="700">已冻结</text>
+    <text x="540" y="1040" font-size="64" font-weight="500" fill="#ffd98a">一个包 · 一个身份</text>
+  </g>
+</svg>

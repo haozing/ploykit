@@ -1,0 +1,51 @@
+{
+  "name": "authoring-review",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mode A authoring observation: compile a Node Intent, render a contact sheet and motion strip, and report only coarse PASS/WARN/FAIL judgments.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "mcp"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "review": "tsx src/cli.ts",
+    "mcp": "node mcp/server.mjs",
+    "mcp:selftest": "node mcp/selftest.mjs",
+    "demo:segment": "tsx examples/pack-segment.ts",
+    "demo:comparison": "tsx examples/pack-comparison.ts",
+    "demo:dashboard": "tsx examples/pack-dashboard.ts",
+    "demo:grid": "tsx examples/pack-grid.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@resvg/resvg-js": "^2.6.2",
+    "measurement-resvg": "file:../measurement-resvg",
+    "semantic-node-compiler": "file:../node-compiler"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "assets-local-svg": "file:../assets-local-svg",
+    "agent-explainer-pack": "file:../agent-explainer-pack",
+    "editorial-diagram-pack": "file:../editorial-diagram-pack",
+    "explainer-pack": "file:../explainer-pack",
+    "node-pack-sdk": "file:../node-pack-sdk",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
