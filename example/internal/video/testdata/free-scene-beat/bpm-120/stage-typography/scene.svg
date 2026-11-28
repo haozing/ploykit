@@ -1,0 +1,57 @@
+<svg height="540" viewBox="0 0 1280 540" width="1280" xmlns="http://www.w3.org/2000/svg">
+  <title>Stage typography: a big outlined title built from stacked text layers</title>
+  <desc>The title is four text elements on top of each other sharing one position: a soft shadow, a wide dark outline, a bright inner outline and a gradient-filled face. A smaller rotated subtitle sits underneath. Built without textPath, href, style attributes or a style block.</desc>
+  <defs>
+    <linearGradient id="title-fill" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#fff8e2" />
+      <stop offset="0.5" stop-color="#ffd98a" />
+      <stop offset="1" stop-color="#f08a4b" />
+    </linearGradient>
+    <linearGradient id="sub-fill" x1="0" x2="1" y1="0" y2="0">
+      <stop stop-color="#cfe6ff" />
+      <stop offset="1" stop-color="#b9a6f5" />
+    </linearGradient>
+    <linearGradient id="bg" x1="0" x2="0.4" y1="0" y2="1">
+      <stop stop-color="#1d1a33" />
+      <stop offset="1" stop-color="#4a3350" />
+    </linearGradient>
+    <linearGradient id="underline" x1="0" x2="1" y1="0" y2="0">
+      <stop stop-color="#f74b92" stop-opacity="0" />
+      <stop offset="0.5" stop-color="#f74b92" />
+      <stop offset="1" stop-color="#f74b92" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient cx="0.5" cy="0.5" id="spot" r="0.5">
+      <stop stop-color="#ffe6b0" stop-opacity="0.5" />
+      <stop offset="1" stop-color="#ffe6b0" stop-opacity="0" />
+    </radialGradient>
+    <filter height="180%" id="drop" width="140%" x="-20%" y="-40%">
+      <feDropShadow dx="0" dy="10" flood-color="#000000" flood-opacity="0.6" stdDeviation="10" />
+    </filter>
+    <filter height="220%" id="glow-text" width="160%" x="-30%" y="-60%">
+      <feGaussianBlur in="SourceAlpha" result="soft" stdDeviation="9" />
+      <feFlood flood-color="#ff8fb0" flood-opacity="0.75" result="tint" />
+      <feComposite in="tint" in2="soft" operator="in" result="halo" />
+      <feMerge>
+        <feMergeNode in="halo" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <filter height="200%" id="blur-spot" width="200%" x="-50%" y="-50%">
+      <feGaussianBlur stdDeviation="30" />
+    </filter>
+  </defs>
+  <rect fill="url(#bg)" height="540" width="1280" />
+  <ellipse cx="640" cy="230" fill="url(#spot)" filter="url(#blur-spot)" rx="460" ry="210" />
+  <g font-family="KaiTi, STKaiti, serif" font-size="150" font-weight="700" id="title" text-anchor="middle" transform="rotate(-3.5 640 232)">
+    <text fill="#000000" filter="url(#blur-spot)" opacity="0.55" x="650" y="256">下一站，世界</text>
+    <text fill="none" stroke="#14181f" stroke-linejoin="round" stroke-width="18" x="640" y="240">下一站，世界</text>
+    <text fill="none" stroke="#fff3d6" stroke-linejoin="round" stroke-width="8" x="640" y="240">下一站，世界</text>
+    <text fill="url(#title-fill)" x="640" y="240">下一站，世界</text>
+  </g>
+  <g filter="url(#drop)" id="subtitle" transform="rotate(2.5 640 352)">
+    <text fill="#14181f" font-family="KaiTi, STKaiti, serif" font-size="40" letter-spacing="6" stroke="#14181f" stroke-linejoin="round" stroke-width="5" text-anchor="middle" x="640" y="360">hello? is anyone there?</text>
+    <text fill="url(#sub-fill)" font-family="KaiTi, STKaiti, serif" font-size="40" letter-spacing="6" text-anchor="middle" x="640" y="360">hello? is anyone there?</text>
+  </g>
+  <rect fill="url(#underline)" height="5" rx="2.5" width="400" x="440" y="392" />
+  <text fill="#f6ebe0" font-family="KaiTi, STKaiti, serif" font-size="20" letter-spacing="2" opacity="0.7" text-anchor="end" x="1180" y="496">world · 01</text>
+</svg>

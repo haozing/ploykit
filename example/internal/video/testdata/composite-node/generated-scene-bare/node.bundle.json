@@ -1,0 +1,465 @@
+{
+  "artifact": {
+    "assets": [],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 480,
+          "y": 540
+        },
+        "center": {
+          "x": 480,
+          "y": 270
+        },
+        "left": {
+          "x": 0,
+          "y": 270
+        },
+        "right": {
+          "x": 960,
+          "y": 270
+        },
+        "top": {
+          "x": 480,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 540,
+        "width": 960,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "rough-path",
+          "stroke-draw",
+          "line-boil",
+          "image",
+          "affine-transform"
+        ]
+      },
+      "events": {
+        "enter": {
+          "end": 12,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 120,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [
+      {
+        "code": "MOTION_ENVELOPE_CLIPPED",
+        "degraded": true,
+        "message": "Motion overshoot extends past the viewport and was clipped.",
+        "path": "$.children[0].scene.motionEnvelope",
+        "phase": "spatial",
+        "severity": "warning"
+      }
+    ],
+    "motion": {
+      "frameCount": 120,
+      "tracks": []
+    },
+    "nodeId": "generated-scene-bare",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "studio-default@6",
+      "assetSnapshotHash": "sha256:917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+      "contextHash": "b947ce0147bd25b2ee1924a2d85dfbe2806adc62f87bb2067b390cb824631323",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "5eb6bf2c6d5891e32b0db4e38502409c63dd9705efe7fcc84b955386392c4128",
+        "id": "resvg-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "freeform": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "hand-drawn-board@v1"
+    },
+    "requirements": [
+      "rough-path",
+      "stroke-draw",
+      "line-boil",
+      "image",
+      "affine-transform"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 540,
+        "width": 960,
+        "x": 0,
+        "y": 0
+      },
+      "elements": [],
+      "instances": [
+        {
+          "boundary": {
+            "anchors": {
+              "bottom": {
+                "x": 480,
+                "y": 540
+              },
+              "center": {
+                "x": 480,
+                "y": 270
+              },
+              "left": {
+                "x": 0,
+                "y": 270
+              },
+              "right": {
+                "x": 960,
+                "y": 270
+              },
+              "top": {
+                "x": 480,
+                "y": 0
+              }
+            },
+            "bounds": {
+              "height": 540,
+              "width": 960,
+              "x": 0,
+              "y": 0
+            },
+            "capabilities": {
+              "optional": [],
+              "required": [
+                "rough-path",
+                "stroke-draw",
+                "line-boil",
+                "image",
+                "affine-transform"
+              ]
+            },
+            "events": {
+              "complete": {
+                "end": 120,
+                "start": 0
+              },
+              "enter": {
+                "end": 12,
+                "start": 0
+              }
+            },
+            "frameDomain": {
+              "frameCount": 120,
+              "frameRate": {
+                "denominator": 1,
+                "numerator": 30
+              }
+            }
+          },
+          "boundaryHash": "c9b15e5dc63566f25b4978b9abc29b95aa54551dc5b9d2abe3715bc3001ebdc7",
+          "definition": {
+            "name": "mv-hero",
+            "version": "1"
+          },
+          "frame": {
+            "height": 540,
+            "width": 960,
+            "x": 0,
+            "y": 0
+          },
+          "frameOffset": 0,
+          "id": "hero"
+        }
+      ],
+      "motionEnvelope": {
+        "height": 540,
+        "width": 960,
+        "x": 0,
+        "y": 0
+      },
+      "obstacles": [],
+      "relations": [],
+      "style": {
+        "background": "#efe3cf",
+        "lineBoil": {
+          "algorithm": "boil-polyline@v1",
+          "amplitude": 1.2,
+          "cadence": 3
+        },
+        "motionTexture": "line-boil",
+        "roughPath": {
+          "amplitude": 2.5,
+          "segments": 10
+        },
+        "seed": 42,
+        "stroke": "rough",
+        "texture": "paper"
+      },
+      "viewport": {
+        "height": 540,
+        "width": 960
+      }
+    },
+    "temporal": {
+      "frameCount": 120,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {
+        "instance.hero.complete.end": 120,
+        "instance.hero.complete.start": 0,
+        "instance.hero.enter.end": 12,
+        "instance.hero.enter.start": 0
+      },
+      "windows": {}
+    }
+  },
+  "children": [
+    {
+      "artifact": {
+        "assets": [
+          {
+            "assetId": "mv-hero.png",
+            "hash": "sha256:88cea0cb953f08cf16d78f6abfaadca704e08b4da9634aac29e276e069f26cc3",
+            "intrinsicSize": {
+              "height": 620,
+              "width": 1280
+            },
+            "mimeType": "image/png"
+          }
+        ],
+        "boundary": {
+          "anchors": {
+            "bottom": {
+              "x": 480,
+              "y": 540
+            },
+            "center": {
+              "x": 480,
+              "y": 270
+            },
+            "left": {
+              "x": 0,
+              "y": 270
+            },
+            "right": {
+              "x": 960,
+              "y": 270
+            },
+            "top": {
+              "x": 480,
+              "y": 0
+            }
+          },
+          "bounds": {
+            "height": 540,
+            "width": 960,
+            "x": 0,
+            "y": 0
+          },
+          "capabilities": {
+            "optional": [],
+            "required": [
+              "rough-path",
+              "stroke-draw",
+              "line-boil",
+              "image",
+              "affine-transform"
+            ]
+          },
+          "events": {
+            "complete": {
+              "end": 120,
+              "start": 0
+            },
+            "enter": {
+              "end": 12,
+              "start": 0
+            }
+          },
+          "frameDomain": {
+            "frameCount": 120,
+            "frameRate": {
+              "denominator": 1,
+              "numerator": 30
+            }
+          }
+        },
+        "diagnostics": [
+          {
+            "code": "MOTION_ENVELOPE_CLIPPED",
+            "degraded": true,
+            "message": "Motion overshoot extends past the viewport and was clipped.",
+            "path": "$.scene.motionEnvelope",
+            "phase": "spatial",
+            "severity": "warning"
+          }
+        ],
+        "motion": {
+          "frameCount": 120,
+          "tracks": [
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "scene.opacity"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 1
+                },
+                {
+                  "frame": 12,
+                  "value": 1.12
+                }
+              ],
+              "target": "scene.scaleX"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 1
+                },
+                {
+                  "frame": 12,
+                  "value": 1.12
+                }
+              ],
+              "target": "scene.scaleY"
+            }
+          ]
+        },
+        "nodeId": "hero",
+        "protocolVersion": "9",
+        "provenance": {
+          "algorithmSetVersion": "studio-default@6",
+          "assetSnapshotHash": "sha256:fd76d2cfc5a8fe81a6aeda5dfe544e79448aed509c22cbe74fdc52c6bbd3bf39",
+          "contextHash": "455f04140b7d6a8033c3d231d432f7eb53e98ca580cea02fdb92e3cf2ac07454",
+          "intentSpecVersion": "5",
+          "layoutVersion": "flow-overlay@v2",
+          "measurement": {
+            "fontFingerprint": "5eb6bf2c6d5891e32b0db4e38502409c63dd9705efe7fcc84b955386392c4128",
+            "id": "resvg-measurement",
+            "version": "1"
+          },
+          "nodeDefinitionVersions": {
+            "mv-hero": "1"
+          },
+          "shapeDefinitionVersions": {},
+          "styleVersion": "hand-drawn-board@v1"
+        },
+        "requirements": [
+          "rough-path",
+          "stroke-draw",
+          "line-boil",
+          "image",
+          "affine-transform"
+        ],
+        "scene": {
+          "bounds": {
+            "height": 540,
+            "width": 960,
+            "x": 0,
+            "y": 0
+          },
+          "elements": [
+            {
+              "content": {
+                "assetId": "mv-hero.png",
+                "fit": "cover",
+                "intrinsic": {
+                  "height": 620,
+                  "width": 1280
+                },
+                "type": "image"
+              },
+              "frame": {
+                "height": 540,
+                "width": 960,
+                "x": 0,
+                "y": 0
+              },
+              "id": "scene",
+              "kind": "image",
+              "role": "data",
+              "style": {}
+            }
+          ],
+          "instances": [],
+          "motionEnvelope": {
+            "height": 540,
+            "width": 960,
+            "x": 0,
+            "y": 0
+          },
+          "obstacles": [],
+          "relations": [],
+          "style": {
+            "background": "#efe3cf",
+            "lineBoil": {
+              "algorithm": "boil-polyline@v1",
+              "amplitude": 1.2,
+              "cadence": 3
+            },
+            "motionTexture": "line-boil",
+            "roughPath": {
+              "amplitude": 2.5,
+              "segments": 10
+            },
+            "seed": 456875123,
+            "stroke": "rough",
+            "texture": "paper"
+          },
+          "viewport": {
+            "height": 540,
+            "width": 960
+          }
+        },
+        "temporal": {
+          "frameCount": 120,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          },
+          "instants": {},
+          "windows": {
+            "complete": {
+              "end": 120,
+              "start": 0
+            },
+            "motion.scene-push": {
+              "end": 12,
+              "start": 0
+            }
+          }
+        }
+      },
+      "children": []
+    }
+  ]
+}

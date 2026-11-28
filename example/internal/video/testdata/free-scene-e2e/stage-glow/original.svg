@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 540" width="1280" height="540">
+  <title>Stage glow: dark gradient backdrop, two blurred light beams, radial floor reflection</title>
+  <desc>Pure decoration, no characters. Everything in this file is outside the declarative vocabulary: gradient fills, gaussian blur and per-stop opacity.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#241f3f"/>
+      <stop offset="0.55" stop-color="#4a3f5c"/>
+      <stop offset="1" stop-color="#7b6470"/>
+    </linearGradient>
+    <radialGradient id="warm" cx="0.72" cy="0.42" r="0.5">
+      <stop offset="0" stop-color="#f4c98a" stop-opacity="0.55"/>
+      <stop offset="0.5" stop-color="#d99a7a" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#d99a7a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beam-a" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3d6" stop-opacity="0.85"/>
+      <stop offset="0.6" stop-color="#ffe2b0" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#ffd79a" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="beam-b" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cfe6ff" stop-opacity="0.75"/>
+      <stop offset="0.6" stop-color="#a9c8f5" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#9fbef0" stop-opacity="0.04"/>
+    </linearGradient>
+    <radialGradient id="floor" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff1c9" stop-opacity="0.8"/>
+      <stop offset="0.45" stop-color="#f6c98e" stop-opacity="0.3"/>
+      <stop offset="1" stop-color="#e8a878" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="floor-cool" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#bfe0ff" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#9fc4f2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8f7fa8"/>
+      <stop offset="1" stop-color="#c79aa0"/>
+    </linearGradient>
+    <filter id="blur-beam" x="-40%" y="-20%" width="180%" height="140%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <filter id="blur-soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <filter id="blur-far" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+  </defs>
+
+  <rect x="0" y="0" width="1280" height="540" fill="url(#sky)"/>
+  <rect x="0" y="0" width="1280" height="540" fill="url(#warm)"/>
+
+  <g id="beams">
+    <polygon points="430,-40 560,-40 790,520 220,520" fill="url(#beam-a)" filter="url(#blur-beam)"/>
+    <polygon points="820,-40 930,-40 1150,520 660,520" fill="url(#beam-b)" filter="url(#blur-beam)"/>
+    <ellipse cx="890" cy="250" rx="120" ry="120" fill="#fff6dc" opacity="0.35" filter="url(#blur-far)"/>
+  </g>
+
+  <rect x="0" y="430" width="1280" height="110" fill="url(#ground)"/>
+
+  <g id="floor-reflection">
+    <ellipse cx="500" cy="488" rx="370" ry="92" fill="url(#floor)" filter="url(#blur-soft)"/>
+    <ellipse cx="905" cy="492" rx="340" ry="88" fill="url(#floor-cool)" filter="url(#blur-soft)"/>
+    <ellipse cx="505" cy="470" rx="150" ry="22" fill="#fff6dc" opacity="0.55" filter="url(#blur-soft)"/>
+    <ellipse cx="905" cy="474" rx="130" ry="20" fill="#eaf4ff" opacity="0.45" filter="url(#blur-soft)"/>
+  </g>
+</svg>

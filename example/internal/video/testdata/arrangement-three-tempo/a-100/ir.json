@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "fps": 30,
+    "width": 1280,
+    "height": 540,
+    "durationSec": 4.8
+  },
+  "script": "arrangement segment",
+  "beats": {
+    "bpm": 100,
+    "bars": 2,
+    "phaseFrame": 0
+  },
+  "elements": [
+    {
+      "id": "stage-rig",
+      "type": "node",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 540,
+      "node": {
+        "manifestKey": "video/ws-demo/nodes/0d7cdca749a199abc01ec7b211060207e715b3960892998e1f94ed32ceede50e.manifest.json",
+        "bundleKey": "video/ws-demo/nodes/0d7cdca749a199abc01ec7b211060207e715b3960892998e1f94ed32ceede50e.bundle.json",
+        "bundleHash": "0d7cdca749a199abc01ec7b211060207e715b3960892998e1f94ed32ceede50e",
+        "bundleBytesSha256": "626ed983225dc57f06e98fa0febb3e20467081ae8f5e05ba59bf1188eb99a137",
+        "atBeat": {
+          "bar": 0,
+          "beat": 0
+        },
+        "frameCount": 144,
+        "fps": 30,
+        "viewportW": 1280,
+        "viewportH": 540
+      }
+    },
+    {
+      "id": "star-field",
+      "type": "node",
+      "x": 160,
+      "y": 100,
+      "w": 960,
+      "h": 300,
+      "node": {
+        "manifestKey": "video/ws-demo/nodes/e210cc5c7537c344fb2fd778e08e53f4847efde164ce80c9dd04ca8716a7e437.manifest.json",
+        "bundleKey": "video/ws-demo/nodes/e210cc5c7537c344fb2fd778e08e53f4847efde164ce80c9dd04ca8716a7e437.bundle.json",
+        "bundleHash": "e210cc5c7537c344fb2fd778e08e53f4847efde164ce80c9dd04ca8716a7e437",
+        "bundleBytesSha256": "06793d7ce081341432c25be8d31e3a0f4e70310a06a56f3e1efe65a1f4f51518",
+        "atBeat": {
+          "bar": 0,
+          "beat": 0
+        },
+        "frameCount": 144,
+        "fps": 30,
+        "viewportW": 960,
+        "viewportH": 300
+      }
+    },
+    {
+      "id": "char-soft-on",
+      "type": "node",
+      "x": 380,
+      "y": 190,
+      "w": 240,
+      "h": 280,
+      "node": {
+        "manifestKey": "video/ws-demo/nodes/71b30d827fcb4e738dd5d07666faf81fc9cdc5518ff2884195afad9444516009.manifest.json",
+        "bundleKey": "video/ws-demo/nodes/71b30d827fcb4e738dd5d07666faf81fc9cdc5518ff2884195afad9444516009.bundle.json",
+        "bundleHash": "71b30d827fcb4e738dd5d07666faf81fc9cdc5518ff2884195afad9444516009",
+        "bundleBytesSha256": "4d149e6832359aa0fbe77a63682fa703baad0729bf69f2875550916047256a92",
+        "atBeat": {
+          "bar": 0,
+          "beat": 0
+        },
+        "frameCount": 144,
+        "fps": 30,
+        "viewportW": 240,
+        "viewportH": 280
+      }
+    },
+    {
+      "id": "char-soft-off",
+      "type": "node",
+      "x": 660,
+      "y": 190,
+      "w": 240,
+      "h": 280,
+      "node": {
+        "manifestKey": "video/ws-demo/nodes/ee34c3109b56a29b78349ed95ee268d83ff5f4ebcee14696b30c38269ad6acb4.manifest.json",
+        "bundleKey": "video/ws-demo/nodes/ee34c3109b56a29b78349ed95ee268d83ff5f4ebcee14696b30c38269ad6acb4.bundle.json",
+        "bundleHash": "ee34c3109b56a29b78349ed95ee268d83ff5f4ebcee14696b30c38269ad6acb4",
+        "bundleBytesSha256": "217e1819665c11b306063eb73b1b74d3ee834cf9ca80ef1004cefe97a71f2498",
+        "atBeat": {
+          "bar": 0,
+          "beat": 0
+        },
+        "frameCount": 144,
+        "fps": 30,
+        "viewportW": 240,
+        "viewportH": 280
+      }
+    },
+    {
+      "id": "title",
+      "type": "node",
+      "x": 380,
+      "y": 40,
+      "w": 520,
+      "h": 100,
+      "node": {
+        "manifestKey": "video/ws-demo/nodes/3974ca4476e10c7e98b1686c9d51fddb93823dc42195590478e3c02c3d67c024.manifest.json",
+        "bundleKey": "video/ws-demo/nodes/3974ca4476e10c7e98b1686c9d51fddb93823dc42195590478e3c02c3d67c024.bundle.json",
+        "bundleHash": "3974ca4476e10c7e98b1686c9d51fddb93823dc42195590478e3c02c3d67c024",
+        "bundleBytesSha256": "45d42d47d73cade427299e51ee022aa01c9a9b237ae0ec18630361fc82080b21",
+        "atBeat": {
+          "bar": 0,
+          "beat": 2
+        },
+        "frameCount": 72,
+        "fps": 30,
+        "viewportW": 520,
+        "viewportH": 100
+      }
+    }
+  ]
+}

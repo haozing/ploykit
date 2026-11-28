@@ -1,0 +1,44 @@
+{
+  "manifestVersion": "1",
+  "consumerProfile": "reference-svg-v9@1",
+  "artifactProtocol": "9",
+  "manifestKey": "video/ws-demo/nodes/28a6c26dff78fb6e93c6c7b02d7e1e9c4c13d821307f1f97b11ccce1f4016c6b.manifest.json",
+  "bundleKey": "video/ws-demo/nodes/28a6c26dff78fb6e93c6c7b02d7e1e9c4c13d821307f1f97b11ccce1f4016c6b.bundle.json",
+  "bundleHash": "28a6c26dff78fb6e93c6c7b02d7e1e9c4c13d821307f1f97b11ccce1f4016c6b",
+  "bundleBytesSha256": "33af40c3d6421bc153b058fcdcd5cdaadbfde5b0f7de06eaab69be80f3acdb55",
+  "nodeId": "comparison",
+  "background": "page",
+  "viewport": {
+    "height": 540,
+    "width": 960
+  },
+  "frameRate": {
+    "numerator": 30,
+    "denominator": 1
+  },
+  "frameCount": 120,
+  "requirements": [
+    "svg-path",
+    "stroke-draw",
+    "rect",
+    "text",
+    "text-metrics"
+  ],
+  "assets": [],
+  "fontFamilies": [
+    "Inter, system-ui, sans-serif"
+  ],
+  "anchors": [
+    "bottom",
+    "center",
+    "left",
+    "right",
+    "top"
+  ],
+  "events": {
+    "enter": {
+      "start": 0,
+      "end": 24
+    }
+  }
+}

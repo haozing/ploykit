@@ -1,0 +1,20 @@
+{
+  "name": "stage-coverage",
+  "assetHash": "b38f45c635340542b3abceee56da93ea619b3c4e6ea762be4347fd37bd9d0400",
+  "bundleHash": "dbcf046bd4acfa5cb4b49d52f68b718e1c8e6d91ad93dd731c99771b8d836714",
+  "bundleBytesSha256": "da2be3743e85c36156d539258ae2693c8034345638b7c9055bc693d080c96094",
+  "elements": 52,
+  "paths": 4,
+  "hasText": true,
+  "warnings": [
+    {
+      "code": "FREE_SCENE_TEXT_WARN",
+      "message": "The SVG contains 2 <text> element(s). Font resolution is the renderer's job: freezing does not guarantee the same glyphs on another machine."
+    }
+  ],
+  "frameCount": 30,
+  "viewport": {
+    "width": 1280,
+    "height": 540
+  }
+}

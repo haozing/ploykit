@@ -1,0 +1,691 @@
+{
+  "consumerProfile": "reference-svg-v9@1",
+  "artifactProtocol": "9",
+  "bundleHash": "5ab5d30591654d0c67b7951b10b6926e677251b95c28bf8b09fa8efeab14be38",
+  "vectorSetHash": "7e29d513cccceb957931fefc3c22c871fcb036619a965f760e4470dfa91a8de5",
+  "frameCount": 90,
+  "frames": [
+    0,
+    12,
+    16,
+    44,
+    89
+  ],
+  "vectors": [
+    {
+      "frame": 0,
+      "nodeId": "comparison-demo",
+      "elements": [
+        {
+          "id": "title",
+          "frame": {
+            "height": 41.6,
+            "width": 256,
+            "x": 24,
+            "y": 24
+          },
+          "opacity": 0,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "card-a",
+          "frame": {
+            "height": 180,
+            "width": 912,
+            "x": 24,
+            "y": 81.6
+          },
+          "opacity": 0,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "label-a",
+          "frame": {
+            "height": 33.6,
+            "width": 386.4,
+            "x": 44,
+            "y": 101.6
+          },
+          "opacity": 0,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "card-b",
+          "frame": {
+            "height": 180,
+            "width": 912,
+            "x": 24,
+            "y": 277.6
+          },
+          "opacity": 0,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "label-b",
+          "frame": {
+            "height": 33.6,
+            "width": 454.8,
+            "x": 44,
+            "y": 297.6
+          },
+          "opacity": 0,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        }
+      ],
+      "instances": [],
+      "relations": [
+        {
+          "id": "flow",
+          "from": {
+            "anchor": "bottom",
+            "ref": "card-a"
+          },
+          "to": {
+            "anchor": "top",
+            "ref": "card-b"
+          },
+          "fromAnchor": "bottom",
+          "toAnchor": "top",
+          "progress": 0
+        }
+      ],
+      "tracks": [
+        {
+          "target": "card-a.opacity",
+          "property": "opacity",
+          "value": 0
+        },
+        {
+          "target": "card-b.opacity",
+          "property": "opacity",
+          "value": 0
+        },
+        {
+          "target": "label-a.opacity",
+          "property": "opacity",
+          "value": 0
+        },
+        {
+          "target": "label-b.opacity",
+          "property": "opacity",
+          "value": 0
+        },
+        {
+          "target": "title.opacity",
+          "property": "opacity",
+          "value": 0
+        },
+        {
+          "target": "flow.progress",
+          "property": "progress",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "frame": 12,
+      "nodeId": "comparison-demo",
+      "elements": [
+        {
+          "id": "title",
+          "frame": {
+            "height": 41.6,
+            "width": 256,
+            "x": 24,
+            "y": 24
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "card-a",
+          "frame": {
+            "height": 180,
+            "width": 912,
+            "x": 24,
+            "y": 81.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "label-a",
+          "frame": {
+            "height": 33.6,
+            "width": 386.4,
+            "x": 44,
+            "y": 101.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "card-b",
+          "frame": {
+            "height": 180,
+            "width": 912,
+            "x": 24,
+            "y": 277.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "label-b",
+          "frame": {
+            "height": 33.6,
+            "width": 454.8,
+            "x": 44,
+            "y": 297.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        }
+      ],
+      "instances": [],
+      "relations": [
+        {
+          "id": "flow",
+          "from": {
+            "anchor": "bottom",
+            "ref": "card-a"
+          },
+          "to": {
+            "anchor": "top",
+            "ref": "card-b"
+          },
+          "fromAnchor": "bottom",
+          "toAnchor": "top",
+          "progress": 0
+        }
+      ],
+      "tracks": [
+        {
+          "target": "card-a.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "card-b.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "label-a.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "label-b.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "title.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "flow.progress",
+          "property": "progress",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "frame": 16,
+      "nodeId": "comparison-demo",
+      "elements": [
+        {
+          "id": "title",
+          "frame": {
+            "height": 41.6,
+            "width": 256,
+            "x": 24,
+            "y": 24
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "card-a",
+          "frame": {
+            "height": 180,
+            "width": 912,
+            "x": 24,
+            "y": 81.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "label-a",
+          "frame": {
+            "height": 33.6,
+            "width": 386.4,
+            "x": 44,
+            "y": 101.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "card-b",
+          "frame": {
+            "height": 180,
+            "width": 912,
+            "x": 24,
+            "y": 277.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "label-b",
+          "frame": {
+            "height": 33.6,
+            "width": 454.8,
+            "x": 44,
+            "y": 297.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        }
+      ],
+      "instances": [],
+      "relations": [
+        {
+          "id": "flow",
+          "from": {
+            "anchor": "bottom",
+            "ref": "card-a"
+          },
+          "to": {
+            "anchor": "top",
+            "ref": "card-b"
+          },
+          "fromAnchor": "bottom",
+          "toAnchor": "top",
+          "progress": 1
+        }
+      ],
+      "tracks": [
+        {
+          "target": "card-a.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "card-b.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "label-a.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "label-b.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "title.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "flow.progress",
+          "property": "progress",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "frame": 44,
+      "nodeId": "comparison-demo",
+      "elements": [
+        {
+          "id": "title",
+          "frame": {
+            "height": 41.6,
+            "width": 256,
+            "x": 24,
+            "y": 24
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "card-a",
+          "frame": {
+            "height": 180,
+            "width": 912,
+            "x": 24,
+            "y": 81.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "label-a",
+          "frame": {
+            "height": 33.6,
+            "width": 386.4,
+            "x": 44,
+            "y": 101.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "card-b",
+          "frame": {
+            "height": 180,
+            "width": 912,
+            "x": 24,
+            "y": 277.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "label-b",
+          "frame": {
+            "height": 33.6,
+            "width": 454.8,
+            "x": 44,
+            "y": 297.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        }
+      ],
+      "instances": [],
+      "relations": [
+        {
+          "id": "flow",
+          "from": {
+            "anchor": "bottom",
+            "ref": "card-a"
+          },
+          "to": {
+            "anchor": "top",
+            "ref": "card-b"
+          },
+          "fromAnchor": "bottom",
+          "toAnchor": "top",
+          "progress": 1
+        }
+      ],
+      "tracks": [
+        {
+          "target": "card-a.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "card-b.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "label-a.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "label-b.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "title.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "flow.progress",
+          "property": "progress",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "frame": 89,
+      "nodeId": "comparison-demo",
+      "elements": [
+        {
+          "id": "title",
+          "frame": {
+            "height": 41.6,
+            "width": 256,
+            "x": 24,
+            "y": 24
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "card-a",
+          "frame": {
+            "height": 180,
+            "width": 912,
+            "x": 24,
+            "y": 81.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "label-a",
+          "frame": {
+            "height": 33.6,
+            "width": 386.4,
+            "x": 44,
+            "y": 101.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "card-b",
+          "frame": {
+            "height": 180,
+            "width": 912,
+            "x": 24,
+            "y": 277.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        {
+          "id": "label-b",
+          "frame": {
+            "height": 33.6,
+            "width": 454.8,
+            "x": 44,
+            "y": 297.6
+          },
+          "opacity": 1,
+          "progress": 1,
+          "translateX": 0,
+          "translateY": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        }
+      ],
+      "instances": [],
+      "relations": [
+        {
+          "id": "flow",
+          "from": {
+            "anchor": "bottom",
+            "ref": "card-a"
+          },
+          "to": {
+            "anchor": "top",
+            "ref": "card-b"
+          },
+          "fromAnchor": "bottom",
+          "toAnchor": "top",
+          "progress": 1
+        }
+      ],
+      "tracks": [
+        {
+          "target": "card-a.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "card-b.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "label-a.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "label-b.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "title.opacity",
+          "property": "opacity",
+          "value": 1
+        },
+        {
+          "target": "flow.progress",
+          "property": "progress",
+          "value": 1
+        }
+      ]
+    }
+  ]
+}

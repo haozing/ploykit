@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -24,6 +25,60 @@ type EncodeOptions struct {
 	Preset string
 }
 
+// mp4Output is where one ffmpeg invocation writes its MP4, and with which
+// container layout.
+//
+// The layout follows what the destination can do, not a single hard-coded
+// choice:
+//
+//   - A FILE (an *os.File) gets an ordinary MP4 with +faststart. ffmpeg writes
+//     the file by NAME, because +faststart moves the moov box to the front
+//     after the last packet and needs to seek in its own output — writing to
+//     stdout "-" fails outright ("muxer does not support non seekable output")
+//     even when a shell has redirected stdout to a disk file.
+//   - Anything else (a pipe, a bytes.Buffer, io.Discard) keeps the fragmented
+//     layout, which needs no seeking and so is the only MP4 that can stream.
+//
+// Why the file layout matters beyond start-up order: an ordinary MP4 carries
+// an edit list, and the edit list is how a player learns to skip two delays
+// that every H.264/AAC stream has — the video's B-frame reorder (the first
+// picture is presented 2 frames after its decode time) and the AAC encoder's
+// 1024-sample priming. The fragmented layout carries no edit list, so both
+// delays land ON the timeline: the first picture shows at 66.7 ms, the sound
+// runs 21.3 ms late, and the two are 45.3 ms apart — right at the threshold
+// where a viewer hears a beat land after its cut. Measured on a film whose
+// flash and click are both at 1.000 s (platform/capx/encode_sync_test.go).
+type mp4Output struct {
+	// path is the file ffmpeg writes, or "-" for stdout.
+	path string
+	// movflags is the layout that goes with it.
+	movflags string
+}
+
+const (
+	// mp4Fragmented streams: empty moov at the head, media in fragments.
+	mp4Fragmented = "frag_keyframe+empty_moov+default_base_moof"
+	// mp4FastStart is an ordinary MP4 with the moov box moved to the front.
+	mp4FastStart = "+faststart"
+)
+
+// mp4OutputFor picks the layout for w.
+func mp4OutputFor(w io.Writer) mp4Output {
+	if f, ok := w.(*os.File); ok && f != nil {
+		return mp4Output{path: f.Name(), movflags: mp4FastStart}
+	}
+	return mp4Output{path: "-", movflags: mp4Fragmented}
+}
+
+// outputPath is what runFFMpeg needs to know: the path ffmpeg writes itself,
+// or "" when the MP4 goes to stdout and is streamed into the caller's writer.
+func (o mp4Output) outputPath() string {
+	if o.path == "-" {
+		return ""
+	}
+	return o.path
+}
+
 // EncodePNGStream encodes a PNG frame stream into an MP4 written to w.
 //
 // The frames come from the caller through the returned FrameFunc-style sink:
@@ -32,18 +87,20 @@ type EncodeOptions struct {
 //
 // Concretely, the caller passes frames through an intermediate pipe it owns
 // and passes that pipe's READER to this method as frames — the reader must
-// carry the length-prefixed frame protocol written with FrameWriter
+// carry the length-prefixed protocol written with FrameWriter
 // (8-byte LE length + PNG payload per frame). The protocol is decoded here
 // and the raw PNG bytes are fed to ffmpeg on stdin via image2pipe, so there
 // is no intermediate disk file:
 //
 //	ffmpeg -f image2pipe -framerate <fps> -i - -c:v libx264 \
 //	    -pix_fmt yuv420p -crf <crf> -preset <preset> \
-//	    -movflags frag_keyframe+empty_moov+default_base_moof -f mp4 -
+//	    -movflags <layout for w> -f mp4 <w's file, or - >
 //
 // A typical wiring pairs this with RenderFrames: the onFrame callback writes
 // each captured PNG through a FrameWriter, and the reading end of that pipe
 // is handed to EncodePNGStream — a fully streaming render-to-encode pipeline.
+// The MP4 layout follows w (see mp4Output): a file gets +faststart and keeps
+// its edit list, a pipe gets the fragmented layout.
 //
 // The ffmpeg process is killed when ctx is canceled. Stderr is captured and
 // reported (tail) on failure; on success it is discarded.
@@ -64,6 +121,7 @@ func (r *Runtime) EncodePNGStream(ctx context.Context, w io.Writer, spec FrameSp
 		opts.Preset = DefaultEncodePreset
 	}
 	ffmpeg := r.encoderPath()
+	out := mp4OutputFor(w)
 	args := []string{
 		"-y",
 		"-f", "image2pipe",
@@ -78,15 +136,9 @@ func (r *Runtime) EncodePNGStream(ctx context.Context, w io.Writer, spec FrameSp
 		"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
 		"-crf", strconv.Itoa(opts.CRF),
 		"-preset", opts.Preset,
-		// Pipe-safe MP4: the output here is always a stream (w is an
-		// io.Writer), and +faststart requires a seekable output to move the
-		// moov box (it fails on pipes). Fragmented MP4 with an empty moov at
-		// the head is the streaming equivalent and plays identically in
-		// browsers. Documented deviation from design §3.4's faststart line,
-		// which presumes a file output.
-		"-movflags", "frag_keyframe+empty_moov+default_base_moof",
+		"-movflags", out.movflags,
 		"-f", "mp4",
-		"-",
+		out.path,
 	}
 	// Decode the length-prefixed protocol into a raw PNG byte stream for
 	// ffmpeg's stdin.
@@ -95,7 +147,7 @@ func (r *Runtime) EncodePNGStream(ctx context.Context, w io.Writer, spec FrameSp
 		err := decodeFrameStreamTo(frames, pw)
 		_ = pw.CloseWithError(err) // EOF on success -> clean close
 	}()
-	return runFFMpeg(ctx, ffmpeg, args, w, pr)
+	return runFFMpeg(ctx, ffmpeg, args, w, pr, out.outputPath())
 }
 
 // decodeFrameStreamTo reads the length-prefixed protocol from pr and writes
@@ -199,10 +251,11 @@ func (r *Runtime) MuxAV(ctx context.Context, out io.Writer, videoPath, voicePath
 	// a 5s voice track no longer truncates the video (which bare -shortest
 	// would do — the audio side is the one that must be padded, not cut).
 	args = append(args, "-shortest")
-	// Pipe-safe fragmented MP4 (same rationale as EncodePNGStream).
-	args = append(args, "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "-")
+	// The MP4 layout follows where out writes (see mp4Output).
+	dest := mp4OutputFor(out)
+	args = append(args, "-movflags", dest.movflags, "-f", "mp4", dest.path)
 
-	return runFFMpegPipe(ctx, ffmpeg, args, out)
+	return runFFMpeg(ctx, ffmpeg, args, out, nil, dest.outputPath())
 }
 
 // ErrNoLibass is returned by BurnSubtitles when the local ffmpeg build has no
@@ -249,12 +302,11 @@ func (r *Runtime) BurnSubtitles(ctx context.Context, videoPath, srtPath string, 
 		"-crf", strconv.Itoa(DefaultEncodeCRF),
 		"-pix_fmt", "yuv420p",
 		"-c:a", "copy",
-		// Pipe-safe fragmented MP4 (same rationale as EncodePNGStream).
-		"-movflags", "frag_keyframe+empty_moov+default_base_moof",
 		"-f", "mp4",
-		"-",
 	}
-	return runFFMpegPipe(ctx, ffmpeg, args, w)
+	dest := mp4OutputFor(w)
+	args = append(args, "-movflags", dest.movflags, dest.path)
+	return runFFMpeg(ctx, ffmpeg, args, w, nil, dest.outputPath())
 }
 
 // SoftSubtitles packages an SRT file as an embedded mov_text subtitle track
@@ -262,8 +314,14 @@ func (r *Runtime) BurnSubtitles(ctx context.Context, videoPath, srtPath string, 
 // (the deliverable keeps the already-encoded picture; players show the track
 // as toggleable captions instead of burned-in pixels):
 //
-//	ffmpeg -i video -i srt -map 0:v -map 1:s \
-//	    -c:v copy -c:s mov_text -f mp4 -
+//	ffmpeg -i video -i srt -map 0:v -map 0:a? -map 1:s \
+//	    -c:v copy -c:a copy -c:s mov_text -f mp4 -
+//
+// The explicit -map list replaces ffmpeg's default stream selection, so the
+// audio stream has to be mapped by name or it is dropped — and a film with
+// voice or music comes out silent. The trailing "?" makes that map optional:
+// a silent input (no audio stream) is not an error and simply yields a
+// video + subtitle deliverable. Audio is stream-copied, never re-encoded.
 //
 // This is the no-libass degradation target for BurnSubtitles (design §3.4)
 // and the native implementation of subtitle_mode=soft.
@@ -280,15 +338,16 @@ func (r *Runtime) SoftSubtitles(ctx context.Context, videoPath, srtPath string, 
 		"-i", videoPath,
 		"-i", srtPath,
 		"-map", "0:v",
+		"-map", "0:a?",
 		"-map", "1:s",
 		"-c:v", "copy",
+		"-c:a", "copy",
 		"-c:s", "mov_text",
-		// Pipe-safe fragmented MP4 (same rationale as EncodePNGStream).
-		"-movflags", "frag_keyframe+empty_moov+default_base_moof",
 		"-f", "mp4",
-		"-",
 	}
-	return runFFMpegPipe(ctx, ffmpeg, args, w)
+	dest := mp4OutputFor(w)
+	args = append(args, "-movflags", dest.movflags, dest.path)
+	return runFFMpeg(ctx, ffmpeg, args, w, nil, dest.outputPath())
 }
 
 // ExtractThumbnail writes a single JPEG frame taken early in videoPath to w:
@@ -370,13 +429,18 @@ func ffmpegHasSubtitles(ctx context.Context, ffmpeg string) (bool, error) {
 // stdin), and waits. On failure the collected stderr tail is included in the
 // error; ctx cancellation kills the process.
 func runFFMpegPipe(ctx context.Context, ffmpeg string, args []string, w io.Writer) error {
-	return runFFMpeg(ctx, ffmpeg, args, w, nil)
+	return runFFMpeg(ctx, ffmpeg, args, w, nil, "")
 }
 
 // runFFMpeg is the shared exec plumbing for all ffmpeg invocations. When
 // stdin is non-nil it is fed to the process on a goroutine (the writer is
 // closed when done, signaling EOF); ctx cancellation kills the process.
-func runFFMpeg(ctx context.Context, ffmpeg string, args []string, w io.Writer, stdin io.Reader) error {
+//
+// outputPath is where ffmpeg writes its MP4 (see mp4Output): "" means stdout
+// "-" and the bytes are streamed into w; a real path means ffmpeg writes w's
+// own file by name and nothing is copied (w is only the signal for WHICH
+// layout and file).
+func runFFMpeg(ctx context.Context, ffmpeg string, args []string, w io.Writer, stdin io.Reader, outputPath string) error {
 	cmd := exec.CommandContext(ctx, ffmpeg, args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -420,12 +484,14 @@ func runFFMpeg(ctx context.Context, ffmpeg string, args []string, w io.Writer, s
 		errBuf.WriteString(strings.Join(lines, "\n"))
 	}()
 
-	if _, err := io.Copy(w, stdout); err != nil {
-		// Copy errors can be downstream write failures; kill ffmpeg so the
-		// wait below returns promptly.
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return fmt.Errorf("capx: writing output: %w", err)
+	if outputPath == "" {
+		if _, err := io.Copy(w, stdout); err != nil {
+			// Copy errors can be downstream write failures; kill ffmpeg so the
+			// wait below returns promptly.
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			return fmt.Errorf("capx: writing output: %w", err)
+		}
 	}
 	if err := cmd.Wait(); err != nil {
 		if ctx.Err() != nil {

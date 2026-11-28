@@ -305,9 +305,10 @@ func TestWorkspaceFromKey(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestMount_RegistersAll13Routes(t *testing.T) {
+func TestMount_RegistersAll14Routes(t *testing.T) {
 	// Route registration smoke: Mount on a recording mux, count video routes.
-	// 13 = 11 条 §4.7 契约路由 + 2 条剧本→视频生成器路由（templates/compose）。
+	// 14 = 11 条 §4.7 契约路由 + 2 条剧本→视频生成器路由（templates/compose）
+	//      + 1 条 node package 入库路由（stage 3.7, POST /api/video/nodes）。
 	mux := webx.NewMux()
 	Mount(mux, Deps{Authz: testAuthorizer()}, func(next http.Handler) http.Handler { return next })
 	routes := mux.Routes()
@@ -317,7 +318,7 @@ func TestMount_RegistersAll13Routes(t *testing.T) {
 			video++
 		}
 	}
-	assert.Equal(t, 13, video, "exactly the 11 §4.7 routes + 2 scriptgen routes registered")
+	assert.Equal(t, 14, video, "exactly the 11 §4.7 routes + 2 scriptgen routes + 1 node ingest route registered")
 	paths := map[string]bool{}
 	for _, rt := range routes {
 		if strings.Contains(rt.Path, "/api/video/") {
@@ -326,6 +327,10 @@ func TestMount_RegistersAll13Routes(t *testing.T) {
 	}
 	assert.True(t, paths["GET /api/video/templates"], "GET /api/video/templates registered")
 	assert.True(t, paths["POST /api/video/projects/{id}/compose"], "POST compose registered")
+	// The node ingest entry is POST only: node objects are never listed or
+	// downloaded through it.
+	assert.True(t, paths["POST /api/video/nodes"], "POST /api/video/nodes registered")
+	assert.False(t, paths["GET /api/video/nodes"], "no GET /api/video/nodes")
 }
 
 func TestMount_NilAuthz_Panics(t *testing.T) {

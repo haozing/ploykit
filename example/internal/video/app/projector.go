@@ -22,6 +22,9 @@ var gsapFS embed.FS
 //go:embed timeline-builder.js
 var builderFS embed.FS
 
+//go:embed node-consumer.js
+var consumerFS embed.FS
+
 //go:embed assets/fonts/notosanssc-vf-subset.woff2
 var fontVFSubset []byte
 
@@ -85,9 +88,28 @@ func (r DataURIResolver) URL(ctx context.Context, key string) (string, error) {
 	return "data:" + media + ";base64," + base64.StdEncoding.EncodeToString(buf.Bytes()), nil
 }
 
+// withDeclaredMime replaces the media type of a data: URI with the type the
+// node package declared for the asset, leaving every other URL form untouched
+// (a storage URL is served with its own headers and is not this function's
+// business). `declared` empty means the package said nothing, in which case
+// the URI is returned as it came.
+func withDeclaredMime(uri, declared string) string {
+	if declared == "" || !strings.HasPrefix(uri, "data:") {
+		return uri
+	}
+	// data:<type>[;base64],<payload>
+	rest := uri[len("data:"):]
+	semi := strings.IndexByte(rest, ';')
+	if semi < 0 {
+		return uri
+	}
+	return "data:" + declared + rest[semi:]
+}
+
 // Projector renders one IR into the self-contained player document (§4.4.1).
 type Projector struct {
 	assets AssetResolver
+	nodes  NodePackageProvider
 }
 
 func NewProjector(resolver AssetResolver) *Projector {
@@ -97,11 +119,26 @@ func NewProjector(resolver AssetResolver) *Projector {
 	return &Projector{assets: resolver}
 }
 
+// WithNodes wires the verified NodePackage loader. Node elements fail closed
+// when no provider is configured.
+func (p *Projector) WithNodes(nodes NodePackageProvider) *Projector {
+	p.nodes = nodes
+	return p
+}
+
 // GSAPJS returns the vendored gsap bundle (also used by the CSP hash helper).
 func GSAPJS() ([]byte, error) { return gsapFS.ReadFile("assets/gsap.min.js") }
 
 // BuilderJS returns the timeline builder source.
 func BuilderJS() ([]byte, error) { return builderFS.ReadFile("timeline-builder.js") }
+
+// NodeConsumerJS returns the fixed, hash-pinned node consumer source.
+func NodeConsumerJS() ([]byte, error) { return consumerFS.ReadFile("node-consumer.js") }
+
+// NodePackageProvider loads and verifies one embedded node package.
+type NodePackageProvider interface {
+	LoadNodePackage(ctx context.Context, ref *NodeRef) (*LoadedNodePackage, error)
+}
 
 // FontSubset returns the vendored Noto Sans SC variable-font subset (OFL 1.1;
 // see assets/fonts/FONTS-README.md for source, license and charset digest).
@@ -134,12 +171,16 @@ func InlineScriptHash() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(inlineScript(g, b))
+	c, err := NodeConsumerJS()
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(inlineScript(g, b, c))
 	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'", nil
 }
 
-func inlineScript(gsap, builder []byte) []byte {
-	return append(append(append([]byte{}, gsap...), builder...), bootJS...)
+func inlineScript(gsap, builder, consumer []byte) []byte {
+	return append(append(append(append([]byte{}, gsap...), builder...), consumer...), bootJS...)
 }
 
 type projection struct {
@@ -198,6 +239,10 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 	if err != nil {
 		return nil, fmt.Errorf("embed builder: %w", err)
 	}
+	consumer, err := NodeConsumerJS()
+	if err != nil {
+		return nil, fmt.Errorf("embed node consumer: %w", err)
+	}
 
 	// Resolve every element image src through the resolver (preview:
 	// authorized URL; render: data URI).
@@ -210,6 +255,72 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 				return nil, uerr
 			}
 			m["src"] = u
+		}
+		if el.Type == ElementNode {
+			if p.nodes == nil {
+				return nil, fmt.Errorf("node element %q requires a NodePackageProvider", el.ID)
+			}
+			window, werr := resolveNodeWindow(ir, el)
+			if werr != nil {
+				return nil, werr
+			}
+			pkg, lerr := p.nodes.LoadNodePackage(ctx, el.Node)
+			if lerr != nil {
+				return nil, fmt.Errorf("load node %q: %w", el.ID, lerr)
+			}
+			assets := map[string]string{}
+			// The asset's type is a VERIFIED declaration: the loader already
+			// refused the package unless the manifest's mimeType agrees with the
+			// artifact's. The stored object's own content type is not verified
+			// against anything — it is whatever the uploader sent — so for an
+			// inlined data URI the declared type wins. With an empty or wrong
+			// stored type the browser received application/octet-stream and drew
+			// a broken-image placeholder: no error, on either side.
+			declaredMime := map[string]string{}
+			for _, asset := range pkg.Bundle.Artifact.Assets {
+				declaredMime[asset.AssetID] = asset.MimeType
+			}
+			for _, binding := range el.Node.Assets {
+				u, uerr := p.assets.URL(ctx, binding.Key)
+				if uerr != nil {
+					return nil, uerr
+				}
+				assets[binding.AssetID] = withDeclaredMime(u, declaredMime[binding.AssetID])
+			}
+			fonts := make([]map[string]string, 0, len(el.Node.Fonts))
+			for _, binding := range el.Node.Fonts {
+				u, uerr := p.assets.URL(ctx, binding.Key)
+				if uerr != nil {
+					return nil, uerr
+				}
+				fonts = append(fonts, map[string]string{
+					// key is the registration identity: the fixed consumer
+					// dedupes @font-face rules across every mounted node by it
+					// (url/family fallbacks cover payloads projected before the
+					// field existed). Without it only the first node's fonts
+					// were registered at all.
+					"key":            binding.Key,
+					"artifactFamily": binding.ArtifactFamily,
+					"family":         binding.Family,
+					"url":            u,
+				})
+			}
+			// background is the exporter's explicit declaration (manifest.background)
+			// of who paints the page background. It is passed as its own payload
+			// field on purpose: the consumer must not read it off the manifest
+			// object, so a payload without the field (e.g. an old test harness)
+			// falls back to NOT painting instead of guessing.
+			m["nodePackage"] = map[string]any{
+				"window": map[string]int{
+					"start":        window.StartFrame,
+					"endExclusive": window.EndFrameExclusive,
+				},
+				"bundle":     pkg.Bundle,
+				"manifest":   pkg.Manifest,
+				"assets":     assets,
+				"fonts":      fonts,
+				"background": pkg.Manifest.Background,
+			}
 		}
 		elements = append(elements, m)
 	}
@@ -243,7 +354,7 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 		Height:       ir.Meta.Height,
 		FPS:          ir.Meta.FPS,
 		IRJSON:       escapeJSONBlock(irJSON),
-		InlineScript: string(append(append(append([]byte{}, gsap...), builder...), bootJS...)),
+		InlineScript: string(inlineScript(gsap, builder, consumer)),
 		FontFaceCSS:  FontFaceCSS(),
 		BrandFontCSS: brandCSS,
 	})

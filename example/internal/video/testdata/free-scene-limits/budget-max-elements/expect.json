@@ -1,0 +1,8 @@
+{
+  "name": "budget-max-elements",
+  "job": "render",
+  "note": "exactly 2000 elements (the budget): a frozen package Chrome must draw",
+  "assetHash": "0dab50d8bf07bddaa77699b507d84aefdeae48934afa0b5c3da244ad71f7894e",
+  "bundleHash": "d0d4b8a182a4be40f137efb3d73766bc8d125d97252f4caa194dfe8fe4e2d64e",
+  "frameCount": 2
+}

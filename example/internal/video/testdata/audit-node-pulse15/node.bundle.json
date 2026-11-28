@@ -1,0 +1,208 @@
+{
+  "artifact": {
+    "assets": [],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 120,
+          "y": 260
+        },
+        "center": {
+          "x": 120,
+          "y": 130
+        },
+        "left": {
+          "x": 0,
+          "y": 130
+        },
+        "right": {
+          "x": 240,
+          "y": 130
+        },
+        "top": {
+          "x": 120,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 260,
+        "width": 240,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "svg-path",
+          "affine-transform"
+        ]
+      },
+      "events": {
+        "enter": {
+          "end": 15,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 15,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [],
+    "motion": {
+      "frameCount": 15,
+      "tracks": [
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 1
+            },
+            {
+              "frame": 8,
+              "value": 1.06
+            },
+            {
+              "frame": 14,
+              "value": 1
+            }
+          ],
+          "target": "body.scaleX"
+        },
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 1
+            },
+            {
+              "frame": 8,
+              "value": 1.06
+            },
+            {
+              "frame": 14,
+              "value": 1
+            }
+          ],
+          "target": "body.scaleY"
+        }
+      ]
+    },
+    "nodeId": "pulse15",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "studio-default@4",
+      "assetSnapshotHash": "917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+      "contextHash": "4b11a2f28226e8ccb3d1d2773eb04b77d1b3bf8c0bcd530ea1b3e8aa2551fc39",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "fake-font-metrics-v1",
+        "id": "fake-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "pulse15": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "default@1"
+    },
+    "requirements": [
+      "svg-path",
+      "affine-transform"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 140,
+        "width": 160,
+        "x": 40,
+        "y": 60
+      },
+      "elements": [
+        {
+          "content": {
+            "closed": true,
+            "length": 460,
+            "points": [
+              {
+                "x": 40,
+                "y": 60
+              },
+              {
+                "x": 200,
+                "y": 60
+              },
+              {
+                "x": 200,
+                "y": 200
+              },
+              {
+                "x": 40,
+                "y": 200
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 140,
+            "width": 160,
+            "x": 40,
+            "y": 60
+          },
+          "id": "body",
+          "kind": "path",
+          "role": "data",
+          "style": {
+            "fill": "#4a90e2",
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        }
+      ],
+      "instances": [],
+      "motionEnvelope": {
+        "height": 148.39999999999998,
+        "width": 169.60000000000002,
+        "x": 35.19999999999999,
+        "y": 55.8
+      },
+      "obstacles": [],
+      "relations": [],
+      "style": {
+        "background": "#ffffff",
+        "motionTexture": "stable",
+        "seed": 42,
+        "stroke": "clean",
+        "texture": "none"
+      },
+      "viewport": {
+        "height": 260,
+        "width": 240
+      }
+    },
+    "temporal": {
+      "frameCount": 15,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {},
+      "windows": {
+        "beat": {
+          "end": 15,
+          "start": 0
+        }
+      }
+    }
+  },
+  "children": []
+}

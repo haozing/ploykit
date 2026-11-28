@@ -113,6 +113,7 @@ type Deps struct {
 // encoded output). Every hand edit feeds the eye loop: edit → inspect/
 // snapshot → decide → edit again.
 func RegisterTools(s *mcp.Server, deps Deps) {
+	registerEmbedNodeTool(s, deps)
 	// ==================== Hands: deterministic execution ====================
 
 	// ---- video_compose (video:write) ----
@@ -1286,7 +1287,11 @@ func projectHTML(ctx context.Context, deps Deps, ir *videoapp.IR) ([]byte, error
 			return deps.Store.Open(ctx, key)
 		},
 	}
-	html, err := videoapp.NewProjector(resolver).HTML(ctx, ir, "")
+	projector := videoapp.NewProjector(resolver)
+	if deps.Store != nil {
+		projector = projector.WithNodes(&videoapp.NodePackageLoader{Store: deps.Store})
+	}
+	html, err := projector.HTML(ctx, ir, "")
 	if err != nil {
 		return nil, fmt.Errorf("project: %w", err)
 	}

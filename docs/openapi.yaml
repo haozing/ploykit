@@ -4802,6 +4802,95 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         default:
           $ref: '#/components/responses/DefaultError'
+  /api/video/nodes:
+    post:
+      operationId: uploadVideoNode
+      tags: [video]
+      summary: 入库语义节点包（video:write；multipart/form-data；manifest ≤1MiB + bundle ≤16MiB；内容寻址、幂等）
+      description: |
+        节点包入库的受控 HTTP 入口（stage 3.7）。与 MCP 侧共用同一个
+        `IngestNodePackage`，两条通道跑完全相同的门禁；handler 只负责 multipart 解析。
+
+        **两个文件 part**：`manifest`（≤1MiB）与 `bundle`（≤16MiB），都必填、各只许出现一次，
+        多出的 part → 400。任一 part 读满上限即判超限（截断的字节到不了解码器）。
+
+        **门禁顺序**（全部通过才写存储）：
+        ① 工作区成员身份（与素材上传同一 canAccess）；
+        ② 逐对象大小；
+        ③ manifest 严格解码 + 字段契约；
+        ④ consumerProfile 必须是 `reference-svg-v9@1`；
+        ⑤ **key 由服务端推导**——`video/<wsID>/nodes/<bundleHash>.{manifest,bundle}.json`，
+        客户端不能选 key（跨工作区 key 直接拒）；
+        ⑥ `bundleBytesSha256` 对上传字节、语义 `bundleHash` 重算，两者都必须吻合；
+        ⑦ 对即将入库的字节跑完整校验器（结构、能力、锚点、事件、递归子包）；
+        ⑧ 内容寻址写入：同地址已存在则必须逐字节相同，不同字节永不覆盖。
+
+        资产/字体绑定**不在本端点**：包的 artifact 只按 assetId 引用资产，绑定
+        （key + sha256）在把包放上时间线时给（MCP `video_embed_node`）。
+
+        **容量豁免**：该前缀在 main.go 与 `/api/video/assets` 共用
+        `webx.BodyLimitExcept(50<<20, …)` 单层豁免 /api/ 的 1MiB 门，配套 60s timeout 档；
+        真实上限由 handler 的逐 part LimitReader 与上面的对象上限兜住。
+        不消耗渲染配额；审计行 `video.node.ingested` 记录 bundle 字节数、帧数、资产/字体数。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [manifest, bundle]
+              properties:
+                manifest:
+                  type: string
+                  format: binary
+                  description: 节点包 manifest.json（≤1MiB）
+                bundle:
+                  type: string
+                  format: binary
+                  description: 节点包 bundle.json（≤16MiB）
+      responses:
+        '201':
+          description: 已入库（内容寻址；同内容幂等返回同一 key，alreadyExisted=true）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [manifestKey, bundleKey, bundleHash, frameCount, viewportW, viewportH, nodeId]
+                properties:
+                  manifestKey: { type: string, description: 'video/<wsID>/nodes/<bundleHash>.manifest.json' }
+                  bundleKey: { type: string, description: 'video/<wsID>/nodes/<bundleHash>.bundle.json' }
+                  bundleHash: { type: string, description: 语义 bundle 哈希（sha256 hex） }
+                  frameCount: { type: integer }
+                  viewportW: { type: number }
+                  viewportH: { type: number }
+                  nodeId: { type: string }
+                  background: { type: string, description: 包声明的背景绘制方（manifest.background） }
+                  degraded: { type: array, items: { type: string }, description: 经文档化回退才接受的能力（如实上报，不隐藏） }
+                  alreadyExisted: { type: boolean, description: 同一包已存在，本次未写入 }
+        '400':
+          description: 包被拒（E_VIDEO_NODE_PACKAGE_INVALID——哈希不符 / manifest 与 bundle 不一致 / profile 不支持 / key 不属于本工作区 / 能力不支持；或缺 part、多 part → E_VALIDATION）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          description: part 超出对象上限（E_VIDEO_ASSET_TOO_LARGE）或整请求超出 50MiB body limit（E_PAYLOAD_TOO_LARGE）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: 存储端口未接线（E_NOT_CONFIGURED）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        default:
+          $ref: '#/components/responses/DefaultError'
   /api/video/files/{key...}:
     get:
       operationId: getVideoFile

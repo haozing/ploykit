@@ -1,0 +1,48 @@
+{
+  "manifestVersion": "1",
+  "consumerProfile": "reference-svg-v9@1",
+  "artifactProtocol": "9",
+  "manifestKey": "video/ws-demo/nodes/e8c1497317f858a16bc9ee5e50c39f3dfd0a2f2869f6f23cb597acccfcaf992b.manifest.json",
+  "bundleKey": "video/ws-demo/nodes/e8c1497317f858a16bc9ee5e50c39f3dfd0a2f2869f6f23cb597acccfcaf992b.bundle.json",
+  "bundleHash": "e8c1497317f858a16bc9ee5e50c39f3dfd0a2f2869f6f23cb597acccfcaf992b",
+  "bundleBytesSha256": "9184ed12cef1ef45057328bea338694779f7479dc2829a5301a35f438983ea66",
+  "nodeId": "generated-scene-bare",
+  "background": "page",
+  "viewport": {
+    "height": 540,
+    "width": 960
+  },
+  "frameRate": {
+    "numerator": 30,
+    "denominator": 1
+  },
+  "frameCount": 120,
+  "requirements": [
+    "rough-path",
+    "stroke-draw",
+    "line-boil",
+    "image",
+    "affine-transform"
+  ],
+  "assets": [
+    {
+      "assetId": "mv-hero.png",
+      "mimeType": "image/png",
+      "hash": "sha256:88cea0cb953f08cf16d78f6abfaadca704e08b4da9634aac29e276e069f26cc3"
+    }
+  ],
+  "fontFamilies": [],
+  "anchors": [
+    "bottom",
+    "center",
+    "left",
+    "right",
+    "top"
+  ],
+  "events": {
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  }
+}

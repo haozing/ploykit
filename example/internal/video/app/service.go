@@ -515,7 +515,9 @@ func fieldMsg(field, msg string) string {
 }
 
 // validateAssetRefs enforces write-time existence for every image element src,
-// every brand-font key (fontAssets, 2026-11-17) and every audio track key
+// every embedded node storage key (node.manifestKey / node.bundleKey /
+// node.assets[].key / node.fonts[].key, 2026-11-23), every brand-font key
+// (fontAssets, 2026-11-17) and every audio track key
 // (§8.5a.2 proposal, option B adopted; audio side is
 // G-01c — the batch-G plan's finding that validateAudio checked key SHAPE only
 // while an unregistered BGM failed a full render cycle later at the worker's
@@ -539,10 +541,12 @@ func fieldMsg(field, msg string) string {
 // statement per distinct reference; the common case is 0-2 image elements
 // per project).
 func (s *ProjectService) validateAssetRefs(ctx context.Context, wsID string, ir *IR) error {
-	if s.pool == nil {
-		// Nil-pool unit contexts exercise the pure paths only; existence is
-		// unknowable without the registry, so fail open here (Mutate itself
-		// cannot run without a pool anyway — this keeps direct callers safe).
+	if s.pool == nil && s.ports.Store == nil {
+		// No registry AND no storage: existence is unknowable, so fail open
+		// here (Mutate itself cannot run without a pool anyway — this keeps
+		// direct callers safe). With a store available the storage branch of
+		// assetRefExists decides, which also makes this gate unit-testable
+		// without a database.
 		return nil
 	}
 	for i := range ir.Elements {
@@ -553,6 +557,43 @@ func (s *ProjectService) validateAssetRefs(ctx context.Context, wsID string, ir 
 		if err := s.assetRefExists(ctx, wsID, el.Src,
 			fmt.Sprintf("elements[%d].src", i)); err != nil {
 			return err
+		}
+	}
+	// Node element keys (delivery audit: node refs bypassed this gate
+	// entirely — PUT /ir and video_upsert_element only check the SHAPE of
+	// ManifestKey/BundleKey/bindings, so a cross-workspace or dangling key
+	// was admitted and failed one full render cycle later at projection).
+	// Every key a node needs is a storage key ridden by the same
+	// registry-or-storage contract as image src; the explicit workspace
+	// prefix check rejects another tenant's key before any probe runs.
+	for i := range ir.Elements {
+		el := &ir.Elements[i]
+		if el.Type != ElementNode || el.Node == nil {
+			continue
+		}
+		refs := []struct{ field, key string }{
+			{fmt.Sprintf("elements[%d].node.manifestKey", i), el.Node.ManifestKey},
+			{fmt.Sprintf("elements[%d].node.bundleKey", i), el.Node.BundleKey},
+		}
+		for j, binding := range el.Node.Assets {
+			refs = append(refs, struct{ field, key string }{
+				fmt.Sprintf("elements[%d].node.assets[%d].key", i, j), binding.Key})
+		}
+		for j, binding := range el.Node.Fonts {
+			refs = append(refs, struct{ field, key string }{
+				fmt.Sprintf("elements[%d].node.fonts[%d].key", i, j), binding.Key})
+		}
+		for _, ref := range refs {
+			if ref.key == "" {
+				continue // shape validation already rejected empty keys
+			}
+			if !strings.HasPrefix(ref.key, "video/"+wsID+"/") {
+				return webx.NewError(400, "E_VIDEO_IR_INVALID", fieldMsg(ref.field,
+					"node storage key must live under video/<this workspace>/ (cross-workspace references are rejected)"))
+			}
+			if err := s.assetRefExists(ctx, wsID, ref.key, ref.field); err != nil {
+				return err
+			}
 		}
 	}
 	// FontAssets（品牌字体进 IR，2026-11-17）：same registry-or-storage
@@ -590,15 +631,19 @@ func (s *ProjectService) validateAssetRefs(ctx context.Context, wsID string, ir 
 // (image src or audio key). Field feeds the E_VIDEO_IR_INVALID details.field
 // surface (same shape as every pure Validate error).
 func (s *ProjectService) assetRefExists(ctx context.Context, wsID, key, field string) error {
-	// Registry first (the round-8+ path; also the ownership credential).
-	var n int
-	if err := s.pool.QueryRow(ctx,
-		`SELECT count(*) FROM video_asset WHERE key=$1 AND workspace_id=$2`,
-		key, wsID).Scan(&n); err != nil {
-		return err
-	}
-	if n > 0 {
-		return nil
+	// Registry first (the round-8+ path; also the ownership credential). A
+	// nil pool (unit contexts) skips the registry and lets the storage probe
+	// decide — production Mutate cannot reach this function without a pool.
+	if s.pool != nil {
+		var n int
+		if err := s.pool.QueryRow(ctx,
+			`SELECT count(*) FROM video_asset WHERE key=$1 AND workspace_id=$2`,
+			key, wsID).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return nil
+		}
 	}
 	// Legacy window: unregistered but physically present. A storage
 	// failure reads as absence (fail-closed: the write is rejected with
@@ -1404,8 +1449,14 @@ func (s *ProjectService) renderBySubmissionKey(ctx context.Context, wsID, key st
 //
 // The voice duration extends the timeline when it runs past meta; every
 // consumer (service persistence, worker fallback, pipeline fallback, and
-// timeline-builder.js â which must Math.ceil the same value) derives its
+// timeline-builder.js â which must snapAndCeil the same value) derives its
 // number from this definition.
+//
+// The product is snapped to an integer BEFORE ceiling: `125/30` is
+// 4.166666666666667 in float64 (a hair above the true value), and a bare Ceil
+// turns that into 126 frames â one blank frame appended to a clip whose
+// author asked for exactly 125. The snap tolerance is relative and only
+// absorbs rounding noise; a genuine fraction (e.g. 4.17) still rounds up.
 func DurationFrames(ir *IR, fps int) int {
 	if fps <= 0 {
 		fps = ir.Meta.FPS
@@ -1414,11 +1465,27 @@ func DurationFrames(ir *IR, fps int) int {
 	if ir.Audio != nil && ir.Audio.Voice != nil && ir.Audio.Voice.DurationSec > d {
 		d = ir.Audio.Voice.DurationSec
 	}
-	n := int(math.Ceil(d * float64(fps)))
+	n := int(snapAndCeil(d * float64(fps)))
 	if n < 1 {
 		n = 1
 	}
 	return n
+}
+
+// frameSnapTolerance is the relative distance under which a frame count is
+// treated as an exact integer. It must match `FRAME_SNAP` in
+// timeline-builder.js: the host and the projected timeline must agree on the
+// frame count to the frame, or node windows drift by one.
+const frameSnapTolerance = 1e-9
+
+// snapAndCeil returns the smallest integer >= value, after snapping values
+// that are within frameSnapTolerance of an integer down to that integer.
+func snapAndCeil(value float64) float64 {
+	nearest := math.Round(value)
+	if math.Abs(value-nearest) <= frameSnapTolerance*math.Max(1, math.Abs(value)) {
+		return nearest
+	}
+	return math.Ceil(value)
 }
 
 // paramsDest adapts *RenderParams for row scanning.
@@ -1583,7 +1650,11 @@ func (s *ProjectService) CanAccessProject(ctx context.Context, p *webx.Principal
 
 // Projector lazily constructs the preview projector (PreviewResolver).
 func (s *ProjectService) ProjectHTML(ctx context.Context, ir *IR) ([]byte, error) {
-	return NewProjector(PreviewResolver{}).HTML(ctx, ir, "")
+	projector := NewProjector(PreviewResolver{})
+	if s.ports.Store != nil {
+		projector = projector.WithNodes(&NodePackageLoader{Store: s.ports.Store})
+	}
+	return projector.HTML(ctx, ir, "")
 }
 
 // UploadAsset persists one asset under the content-addressed layout

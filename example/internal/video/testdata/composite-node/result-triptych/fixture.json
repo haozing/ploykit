@@ -1,0 +1,20 @@
+{
+  "id": "result-triptych",
+  "frameCount": 120,
+  "mid": 60,
+  "assets": [],
+  "children": [
+    {
+      "id": "success",
+      "definition": "result-panel"
+    },
+    {
+      "id": "warning",
+      "definition": "result-panel"
+    },
+    {
+      "id": "danger",
+      "definition": "result-panel"
+    }
+  ]
+}

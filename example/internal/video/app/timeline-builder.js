@@ -23,6 +23,19 @@
 (function () {
   'use strict';
 
+  // Must equal Go's frameSnapTolerance (service.go): host and timeline agree
+  // on the frame count only if both snap the same way.
+  var FRAME_SNAP = 1e-9;
+  // Ceil, after pulling a value that is only float noise away from an integer
+  // down to that integer. A genuine fraction still rounds up.
+  function snapToInteger(value) {
+    var nearest = Math.round(value);
+    if (Math.abs(value - nearest) <= FRAME_SNAP * Math.max(1, Math.abs(value))) {
+      return nearest;
+    }
+    return value;
+  }
+
   var IR = null;
   try {
     var dataEl = document.getElementById('ploykit-ir');
@@ -40,7 +53,13 @@
   // Frame-count parity with the Go service (DurationFrames, delivery audit
   // P8): ceil, not round — round diverged by a frame on fractional totals
   // (e.g. 8.04s @ 30fps = 241.2 → 241 vs Go's 242).
-  var durationFrames = Math.max(1, Math.ceil(durationSec * fps));
+  //
+  // The product is snapped before ceiling, for the same reason and with the
+  // SAME tolerance as Go's snapAndCeil: 125/30 is 4.166666666666667 in float64,
+  // and a bare ceil made that 126 frames — one blank frame past a clip whose
+  // author asked for exactly 125. Host and timeline must agree to the frame or
+  // every node window ends one frame late.
+  var durationFrames = Math.max(1, Math.ceil(snapToInteger(durationSec * fps)));
 
   var stage = document.getElementById('stage');
   var canvas = document.getElementById('canvas');
@@ -60,7 +79,13 @@
 
   function buildClipDOM(el) {
     var node;
-    if (el.type === 'image') {
+    if (el.type === 'node') {
+      // Semantic node package: the fixed NodeConsumer renders it inside this
+      // container on every seek. Visibility is owned by the consumer's
+      // half-open window check (display none outside [start,endExclusive)).
+      node = document.createElement('div');
+      node.className = 'el-node';
+    } else if (el.type === 'image') {
       node = document.createElement('img');
       node.src = el.src;
       node.alt = '';
@@ -706,6 +731,7 @@
 
   var timelines = {};
   var decodePromises = [];
+  var nodeConsumers = [];
 
   function build() {
     // one paused timeline per composition id; v1 has a single composition.
@@ -715,6 +741,14 @@
       // read-time tolerance (§4.2.3): unknown element types are skipped
       if (!el || !el.id) return;
       var node = buildClipDOM(el);
+      if (el.type === 'node') {
+        if (!window.NodeConsumer || !el.nodePackage) {
+          if (window.console) console.error('ploykit-video: node consumer or package missing for ' + el.id);
+          if (window.__player && !window.__player.error) window.__player.error = 'node consumer missing';
+        } else {
+          nodeConsumers.push(window.NodeConsumer.mount(node, el.nodePackage));
+        }
+      }
       // Element time window (P0-1): zero-duration visibility sets on the
       // main timeline. tl.set is deterministic under seek (a set is a 0s
       // tween — scrubbing to any frame re-applies exactly the sets whose
@@ -735,7 +769,15 @@
       //     opacity animations like fadeIn free to animate opacity alone)
       //   - at endFrame        → visibility:hidden again (any exit transform
       //     is moot; the element is gone)
-      if (typeof el.startFrame === 'number' || typeof el.endFrame === 'number') {
+      if (el.type === 'node' && el.nodePackage && el.nodePackage.window) {
+        // Node windows are half-open [start, endExclusive). These sets also
+        // extend the timeline to the node segment so capx's pause(t) seek has
+        // a non-zero duration; visibility itself is enforced by
+        // NodeConsumer.render on every update.
+        var nw = el.nodePackage.window;
+        tl.set(node, { visibility: 'visible' }, nw.start / fps);
+        tl.set(node, { visibility: 'hidden' }, nw.endExclusive / fps);
+      } else if (typeof el.startFrame === 'number' || typeof el.endFrame === 'number') {
         var tStart = typeof el.startFrame === 'number' ? frameTime(el.startFrame) : 0;
         var tEnd = typeof el.endFrame === 'number' ? frameTime(el.endFrame) : frameTime(durationFrames);
         // Half-frame epsilon on BOTH window sets (§7.0 boundary rule, twin of
@@ -878,6 +920,16 @@
       builder(tl, target, fx, at);
     });
 
+    // Node consumers must follow ANY timeline seek, not just player.seek:
+    // capx positions frames with tl.pause(t,false) directly. onUpdate fires
+    // for those seeks too (capx passes suppressEvents=false), so this is the
+    // single frame hook for browser capture and interactive scrubbing alike.
+    tl.eventCallback('onUpdate', function () {
+      if (nodeConsumers.length === 0) return;
+      var f = Math.max(0, Math.min(durationFrames, Math.round(tl.time() * fps)));
+      for (var i = 0; i < nodeConsumers.length; i += 1) nodeConsumers[i].render(f);
+    });
+
     timelines['main'] = tl;
     gsap.ticker.lagSmoothing(0);
 
@@ -892,6 +944,7 @@
       // real render shows fresh state — probes and renders must not lie
       // differently (v0.33.2; found by the speedrun/studio chain probes).
       tl.pause(f / fps, false);
+      for (var i = 0; i < nodeConsumers.length; i += 1) nodeConsumers[i].render(f);
       postState();
     }
     function play() { tl.play(frame / fps); postState(); }
@@ -912,6 +965,7 @@
     fonts.then(function () { return Promise.all(decodePromises); }).then(function () {
       window.__player.ready = true;
       tl.pause(0);
+      for (var i = 0; i < nodeConsumers.length; i += 1) nodeConsumers[i].render(0);
       postState();
     });
 

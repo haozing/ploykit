@@ -1606,7 +1606,11 @@ func main() {
 	// 读大 body 消耗请求超时预算（陷阱 #2 配对规则），Timeouts 表给
 	// /api/video/assets 单独 120s（multi-tier 最长前缀优先；上传 handler
 	// 自身仍有 multipart 解析与 storagex 限额兜底）。
-	videoAssetLimit := webx.BodyLimitExcept(50<<20, "/api/video/assets")
+	// node package 入库（stage 3.7，POST /api/video/nodes）同样走豁免：bundle
+	// 上限 16MiB（manifest 1MiB），1MiB 门罩不住；真实上限由 handler 的
+	// 逐 part LimitReader（1MiB+1 / 16MiB+1）与 IngestNodePackage 的对象上限
+	// 兜住。两条例外共用同一个 BodyLimitExcept 单层（不嵌套第二层）。
+	videoAssetLimit := webx.BodyLimitExcept(50<<20, "/api/video/assets", "/api/video/nodes")
 	apiBodyLimitMW := pathGate(videoAssetLimit, "/api/", "/auth/", "/dev/", "/mcp")
 
 	authRateLimitMW := func(next http.Handler) http.Handler { return next }
@@ -1664,6 +1668,9 @@ func main() {
 		"/ws":               0,
 		"/mcp":              0,
 		"/api/video/assets": 120 * time.Second,
+		// node package 入库与资产上传同属大件 multipart（配对规则 #12）：
+		// 16MiB bundle 读入消耗超时预算，给它自己的 60s 档。
+		"/api/video/nodes": 60 * time.Second,
 		// IndexNow 推送是一次出站 POST（协议按万级 URL 分批），5s 基线会截断
 		// 真实推送——与装配处注入的 egressx 客户端 30s 超时对齐。
 		"/dev/indexnow": 30 * time.Second,

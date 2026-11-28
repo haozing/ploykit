@@ -321,6 +321,11 @@ type Element struct {
 	Radius     *float64    `json:"radius,omitempty"`
 	Gradient   *Gradient   `json:"gradient,omitempty"`
 
+	// Node (component-system Task 23): one embedded semantic node package.
+	// Only Type=node may carry it; the ordinary StartFrame/EndFrame window is
+	// forbidden (the half-open node window is derived from atFrame/atBeat).
+	Node *NodeRef `json:"node,omitempty"`
+
 	Animations []ElementAnimation `json:"animations,omitempty"`
 }
 
@@ -700,7 +705,7 @@ var validEffects = map[string]bool{
 	EffectShake: true, EffectFade: true, EffectGlow: true,
 }
 
-var validElementTypes = map[string]bool{ElementImage: true, ElementText: true, ElementShape: true}
+var validElementTypes = map[string]bool{ElementImage: true, ElementText: true, ElementShape: true, ElementNode: true}
 
 var validAnimationTypes = map[string]bool{
 	"move": true, "scaleIn": true, "rotate": true,
@@ -986,7 +991,21 @@ func validateElement(i int, el *Element, meta *Meta, ir *IR) error {
 		return ve(field+".id", "id is required")
 	}
 	if !validElementTypes[el.Type] {
-		return ve(field+".type", "type must be image|text|shape")
+		return ve(field+".type", "type must be image|text|shape|node")
+	}
+	if el.Type == ElementNode {
+		// Node-specific payload gate FIRST (it owns the precise node field
+		// errors: window/atFrame/atBeat, native viewport, FPS, hashes,
+		// bindings), then FALL THROUGH to the shared element-level gates
+		// below. A node is still an element: transformOrigin / mixBlendMode /
+		// opacity / clip used to be silently skipped here, so the same
+		// invalid value was rejected on a shape and accepted on a node
+		// (probe_host_invariant_gaps_test: 3/3 accepted before this fix).
+		if err := validateNodeRef(ir, field, el); err != nil {
+			return err
+		}
+	} else if el.Node != nil {
+		return ve(field+".node", "only type=node elements may carry a node payload")
 	}
 	if el.Type == ElementImage && el.Src == "" {
 		return ve(field+".src", "src is required for image elements")

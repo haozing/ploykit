@@ -1,0 +1,21 @@
+{
+  "id": "product-click",
+  "recipe": "product",
+  "scene": "click",
+  "main": "tutorial-step",
+  "overlay": "click-marker",
+  "bundleHash": "b51cbf92c919517f679a29e9e110d6f242a6d5768daa58dc4eabe9727f1f5118",
+  "bundleBytesSha256": "e3ae9b61163c7698987338d9ffd2de3f944252156be0ca33beeb64c5cef0e399",
+  "frameCount": 120,
+  "fontFamilies": [
+    "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive"
+  ],
+  "assets": [
+    "settings-sketch.png"
+  ],
+  "refFrames": {
+    "first": 0,
+    "mid": 60,
+    "last": 119
+  }
+}

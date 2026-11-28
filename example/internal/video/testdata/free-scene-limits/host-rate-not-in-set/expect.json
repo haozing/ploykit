@@ -1,0 +1,8 @@
+{
+  "name": "host-rate-not-in-set",
+  "job": "host-rules",
+  "note": "breaks a host rule on purpose: ir.go validFPS; node_ir.go: a node's fps must equal the scene's",
+  "assetHash": "sha256:c074552ebe3e6a1856973fea94807e0c08270fbc3f544358da4e7d07433e1d3c",
+  "bundleHash": "24493803db4b47483f7a84ec6a45e1b016fe7a3b1ed75af5e0b257b4dfabe9db",
+  "refusedAtGate": 3
+}

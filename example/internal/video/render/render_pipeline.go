@@ -63,7 +63,10 @@ func (capxPipeline) Run(ctx context.Context, w *Worker, row renderRow, ir *video
 			return w.deps.Store.Open(ctx, key)
 		},
 	}
-	proj := videoapp.NewProjector(resolver)
+	proj := videoapp.NewProjector(resolver).WithNodes(&videoapp.NodePackageLoader{
+		Store:     w.deps.Store,
+		Workspace: row.WorkspaceID,
+	})
 	html, err := proj.HTML(ctx, ir, "")
 	if err != nil {
 		return "", "", fmt.Errorf("project: %w", err)

@@ -1,0 +1,20 @@
+{
+  "name": "stage-full",
+  "assetHash": "322ba5ae7a293783284851b27538c5ed8d5edaffe9d5999ac0739c7dc4221c71",
+  "bundleHash": "01b06a77399aa82418577f90df6c7aad2c507b502b125e73e9ab2cb34521b097",
+  "bundleBytesSha256": "978682e23aba0f4ab1be3a9ead881431361c5a5f06c15feea29575c05fc6b7de",
+  "elements": 277,
+  "paths": 54,
+  "hasText": true,
+  "warnings": [
+    {
+      "code": "FREE_SCENE_TEXT_WARN",
+      "message": "The SVG contains 10 <text> element(s). Font resolution is the renderer's job: freezing does not guarantee the same glyphs on another machine."
+    }
+  ],
+  "frameCount": 30,
+  "viewport": {
+    "width": 1280,
+    "height": 540
+  }
+}

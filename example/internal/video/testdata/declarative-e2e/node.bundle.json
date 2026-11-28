@@ -1,0 +1,247 @@
+{
+  "artifact": {
+    "assets": [],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 320,
+          "y": 160
+        },
+        "center": {
+          "x": 320,
+          "y": 80
+        },
+        "left": {
+          "x": 0,
+          "y": 80
+        },
+        "right": {
+          "x": 640,
+          "y": 80
+        },
+        "top": {
+          "x": 320,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 160,
+        "width": 640,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "rect",
+          "text",
+          "text-metrics"
+        ]
+      },
+      "events": {
+        "enter": {
+          "end": 12,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 30,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [],
+    "motion": {
+      "frameCount": 30,
+      "tracks": [
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 0
+            },
+            {
+              "frame": 12,
+              "value": 1
+            }
+          ],
+          "target": "chip.opacity"
+        },
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 0
+            },
+            {
+              "frame": 12,
+              "value": 1
+            }
+          ],
+          "target": "label.opacity"
+        },
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 0
+            },
+            {
+              "frame": 12,
+              "value": 1
+            }
+          ],
+          "target": "rule.opacity"
+        }
+      ]
+    },
+    "nodeId": "e2e-row",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "node-packs@1",
+      "assetSnapshotHash": "917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+      "contextHash": "445632c164a15176f23ce20353ecab37f19b9c5a5afa3a426d5fa9c23f11087b",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "5eb6bf2c6d5891e32b0db4e38502409c63dd9705efe7fcc84b955386392c4128",
+        "id": "resvg-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "e2e-status-row": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "default@1"
+    },
+    "requirements": [
+      "rect",
+      "text",
+      "text-metrics"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 79,
+        "width": 560,
+        "x": 40,
+        "y": 44
+      },
+      "elements": [
+        {
+          "frame": {
+            "height": 72,
+            "width": 200,
+            "x": 40,
+            "y": 44
+          },
+          "id": "chip",
+          "kind": "rect",
+          "role": "decoration",
+          "style": {
+            "fill": "#3e7bfa",
+            "radius": 12,
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        },
+        {
+          "content": {
+            "align": "center",
+            "fontFamily": "Inter, system-ui, sans-serif",
+            "fontSize": 32,
+            "lineHeight": 1.3,
+            "lines": [
+              {
+                "text": "E2E OK",
+                "width": 114
+              }
+            ],
+            "text": "E2E OK",
+            "type": "text"
+          },
+          "frame": {
+            "height": 44,
+            "width": 200,
+            "x": 40,
+            "y": 58
+          },
+          "id": "label",
+          "kind": "text",
+          "role": "title",
+          "style": {
+            "align": "center",
+            "fill": "#1f2933",
+            "fontFamily": "Inter, system-ui, sans-serif",
+            "fontSize": 32,
+            "lineHeight": 1.3,
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        },
+        {
+          "frame": {
+            "height": 3,
+            "width": 560,
+            "x": 40,
+            "y": 120
+          },
+          "id": "rule",
+          "kind": "rect",
+          "role": "decoration",
+          "style": {
+            "fill": "#9aa5b1",
+            "radius": 0,
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        }
+      ],
+      "instances": [],
+      "motionEnvelope": {
+        "height": 79,
+        "width": 560,
+        "x": 40,
+        "y": 44
+      },
+      "obstacles": [],
+      "relations": [],
+      "style": {
+        "background": "#ffffff",
+        "motionTexture": "stable",
+        "seed": 42,
+        "stroke": "clean",
+        "texture": "none"
+      },
+      "viewport": {
+        "height": 160,
+        "width": 640
+      }
+    },
+    "temporal": {
+      "frameCount": 30,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {},
+      "windows": {
+        "motion.in": {
+          "end": 12,
+          "start": 0
+        }
+      }
+    }
+  },
+  "children": []
+}

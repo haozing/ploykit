@@ -1,0 +1,8 @@
+{
+  "name": "budget-max-text-length",
+  "job": "render",
+  "note": "exactly 20000 characters of text (the budget)",
+  "assetHash": "2bab2551b42dc48ea952ffb27d139cbd2b8da89e9def5a17d3d0f840f9f3946a",
+  "bundleHash": "3298a26d7e288a03d95e47ecd7c16aabef36eb4a36f70c64db2ae09e943860ad",
+  "frameCount": 2
+}

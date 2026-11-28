@@ -70,26 +70,39 @@ func TestL0_DurationFrames_CaseTable(t *testing.T) {
 	})
 }
 
-// TestL0_TimelineBuilderJS_FrameFormulaParity is the documented degradation for
-// the JS side of the same-source check (plan §7.1): the repo has no JS unit
-// test framework (example/web/package.json carries vite/tsc only), so the
-// embedded builder source is asserted as a string instead of executing it.
+// TestL0_TimelineBuilderJS_FrameFormulaParity is the source-shape half of the
+// same-source check (plan §7.1). It asserts the embedded builder's text
+// because the app package has no JS runner of its own; the EXECUTED half is
+// TestDurationFrames_TimelineBuilderAgreesWithGo (duration_frames_test.go),
+// which evaluates the real builder function in V8 over thousands of vectors.
+// Keep both: this one fails on a formula edit even where node is unavailable.
 func TestL0_TimelineBuilderJS_FrameFormulaParity(t *testing.T) {
 	src, err := builderFS.ReadFile("timeline-builder.js")
 	require.NoError(t, err)
 	s := string(src)
 
-	// The frame-count line must ceil — same formula as Go DurationFrames
-	// (service.go DurationFrames; timeline-builder.js durationFrames).
-	assert.Contains(t, s, "Math.max(1, Math.ceil(durationSec * fps))",
-		"JS frame count must be ceil with a 1-frame floor (parity with Go)")
+	// The frame-count line must ceil with a 1-frame floor, after snapping
+	// float noise — same formula as Go DurationFrames / snapAndCeil
+	// (service.go). The snap is what keeps 125/30 from becoming 126 frames.
+	assert.Contains(t, s, "Math.max(1, Math.ceil(snapToInteger(durationSec * fps)))",
+		"JS frame count must snap-then-ceil with a 1-frame floor (parity with Go)")
+
+	// The snap must be a pure nearest-integer pull with a relative tolerance;
+	// a bare round would turn genuine fractions down instead of up.
+	assert.Contains(t, s, "var FRAME_SNAP = 1e-9;",
+		"builder FRAME_SNAP must equal Go frameSnapTolerance")
+	assert.Contains(t, s, "var nearest = Math.round(value);",
+		"snapToInteger must pull toward the nearest integer")
 
 	// No Math.round residue on the frame-count path. (Math.round DOES appear
-	// elsewhere legitimately: counter text display and seek clamping — those
-	// are not the frame-count formula and must not trip this assertion.)
+	// elsewhere legitimately: counter text display, seek clamping, and inside
+	// snapToInteger — those are not the frame-count formula and must not trip
+	// this assertion.)
 	assert.NotContains(t, s, "Math.round(durationSec * fps)",
 		"historical round/ceil divergence must not return")
 	assert.NotContains(t, s, "Math.round(durationSec*fps)")
+	assert.NotContains(t, s, "Math.ceil(durationSec * fps))",
+		"a bare ceil reintroduces the 125/30 -> 126 frame inflation")
 }
 
 // TestL0_ResolveAnchors_RepeatedWordOccurrence covers the plan §2.1 C01

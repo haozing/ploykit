@@ -1,0 +1,265 @@
+{
+  "artifact": {
+    "assets": [],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 640,
+          "y": 540
+        },
+        "center": {
+          "x": 640,
+          "y": 270
+        },
+        "left": {
+          "x": 0,
+          "y": 270
+        },
+        "right": {
+          "x": 1280,
+          "y": 270
+        },
+        "top": {
+          "x": 640,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 540,
+        "width": 1280,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "rect",
+          "svg-path"
+        ]
+      },
+      "events": {
+        "complete": {
+          "end": 240,
+          "start": 240
+        },
+        "enter": {
+          "end": 0,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 240,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [],
+    "motion": {
+      "frameCount": 240,
+      "tracks": []
+    },
+    "nodeId": "stage-rig",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "music-visual-pilot@2",
+      "assetSnapshotHash": "917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+      "contextHash": "9eb684b4987d95418347c3d71c6d1a2f35c80efc431027cf90184ac1340bb588",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "5eb6bf2c6d5891e32b0db4e38502409c63dd9705efe7fcc84b955386392c4128",
+        "id": "resvg-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "stage-rig": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "default@1"
+    },
+    "requirements": [
+      "rect",
+      "svg-path"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 540,
+        "width": 1280,
+        "x": 0,
+        "y": 0
+      },
+      "elements": [
+        {
+          "frame": {
+            "height": 540,
+            "width": 1280,
+            "x": 0,
+            "y": 0
+          },
+          "id": "backdrop",
+          "kind": "rect",
+          "role": "background",
+          "style": {
+            "fill": "#0b1020",
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        },
+        {
+          "frame": {
+            "height": 151,
+            "width": 1280,
+            "x": 0,
+            "y": 389
+          },
+          "id": "floor",
+          "kind": "rect",
+          "role": "background",
+          "style": {
+            "fill": "#1f2937",
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        },
+        {
+          "frame": {
+            "height": 4,
+            "width": 1280,
+            "x": 0,
+            "y": 387
+          },
+          "id": "horizon",
+          "kind": "rect",
+          "role": "decoration",
+          "style": {
+            "fill": "#f59e0b",
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        },
+        {
+          "content": {
+            "closed": true,
+            "length": 780.3546391806208,
+            "points": [
+              {
+                "x": 0,
+                "y": 0
+              },
+              {
+                "x": 154,
+                "y": 0
+              },
+              {
+                "x": 230,
+                "y": 389
+              },
+              {
+                "x": 0,
+                "y": 389
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 389,
+            "width": 230,
+            "x": 0,
+            "y": 0
+          },
+          "id": "curtain-left",
+          "kind": "path",
+          "role": "background",
+          "style": {
+            "fill": "#7f1d1d",
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        },
+        {
+          "content": {
+            "closed": true,
+            "length": 780.3546391806208,
+            "points": [
+              {
+                "x": 1280,
+                "y": 0
+              },
+              {
+                "x": 1126,
+                "y": 0
+              },
+              {
+                "x": 1050,
+                "y": 389
+              },
+              {
+                "x": 1280,
+                "y": 389
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 389,
+            "width": 230,
+            "x": 1050,
+            "y": 0
+          },
+          "id": "curtain-right",
+          "kind": "path",
+          "role": "background",
+          "style": {
+            "fill": "#7f1d1d",
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        }
+      ],
+      "instances": [],
+      "motionEnvelope": {
+        "height": 540,
+        "width": 1280,
+        "x": 0,
+        "y": 0
+      },
+      "obstacles": [],
+      "relations": [],
+      "style": {
+        "background": "#ffffff",
+        "motionTexture": "stable",
+        "seed": 42,
+        "stroke": "clean",
+        "texture": "none"
+      },
+      "viewport": {
+        "height": 540,
+        "width": 1280
+      }
+    },
+    "temporal": {
+      "frameCount": 240,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {
+        "complete": 240,
+        "event.backdrop.enter": 0,
+        "event.curtain-left.enter": 0,
+        "event.curtain-right.enter": 0,
+        "event.floor.enter": 0,
+        "event.horizon.enter": 0
+      },
+      "windows": {
+        "loop": {
+          "end": 240,
+          "start": 0
+        }
+      }
+    }
+  },
+  "children": []
+}

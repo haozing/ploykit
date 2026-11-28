@@ -1,0 +1,52 @@
+{
+  "scenes": [
+    {
+      "package": "knowledge-dashboard",
+      "frameCount": 120,
+      "mid": 60,
+      "offset": 0,
+      "assets": []
+    },
+    {
+      "package": "product-walkthrough",
+      "frameCount": 120,
+      "mid": 60,
+      "offset": 140,
+      "assets": [
+        "settings-sketch.png"
+      ]
+    },
+    {
+      "package": "knowledge-grid",
+      "frameCount": 120,
+      "mid": 60,
+      "offset": 280,
+      "assets": []
+    },
+    {
+      "package": "result-triptych",
+      "frameCount": 120,
+      "mid": 60,
+      "offset": 420,
+      "assets": []
+    },
+    {
+      "package": "generated-scene-bare",
+      "frameCount": 120,
+      "mid": 60,
+      "offset": 560,
+      "assets": [
+        "mv-hero.png"
+      ]
+    },
+    {
+      "package": "generated-scene-overlays",
+      "frameCount": 120,
+      "mid": 60,
+      "offset": 700,
+      "assets": [
+        "mv-hero.png"
+      ]
+    }
+  ]
+}

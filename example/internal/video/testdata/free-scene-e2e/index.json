@@ -1,0 +1,50 @@
+{
+  "generatedBy": "reports/e2e-free-scene.mts",
+  "frameCount": 30,
+  "viewport": {
+    "width": 1280,
+    "height": 540
+  },
+  "scenes": [
+    {
+      "name": "stage-characters",
+      "assetHash": "7fd0a00c78e686bace5e331f8d178ba0d1a2453986a83e6a6342232a3bc9bea9",
+      "elements": 118,
+      "paths": 40,
+      "hasText": false,
+      "warnings": 0
+    },
+    {
+      "name": "stage-coverage",
+      "assetHash": "b38f45c635340542b3abceee56da93ea619b3c4e6ea762be4347fd37bd9d0400",
+      "elements": 52,
+      "paths": 4,
+      "hasText": true,
+      "warnings": 1
+    },
+    {
+      "name": "stage-full",
+      "assetHash": "322ba5ae7a293783284851b27538c5ed8d5edaffe9d5999ac0739c7dc4221c71",
+      "elements": 277,
+      "paths": 54,
+      "hasText": true,
+      "warnings": 1
+    },
+    {
+      "name": "stage-glow",
+      "assetHash": "0779a17263d704cd08d1e1e75469bbccc991d374084771db930b3445a146efd3",
+      "elements": 48,
+      "paths": 0,
+      "hasText": false,
+      "warnings": 0
+    },
+    {
+      "name": "stage-typography",
+      "assetHash": "a4b29bb971d125d24456e205f91fbef6e2c875398dc0c0b1d48eb6013ffb5cc3",
+      "elements": 44,
+      "paths": 0,
+      "hasText": true,
+      "warnings": 1
+    }
+  ]
+}

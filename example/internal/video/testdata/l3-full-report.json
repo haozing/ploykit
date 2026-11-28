@@ -14,7 +14,7 @@
     {
       "case_id": "VS-C01",
       "ir_file": "(in-code c01IR() — l1_render_test.go degraded projection; el_product image removed, recorded conversion)",
-      "recorded_at": "2026-11-16T12:21:08+08:00",
+      "recorded_at": "2026-11-26T12:53:32+08:00",
       "status": "pass",
       "notes": [
         "DurationFrames=450 (ceil(15x30)), silent-degradation audio block kept as-is (full length, no truncation — voice duration drives DurationFrames when longer)",
@@ -50,17 +50,17 @@
           {
             "kind": "audio",
             "codec": "aac",
-            "duration": 15.066667
+            "duration": 14.977007
           }
         ],
-        "raw_output": "{\r\n    \"streams\": [\r\n        {\r\n            \"index\": 0,\r\n            \"codec_name\": \"h264\",\r\n            \"codec_long_name\": \"H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10\",\r\n            \"profile\": \"High\",\r\n            \"codec_type\": \"video\",\r\n            \"codec_tag_string\": \"avc1\",\r\n            \"codec_tag\": \"0x31637661\",\r\n            \"width\": 1080,\r\n            \"height\": 1920,\r\n            \"coded_width\": 1080,\r\n            \"coded_height\": 1920,\r\n            \"closed_captions\": 0,\r\n            \"film_grain\": 0,\r\n            \"has_b_frames\": 2,\r\n            \"pix_fmt\": \"yuv420p\",\r\n            \"level\": 40,\r\n            \"chroma_location\": \"left\",\r\n            \"field_order\": \"progressive\",\r\n            \"refs\": 1,\r\n            \"is_avc\": \"true\",\r\n            \"nal_length_size\": \"4\",\r\n            \"id\": \"0x1\",\r\n            \"r_frame_rate\": \"30/1\",\r\n            \"avg_frame_rate\": \"30/1\",\r\n            \"time_base\": \"1/15360\",\r\n            \"start_pts\": 1024,\r\n            \"start_time\": \"0.066667\",\r\n            \"duration_ts\": 230400,\r\n            \"duration\": \"15.000000\",\r\n            \"bit_rate\": \"147157\",\r\n            \"bits_per_raw_sample\": \"8\",\r\n            \"extradata_size\": 47,\r\n            \"disposition\": {\r\n                \"default\": 1,\r\n                \"dub\": 0,\r\n                \"original\": 0,\r\n                \"comment\": 0,\r\n                \"lyrics\": 0,\r\n                \"karaoke\": 0,\r\n                \"forced\": 0,\r\n                \"hearing_impaired\": 0,\r\n                \"visual_impaired\": 0,\r\n                \"clean_effects\": 0,\r\n                \"attached_pic\": 0,\r\n                \"timed_thumbnails\": 0,\r\n                \"non_diegetic\": 0,\r\n                \"captions\": 0,\r\n                \"descriptions\": 0,\r\n                \"metadata\": 0,\r\n                \"dependent\": 0,\r\n                \"still_image\": 0,\r\n                \"multilayer\": 0\r\n            },\r\n            \"tags\": {\r\n                \"language\": \"und\",\r\n                \"handler_name\": \"VideoHandler\",\r\n                \"vendor_id\": \"[0][0][0][0]\",\r\n                \"encoder\": \"Lavc61.…(truncated)"
+        "raw_output": "{\r\n    \"streams\": [\r\n        {\r\n            \"index\": 0,\r\n            \"codec_name\": \"h264\",\r\n            \"codec_long_name\": \"H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10\",\r\n            \"profile\": \"High\",\r\n            \"codec_type\": \"video\",\r\n            \"codec_tag_string\": \"avc1\",\r\n            \"codec_tag\": \"0x31637661\",\r\n            \"width\": 1080,\r\n            \"height\": 1920,\r\n            \"coded_width\": 1080,\r\n            \"coded_height\": 1920,\r\n            \"closed_captions\": 0,\r\n            \"film_grain\": 0,\r\n            \"has_b_frames\": 2,\r\n            \"pix_fmt\": \"yuv420p\",\r\n            \"level\": 40,\r\n            \"chroma_location\": \"left\",\r\n            \"field_order\": \"progressive\",\r\n            \"refs\": 1,\r\n            \"is_avc\": \"true\",\r\n            \"nal_length_size\": \"4\",\r\n            \"id\": \"0x1\",\r\n            \"r_frame_rate\": \"30/1\",\r\n            \"avg_frame_rate\": \"30/1\",\r\n            \"time_base\": \"1/15360\",\r\n            \"start_pts\": 0,\r\n            \"start_time\": \"0.000000\",\r\n            \"duration_ts\": 230400,\r\n            \"duration\": \"15.000000\",\r\n            \"bit_rate\": \"147157\",\r\n            \"bits_per_raw_sample\": \"8\",\r\n            \"nb_frames\": \"450\",\r\n            \"extradata_size\": 47,\r\n            \"disposition\": {\r\n                \"default\": 1,\r\n                \"dub\": 0,\r\n                \"original\": 0,\r\n                \"comment\": 0,\r\n                \"lyrics\": 0,\r\n                \"karaoke\": 0,\r\n                \"forced\": 0,\r\n                \"hearing_impaired\": 0,\r\n                \"visual_impaired\": 0,\r\n                \"clean_effects\": 0,\r\n                \"attached_pic\": 0,\r\n                \"timed_thumbnails\": 0,\r\n                \"non_diegetic\": 0,\r\n                \"captions\": 0,\r\n                \"descriptions\": 0,\r\n                \"metadata\": 0,\r\n                \"dependent\": 0,\r\n                \"still_image\": 0,\r\n                \"multilayer\": 0\r\n            },\r\n            \"tags\": {\r\n                \"language\": \"und\",\r\n                \"handler_name\": \"VideoHandler\",\r\n                \"vendor_id\": \"[0][0][0][0]\",\r\n     …(truncated)"
       },
       "nb_read_packets": 450,
       "audio": {
         "present": true,
         "mean_volume_db": -21.5,
         "max_volume_db": -18.1,
-        "volumedetect_raw": "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'D:\\code\\ploykit\\example\\internal\\video\\testdata\\l3-full\\VS-C01\\output.mp4':\n  Metadata:\n    major_brand     : iso5\n    minor_version   : 512\n    compatible_brands: iso5iso6mp41\n    encoder         : Lavf61.9.100\n  Duration: 00:00:15.07, start: 0.000000, bitrate: 220 kb/s\n  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1080x1920, 147 kb/s, 30 fps, 30 tbr, 15360 tbn (default)\n    Metadata:\n      handler_name    : VideoHandler\n      vendor_id       : [0][0][0][0]\n      encoder         : Lavc61.24.100 libx264\n  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, mono, fltp, 68 kb/s (default)\n    Metadata:\n      handler_name    : SoundHandler\n      vendor_id       : [0][0][0][0]\n[Parsed_volumedetect_0 @ 000002c8c8c95280] n_samples: 0\nStream mapping:\n  Stream #0:1 -\u003e #0:0 (aac (native) -\u003e pcm_s16le (native))\nPress [q] to stop, [?] for help\nOutput #0, null, to 'pipe:':\n  Metadata:\n    major_brand     : iso5\n    minor_version   : 512\n    compatible_brands: iso5iso6mp41\n    encoder         : Lavf61.9.100\n  Stream #0:0(und): Audio: pcm_s16le, 44100 Hz, mono, s16, 705 kb/s (default)\n    Metadata:\n      encoder         : Lavc61.24.100 pcm_s16le\n      handler_name    : SoundHandler\n      vendor_id       : [0][0][0][0]\n[Parsed_volumedetect_0 @ 000002c8c8c95280] n_samples: 662528\n[Parsed_volumedetect_0 @ 000002c8c8c95280] mean_volume: -21.5 dB\n[Parsed_volumedetect_0 @ 000002c8c8c95280] max_volume: -18.1 dB\n[Parsed_volumedetect_0 @ 000002c8c8c95280] histogram_18db: 140154\n[out#0/null @ 000002c8c8c94a00] video:0KiB audio:1294KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown\nsize=N/A time=00:00:15.06 bitrate=N/A speed=1.53e+03x    \n"
+        "volumedetect_raw": "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'D:\\code\\ploykit\\example\\internal\\video\\testdata\\l3-full\\VS-C01\\output.mp4':\n  Metadata:\n    major_brand     : isom\n    minor_version   : 512\n    compatible_brands: isomiso2avc1mp41\n    encoder         : Lavf61.9.100\n  Duration: 00:00:15.00, start: 0.000000, bitrate: 225 kb/s\n  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1080x1920, 147 kb/s, 30 fps, 30 tbr, 15360 tbn (default)\n    Metadata:\n      handler_name    : VideoHandler\n      vendor_id       : [0][0][0][0]\n      encoder         : Lavc61.24.100 libx264\n  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, mono, fltp, 69 kb/s (default)\n    Metadata:\n      handler_name    : SoundHandler\n      vendor_id       : [0][0][0][0]\n[Parsed_volumedetect_0 @ 0000020b6b4afb00] n_samples: 0\nStream mapping:\n  Stream #0:1 -\u003e #0:0 (aac (native) -\u003e pcm_s16le (native))\nPress [q] to stop, [?] for help\nOutput #0, null, to 'pipe:':\n  Metadata:\n    major_brand     : isom\n    minor_version   : 512\n    compatible_brands: isomiso2avc1mp41\n    encoder         : Lavf61.9.100\n  Stream #0:0(und): Audio: pcm_s16le, 44100 Hz, mono, s16, 705 kb/s (default)\n    Metadata:\n      encoder         : Lavc61.24.100 pcm_s16le\n      handler_name    : SoundHandler\n      vendor_id       : [0][0][0][0]\n[Parsed_volumedetect_0 @ 0000020b6b4ae280] n_samples: 660480\n[Parsed_volumedetect_0 @ 0000020b6b4ae280] mean_volume: -21.5 dB\n[Parsed_volumedetect_0 @ 0000020b6b4ae280] max_volume: -18.1 dB\n[Parsed_volumedetect_0 @ 0000020b6b4ae280] histogram_18db: 139939\n[out#0/null @ 0000020b6b4ae4c0] video:0KiB audio:1290KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown\nsize=N/A time=00:00:14.97 bitrate=N/A speed=1.41e+03x    \n"
       },
       "decode_verify": {
         "stderr_empty": true
@@ -70,12 +70,12 @@
           "label": "start",
           "frame": 45,
           "time_sec": 1.5,
-          "png_bytes": 58381,
-          "png_compression_ratio": 0.009384805812757201,
+          "png_bytes": 43861,
+          "png_compression_ratio": 0.007050700874485597,
           "stats": {
-            "mean_lum": 182.79819963328453,
-            "std_lum": 16.909950043687914,
-            "dark_ratio": 0.0035074266975308644,
+            "mean_lum": 181.6322024461071,
+            "std_lum": 5.623728941772351,
+            "dark_ratio": 0,
             "bright_ratio": 0,
             "pixels": 2073600
           },
@@ -85,13 +85,13 @@
           "label": "middle",
           "frame": 225,
           "time_sec": 7.5,
-          "png_bytes": 67518,
-          "png_compression_ratio": 0.010853587962962962,
+          "png_bytes": 67537,
+          "png_compression_ratio": 0.010856642232510288,
           "stats": {
-            "mean_lum": 242.35671993256713,
-            "std_lum": 25.759341630176927,
+            "mean_lum": 242.35675793603937,
+            "std_lum": 25.759303846535207,
             "dark_ratio": 0.003562885802469136,
-            "bright_ratio": 0.9468711419753086,
+            "bright_ratio": 0.9468716242283951,
             "pixels": 2073600
           },
           "verdict": "ok"
@@ -100,13 +100,13 @@
           "label": "tail",
           "frame": 448,
           "time_sec": 14.933333333333334,
-          "png_bytes": 91087,
-          "png_compression_ratio": 0.01464232896090535,
+          "png_bytes": 90961,
+          "png_compression_ratio": 0.014622074331275721,
           "stats": {
-            "mean_lum": 241.06594890569878,
-            "std_lum": 30.31570057173252,
+            "mean_lum": 241.0660784822848,
+            "std_lum": 30.314799470094037,
             "dark_ratio": 0.009266975308641975,
-            "bright_ratio": 0.9402464313271605,
+            "bright_ratio": 0.9402425733024692,
             "pixels": 2073600
           },
           "verdict": "ok"
@@ -115,34 +115,35 @@
       "pairwise_deltas": [
         {
           "pair": "start-middle",
-          "mean_lum_delta": 59.558520299282605,
-          "std_lum_delta": 8.849391586489013
+          "mean_lum_delta": 60.72455548993227,
+          "std_lum_delta": 20.135574904762855
         },
         {
           "pair": "middle-tail",
-          "mean_lum_delta": 1.2907710268683559,
-          "std_lum_delta": 4.556358941555594
+          "mean_lum_delta": 1.2906794537545636,
+          "std_lum_delta": 4.55549562355883
         }
       ],
-      "render_ms": 41470,
-      "render_ms_per_frame": 92.15555555555555,
-      "total_ms": 42744,
-      "mp4_bytes": 415705,
-      "video_only_bytes": 280855,
+      "render_ms": 41266,
+      "render_ms_per_frame": 91.70222222222222,
+      "total_ms": 42652,
+      "mp4_bytes": 423177,
+      "video_only_bytes": 282031,
       "voice_bytes": 120598,
-      "mp4_bitrate_kbps": 221.70933333333332,
+      "mp4_bitrate_kbps": 225.6944,
       "images_served": 0,
       "artifact": "l3-full/VS-C01/output.mp4"
     },
     {
       "case_id": "VS-C02",
       "ir_file": "ir/c02.degraded.json",
-      "recorded_at": "2026-11-16T12:08:31+08:00",
+      "recorded_at": "2026-11-26T12:54:15+08:00",
       "status": "pass",
       "notes": [
         "DurationFrames=750 (ceil(30x25)), silent-degradation audio block kept as-is (full length, no truncation — voice duration drives DurationFrames when longer)",
         "image elements served 4 gray 64×64 placeholder PNGs via DataURIResolver (no-network document, §4.4.5)",
-        "silent clip (no audio mux — C01/C05 carry this batch's audio branch)"
+        "silent clip (no audio mux — C01/C05 carry this batch's audio branch)",
+        "tail sample placed at F747 (last IR window endFrame=749 minus 2; hide rule [startFrame+1,endFrame] closes content at endFrame exactly — the designed absolute tail F749 is the bare-background end state; MP4 duration/count_packets still assert the full 750 frames)"
       ],
       "spec": {
         "duration_frames": 750,
@@ -172,7 +173,7 @@
             "duration": 30
           }
         ],
-        "raw_output": "{\r\n    \"streams\": [\r\n        {\r\n            \"index\": 0,\r\n            \"codec_name\": \"h264\",\r\n            \"codec_long_name\": \"H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10\",\r\n            \"profile\": \"High\",\r\n            \"codec_type\": \"video\",\r\n            \"codec_tag_string\": \"avc1\",\r\n            \"codec_tag\": \"0x31637661\",\r\n            \"width\": 1920,\r\n            \"height\": 1080,\r\n            \"coded_width\": 1920,\r\n            \"coded_height\": 1080,\r\n            \"closed_captions\": 0,\r\n            \"film_grain\": 0,\r\n            \"has_b_frames\": 2,\r\n            \"pix_fmt\": \"yuv420p\",\r\n            \"level\": 40,\r\n            \"chroma_location\": \"left\",\r\n            \"field_order\": \"progressive\",\r\n            \"refs\": 1,\r\n            \"is_avc\": \"true\",\r\n            \"nal_length_size\": \"4\",\r\n            \"id\": \"0x1\",\r\n            \"r_frame_rate\": \"25/1\",\r\n            \"avg_frame_rate\": \"25/1\",\r\n            \"time_base\": \"1/12800\",\r\n            \"start_pts\": 1024,\r\n            \"start_time\": \"0.080000\",\r\n            \"duration_ts\": 384000,\r\n            \"duration\": \"30.000000\",\r\n            \"bit_rate\": \"61645\",\r\n            \"bits_per_raw_sample\": \"8\",\r\n            \"extradata_size\": 47,\r\n            \"disposition\": {\r\n                \"default\": 1,\r\n                \"dub\": 0,\r\n                \"original\": 0,\r\n                \"comment\": 0,\r\n                \"lyrics\": 0,\r\n                \"karaoke\": 0,\r\n                \"forced\": 0,\r\n                \"hearing_impaired\": 0,\r\n                \"visual_impaired\": 0,\r\n                \"clean_effects\": 0,\r\n                \"attached_pic\": 0,\r\n                \"timed_thumbnails\": 0,\r\n                \"non_diegetic\": 0,\r\n                \"captions\": 0,\r\n                \"descriptions\": 0,\r\n                \"metadata\": 0,\r\n                \"dependent\": 0,\r\n                \"still_image\": 0,\r\n                \"multilayer\": 0\r\n            },\r\n            \"tags\": {\r\n                \"language\": \"und\",\r\n                \"handler_name\": \"VideoHandler\",\r\n                \"vendor_id\": \"[0][0][0][0]\",\r\n                \"encoder\": \"Lavc61.2…(truncated)"
+        "raw_output": "{\r\n    \"streams\": [\r\n        {\r\n            \"index\": 0,\r\n            \"codec_name\": \"h264\",\r\n            \"codec_long_name\": \"H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10\",\r\n            \"profile\": \"High\",\r\n            \"codec_type\": \"video\",\r\n            \"codec_tag_string\": \"avc1\",\r\n            \"codec_tag\": \"0x31637661\",\r\n            \"width\": 1920,\r\n            \"height\": 1080,\r\n            \"coded_width\": 1920,\r\n            \"coded_height\": 1080,\r\n            \"closed_captions\": 0,\r\n            \"film_grain\": 0,\r\n            \"has_b_frames\": 2,\r\n            \"pix_fmt\": \"yuv420p\",\r\n            \"level\": 40,\r\n            \"chroma_location\": \"left\",\r\n            \"field_order\": \"progressive\",\r\n            \"refs\": 1,\r\n            \"is_avc\": \"true\",\r\n            \"nal_length_size\": \"4\",\r\n            \"id\": \"0x1\",\r\n            \"r_frame_rate\": \"25/1\",\r\n            \"avg_frame_rate\": \"25/1\",\r\n            \"time_base\": \"1/12800\",\r\n            \"start_pts\": 0,\r\n            \"start_time\": \"0.000000\",\r\n            \"duration_ts\": 384000,\r\n            \"duration\": \"30.000000\",\r\n            \"bit_rate\": \"65595\",\r\n            \"bits_per_raw_sample\": \"8\",\r\n            \"nb_frames\": \"750\",\r\n            \"extradata_size\": 47,\r\n            \"disposition\": {\r\n                \"default\": 1,\r\n                \"dub\": 0,\r\n                \"original\": 0,\r\n                \"comment\": 0,\r\n                \"lyrics\": 0,\r\n                \"karaoke\": 0,\r\n                \"forced\": 0,\r\n                \"hearing_impaired\": 0,\r\n                \"visual_impaired\": 0,\r\n                \"clean_effects\": 0,\r\n                \"attached_pic\": 0,\r\n                \"timed_thumbnails\": 0,\r\n                \"non_diegetic\": 0,\r\n                \"captions\": 0,\r\n                \"descriptions\": 0,\r\n                \"metadata\": 0,\r\n                \"dependent\": 0,\r\n                \"still_image\": 0,\r\n                \"multilayer\": 0\r\n            },\r\n            \"tags\": {\r\n                \"language\": \"und\",\r\n                \"handler_name\": \"VideoHandler\",\r\n                \"vendor_id\": \"[0][0][0][0]\",\r\n      …(truncated)"
       },
       "nb_read_packets": 750,
       "decode_verify": {
@@ -183,13 +184,13 @@
           "label": "start",
           "frame": 75,
           "time_sec": 3,
-          "png_bytes": 63916,
-          "png_compression_ratio": 0.010274562757201646,
+          "png_bytes": 12350,
+          "png_compression_ratio": 0.0019852752057613167,
           "stats": {
-            "mean_lum": 23.011098905983346,
-            "std_lum": 23.427081425857885,
-            "dark_ratio": 0.9906823881172839,
-            "bright_ratio": 0.006553337191358024,
+            "mean_lum": 20.403059292736,
+            "std_lum": 11.654273130686622,
+            "dark_ratio": 1,
+            "bright_ratio": 0,
             "pixels": 2073600
           },
           "verdict": "ok"
@@ -198,27 +199,27 @@
           "label": "middle",
           "frame": 375,
           "time_sec": 15,
-          "png_bytes": 67236,
-          "png_compression_ratio": 0.010808256172839505,
+          "png_bytes": 68050,
+          "png_compression_ratio": 0.010939107510288065,
           "stats": {
-            "mean_lum": 32.20028704937522,
-            "std_lum": 23.66448989520891,
-            "dark_ratio": 0.9946855709876543,
-            "bright_ratio": 0.0021412037037037038,
+            "mean_lum": 32.19941448475365,
+            "std_lum": 23.66431598816237,
+            "dark_ratio": 0.9946826774691359,
+            "bright_ratio": 0.0021397569444444446,
             "pixels": 2073600
           },
           "verdict": "ok"
         },
         {
           "label": "tail",
-          "frame": 748,
-          "time_sec": 29.92,
-          "png_bytes": 45785,
-          "png_compression_ratio": 0.007359985853909465,
+          "frame": 747,
+          "time_sec": 29.88,
+          "png_bytes": 45691,
+          "png_compression_ratio": 0.007344875257201646,
           "stats": {
-            "mean_lum": 27.460056942264586,
-            "std_lum": 21.11728339071173,
-            "dark_ratio": 0.9962075617283951,
+            "mean_lum": 27.460192391724046,
+            "std_lum": 21.11836000399465,
+            "dark_ratio": 0.9962297453703703,
             "bright_ratio": 0,
             "pixels": 2073600
           },
@@ -228,28 +229,28 @@
       "pairwise_deltas": [
         {
           "pair": "start-middle",
-          "mean_lum_delta": 9.189188143391874,
-          "std_lum_delta": 0.2374084693510241
+          "mean_lum_delta": 11.796355192017653,
+          "std_lum_delta": 12.01004285747575
         },
         {
           "pair": "middle-tail",
-          "mean_lum_delta": 4.740230107110634,
-          "std_lum_delta": 2.5472065044971792
+          "mean_lum_delta": 4.739222093029607,
+          "std_lum_delta": 2.5459559841677226
         }
       ],
-      "render_ms": 70183,
-      "render_ms_per_frame": 93.57733333333333,
-      "total_ms": 71565,
-      "mp4_bytes": 238505,
-      "video_only_bytes": 238505,
-      "mp4_bitrate_kbps": 63.60133333333333,
+      "render_ms": 65550,
+      "render_ms_per_frame": 87.4,
+      "total_ms": 66729,
+      "mp4_bytes": 255719,
+      "video_only_bytes": 255719,
+      "mp4_bitrate_kbps": 68.19173333333333,
       "images_served": 4,
       "artifact": "l3-full/VS-C02/output.mp4"
     },
     {
       "case_id": "VS-C03",
       "ir_file": "ir/c03.degraded.json",
-      "recorded_at": "2026-11-16T12:13:59+08:00",
+      "recorded_at": "2026-11-26T12:55:22+08:00",
       "status": "pass",
       "notes": [
         "DurationFrames=1350 (ceil(45x30)), silent-degradation audio block kept as-is (full length, no truncation — voice duration drives DurationFrames when longer)",
@@ -284,7 +285,7 @@
             "duration": 45
           }
         ],
-        "raw_output": "{\r\n    \"streams\": [\r\n        {\r\n            \"index\": 0,\r\n            \"codec_name\": \"h264\",\r\n            \"codec_long_name\": \"H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10\",\r\n            \"profile\": \"High\",\r\n            \"codec_type\": \"video\",\r\n            \"codec_tag_string\": \"avc1\",\r\n            \"codec_tag\": \"0x31637661\",\r\n            \"width\": 1080,\r\n            \"height\": 1920,\r\n            \"coded_width\": 1080,\r\n            \"coded_height\": 1920,\r\n            \"closed_captions\": 0,\r\n            \"film_grain\": 0,\r\n            \"has_b_frames\": 2,\r\n            \"pix_fmt\": \"yuv420p\",\r\n            \"level\": 40,\r\n            \"chroma_location\": \"left\",\r\n            \"field_order\": \"progressive\",\r\n            \"refs\": 1,\r\n            \"is_avc\": \"true\",\r\n            \"nal_length_size\": \"4\",\r\n            \"id\": \"0x1\",\r\n            \"r_frame_rate\": \"30/1\",\r\n            \"avg_frame_rate\": \"30/1\",\r\n            \"time_base\": \"1/15360\",\r\n            \"start_pts\": 1024,\r\n            \"start_time\": \"0.066667\",\r\n            \"duration_ts\": 691200,\r\n            \"duration\": \"45.000000\",\r\n            \"bit_rate\": \"64474\",\r\n            \"bits_per_raw_sample\": \"8\",\r\n            \"extradata_size\": 47,\r\n            \"disposition\": {\r\n                \"default\": 1,\r\n                \"dub\": 0,\r\n                \"original\": 0,\r\n                \"comment\": 0,\r\n                \"lyrics\": 0,\r\n                \"karaoke\": 0,\r\n                \"forced\": 0,\r\n                \"hearing_impaired\": 0,\r\n                \"visual_impaired\": 0,\r\n                \"clean_effects\": 0,\r\n                \"attached_pic\": 0,\r\n                \"timed_thumbnails\": 0,\r\n                \"non_diegetic\": 0,\r\n                \"captions\": 0,\r\n                \"descriptions\": 0,\r\n                \"metadata\": 0,\r\n                \"dependent\": 0,\r\n                \"still_image\": 0,\r\n                \"multilayer\": 0\r\n            },\r\n            \"tags\": {\r\n                \"language\": \"und\",\r\n                \"handler_name\": \"VideoHandler\",\r\n                \"vendor_id\": \"[0][0][0][0]\",\r\n                \"encoder\": \"Lavc61.2…(truncated)"
+        "raw_output": "{\r\n    \"streams\": [\r\n        {\r\n            \"index\": 0,\r\n            \"codec_name\": \"h264\",\r\n            \"codec_long_name\": \"H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10\",\r\n            \"profile\": \"High\",\r\n            \"codec_type\": \"video\",\r\n            \"codec_tag_string\": \"avc1\",\r\n            \"codec_tag\": \"0x31637661\",\r\n            \"width\": 1080,\r\n            \"height\": 1920,\r\n            \"coded_width\": 1080,\r\n            \"coded_height\": 1920,\r\n            \"closed_captions\": 0,\r\n            \"film_grain\": 0,\r\n            \"has_b_frames\": 2,\r\n            \"pix_fmt\": \"yuv420p\",\r\n            \"level\": 40,\r\n            \"chroma_location\": \"left\",\r\n            \"field_order\": \"progressive\",\r\n            \"refs\": 1,\r\n            \"is_avc\": \"true\",\r\n            \"nal_length_size\": \"4\",\r\n            \"id\": \"0x1\",\r\n            \"r_frame_rate\": \"30/1\",\r\n            \"avg_frame_rate\": \"30/1\",\r\n            \"time_base\": \"1/15360\",\r\n            \"start_pts\": 0,\r\n            \"start_time\": \"0.000000\",\r\n            \"duration_ts\": 691200,\r\n            \"duration\": \"45.000000\",\r\n            \"bit_rate\": \"65813\",\r\n            \"bits_per_raw_sample\": \"8\",\r\n            \"nb_frames\": \"1350\",\r\n            \"extradata_size\": 47,\r\n            \"disposition\": {\r\n                \"default\": 1,\r\n                \"dub\": 0,\r\n                \"original\": 0,\r\n                \"comment\": 0,\r\n                \"lyrics\": 0,\r\n                \"karaoke\": 0,\r\n                \"forced\": 0,\r\n                \"hearing_impaired\": 0,\r\n                \"visual_impaired\": 0,\r\n                \"clean_effects\": 0,\r\n                \"attached_pic\": 0,\r\n                \"timed_thumbnails\": 0,\r\n                \"non_diegetic\": 0,\r\n                \"captions\": 0,\r\n                \"descriptions\": 0,\r\n                \"metadata\": 0,\r\n                \"dependent\": 0,\r\n                \"still_image\": 0,\r\n                \"multilayer\": 0\r\n            },\r\n            \"tags\": {\r\n                \"language\": \"und\",\r\n                \"handler_name\": \"VideoHandler\",\r\n                \"vendor_id\": \"[0][0][0][0]\",\r\n     …(truncated)"
       },
       "nb_read_packets": 1350,
       "decode_verify": {
@@ -310,12 +311,12 @@
           "label": "middle",
           "frame": 675,
           "time_sec": 22.5,
-          "png_bytes": 81434,
-          "png_compression_ratio": 0.01309059927983539,
+          "png_bytes": 81737,
+          "png_compression_ratio": 0.013139306841563786,
           "stats": {
-            "mean_lum": 43.768992132266135,
-            "std_lum": 61.187956702902596,
-            "dark_ratio": 0.9055907600308643,
+            "mean_lum": 43.76891441862794,
+            "std_lum": 61.187548955895636,
+            "dark_ratio": 0.9055878665123457,
             "bright_ratio": 0.08676408179012346,
             "pixels": 2073600
           },
@@ -340,28 +341,28 @@
       "pairwise_deltas": [
         {
           "pair": "start-middle",
-          "mean_lum_delta": 15.484993266145988,
-          "std_lum_delta": 32.45239342980667
+          "mean_lum_delta": 15.484915552507797,
+          "std_lum_delta": 32.45198568279971
         },
         {
           "pair": "middle-tail",
-          "mean_lum_delta": 16.858011331900173,
-          "std_lum_delta": 42.53629843314121
+          "mean_lum_delta": 16.85793361826198,
+          "std_lum_delta": 42.53589068613425
         }
       ],
-      "render_ms": 123405,
-      "render_ms_per_frame": 91.41111111111111,
-      "total_ms": 125022,
-      "mp4_bytes": 375063,
-      "video_only_bytes": 375063,
-      "mp4_bitrate_kbps": 66.67786666666666,
+      "render_ms": 117750,
+      "render_ms_per_frame": 87.22222222222223,
+      "total_ms": 119357,
+      "mp4_bytes": 387142,
+      "video_only_bytes": 387142,
+      "mp4_bitrate_kbps": 68.82524444444445,
       "images_served": 0,
       "artifact": "l3-full/VS-C03/output.mp4"
     },
     {
       "case_id": "VS-C04",
       "ir_file": "ir/c04.degraded.json",
-      "recorded_at": "2026-11-16T12:16:16+08:00",
+      "recorded_at": "2026-11-26T12:57:22+08:00",
       "status": "pass",
       "notes": [
         "DurationFrames=1800 (ceil(60x30)), silent-degradation audio block kept as-is (full length, no truncation — voice duration drives DurationFrames when longer)",
@@ -395,7 +396,7 @@
             "duration": 60
           }
         ],
-        "raw_output": "{\r\n    \"streams\": [\r\n        {\r\n            \"index\": 0,\r\n            \"codec_name\": \"h264\",\r\n            \"codec_long_name\": \"H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10\",\r\n            \"profile\": \"High\",\r\n            \"codec_type\": \"video\",\r\n            \"codec_tag_string\": \"avc1\",\r\n            \"codec_tag\": \"0x31637661\",\r\n            \"width\": 1920,\r\n            \"height\": 1080,\r\n            \"coded_width\": 1920,\r\n            \"coded_height\": 1080,\r\n            \"closed_captions\": 0,\r\n            \"film_grain\": 0,\r\n            \"has_b_frames\": 2,\r\n            \"pix_fmt\": \"yuv420p\",\r\n            \"level\": 40,\r\n            \"chroma_location\": \"left\",\r\n            \"field_order\": \"progressive\",\r\n            \"refs\": 1,\r\n            \"is_avc\": \"true\",\r\n            \"nal_length_size\": \"4\",\r\n            \"id\": \"0x1\",\r\n            \"r_frame_rate\": \"30/1\",\r\n            \"avg_frame_rate\": \"30/1\",\r\n            \"time_base\": \"1/15360\",\r\n            \"start_pts\": 1024,\r\n            \"start_time\": \"0.066667\",\r\n            \"duration_ts\": 921600,\r\n            \"duration\": \"60.000000\",\r\n            \"bit_rate\": \"87543\",\r\n            \"bits_per_raw_sample\": \"8\",\r\n            \"extradata_size\": 47,\r\n            \"disposition\": {\r\n                \"default\": 1,\r\n                \"dub\": 0,\r\n                \"original\": 0,\r\n                \"comment\": 0,\r\n                \"lyrics\": 0,\r\n                \"karaoke\": 0,\r\n                \"forced\": 0,\r\n                \"hearing_impaired\": 0,\r\n                \"visual_impaired\": 0,\r\n                \"clean_effects\": 0,\r\n                \"attached_pic\": 0,\r\n                \"timed_thumbnails\": 0,\r\n                \"non_diegetic\": 0,\r\n                \"captions\": 0,\r\n                \"descriptions\": 0,\r\n                \"metadata\": 0,\r\n                \"dependent\": 0,\r\n                \"still_image\": 0,\r\n                \"multilayer\": 0\r\n            },\r\n            \"tags\": {\r\n                \"language\": \"und\",\r\n                \"handler_name\": \"VideoHandler\",\r\n                \"vendor_id\": \"[0][0][0][0]\",\r\n                \"encoder\": \"Lavc61.2…(truncated)"
+        "raw_output": "{\r\n    \"streams\": [\r\n        {\r\n            \"index\": 0,\r\n            \"codec_name\": \"h264\",\r\n            \"codec_long_name\": \"H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10\",\r\n            \"profile\": \"High\",\r\n            \"codec_type\": \"video\",\r\n            \"codec_tag_string\": \"avc1\",\r\n            \"codec_tag\": \"0x31637661\",\r\n            \"width\": 1920,\r\n            \"height\": 1080,\r\n            \"coded_width\": 1920,\r\n            \"coded_height\": 1080,\r\n            \"closed_captions\": 0,\r\n            \"film_grain\": 0,\r\n            \"has_b_frames\": 2,\r\n            \"pix_fmt\": \"yuv420p\",\r\n            \"level\": 40,\r\n            \"chroma_location\": \"left\",\r\n            \"field_order\": \"progressive\",\r\n            \"refs\": 1,\r\n            \"is_avc\": \"true\",\r\n            \"nal_length_size\": \"4\",\r\n            \"id\": \"0x1\",\r\n            \"r_frame_rate\": \"30/1\",\r\n            \"avg_frame_rate\": \"30/1\",\r\n            \"time_base\": \"1/15360\",\r\n            \"start_pts\": 0,\r\n            \"start_time\": \"0.000000\",\r\n            \"duration_ts\": 921600,\r\n            \"duration\": \"60.000000\",\r\n            \"bit_rate\": \"95282\",\r\n            \"bits_per_raw_sample\": \"8\",\r\n            \"nb_frames\": \"1800\",\r\n            \"extradata_size\": 47,\r\n            \"disposition\": {\r\n                \"default\": 1,\r\n                \"dub\": 0,\r\n                \"original\": 0,\r\n                \"comment\": 0,\r\n                \"lyrics\": 0,\r\n                \"karaoke\": 0,\r\n                \"forced\": 0,\r\n                \"hearing_impaired\": 0,\r\n                \"visual_impaired\": 0,\r\n                \"clean_effects\": 0,\r\n                \"attached_pic\": 0,\r\n                \"timed_thumbnails\": 0,\r\n                \"non_diegetic\": 0,\r\n                \"captions\": 0,\r\n                \"descriptions\": 0,\r\n                \"metadata\": 0,\r\n                \"dependent\": 0,\r\n                \"still_image\": 0,\r\n                \"multilayer\": 0\r\n            },\r\n            \"tags\": {\r\n                \"language\": \"und\",\r\n                \"handler_name\": \"VideoHandler\",\r\n                \"vendor_id\": \"[0][0][0][0]\",\r\n     …(truncated)"
       },
       "nb_read_packets": 1800,
       "decode_verify": {
@@ -406,13 +407,13 @@
           "label": "start",
           "frame": 180,
           "time_sec": 6,
-          "png_bytes": 68347,
-          "png_compression_ratio": 0.010986850565843621,
+          "png_bytes": 126112,
+          "png_compression_ratio": 0.020272633744855967,
           "stats": {
-            "mean_lum": 242.33272948674178,
-            "std_lum": 12.612435368475865,
-            "dark_ratio": 0.0036376350308641977,
-            "bright_ratio": 0.9937509645061728,
+            "mean_lum": 225.75553613620792,
+            "std_lum": 42.51938953974177,
+            "dark_ratio": 0.004007523148148148,
+            "bright_ratio": 0.8454933449074075,
             "pixels": 2073600
           },
           "verdict": "ok"
@@ -421,13 +422,13 @@
           "label": "middle",
           "frame": 900,
           "time_sec": 30,
-          "png_bytes": 128290,
-          "png_compression_ratio": 0.020622749485596708,
+          "png_bytes": 141578,
+          "png_compression_ratio": 0.022758809156378602,
           "stats": {
-            "mean_lum": 226.50579745225747,
-            "std_lum": 45.05611907083509,
-            "dark_ratio": 0.012329282407407407,
-            "bright_ratio": 0.8731172839506173,
+            "mean_lum": 223.812956435887,
+            "std_lum": 46.163086478762274,
+            "dark_ratio": 0.01269724151234568,
+            "bright_ratio": 0.8353279320987654,
             "pixels": 2073600
           },
           "verdict": "ok"
@@ -451,28 +452,28 @@
       "pairwise_deltas": [
         {
           "pair": "start-middle",
-          "mean_lum_delta": 15.826932034484315,
-          "std_lum_delta": 32.44368370235922
+          "mean_lum_delta": 1.9425797003209198,
+          "std_lum_delta": 3.6436969390205007
         },
         {
           "pair": "middle-tail",
-          "mean_lum_delta": 2.985811765750128,
-          "std_lum_delta": 1.6356526536758196
+          "mean_lum_delta": 0.2929707493796627,
+          "std_lum_delta": 0.5286852457486333
         }
       ],
-      "render_ms": 164840,
-      "render_ms_per_frame": 91.57777777777778,
-      "total_ms": 166547,
-      "mp4_bytes": 672829,
-      "video_only_bytes": 672829,
-      "mp4_bitrate_kbps": 89.71053333333333,
+      "render_ms": 163577,
+      "render_ms_per_frame": 90.87611111111111,
+      "total_ms": 165319,
+      "mp4_bytes": 736907,
+      "video_only_bytes": 736907,
+      "mp4_bitrate_kbps": 98.25426666666667,
       "images_served": 0,
       "artifact": "l3-full/VS-C04/output.mp4"
     },
     {
       "case_id": "VS-C05",
       "ir_file": "ir/c05.degraded.json",
-      "recorded_at": "2026-11-16T12:19:13+08:00",
+      "recorded_at": "2026-11-26T13:00:07+08:00",
       "status": "pass",
       "notes": [
         "DurationFrames=900 (ceil(30x30)), silent-degradation audio block kept as-is (full length, no truncation — voice duration drives DurationFrames when longer)",
@@ -510,17 +511,17 @@
           {
             "kind": "audio",
             "codec": "aac",
-            "duration": 30.066667
+            "duration": 29.977007
           }
         ],
-        "raw_output": "{\r\n    \"streams\": [\r\n        {\r\n            \"index\": 0,\r\n            \"codec_name\": \"h264\",\r\n            \"codec_long_name\": \"H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10\",\r\n            \"profile\": \"High\",\r\n            \"codec_type\": \"video\",\r\n            \"codec_tag_string\": \"avc1\",\r\n            \"codec_tag\": \"0x31637661\",\r\n            \"width\": 1080,\r\n            \"height\": 1920,\r\n            \"coded_width\": 1080,\r\n            \"coded_height\": 1920,\r\n            \"closed_captions\": 0,\r\n            \"film_grain\": 0,\r\n            \"has_b_frames\": 2,\r\n            \"pix_fmt\": \"yuv420p\",\r\n            \"level\": 40,\r\n            \"chroma_location\": \"left\",\r\n            \"field_order\": \"progressive\",\r\n            \"refs\": 1,\r\n            \"is_avc\": \"true\",\r\n            \"nal_length_size\": \"4\",\r\n            \"id\": \"0x1\",\r\n            \"r_frame_rate\": \"30/1\",\r\n            \"avg_frame_rate\": \"30/1\",\r\n            \"time_base\": \"1/15360\",\r\n            \"start_pts\": 1024,\r\n            \"start_time\": \"0.066667\",\r\n            \"duration_ts\": 460800,\r\n            \"duration\": \"30.000000\",\r\n            \"bit_rate\": \"58041\",\r\n            \"bits_per_raw_sample\": \"8\",\r\n            \"extradata_size\": 47,\r\n            \"disposition\": {\r\n                \"default\": 1,\r\n                \"dub\": 0,\r\n                \"original\": 0,\r\n                \"comment\": 0,\r\n                \"lyrics\": 0,\r\n                \"karaoke\": 0,\r\n                \"forced\": 0,\r\n                \"hearing_impaired\": 0,\r\n                \"visual_impaired\": 0,\r\n                \"clean_effects\": 0,\r\n                \"attached_pic\": 0,\r\n                \"timed_thumbnails\": 0,\r\n                \"non_diegetic\": 0,\r\n                \"captions\": 0,\r\n                \"descriptions\": 0,\r\n                \"metadata\": 0,\r\n                \"dependent\": 0,\r\n                \"still_image\": 0,\r\n                \"multilayer\": 0\r\n            },\r\n            \"tags\": {\r\n                \"language\": \"und\",\r\n                \"handler_name\": \"VideoHandler\",\r\n                \"vendor_id\": \"[0][0][0][0]\",\r\n                \"encoder\": \"Lavc61.2…(truncated)"
+        "raw_output": "{\r\n    \"streams\": [\r\n        {\r\n            \"index\": 0,\r\n            \"codec_name\": \"h264\",\r\n            \"codec_long_name\": \"H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10\",\r\n            \"profile\": \"High\",\r\n            \"codec_type\": \"video\",\r\n            \"codec_tag_string\": \"avc1\",\r\n            \"codec_tag\": \"0x31637661\",\r\n            \"width\": 1080,\r\n            \"height\": 1920,\r\n            \"coded_width\": 1080,\r\n            \"coded_height\": 1920,\r\n            \"closed_captions\": 0,\r\n            \"film_grain\": 0,\r\n            \"has_b_frames\": 2,\r\n            \"pix_fmt\": \"yuv420p\",\r\n            \"level\": 40,\r\n            \"chroma_location\": \"left\",\r\n            \"field_order\": \"progressive\",\r\n            \"refs\": 1,\r\n            \"is_avc\": \"true\",\r\n            \"nal_length_size\": \"4\",\r\n            \"id\": \"0x1\",\r\n            \"r_frame_rate\": \"30/1\",\r\n            \"avg_frame_rate\": \"30/1\",\r\n            \"time_base\": \"1/15360\",\r\n            \"start_pts\": 0,\r\n            \"start_time\": \"0.000000\",\r\n            \"duration_ts\": 460800,\r\n            \"duration\": \"30.000000\",\r\n            \"bit_rate\": \"60227\",\r\n            \"bits_per_raw_sample\": \"8\",\r\n            \"nb_frames\": \"900\",\r\n            \"extradata_size\": 47,\r\n            \"disposition\": {\r\n                \"default\": 1,\r\n                \"dub\": 0,\r\n                \"original\": 0,\r\n                \"comment\": 0,\r\n                \"lyrics\": 0,\r\n                \"karaoke\": 0,\r\n                \"forced\": 0,\r\n                \"hearing_impaired\": 0,\r\n                \"visual_impaired\": 0,\r\n                \"clean_effects\": 0,\r\n                \"attached_pic\": 0,\r\n                \"timed_thumbnails\": 0,\r\n                \"non_diegetic\": 0,\r\n                \"captions\": 0,\r\n                \"descriptions\": 0,\r\n                \"metadata\": 0,\r\n                \"dependent\": 0,\r\n                \"still_image\": 0,\r\n                \"multilayer\": 0\r\n            },\r\n            \"tags\": {\r\n                \"language\": \"und\",\r\n                \"handler_name\": \"VideoHandler\",\r\n                \"vendor_id\": \"[0][0][0][0]\",\r\n      …(truncated)"
       },
       "nb_read_packets": 900,
       "audio": {
         "present": true,
         "mean_volume_db": -21.5,
         "max_volume_db": -18.1,
-        "volumedetect_raw": "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'D:\\code\\ploykit\\example\\internal\\video\\testdata\\l3-full\\VS-C05\\output.mp4':\n  Metadata:\n    major_brand     : iso5\n    minor_version   : 512\n    compatible_brands: iso5iso6mp41\n    encoder         : Lavf61.9.100\n  Duration: 00:00:30.07, start: 0.000000, bitrate: 131 kb/s\n  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1080x1920, 58 kb/s, 30 fps, 30 tbr, 15360 tbn (default)\n    Metadata:\n      handler_name    : VideoHandler\n      vendor_id       : [0][0][0][0]\n      encoder         : Lavc61.24.100 libx264\n  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, mono, fltp, 69 kb/s (default)\n    Metadata:\n      handler_name    : SoundHandler\n      vendor_id       : [0][0][0][0]\n[Parsed_volumedetect_0 @ 00000152583e4680] n_samples: 0\nStream mapping:\n  Stream #0:1 -\u003e #0:0 (aac (native) -\u003e pcm_s16le (native))\nPress [q] to stop, [?] for help\nOutput #0, null, to 'pipe:':\n  Metadata:\n    major_brand     : iso5\n    minor_version   : 512\n    compatible_brands: iso5iso6mp41\n    encoder         : Lavf61.9.100\n  Stream #0:0(und): Audio: pcm_s16le, 44100 Hz, mono, s16, 705 kb/s (default)\n    Metadata:\n      encoder         : Lavc61.24.100 pcm_s16le\n      handler_name    : SoundHandler\n      vendor_id       : [0][0][0][0]\n[Parsed_volumedetect_0 @ 00000152583e4240] n_samples: 1324032\n[Parsed_volumedetect_0 @ 00000152583e4240] mean_volume: -21.5 dB\n[Parsed_volumedetect_0 @ 00000152583e4240] max_volume: -18.1 dB\n[Parsed_volumedetect_0 @ 00000152583e4240] histogram_18db: 279967\n[out#0/null @ 00000152583e3cc0] video:0KiB audio:2586KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown\nsize=N/A time=00:00:30.06 bitrate=N/A speed=1.73e+03x    \n"
+        "volumedetect_raw": "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'D:\\code\\ploykit\\example\\internal\\video\\testdata\\l3-full\\VS-C05\\output.mp4':\n  Metadata:\n    major_brand     : isom\n    minor_version   : 512\n    compatible_brands: isomiso2avc1mp41\n    encoder         : Lavf61.9.100\n  Duration: 00:00:30.00, start: 0.000000, bitrate: 138 kb/s\n  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1080x1920, 60 kb/s, 30 fps, 30 tbr, 15360 tbn (default)\n    Metadata:\n      handler_name    : VideoHandler\n      vendor_id       : [0][0][0][0]\n      encoder         : Lavc61.24.100 libx264\n  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, mono, fltp, 69 kb/s (default)\n    Metadata:\n      handler_name    : SoundHandler\n      vendor_id       : [0][0][0][0]\n[Parsed_volumedetect_0 @ 000002c234603f80] n_samples: 0\nStream mapping:\n  Stream #0:1 -\u003e #0:0 (aac (native) -\u003e pcm_s16le (native))\nPress [q] to stop, [?] for help\nOutput #0, null, to 'pipe:':\n  Metadata:\n    major_brand     : isom\n    minor_version   : 512\n    compatible_brands: isomiso2avc1mp41\n    encoder         : Lavf61.9.100\n  Stream #0:0(und): Audio: pcm_s16le, 44100 Hz, mono, s16, 705 kb/s (default)\n    Metadata:\n      encoder         : Lavc61.24.100 pcm_s16le\n      handler_name    : SoundHandler\n      vendor_id       : [0][0][0][0]\n[Parsed_volumedetect_0 @ 000002c23459da40] n_samples: 1321984\n[Parsed_volumedetect_0 @ 000002c23459da40] mean_volume: -21.5 dB\n[Parsed_volumedetect_0 @ 000002c23459da40] max_volume: -18.1 dB\n[Parsed_volumedetect_0 @ 000002c23459da40] histogram_18db: 279762\n[out#0/null @ 000002c23458a800] video:0KiB audio:2582KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown\nsize=N/A time=00:00:29.97 bitrate=N/A speed=1.74e+03x    \n"
       },
       "decode_verify": {
         "stderr_empty": true
@@ -530,12 +531,12 @@
           "label": "start",
           "frame": 90,
           "time_sec": 3,
-          "png_bytes": 49109,
-          "png_compression_ratio": 0.007894322273662551,
+          "png_bytes": 49947,
+          "png_compression_ratio": 0.008029031635802469,
           "stats": {
-            "mean_lum": 37.85535989411101,
-            "std_lum": 32.42574755050709,
-            "dark_ratio": 0.9947593557098765,
+            "mean_lum": 39.18797852837027,
+            "std_lum": 32.14681067340125,
+            "dark_ratio": 0.9946479552469136,
             "bright_ratio": 0.0032267554012345677,
             "pixels": 2073600
           },
@@ -545,12 +546,12 @@
           "label": "middle",
           "frame": 450,
           "time_sec": 15,
-          "png_bytes": 20395,
-          "png_compression_ratio": 0.0032785172325102883,
+          "png_bytes": 20293,
+          "png_compression_ratio": 0.0032621206275720164,
           "stats": {
-            "mean_lum": 40.05263725522539,
-            "std_lum": 36.006579276456876,
-            "dark_ratio": 0.9887750771604938,
+            "mean_lum": 40.057705937228185,
+            "std_lum": 36.015030074639384,
+            "dark_ratio": 0.989170524691358,
             "bright_ratio": 0.010341435185185184,
             "pixels": 2073600
           },
@@ -560,11 +561,11 @@
           "label": "tail",
           "frame": 897,
           "time_sec": 29.9,
-          "png_bytes": 12858,
-          "png_compression_ratio": 0.002066936728395062,
+          "png_bytes": 13249,
+          "png_compression_ratio": 0.002129790380658436,
           "stats": {
-            "mean_lum": 38.29093281078482,
-            "std_lum": 29.97133222112157,
+            "mean_lum": 38.29503609442125,
+            "std_lum": 29.982264305532606,
             "dark_ratio": 0.9983815586419753,
             "bright_ratio": 0,
             "pixels": 2073600
@@ -575,22 +576,22 @@
       "pairwise_deltas": [
         {
           "pair": "start-middle",
-          "mean_lum_delta": 2.1972773611143808,
-          "std_lum_delta": 3.5808317259497855
+          "mean_lum_delta": 0.8697274088579121,
+          "std_lum_delta": 3.868219401238136
         },
         {
           "pair": "middle-tail",
-          "mean_lum_delta": 1.761704444440575,
-          "std_lum_delta": 6.035247055335304
+          "mean_lum_delta": 1.762669842806936,
+          "std_lum_delta": 6.032765769106778
         }
       ],
-      "render_ms": 91047,
-      "render_ms_per_frame": 101.16333333333333,
-      "total_ms": 92701,
-      "mp4_bytes": 495415,
-      "video_only_bytes": 226320,
+      "render_ms": 86961,
+      "render_ms_per_frame": 96.62333333333333,
+      "total_ms": 88680,
+      "mp4_bytes": 519839,
+      "video_only_bytes": 237241,
       "voice_bytes": 240552,
-      "mp4_bitrate_kbps": 132.11066666666667,
+      "mp4_bitrate_kbps": 138.62373333333335,
       "images_served": 2,
       "artifact": "l3-full/VS-C05/output.mp4"
     }

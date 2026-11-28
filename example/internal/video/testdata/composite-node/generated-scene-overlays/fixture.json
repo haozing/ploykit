@@ -1,0 +1,40 @@
+{
+  "id": "generated-scene-overlays",
+  "frameCount": 120,
+  "mid": 60,
+  "assets": [
+    "mv-hero.png"
+  ],
+  "children": [
+    {
+      "id": "hero",
+      "definition": "mv-hero",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "id": "headline",
+      "definition": "key-message",
+      "frame": {
+        "x": 36,
+        "y": 24,
+        "width": 560,
+        "height": 110
+      }
+    },
+    {
+      "id": "badge",
+      "definition": "result-panel",
+      "frame": {
+        "x": 600,
+        "y": 80,
+        "width": 320,
+        "height": 270
+      }
+    }
+  ]
+}

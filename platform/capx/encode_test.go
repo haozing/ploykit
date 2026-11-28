@@ -339,6 +339,124 @@ func TestSoftSubtitles_MovTextTrack(t *testing.T) {
 	}
 }
 
+// TestSoftSubtitles_KeepsAudio: the explicit -map list replaces ffmpeg's
+// default stream selection, so a film with voice or music must have its audio
+// mapped by name or the deliverable goes silent. The input carries a real
+// audio track (muxed in with MuxAV, as the pipeline does for voice/bgm); the
+// soft-packaged output must keep video + audio + subtitle.
+func TestSoftSubtitles_KeepsAudio(t *testing.T) {
+	r := newChromeRuntime(t)
+	dir := t.TempDir()
+	video := encodeVideo(t, dir)
+
+	// One second of tone as the voice-over input, the same shape as the
+	// voice fixture in TestMuxAV_AudioBranchesReal.
+	voice := dir + "/voice.mp3"
+	cmd := exec.Command(ffmpegTestPath(t), "-y", "-f", "lavfi",
+		"-i", "sine=frequency=440:duration=1", "-t", "1", voice)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build voice: %v\n%s", err, out)
+	}
+
+	// Mux it in through the same entry point the pipeline uses (step 6), so
+	// the input to SoftSubtitles has the stream layout production feeds it.
+	var muxed bytes.Buffer
+	if err := r.MuxAV(t.Context(), &muxed, video, voice, "", 1.0, 0); err != nil {
+		t.Fatalf("MuxAV: %v", err)
+	}
+	muxedPath := dir + "/muxed.mp4"
+	if err := os.WriteFile(muxedPath, muxed.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Guard the premise: the test is only meaningful if the input really has
+	// an audio stream to lose.
+	if in := probeStreams(t, muxedPath); !hasStreamKind(in, "audio") {
+		t.Fatalf("test premise broken: muxed input has no audio stream: %v", in)
+	}
+
+	srt := dir + "/subs.srt"
+	if err := os.WriteFile(srt, []byte("1\n00:00:00,000 --> 00:00:00,500\nhello\n"), 0o644); err != nil {
+		t.Fatalf("write srt: %v", err)
+	}
+
+	var out bytes.Buffer
+	if err := r.SoftSubtitles(t.Context(), muxedPath, srt, &out); err != nil {
+		t.Fatalf("SoftSubtitles: %v", err)
+	}
+	streams := probeSoftOutput(t, dir, out.Bytes())
+
+	// Audio survives, as a stream copy of the input codec (no re-encode).
+	if !hasStreamKind(streams, "audio") {
+		t.Errorf("soft output dropped the audio stream (film goes silent): %v", streams)
+	}
+	for _, s := range streams {
+		if s[0] == "audio" && s[1] != "aac" {
+			t.Errorf("audio stream re-encoded: got %s, want aac (stream copy)", s[1])
+		}
+	}
+	if !hasStreamKind(streams, "video") {
+		t.Errorf("soft output lost the video stream: %v", streams)
+	}
+	if !hasStreamKind(streams, "subtitle") {
+		t.Errorf("soft output lost the subtitle stream: %v", streams)
+	}
+}
+
+// TestSoftSubtitles_SilentVideoStillWorks pins the "?" in "-map 0:a?": a
+// silent input has no audio stream to map, and an optional map must not turn
+// that into an error. The deliverable is video + subtitle, with no audio.
+func TestSoftSubtitles_SilentVideoStillWorks(t *testing.T) {
+	r := newChromeRuntime(t)
+	dir := t.TempDir()
+	video := encodeVideo(t, dir)
+
+	srt := dir + "/subs.srt"
+	if err := os.WriteFile(srt, []byte("1\n00:00:00,000 --> 00:00:00,500\nhello\n"), 0o644); err != nil {
+		t.Fatalf("write srt: %v", err)
+	}
+
+	var out bytes.Buffer
+	if err := r.SoftSubtitles(t.Context(), video, srt, &out); err != nil {
+		t.Fatalf("SoftSubtitles on a silent video: %v", err)
+	}
+	streams := probeSoftOutput(t, dir, out.Bytes())
+
+	if !hasStreamKind(streams, "video") {
+		t.Errorf("soft output lost the video stream: %v", streams)
+	}
+	if !hasStreamKind(streams, "subtitle") {
+		t.Errorf("soft output lost the subtitle stream: %v", streams)
+	}
+	if hasStreamKind(streams, "audio") {
+		t.Errorf("silent input produced an audio stream: %v", streams)
+	}
+}
+
+// probeSoftOutput writes softBytes as an MP4 in dir and returns its
+// (codec_type, codec_name) stream list via probeStreams.
+func probeSoftOutput(t *testing.T, dir string, softBytes []byte) [][2]string {
+	t.Helper()
+	if len(softBytes) == 0 || !bytes.Contains(softBytes[:16], []byte("ftyp")) {
+		t.Fatal("soft output is not an MP4")
+	}
+	softPath := dir + "/soft.mp4"
+	if err := os.WriteFile(softPath, softBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return probeStreams(t, softPath)
+}
+
+// hasStreamKind reports whether streams carries a stream of the given
+// codec_type.
+func hasStreamKind(streams [][2]string, kind string) bool {
+	for _, s := range streams {
+		if s[0] == kind {
+			return true
+		}
+	}
+	return false
+}
+
 // TestSoftSubtitles_MissingSRT: a nonexistent subtitle file must surface as
 // an error (ffmpeg fails opening input #1), never as a silently un-subtitled
 // deliverable.

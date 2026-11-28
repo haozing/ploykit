@@ -349,6 +349,75 @@ func TestFinishSubtitles_SoftMode(t *testing.T) {
 	}
 }
 
+// TestFinishSubtitles_SoftKeepsAudio: the pipeline muxes voice/bgm in BEFORE
+// the subtitle stage (step 6 → 5b), so finishSubtitles' input normally carries
+// an audio stream. SoftSubtitles maps streams explicitly, so the audio has to
+// be carried across or a film with narration or music is delivered silent.
+// The input here is built the way the pipeline builds it (MuxAV voice-only
+// branch); the deliverable must keep an audio stream next to the mov_text
+// track.
+func TestFinishSubtitles_SoftKeepsAudio(t *testing.T) {
+	ctx := t.Context()
+	rt := testRuntime(t, "")
+	CapxRuntime = rt
+	t.Cleanup(func() { CapxRuntime = nil })
+
+	dir := t.TempDir()
+	silent := encodeTinyVideo(t, ctx, rt, dir)
+
+	// One second of tone as the voice-over, then muxed into the silent video
+	// exactly as render_pipeline.go step 6 does. ffmpeg comes from PATH, the
+	// same resolution testRuntime(t, "") used above.
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not found on PATH; the audio fixture needs it")
+	}
+	voice := filepath.Join(dir, "voice.mp3")
+	if out, err := exec.Command(ffmpeg, "-y", "-f", "lavfi",
+		"-i", "sine=frequency=440:duration=1", "-t", "1", voice).CombinedOutput(); err != nil {
+		t.Fatalf("build voice: %v\n%s", err, out)
+	}
+	video := filepath.Join(dir, "in-voice.mp4")
+	mf, err := os.Create(video)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if merr := rt.MuxAV(ctx, mf, silent, voice, "", 1.0, 0); merr != nil {
+		mf.Close()
+		t.Fatalf("MuxAV: %v", merr)
+	}
+	mf.Close()
+	// Guard the premise: without an audio stream in the input the assertion
+	// below proves nothing.
+	if in := probeKinds(t, video); !hasStream(in, "audio", "") {
+		t.Fatalf("test premise broken: input has no audio stream: %v", in)
+	}
+
+	srt := filepath.Join(dir, "subs.srt")
+	if err := os.WriteFile(srt, []byte("1\n00:00:00,000 --> 00:00:00,500\n你好\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, note, err := testWorker(t).finishSubtitles(ctx, finishSubtitlesRow(),
+		videoapp.RenderParams{SubtitleMode: "soft"}, dir, video, srt)
+	if err != nil {
+		t.Fatalf("finishSubtitles(soft): %v", err)
+	}
+	if note != "" {
+		t.Errorf("soft mode must not carry a degradation note, got %q", note)
+	}
+	streams := probeKinds(t, out)
+	if !hasStream(streams, "audio", "") {
+		t.Errorf("soft deliverable dropped the audio stream (film goes silent): %v", streams)
+	}
+	if !hasStream(streams, "video", "h264") {
+		t.Errorf("soft output lost the h264 video stream: %v", streams)
+	}
+	if !hasStream(streams, "subtitle", "mov_text") {
+		t.Errorf("soft output has no mov_text subtitle track: %v", streams)
+	}
+}
+
 // TestFinishSubtitles_NoneMode: mode=none (or an empty SRT) must return the
 // input untouched — no subtitle stage runs at all.
 func TestFinishSubtitles_NoneMode(t *testing.T) {

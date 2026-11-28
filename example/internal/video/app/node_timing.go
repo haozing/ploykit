@@ -1,0 +1,54 @@
+package videoapp
+
+import "fmt"
+
+// resolveNodeWindow derives the single host window for one node element.
+//
+// Semantics:
+//
+//	S = atFrame (explicit) or BeatFrame(atBeat)
+//	N = node.frameCount
+//	E = S + N
+//	visible host frames: S <= frame < E  (half-open, unlike ordinary elements)
+//
+// The node's own start frame is therefore visible; ordinary Element windows
+// are `[StartFrame+1, EndFrame]` inclusive and must never be used for nodes.
+func resolveNodeWindow(ir *IR, el Element) (NodeWindow, error) {
+	if el.Type != ElementNode {
+		return NodeWindow{}, fmt.Errorf("not a node element")
+	}
+	ref := el.Node
+	if ref == nil {
+		return NodeWindow{}, fmt.Errorf("node payload is required")
+	}
+	if ref.FrameCount <= 0 {
+		return NodeWindow{}, fmt.Errorf("node.frameCount must be positive")
+	}
+	if ref.AtFrame != nil && ref.AtBeat != nil {
+		return NodeWindow{}, fmt.Errorf("node atFrame and atBeat are mutually exclusive")
+	}
+	start := 0
+	switch {
+	case ref.AtFrame != nil:
+		start = *ref.AtFrame
+	case ref.AtBeat != nil:
+		if ir == nil || ir.Beats == nil {
+			return NodeWindow{}, fmt.Errorf("beat anchor used without a beats grid")
+		}
+		frame, err := BeatFrame(ir, ref.AtBeat)
+		if err != nil {
+			return NodeWindow{}, err
+		}
+		start = frame
+	default:
+		return NodeWindow{}, fmt.Errorf("exactly one of node atFrame/atBeat is required")
+	}
+	if start < 0 {
+		return NodeWindow{}, fmt.Errorf("node start must be >= 0")
+	}
+	return NodeWindow{
+		StartFrame:        start,
+		EndFrameExclusive: start + ref.FrameCount,
+		FrameCount:        ref.FrameCount,
+	}, nil
+}

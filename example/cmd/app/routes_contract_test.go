@@ -47,7 +47,9 @@ import (
 // when a route is added or removed, update this constant in the same change.
 // 175 = 174 + 1（IndexNow 示范 2026-11：POST /dev/indexnow——dev 面推送
 // 端点，egressx 客户端注入 renderx.IndexNow，见 docs/rendering.md §5.8）。
-const expectedRouteCount = 175
+// 176 = 175 + 1（stage 3.7：POST /api/video/nodes——节点包入库的受控 HTTP
+// 入口，与 MCP 共用 IngestNodePackage）。
+const expectedRouteCount = 176
 
 // passthrough mirrors main.go's identity/schedule middleware shape for Mounts
 // that fail fast on nil guards.

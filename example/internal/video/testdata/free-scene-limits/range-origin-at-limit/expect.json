@@ -1,0 +1,8 @@
+{
+  "name": "range-origin-at-limit",
+  "job": "render",
+  "note": "origin exactly at 1000000, 562500: the origin limit itself",
+  "assetHash": "6eeb63d83a3171f19fb0be3532e18ae9894ee237c6d5a2b19fa3237043c9982b",
+  "bundleHash": "3ce9a83b9c8e185c9aaf6b62b7eb5b07b81825dfae2d35a88e6f241ccae3210f",
+  "frameCount": 2
+}

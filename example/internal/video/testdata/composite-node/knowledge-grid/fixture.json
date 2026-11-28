@@ -1,0 +1,24 @@
+{
+  "id": "knowledge-grid",
+  "frameCount": 120,
+  "mid": 60,
+  "assets": [],
+  "children": [
+    {
+      "id": "header",
+      "definition": "section-title"
+    },
+    {
+      "id": "metric",
+      "definition": "metric-card"
+    },
+    {
+      "id": "chart",
+      "definition": "line-chart"
+    },
+    {
+      "id": "bottom",
+      "definition": "key-message"
+    }
+  ]
+}

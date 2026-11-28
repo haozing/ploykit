@@ -1,0 +1,12 @@
+{
+ "name": "stage-act2w",
+ "motion": "none",
+ "viewport": {
+  "width": 1080,
+  "height": 1920
+ },
+ "frameCount": 385,
+ "assetHash": "0ad7d180095a1920c862ff43d19f3c32550c4ac3bec9dc3804e336bc1209eb40",
+ "pad": 0,
+ "warnings": []
+}

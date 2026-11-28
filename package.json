@@ -16,6 +16,10 @@
     "smoke:tarball": "node tools/tarball-smoke.mjs",
     "dev:web": "npm run dev -w myproduct-web",
     "check:web": "npm run check -w myproduct-web",
-    "build:web": "npm run build && npm run build -w myproduct-web"
+    "build:web": "npm run build && npm run build -w myproduct-web",
+    "video:install": "npm --prefix tovideo install",
+    "video:build": "npm --prefix tovideo run build",
+    "video:test": "npm --prefix tovideo test",
+    "video:verify": "npm --prefix tovideo run verify:boundaries && npm --prefix tovideo run verify:host-isolation"
   }
 }

@@ -1,0 +1,97 @@
+{
+  "width": 1280,
+  "height": 540,
+  "fps": 30,
+  "durationFrames": 96,
+  "beats": {
+    "bpm": 150,
+    "bars": 2,
+    "phaseFrame": 0
+  },
+  "elements": [
+    {
+      "id": "stage-rig",
+      "package": "stage-rig",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 540,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "star-field",
+      "package": "star-field",
+      "x": 160,
+      "y": 100,
+      "w": 960,
+      "h": 300,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "equalizer",
+      "package": "equalizer",
+      "x": 480,
+      "y": 380,
+      "w": 320,
+      "h": 160,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "live-badge",
+      "package": "live-badge",
+      "x": 40,
+      "y": 40,
+      "w": 180,
+      "h": 60,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "char-soft-on",
+      "package": "char-soft-on",
+      "x": 380,
+      "y": 190,
+      "w": 240,
+      "h": 280,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "char-soft-off",
+      "package": "char-soft-off",
+      "x": 660,
+      "y": 190,
+      "w": 240,
+      "h": 280,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "title-part-two",
+      "package": "title-part-two",
+      "x": 380,
+      "y": 40,
+      "w": 520,
+      "h": 100,
+      "atBeat": {
+        "bar": 0,
+        "beat": 2
+      }
+    }
+  ]
+}

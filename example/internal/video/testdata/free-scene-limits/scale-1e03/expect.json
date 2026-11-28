@@ -1,0 +1,5 @@
+{
+  "name": "scale-1e03",
+  "job": "scale",
+  "note": "the frame in units of 1e3: how much of the circle Chrome still draws"
+}

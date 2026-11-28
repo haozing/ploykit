@@ -1,0 +1,46 @@
+{
+  "title": "Free scenes: drawn freely, frozen, rendered",
+  "width": 1280,
+  "height": 540,
+  "fps": 30,
+  "framesPerScene": 150,
+  "totalFrames": 750,
+  "producedBy": "reports/e2e-free-scene-film.mts over the real MCP protocol",
+  "scenes": [
+    {
+      "name": "stage-glow",
+      "assetHash": "0779a17263d704cd08d1e1e75469bbccc991d374084771db930b3445a146efd3",
+      "startFrame": 0,
+      "endFrame": 149,
+      "motion": "push-in"
+    },
+    {
+      "name": "stage-characters",
+      "assetHash": "7fd0a00c78e686bace5e331f8d178ba0d1a2453986a83e6a6342232a3bc9bea9",
+      "startFrame": 150,
+      "endFrame": 299,
+      "motion": "none"
+    },
+    {
+      "name": "stage-typography",
+      "assetHash": "a4b29bb971d125d24456e205f91fbef6e2c875398dc0c0b1d48eb6013ffb5cc3",
+      "startFrame": 300,
+      "endFrame": 449,
+      "motion": "none"
+    },
+    {
+      "name": "stage-full",
+      "assetHash": "322ba5ae7a293783284851b27538c5ed8d5edaffe9d5999ac0739c7dc4221c71",
+      "startFrame": 450,
+      "endFrame": 599,
+      "motion": "none"
+    },
+    {
+      "name": "stage-coverage",
+      "assetHash": "b38f45c635340542b3abceee56da93ea619b3c4e6ea762be4347fd37bd9d0400",
+      "startFrame": 600,
+      "endFrame": 749,
+      "motion": "none"
+    }
+  ]
+}

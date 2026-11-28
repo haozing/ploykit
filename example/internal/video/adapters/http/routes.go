@@ -59,7 +59,7 @@ type FileServer interface {
 // Mount registers the 11 routes (§4.7). CSRF for the write methods is
 // enforced by the product's global csrf middleware covering /api/ (main.go
 // wiring; nothing to do here).
-// Mount registers the 13 contract routes behind the full authorization
+// Mount registers the 14 contract routes behind the full authorization
 // chain: wsMW (fills principal.WorkspaceID from the X-Workspace-Id header —
 // without it every non-admin request is a 403 because the session principal
 // carries no workspace) → authz.Require (role gate on the video:* keys the
@@ -85,6 +85,11 @@ func Mount(mux webx.Router, d Deps, wsMW func(http.Handler) http.Handler) {
 	mux.Handle("GET /api/video/projects/{id}/renders", wsMW(read(webx.P(d.handleListRenders))))
 	mux.Handle("GET /api/video/renders/{id}", wsMW(read(webx.P(d.handleGetRender))))
 	mux.Handle("POST /api/video/assets", wsMW(write(webx.P(d.handleUploadAsset))))
+	// Stage 3.7: the controlled HTTP entry for node packages. Same
+	// write-permission gate as asset upload; the handler owns multipart
+	// parsing only — every verification lives in Svc.IngestNodePackage,
+	// which the MCP path shares.
+	mux.Handle("POST /api/video/nodes", wsMW(write(webx.P(d.handleUploadNode))))
 	mux.Handle("GET /api/video/files/{key...}", wsMW(read(webx.P(d.handleFile))))
 	// 剧本→视频生成器（2026-11 批次）：模板/主题目录 + 一键合成 IR。
 	mux.Handle("GET /api/video/templates", wsMW(read(webx.P(d.handleVideoTemplates))))

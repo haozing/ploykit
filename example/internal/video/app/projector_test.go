@@ -161,9 +161,12 @@ func TestInlineScriptHash_MatchesEmittedScript(t *testing.T) {
 	require.NoError(t, err)
 	b, err := BuilderJS()
 	require.NoError(t, err)
+	c, err := NodeConsumerJS()
+	require.NoError(t, err)
 	require.Greater(t, len(g), 10000, "gsap embed wired")
 	require.Greater(t, len(b), 1000, "builder embed wired")
-	assert.Equal(t, inlineScript(g, b), emitted,
+	require.Greater(t, len(c), 1000, "node consumer embed wired")
+	assert.Equal(t, inlineScript(g, b, c), emitted,
 		"emitted script must be byte-identical to inlineScript()")
 }
 

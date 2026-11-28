@@ -1,0 +1,247 @@
+{
+  "artifact": {
+    "assets": [
+      {
+        "assetId": "scene-svg",
+        "hash": "sha256:b588b3f827300bf11d169f32231157cf1ccdb10246c491ad86e42004cf21a67d",
+        "intrinsicSize": {
+          "height": 288.32,
+          "width": 400.32
+        },
+        "mimeType": "image/svg+xml"
+      }
+    ],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 440,
+          "y": 634
+        },
+        "center": {
+          "x": 440,
+          "y": 317
+        },
+        "left": {
+          "x": 0,
+          "y": 317
+        },
+        "right": {
+          "x": 880,
+          "y": 317
+        },
+        "top": {
+          "x": 440,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 634,
+        "width": 880,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "image",
+          "affine-transform"
+        ]
+      },
+      "events": {
+        "enter": {
+          "end": 96,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 96,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [
+      {
+        "code": "MOTION_ENVELOPE_CLIPPED",
+        "degraded": true,
+        "detail": "scene@6: top 19px, bottom 19px; Fix: enlarge the element slot, drop or shorten the overshooting motion preset, or shrink the element.",
+        "message": "Motion overshoot extends past the viewport and was clipped.",
+        "path": "$.scene.motionEnvelope",
+        "phase": "spatial",
+        "ref": "scene",
+        "severity": "warning"
+      }
+    ],
+    "motion": {
+      "frameCount": 96,
+      "tracks": [
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 1
+            },
+            {
+              "frame": 6,
+              "value": 1.06
+            },
+            {
+              "frame": 12,
+              "value": 1
+            },
+            {
+              "frame": 18,
+              "value": 1.06
+            },
+            {
+              "frame": 24,
+              "value": 1
+            },
+            {
+              "frame": 30,
+              "value": 1.06
+            },
+            {
+              "frame": 36,
+              "value": 1
+            },
+            {
+              "frame": 42,
+              "value": 1.06
+            },
+            {
+              "frame": 48,
+              "value": 1
+            },
+            {
+              "frame": 54,
+              "value": 1.06
+            },
+            {
+              "frame": 60,
+              "value": 1
+            },
+            {
+              "frame": 66,
+              "value": 1.06
+            },
+            {
+              "frame": 72,
+              "value": 1
+            },
+            {
+              "frame": 78,
+              "value": 1.06
+            },
+            {
+              "frame": 84,
+              "value": 1
+            },
+            {
+              "frame": 90,
+              "value": 1.06
+            },
+            {
+              "frame": 95,
+              "value": 1
+            }
+          ],
+          "target": "scene.scaleY"
+        }
+      ]
+    },
+    "nodeId": "film01-char-k",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "studio-default@4+free-scene-beat@1",
+      "assetSnapshotHash": "7ae80257f3dce7d51e30ce0bddd12903701fb531deb8dfda9ae5b720ccb35ddf",
+      "contextHash": "2b77447f079a78c32d40f0c70a19fe44cd158957027dbe686386dce31e7091a3",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "fake-font-metrics-v1",
+        "id": "fake-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "free-scene-loop": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "default@1"
+    },
+    "requirements": [
+      "image",
+      "affine-transform"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 634,
+        "width": 880,
+        "x": 0,
+        "y": 0
+      },
+      "elements": [
+        {
+          "content": {
+            "assetId": "scene-svg",
+            "fit": "contain",
+            "intrinsic": {
+              "height": 288.32,
+              "width": 400.32
+            },
+            "type": "image"
+          },
+          "frame": {
+            "height": 634,
+            "width": 880,
+            "x": 0,
+            "y": 0
+          },
+          "id": "scene",
+          "kind": "image",
+          "role": "data",
+          "style": {}
+        }
+      ],
+      "instances": [],
+      "motionEnvelope": {
+        "height": 634,
+        "width": 880,
+        "x": 0,
+        "y": 0
+      },
+      "obstacles": [],
+      "relations": [],
+      "style": {
+        "background": "#ffffff",
+        "motionTexture": "stable",
+        "seed": 0,
+        "stroke": "clean",
+        "texture": "none"
+      },
+      "viewport": {
+        "height": 634,
+        "width": 880
+      }
+    },
+    "temporal": {
+      "frameCount": 96,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {},
+      "windows": {
+        "complete": {
+          "end": 96,
+          "start": 0
+        }
+      }
+    }
+  },
+  "children": []
+}

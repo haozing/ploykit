@@ -147,11 +147,9 @@ func chromePath(t *testing.T) string {
 	if p := os.Getenv("CAPX_TEST_CHROME"); p != "" {
 		return p
 	}
-	for _, name := range []string{"chrome", "google-chrome", "chromium", "msedge"} {
-		if p, err := exec.LookPath(name); err == nil {
-			return p
-		}
-	}
+	// Prefer the real Chrome install over a PATH shim or Edge. On Windows
+	// `msedge` is often the only browser on PATH, and Edge's headless mode does
+	// not accept every capx launch flag consistently.
 	switch runtime.GOOS {
 	case "windows":
 		rel := filepath.Join("Google", "Chrome", "Application", "chrome.exe")
@@ -168,6 +166,14 @@ func chromePath(t *testing.T) string {
 		if _, err := os.Stat(p); err == nil {
 			return p
 		}
+	}
+	for _, name := range []string{"chrome", "google-chrome", "chromium"} {
+		if p, err := exec.LookPath(name); err == nil {
+			return p
+		}
+	}
+	if p, err := exec.LookPath("msedge"); err == nil {
+		return p
 	}
 	t.Skip("no chrome-family browser found; set CAPX_TEST_CHROME to run L2 tests")
 	return ""

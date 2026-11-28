@@ -1,0 +1,75 @@
+{
+  "title": "Parts on the beat: five separately frozen drawings, each entering on its own beat",
+  "madeBy": "reports/free-scene-parts/freeze-parts.mts over the real MCP protocol",
+  "stage": {
+    "width": 1280,
+    "height": 540
+  },
+  "fps": 30,
+  "bpm": 120,
+  "beats": 8,
+  "framesPerBeat": 15,
+  "totalFrames": 120,
+  "parts": [
+    {
+      "name": "backdrop",
+      "assetHash": "0779a17263d704cd08d1e1e75469bbccc991d374084771db930b3445a146efd3",
+      "viewport": {
+        "width": 1280,
+        "height": 540
+      },
+      "x": 0,
+      "y": 0,
+      "beat": 0,
+      "frameCount": 120
+    },
+    {
+      "name": "char-c",
+      "assetHash": "b4675f919ddecdb47fa06b01c9c4a77ba7cccf5ad32814f6c41c0f8eead1dfdf",
+      "viewport": {
+        "width": 232,
+        "height": 284
+      },
+      "x": 885,
+      "y": 206,
+      "beat": 4,
+      "frameCount": 60
+    },
+    {
+      "name": "char-k",
+      "assetHash": "2cb8b5428f91e6c3f7cdee76dde32cd4bfb0fc8e2c469e69c4ebcead103175a8",
+      "viewport": {
+        "width": 384,
+        "height": 270
+      },
+      "x": 478,
+      "y": 211,
+      "beat": 2,
+      "frameCount": 90
+    },
+    {
+      "name": "char-z",
+      "assetHash": "49dd308e9bd75de3a5118b52be6c192b220714ac7dbcfbe7a56683b5099f0854",
+      "viewport": {
+        "width": 363,
+        "height": 410
+      },
+      "x": 183,
+      "y": 85,
+      "beat": 0,
+      "frameCount": 120
+    },
+    {
+      "name": "title",
+      "assetHash": "508a558249876d20cb957f7ed9144adbd57d265afdeb6c904d7078f5910dca8e",
+      "viewport": {
+        "width": 994,
+        "height": 302
+      },
+      "x": 153,
+      "y": 47,
+      "beat": 6,
+      "frameCount": 30
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "knowledge-hook",
+  "recipe": "knowledge",
+  "scene": "hook",
+  "main": "question-hook",
+  "overlay": null,
+  "bundleHash": "c2298fb88ff5cc944ad68821c64e1bf4d234e05d9934eae7706cf89b5fb77d67",
+  "bundleBytesSha256": "b1600f67610fef66dcb22bc7f56b180a932cc780fc807786e92375564b9301f4",
+  "frameCount": 90,
+  "fontFamilies": [
+    "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive"
+  ],
+  "assets": [],
+  "refFrames": {
+    "first": 0,
+    "mid": 45,
+    "last": 89
+  }
+}

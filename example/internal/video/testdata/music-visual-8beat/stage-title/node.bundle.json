@@ -1,0 +1,200 @@
+{
+  "artifact": {
+    "assets": [],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 260,
+          "y": 100
+        },
+        "center": {
+          "x": 260,
+          "y": 50
+        },
+        "left": {
+          "x": 0,
+          "y": 50
+        },
+        "right": {
+          "x": 520,
+          "y": 50
+        },
+        "top": {
+          "x": 260,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 100,
+        "width": 520,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "rough-path",
+          "stroke-draw",
+          "line-boil",
+          "text",
+          "text-metrics"
+        ]
+      },
+      "events": {
+        "complete": {
+          "end": 60,
+          "start": 60
+        },
+        "enter": {
+          "end": 12,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 60,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [],
+    "motion": {
+      "frameCount": 60,
+      "tracks": [
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 0
+            },
+            {
+              "frame": 12,
+              "value": 1
+            }
+          ],
+          "target": "title.opacity"
+        }
+      ]
+    },
+    "nodeId": "stage-title",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "music-visual-pilot@2",
+      "assetSnapshotHash": "917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+      "contextHash": "c40958fcbf274a07ebcbf4ddb5ef5c9502fcb16e03638ae22b30326b75ff0d92",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "5eb6bf2c6d5891e32b0db4e38502409c63dd9705efe7fcc84b955386392c4128",
+        "id": "resvg-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "stage-title": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "hand-drawn-zh@v1"
+    },
+    "requirements": [
+      "rough-path",
+      "stroke-draw",
+      "line-boil",
+      "text",
+      "text-metrics"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 100,
+        "width": 520,
+        "x": 0,
+        "y": 0
+      },
+      "elements": [
+        {
+          "content": {
+            "align": "center",
+            "fontFamily": "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive",
+            "fontSize": 34,
+            "lineHeight": 1.3,
+            "lines": [
+              {
+                "text": "SUMMER LOOP",
+                "width": 185
+              }
+            ],
+            "text": "SUMMER LOOP",
+            "type": "text"
+          },
+          "frame": {
+            "height": 100,
+            "width": 520,
+            "x": 0,
+            "y": 0
+          },
+          "id": "title",
+          "kind": "text",
+          "role": "title",
+          "style": {
+            "align": "center",
+            "fill": "#f9fafb",
+            "fontFamily": "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive",
+            "fontSize": 34,
+            "lineHeight": 1.3,
+            "stroke": "#1f1f1f",
+            "strokeWidth": 1
+          }
+        }
+      ],
+      "instances": [],
+      "motionEnvelope": {
+        "height": 100,
+        "width": 520,
+        "x": 0,
+        "y": 0
+      },
+      "obstacles": [],
+      "relations": [],
+      "style": {
+        "background": "#fffdf5",
+        "lineBoil": {
+          "algorithm": "boil-polyline@v1",
+          "amplitude": 1.2,
+          "cadence": 3
+        },
+        "motionTexture": "line-boil",
+        "roughPath": {
+          "amplitude": 2.5,
+          "segments": 10
+        },
+        "seed": 42,
+        "stroke": "rough",
+        "texture": "paper"
+      },
+      "viewport": {
+        "height": 100,
+        "width": 520
+      }
+    },
+    "temporal": {
+      "frameCount": 60,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {
+        "complete": 60
+      },
+      "windows": {
+        "in": {
+          "end": 12,
+          "start": 0
+        }
+      }
+    }
+  },
+  "children": []
+}

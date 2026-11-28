@@ -1,0 +1,40 @@
+{
+  "id": "product-walkthrough",
+  "frameCount": 120,
+  "mid": 60,
+  "assets": [
+    "settings-sketch.png"
+  ],
+  "children": [
+    {
+      "id": "tutorial",
+      "definition": "tutorial-step",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "id": "result",
+      "definition": "result-panel",
+      "frame": {
+        "x": 580,
+        "y": 250,
+        "width": 350,
+        "height": 260
+      }
+    },
+    {
+      "id": "click",
+      "definition": "click-marker",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 960,
+        "height": 540
+      }
+    }
+  ]
+}

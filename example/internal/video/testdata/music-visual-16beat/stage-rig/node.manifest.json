@@ -1,0 +1,43 @@
+{
+  "manifestVersion": "1",
+  "consumerProfile": "reference-svg-v9@1",
+  "artifactProtocol": "9",
+  "manifestKey": "video/ws-demo/nodes/f8c89ad446fca248b60412b496a7ca5f24309faeb0d597ffde37319c8d3e9900.manifest.json",
+  "bundleKey": "video/ws-demo/nodes/f8c89ad446fca248b60412b496a7ca5f24309faeb0d597ffde37319c8d3e9900.bundle.json",
+  "bundleHash": "f8c89ad446fca248b60412b496a7ca5f24309faeb0d597ffde37319c8d3e9900",
+  "bundleBytesSha256": "d03aac1dcc983bbfe215273410f16ce68f6109b59b8eb5f6d700713ab7374bec",
+  "nodeId": "stage-rig",
+  "background": "page",
+  "viewport": {
+    "height": 540,
+    "width": 1280
+  },
+  "frameRate": {
+    "numerator": 30,
+    "denominator": 1
+  },
+  "frameCount": 240,
+  "requirements": [
+    "rect",
+    "svg-path"
+  ],
+  "assets": [],
+  "fontFamilies": [],
+  "anchors": [
+    "bottom",
+    "center",
+    "left",
+    "right",
+    "top"
+  ],
+  "events": {
+    "complete": {
+      "start": 240,
+      "end": 240
+    },
+    "enter": {
+      "start": 0,
+      "end": 0
+    }
+  }
+}

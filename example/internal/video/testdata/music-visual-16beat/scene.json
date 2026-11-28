@@ -1,0 +1,157 @@
+{
+  "width": 1280,
+  "height": 540,
+  "fps": 30,
+  "durationFrames": 240,
+  "beats": {
+    "bpm": 120,
+    "bars": 4,
+    "phaseFrame": 0
+  },
+  "elements": [
+    {
+      "id": "stage-rig",
+      "package": "stage-rig",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 540,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "star-field",
+      "package": "star-field",
+      "x": 160,
+      "y": 100,
+      "w": 960,
+      "h": 300,
+      "atBeat": {
+        "bar": 2,
+        "beat": 0
+      }
+    },
+    {
+      "id": "beam-left",
+      "package": "light-beam-on",
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 460,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "beam-right",
+      "package": "light-beam-off",
+      "x": 1040,
+      "y": 40,
+      "w": 200,
+      "h": 460,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "char-1",
+      "package": "char-strong-on",
+      "x": 120,
+      "y": 190,
+      "w": 240,
+      "h": 280,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "char-2",
+      "package": "char-strong-off",
+      "x": 920,
+      "y": 190,
+      "w": 240,
+      "h": 280,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "char-3",
+      "package": "char-soft-on",
+      "x": 380,
+      "y": 190,
+      "w": 240,
+      "h": 280,
+      "atBeat": {
+        "bar": 2,
+        "beat": 0
+      }
+    },
+    {
+      "id": "char-4",
+      "package": "char-soft-off",
+      "x": 660,
+      "y": 190,
+      "w": 240,
+      "h": 280,
+      "atBeat": {
+        "bar": 2,
+        "beat": 0
+      }
+    },
+    {
+      "id": "equalizer",
+      "package": "equalizer",
+      "x": 480,
+      "y": 380,
+      "w": 320,
+      "h": 160,
+      "atBeat": {
+        "bar": 2,
+        "beat": 0
+      }
+    },
+    {
+      "id": "live-badge",
+      "package": "live-badge",
+      "x": 40,
+      "y": 40,
+      "w": 180,
+      "h": 60,
+      "atBeat": {
+        "bar": 2,
+        "beat": 0
+      }
+    },
+    {
+      "id": "title-one",
+      "package": "title-one",
+      "x": 380,
+      "y": 40,
+      "w": 520,
+      "h": 100,
+      "atBeat": {
+        "bar": 0,
+        "beat": 2
+      }
+    },
+    {
+      "id": "title-two",
+      "package": "title-two",
+      "x": 380,
+      "y": 40,
+      "w": 520,
+      "h": 100,
+      "atBeat": {
+        "bar": 2,
+        "beat": 2
+      }
+    }
+  ]
+}

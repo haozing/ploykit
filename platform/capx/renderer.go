@@ -26,8 +26,11 @@ type Renderer interface {
 	// spec.Width x spec.Height, spec.FPS frames per second, calling onFrame
 	// once per frame in index order (0 .. DurationFrames-1). An error from
 	// onFrame aborts the render and is returned wrapped with the frame
-	// number; a failed capture or seek likewise. Canceling ctx aborts the
-	// loop between frames (in-flight protocol calls return on their own).
+	// number; a failed capture or seek likewise. A non-empty
+	// window.__player.error (the projected player's fatal-error channel) is
+	// checked after every seek and aborts the render before the broken frame
+	// is captured. Canceling ctx aborts the loop between frames (in-flight
+	// protocol calls return on their own).
 	RenderFrames(ctx context.Context, doc Doc, spec FrameSpec, onFrame FrameFunc) error
 }
 
@@ -200,6 +203,17 @@ func (inst *browserInstance) render(ctx context.Context, doc Doc, spec FrameSpec
 		if err := seekTimeline(tabCtx, doc.TimelineID, tSec); err != nil {
 			return fmt.Errorf("capx: frame %d: %w", i, err)
 		}
+		// Fail-closed player error channel (delivery audit: the node consumer
+		// used to paint NODE_CONSUMER_ERROR text into the frame while the
+		// render job still succeeded). The projected player records the FIRST
+		// fatal failure on __player.error; check it after every seek so an
+		// error raised by a frame callback (node consumer render, effect
+		// onUpdate hook) aborts the render instead of capturing a broken frame.
+		if msg, perr := playerError(tabCtx); perr != nil {
+			return fmt.Errorf("capx: frame %d: player error probe: %w", i, perr)
+		} else if msg != "" {
+			return fmt.Errorf("capx: frame %d: player error: %s", i, msg)
+		}
 		res, err := cdp.Call(tabCtx, cdpCtx.Target, page.CaptureScreenshot, page.CaptureScreenshotParams{
 			Format:      page.CaptureScreenshotFormatPng,
 			FromSurface: boolPtr(true),
@@ -227,6 +241,14 @@ func (inst *browserInstance) render(ctx context.Context, doc Doc, spec FrameSpec
 	return nil
 }
 
+// playerError reads the projected player's fatal-error channel. The builder
+// sets it on the FIRST fatal failure (resource gate at ready time, node
+// consumer runtime error) and never clears it; "" means healthy.
+func playerError(ctx context.Context) (string, error) {
+	return chromedp.Run(ctx,
+		chromedp.Evaluate[string]("String((window.__player && window.__player.error) || '')"))
+}
+
 // awaitReady polls window.__player.ready === true until it flips or the
 // timeout expires. The projected player sets it after document.fonts.ready
 // and every img.decode() resolved (determinism checklist §3.3).
@@ -238,11 +260,10 @@ func awaitReady(ctx context.Context, timeout time.Duration) error {
 		// __player.error and keeps ready=false — surface the root cause
 		// instead of an opaque 60s timeout. Probe errors are non-fatal: the
 		// ready-timeout reports those instead.
-		playerError, perr := chromedp.Run(ctx,
-			chromedp.Evaluate[string]("String(window.__player && window.__player.error || '')"))
+		playerErr, perr := playerError(ctx)
 		_ = perr
-		if playerError != "" {
-			return fmt.Errorf("capx: player resource failure: %s", playerError)
+		if playerErr != "" {
+			return fmt.Errorf("capx: player resource failure: %s", playerErr)
 		}
 		ready, err := chromedp.Run(ctx,
 			chromedp.Evaluate[bool]("window.__player && window.__player.ready === true"))

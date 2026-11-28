@@ -38,24 +38,24 @@
   "decode_verify": {
     "stderr_empty": true
   },
-  "size_bytes": 379942,
+  "size_bytes": 381612,
   "artifact": "D:\\code\\ploykit\\example\\internal\\video\\testdata\\l3-full\\VS-C07\\output.mp4",
-  "render_ms": 116357,
-  "encode_ms": 116536,
-  "total_ms": 117669,
+  "render_ms": 106475,
+  "encode_ms": 106649,
+  "total_ms": 107783,
   "images_served": 3,
   "packets_per_sec": 30,
   "assertions": {
     "codec": "h264",
     "duration_formula_sec": 40,
     "duration_frames_formula": 1200,
-    "html_bytes": 400046,
-    "render_ms_per_frame": 96.96416666666667,
+    "html_bytes": 451032,
+    "render_ms_per_frame": 88.72916666666667,
     "samples_distinct": true,
-    "size_bytes": 379942,
+    "size_bytes": 381612,
     "stddev@0.0": 41.30460088510823,
     "stddev@20.0": 65.08526272888194,
-    "stddev@39.8": 54.96114436707839,
+    "stddev@39.8": 54.96116743156448,
     "validate": "ok"
   }
 }

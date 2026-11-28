@@ -1,0 +1,646 @@
+{
+  "artifact": {
+    "assets": [],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 120,
+          "y": 280
+        },
+        "center": {
+          "x": 120,
+          "y": 140
+        },
+        "left": {
+          "x": 0,
+          "y": 140
+        },
+        "right": {
+          "x": 240,
+          "y": 140
+        },
+        "top": {
+          "x": 120,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 280,
+        "width": 240,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "rect",
+          "svg-path",
+          "affine-transform"
+        ]
+      },
+      "events": {
+        "complete": {
+          "end": 120,
+          "start": 120
+        },
+        "enter": {
+          "end": 120,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 120,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [],
+    "motion": {
+      "frameCount": 120,
+      "tracks": [
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 0
+            },
+            {
+              "frame": 8,
+              "value": -12
+            },
+            {
+              "frame": 15,
+              "value": 0
+            },
+            {
+              "frame": 23,
+              "value": -12
+            },
+            {
+              "frame": 30,
+              "value": 0
+            },
+            {
+              "frame": 38,
+              "value": -12
+            },
+            {
+              "frame": 45,
+              "value": 0
+            },
+            {
+              "frame": 53,
+              "value": -12
+            },
+            {
+              "frame": 60,
+              "value": 0
+            },
+            {
+              "frame": 68,
+              "value": -12
+            },
+            {
+              "frame": 75,
+              "value": 0
+            },
+            {
+              "frame": 83,
+              "value": -12
+            },
+            {
+              "frame": 90,
+              "value": 0
+            },
+            {
+              "frame": 98,
+              "value": -12
+            },
+            {
+              "frame": 105,
+              "value": 0
+            },
+            {
+              "frame": 113,
+              "value": -12
+            },
+            {
+              "frame": 119,
+              "value": 0
+            }
+          ],
+          "target": "body.translateY"
+        },
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": -10
+            },
+            {
+              "frame": 15,
+              "value": 10
+            },
+            {
+              "frame": 30,
+              "value": -10
+            },
+            {
+              "frame": 45,
+              "value": 10
+            },
+            {
+              "frame": 60,
+              "value": -10
+            },
+            {
+              "frame": 75,
+              "value": 10
+            },
+            {
+              "frame": 90,
+              "value": -10
+            },
+            {
+              "frame": 105,
+              "value": 10
+            },
+            {
+              "frame": 119,
+              "value": -10
+            }
+          ],
+          "target": "arm-l.rotation"
+        },
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 10
+            },
+            {
+              "frame": 15,
+              "value": -10
+            },
+            {
+              "frame": 30,
+              "value": 10
+            },
+            {
+              "frame": 45,
+              "value": -10
+            },
+            {
+              "frame": 60,
+              "value": 10
+            },
+            {
+              "frame": 75,
+              "value": -10
+            },
+            {
+              "frame": 90,
+              "value": 10
+            },
+            {
+              "frame": 105,
+              "value": -10
+            },
+            {
+              "frame": 119,
+              "value": 10
+            }
+          ],
+          "target": "arm-r.rotation"
+        },
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 0
+            },
+            {
+              "frame": 8,
+              "value": -7
+            },
+            {
+              "frame": 15,
+              "value": 0
+            },
+            {
+              "frame": 23,
+              "value": -7
+            },
+            {
+              "frame": 30,
+              "value": 0
+            },
+            {
+              "frame": 38,
+              "value": -7
+            },
+            {
+              "frame": 45,
+              "value": 0
+            },
+            {
+              "frame": 53,
+              "value": -7
+            },
+            {
+              "frame": 60,
+              "value": 0
+            },
+            {
+              "frame": 68,
+              "value": -7
+            },
+            {
+              "frame": 75,
+              "value": 0
+            },
+            {
+              "frame": 83,
+              "value": -7
+            },
+            {
+              "frame": 90,
+              "value": 0
+            },
+            {
+              "frame": 98,
+              "value": -7
+            },
+            {
+              "frame": 105,
+              "value": 0
+            },
+            {
+              "frame": 113,
+              "value": -7
+            },
+            {
+              "frame": 119,
+              "value": 0
+            }
+          ],
+          "target": "leg-l.translateY"
+        },
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": -7
+            },
+            {
+              "frame": 8,
+              "value": 0
+            },
+            {
+              "frame": 15,
+              "value": -7
+            },
+            {
+              "frame": 23,
+              "value": 0
+            },
+            {
+              "frame": 30,
+              "value": -7
+            },
+            {
+              "frame": 38,
+              "value": 0
+            },
+            {
+              "frame": 45,
+              "value": -7
+            },
+            {
+              "frame": 53,
+              "value": 0
+            },
+            {
+              "frame": 60,
+              "value": -7
+            },
+            {
+              "frame": 68,
+              "value": 0
+            },
+            {
+              "frame": 75,
+              "value": -7
+            },
+            {
+              "frame": 83,
+              "value": 0
+            },
+            {
+              "frame": 90,
+              "value": -7
+            },
+            {
+              "frame": 98,
+              "value": 0
+            },
+            {
+              "frame": 105,
+              "value": -7
+            },
+            {
+              "frame": 113,
+              "value": 0
+            },
+            {
+              "frame": 119,
+              "value": -7
+            }
+          ],
+          "target": "leg-r.translateY"
+        }
+      ]
+    },
+    "nodeId": "char-soft-on",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "music-visual-pilot@2",
+      "assetSnapshotHash": "917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+      "contextHash": "ba0239c04f37b568ec9bdb1a28ae041c489ef7313ac279047eb135285b82aa82",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "5eb6bf2c6d5891e32b0db4e38502409c63dd9705efe7fcc84b955386392c4128",
+        "id": "resvg-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "stage-character": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "default@1"
+    },
+    "requirements": [
+      "rect",
+      "svg-path",
+      "affine-transform"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 220,
+        "width": 204,
+        "x": 18,
+        "y": 30
+      },
+      "elements": [
+        {
+          "frame": {
+            "height": 70,
+            "width": 70,
+            "x": 85,
+            "y": 30
+          },
+          "id": "head",
+          "kind": "rect",
+          "role": "decoration",
+          "style": {
+            "fill": "#4a90e2",
+            "radius": 14,
+            "stroke": "#1f2937",
+            "strokeWidth": 4
+          }
+        },
+        {
+          "frame": {
+            "height": 100,
+            "width": 120,
+            "x": 60,
+            "y": 100
+          },
+          "id": "body",
+          "kind": "rect",
+          "role": "data",
+          "style": {
+            "fill": "#4a90e2",
+            "radius": 12,
+            "stroke": "#1f2937",
+            "strokeWidth": 4
+          }
+        },
+        {
+          "content": {
+            "closed": false,
+            "length": 61.554853586049575,
+            "points": [
+              {
+                "x": 60,
+                "y": 125
+              },
+              {
+                "x": 18,
+                "y": 170
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 45,
+            "width": 42,
+            "x": 18,
+            "y": 125
+          },
+          "id": "arm-l",
+          "kind": "path",
+          "role": "decoration",
+          "style": {
+            "fill": "#f5f7fa",
+            "stroke": "#1f2937",
+            "strokeWidth": 8
+          }
+        },
+        {
+          "content": {
+            "closed": false,
+            "length": 61.554853586049575,
+            "points": [
+              {
+                "x": 180,
+                "y": 125
+              },
+              {
+                "x": 222,
+                "y": 170
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 45,
+            "width": 42,
+            "x": 180,
+            "y": 125
+          },
+          "id": "arm-r",
+          "kind": "path",
+          "role": "decoration",
+          "style": {
+            "fill": "#f5f7fa",
+            "stroke": "#1f2937",
+            "strokeWidth": 8
+          }
+        },
+        {
+          "content": {
+            "closed": false,
+            "length": 50,
+            "points": [
+              {
+                "x": 100,
+                "y": 200
+              },
+              {
+                "x": 100,
+                "y": 250
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 50,
+            "width": 1,
+            "x": 100,
+            "y": 200
+          },
+          "id": "leg-l",
+          "kind": "path",
+          "role": "decoration",
+          "style": {
+            "fill": "#f5f7fa",
+            "stroke": "#1f2937",
+            "strokeWidth": 8
+          }
+        },
+        {
+          "content": {
+            "closed": false,
+            "length": 50,
+            "points": [
+              {
+                "x": 140,
+                "y": 200
+              },
+              {
+                "x": 140,
+                "y": 250
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 50,
+            "width": 1,
+            "x": 140,
+            "y": 200
+          },
+          "id": "leg-r",
+          "kind": "path",
+          "role": "decoration",
+          "style": {
+            "fill": "#f5f7fa",
+            "stroke": "#1f2937",
+            "strokeWidth": 8
+          }
+        },
+        {
+          "frame": {
+            "height": 12,
+            "width": 12,
+            "x": 95,
+            "y": 55
+          },
+          "id": "eye-l",
+          "kind": "rect",
+          "role": "decoration",
+          "style": {
+            "fill": "#111827",
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        },
+        {
+          "frame": {
+            "height": 12,
+            "width": 12,
+            "x": 133,
+            "y": 55
+          },
+          "id": "eye-r",
+          "kind": "rect",
+          "role": "decoration",
+          "style": {
+            "fill": "#111827",
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        }
+      ],
+      "instances": [],
+      "motionEnvelope": {
+        "height": 220,
+        "width": 211.17609362152461,
+        "x": 14.4119531892377,
+        "y": 30
+      },
+      "obstacles": [],
+      "relations": [],
+      "style": {
+        "background": "#ffffff",
+        "motionTexture": "stable",
+        "seed": 42,
+        "stroke": "clean",
+        "texture": "none"
+      },
+      "viewport": {
+        "height": 280,
+        "width": 240
+      }
+    },
+    "temporal": {
+      "frameCount": 120,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {
+        "complete": 120,
+        "event.eye-l.enter": 0,
+        "event.eye-r.enter": 0,
+        "event.head.enter": 0
+      },
+      "windows": {
+        "loop": {
+          "end": 120,
+          "start": 0
+        }
+      }
+    }
+  },
+  "children": []
+}

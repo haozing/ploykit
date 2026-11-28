@@ -1,0 +1,8 @@
+{
+  "name": "budget-max-depth",
+  "job": "render",
+  "note": "exactly 64 levels deep (the budget)",
+  "assetHash": "24a7a55ce68d432ae836aeadcc3842556cf24de6886e57252c9a7afe5ec3bf22",
+  "bundleHash": "a7c5316b0eb5e97973b2f2c7a9aef023b245af8ad7c242b5770aa92e84053353",
+  "frameCount": 2
+}

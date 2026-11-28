@@ -1,0 +1,68 @@
+{
+  "recipes": [
+    {
+      "id": "knowledge",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      },
+      "scenes": [
+        {
+          "package": "knowledge-hook",
+          "frameCount": 90,
+          "mid": 45,
+          "offset": 0,
+          "assets": []
+        },
+        {
+          "package": "knowledge-concept",
+          "frameCount": 105,
+          "mid": 52,
+          "offset": 90,
+          "assets": []
+        },
+        {
+          "package": "knowledge-evidence",
+          "frameCount": 120,
+          "mid": 60,
+          "offset": 195,
+          "assets": []
+        }
+      ]
+    },
+    {
+      "id": "product",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      },
+      "scenes": [
+        {
+          "package": "product-step",
+          "frameCount": 120,
+          "mid": 60,
+          "offset": 0,
+          "assets": [
+            "settings-sketch.png"
+          ]
+        },
+        {
+          "package": "product-click",
+          "frameCount": 120,
+          "mid": 60,
+          "offset": 120,
+          "assets": [
+            "settings-sketch.png"
+          ]
+        },
+        {
+          "package": "product-result",
+          "frameCount": 90,
+          "mid": 45,
+          "offset": 240,
+          "assets": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+ "name": "char-z",
+ "motion": "bounce-strong",
+ "viewport": {
+  "width": 827,
+  "height": 928
+ },
+ "frameCount": 96,
+ "assetHash": "d4ce831157822f17c244a841f9a7647c12e8b08d3cb2f9b413907ff799f781f2",
+ "inkAtFullSize": {
+  "x": 189,
+  "y": 91,
+  "width": 351,
+  "height": 398
+ },
+ "reliable": true,
+ "pad": 24,
+ "crop": {
+  "x": 171.8181818181818,
+  "y": 73.81818181818181,
+  "w": 385.3636363636364,
+  "h": 432.3636363636364
+ }
+}
