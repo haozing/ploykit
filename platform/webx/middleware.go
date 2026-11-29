@@ -11,13 +11,25 @@ import (
 	"time"
 )
 
+// Recover converts handler panics into a logged 500. http.ErrAbortHandler is
+// deliberately re-panicked, NOT swallowed: it is the standard-library
+// sentinel a handler (or this framework's timeout layer) panics with to cut
+// a stream short, and net/http terminates the chunked response with it so
+// the CLIENT sees an unexpected EOF. Recovering it instead would let net/http
+// append the chunked terminator — the client then reads the truncated stream
+// as a complete response (veilgateai issue 7: measured, same truncated
+// stream reads as unexpected EOF under stdlib and as readErr=nil under
+// webx.Recover). Real panics still log with a stack and 500 when nothing was
+// written yet.
 func Recover(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 			defer func() {
 				if p := recover(); p != nil {
-
+					if p == http.ErrAbortHandler {
+						panic(p)
+					}
 					log.Error("panic recovered", "path", r.URL.Path, "panic", p,
 						"stack", string(debug.Stack()))
 					if !rec.wrote.Load() {

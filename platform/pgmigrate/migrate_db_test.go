@@ -70,26 +70,54 @@ func TestUpDownNumericOrderLegacyDeleteAndFullRollback(t *testing.T) {
 
 	appliedList, err := m.Up(ctx, 0)
 	require.NoError(t, err)
-
-	assert.Equal(t, []string{"002", "500", "999", "1001"}, appliedList)
-
+	assert.Equal(t, []string{"002_users", "500_notx", "999_legacy", "1001_product"}, appliedList)
 	assert.True(t, tableExists(t, pool, "pgm_probe_users"), "002 建表应生效")
 
-	_, err = pool.Exec(ctx, `UPDATE schema_migrations SET version='002_users' WHERE version='002'`)
+	// 模拟 stem 之前的存量库：把所有行改回纯数字（旧 release 的记账形态），
+	// 再跑一次 Up —— 全部按 legacy 匹配跳过（不重复执行），且行被 claim 回
+	// 完整 stem（veilgateai issue 1 的兼容路径）。
+	_, err = pool.Exec(ctx, `UPDATE schema_migrations SET version = split_part(version, '_', 1)`)
 	require.NoError(t, err)
+	reList, err := m.Up(ctx, 0)
+	require.NoError(t, err)
+	assert.Empty(t, reList, "legacy 数字行必须按前缀匹配跳过，不得重跑")
+	for _, stem := range []string{"002_users", "500_notx", "999_legacy", "1001_product"} {
+		var n int
+		require.NoError(t, pool.QueryRow(ctx,
+			`SELECT count(*) FROM schema_migrations WHERE version=$1`, stem).Scan(&n),
+			"legacy 行应被 claim 回完整 stem: %s", stem)
+		assert.Equal(t, 1, n)
+	}
 
 	rolled, err := m.Down(ctx, -1)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"1001", "999", "500", "002"}, rolled, "回滚按数值从新到旧")
+	assert.Equal(t, []string{"1001_product", "999_legacy", "500_notx", "002_users"}, rolled, "回滚按数值从新到旧")
 
 	var n int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&n))
-	assert.Zero(t, n, "全量回滚后记账表应为空（含 legacy 完整名行）")
+	assert.Zero(t, n, "全量回滚后记账表应为空")
 	assert.False(t, tableExists(t, pool, "pgm_probe_users"), "探针表应随 002 回滚消失")
 
 	_, err = m.Down(ctx, 0)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "拒绝执行")
+}
+
+// veilgateai issue 1 的真库回归（报告中的原始复现）：两套迁移 FS 数字前缀
+// 相同时，第二套 Up 必须真正执行且落表，而不是静默跳过。
+func TestUpCrossFSSameNumericPrefixAppliesBoth(t *testing.T) {
+	pool := testPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	fsa := fstest.MapFS{"001_veil_a.up.sql": &fstest.MapFile{Data: []byte("CREATE TABLE vg_a_t()")}}
+	fsb := fstest.MapFS{"001_veil_b.up.sql": &fstest.MapFile{Data: []byte("CREATE TABLE vg_b_t()")}}
+	require.NoError(t, Up(ctx, pool, fsa, "."))
+
+	applied, err := New(pool, fsb, ".").Up(ctx, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"001_veil_b"}, applied, "第二套同前缀迁移必须执行（修复前为空+无错）")
+	assert.True(t, tableExists(t, pool, "vg_b_t"), "b 表必须已创建（修复前静默缺失）")
 }
 
 func TestStatusReportsOrphans(t *testing.T) {
@@ -109,11 +137,11 @@ func TestStatusReportsOrphans(t *testing.T) {
 	for _, r := range rows {
 		if r.Orphan {
 			orphanSeen = true
-			assert.Equal(t, "777", r.Version, "孤儿行以归一化版本报出")
+			assert.Equal(t, "777_ghost", r.Version, "孤儿行以原始行值报出（stem 形态不再归一化截断）")
 			assert.True(t, r.Applied)
 			require.NotNil(t, r.AppliedAt)
 		}
-		if r.Version == "002" {
+		if r.Version == "002_users" {
 			applied002 = true
 			assert.True(t, r.Applied)
 			assert.False(t, r.Orphan)

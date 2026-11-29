@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -230,4 +231,20 @@ func TestTenantExecAndScan(t *testing.T) {
 			`SELECT nullif(current_setting('`+gucWorkspaceID+`', true), '') IS NOT NULL`).Scan(&leaked)
 	}))
 	require.False(t, leaked, "单发调用提交后不得在池化连接上留下租户 GUC（会话级泄漏）")
+}
+
+// veilgateai issue 2: the canonical service identity derivation and its
+// verifier. Deterministic across calls/hosts; a random user UUID or another
+// workspace's service identity never passes IsService.
+func TestServiceIdentityDeterministicAndVerifiable(t *testing.T) {
+	ws := uuid.New()
+	a, b := ServiceIdentity(ws), ServiceIdentity(ws)
+	assert.Equal(t, a, b, "same workspace must derive the same identity every time")
+	assert.True(t, a.IsService())
+	assert.False(t, ServiceIdentity(uuid.New()).UserID == a.UserID,
+		"different workspace must derive a different identity")
+	assert.False(t, Identity{WorkspaceID: ws, UserID: uuid.New()}.IsService(),
+		"a random user UUID must not read as a service identity")
+	// The derivation must differ from v4 randomness structurally is not
+	// assertable; the contract is the frozen namespace + determinism above.
 }

@@ -81,6 +81,15 @@ func Timeouts(base time.Duration, overrides map[string]time.Duration) func(http.
 	}
 }
 
+// doneGrace is the slack granted AFTER the deadline fires before the request
+// is declared timed out: a handler finishing exactly at the deadline races
+// ctx.Done vs done in the select, and the non-blocking re-check used to lose
+// that race ~90% of the time (veilgateai issue 7 phenomenon 3: 268/300
+// on-time handlers got a 504). Waiting a beat costs nothing — the deadline
+// already passed — and turns every "finished within grace" handler into the
+// success it is.
+const doneGrace = 100 * time.Millisecond
+
 func serveWithTimeout(w http.ResponseWriter, r *http.Request, next http.Handler, d time.Duration) {
 	ctx, cancel := context.WithTimeout(r.Context(), d)
 	defer cancel()
@@ -105,13 +114,14 @@ func serveWithTimeout(w http.ResponseWriter, r *http.Request, next http.Handler,
 		panic(p)
 	case <-done:
 	case <-ctx.Done():
-
+		// Grace window (see doneGrace): rescue handlers that completed at
+		// (or microseconds after) the deadline before declaring the timeout.
 		select {
 		case p := <-panicChan:
 			panic(p)
 		case <-done:
 			return
-		default:
+		case <-time.After(doneGrace):
 		}
 		tw.mu.Lock()
 		alreadyWrote := tw.wrote
@@ -123,6 +133,24 @@ func serveWithTimeout(w http.ResponseWriter, r *http.Request, next http.Handler,
 	}
 }
 
+// timeoutWriter wraps the real writer while the handler runs. Write and
+// WriteHeader stop touching the real writer once timedOut is set, so the
+// abandoned handler goroutine cannot interleave its bytes with the 504 (or
+// with whatever the next middleware wrote). The escape hatches that would
+// STILL reach the real writer unsynchronized are closed the same way:
+//
+//   - Unwrap returns nil after timeout. http.ResponseController discovers
+//     Flush / extensions by walking the Unwrap chain; with nil returned, its
+//     calls fail with "does not implement" instead of flushing the REAL
+//     writer concurrently with net/http's finishRequest flush — the data
+//     race stdlib TimeoutHandler avoids by never handing out its writer
+//     (veilgateai issue 7 phenomenon 1: an abandoned handler flushed the
+//     real writer 6 times after the middleware had returned).
+//   - Hijack refuses after timeout for the same reason.
+//
+// Note the timeoutWriter deliberately does not implement Flusher: a handler
+// that must stream belongs on an exempted prefix (see Timeouts), where this
+// middleware never wraps it.
 type timeoutWriter struct {
 	http.ResponseWriter
 	mu       sync.Mutex
@@ -151,6 +179,12 @@ func (t *timeoutWriter) Write(p []byte) (int, error) {
 }
 
 func (t *timeoutWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	t.mu.Lock()
+	timedOut := t.timedOut
+	t.mu.Unlock()
+	if timedOut {
+		return nil, nil, errors.New("webx: request timed out; the connection is no longer the handler's to hijack")
+	}
 	h, ok := t.ResponseWriter.(http.Hijacker)
 	if !ok {
 		return nil, nil, errors.New("webx: underlying ResponseWriter does not implement http.Hijacker")
@@ -158,4 +192,15 @@ func (t *timeoutWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return h.Hijack()
 }
 
-func (t *timeoutWriter) Unwrap() http.ResponseWriter { return t.ResponseWriter }
+// Unwrap exposes the real writer to http.ResponseController while the request
+// is alive (Flush, EnableFullDuplex, …), and hides it after timeout — see the
+// timeoutWriter doc comment for why returning nil there is the point.
+func (t *timeoutWriter) Unwrap() http.ResponseWriter {
+	t.mu.Lock()
+	timedOut := t.timedOut
+	t.mu.Unlock()
+	if timedOut {
+		return nil
+	}
+	return t.ResponseWriter
+}

@@ -58,7 +58,10 @@ func partTestDB(t *testing.T) *pgxpool.Pool {
 	require.NoError(t, err)
 	t.Cleanup(db.Close)
 	pool := db.Pool()
-	_, err = pool.Exec(ctx, `DROP TABLE IF EXISTS pgpart_test_tbl CASCADE`)
+	_, err = pool.Exec(ctx, `
+		DROP TABLE IF EXISTS pgpart_test_tbl CASCADE;
+		DROP TABLE IF EXISTS pgpart_test_tbl_2020_09;
+		DROP TABLE IF EXISTS pgpart_test_tbl_default;`)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 		CREATE TABLE pgpart_test_tbl (
@@ -68,7 +71,10 @@ func partTestDB(t *testing.T) *pgxpool.Pool {
 		) PARTITION BY RANGE (created_at)`)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DROP TABLE IF EXISTS pgpart_test_tbl CASCADE`)
+		_, _ = pool.Exec(context.Background(), `
+			DROP TABLE IF EXISTS pgpart_test_tbl CASCADE;
+			DROP TABLE IF EXISTS pgpart_test_tbl_2020_09;
+			DROP TABLE IF EXISTS pgpart_test_tbl_default;`)
 	})
 	return pool
 }
@@ -222,4 +228,64 @@ func TestEnsureForward_DetachedResidualSkipsCreate(t *testing.T) {
 
 	_, err = pool.Exec(ctx, `INSERT INTO pgpart_test_tbl (k, created_at) VALUES (1, $1)`, day(2020, 9, 20))
 	require.Error(t, err, "残留月份缺分区，写入必须失败（可观测降级）")
+}
+
+// veilgateai issue 4 / ADR-0009-revision regression: the worker was dark for
+// months, rows piled up in the DEFAULT partition — one Maintain round must
+// backfill every missing month, absorb the rows, keep future-dated strays in
+// the default, and prune past-retention rows.
+func TestMaintain_AbsorbsDefaultRowsAndBackfillsGaps(t *testing.T) {
+	pool := partTestDB(t)
+	ctx := context.Background()
+	tbl := &Table{Pool: pool, Parent: "pgpart_test_tbl", RetentionMonths: 12}
+
+	// Initial provision (worker obligation): 2020-09 .. 2020-11.
+	_, err := tbl.EnsureForward(ctx, day(2020, 9, 15))
+	require.NoError(t, err)
+
+	// 054/055 shape: safety-net default arrives.
+	_, err = pool.Exec(ctx, `CREATE TABLE pgpart_test_tbl_default PARTITION OF pgpart_test_tbl DEFAULT`)
+	require.NoError(t, err)
+
+	// Worker dark for months: writes beyond the 2020-11 horizon land in the
+	// default instead of failing; one past-retention stray (2019) lands there
+	// too (pre-054 it would have ERRORED — that failure mode is the issue).
+	for k, at := range map[int]time.Time{
+		1: day(2021, 1, 10),
+		2: day(2021, 2, 10),
+		3: day(2019, 1, 10),
+	} {
+		_, err = pool.Exec(ctx,
+			`INSERT INTO pgpart_test_tbl (k, created_at) VALUES ($1, $2)`, k, at)
+		require.NoError(t, err, "with the default partition, writes must not fail")
+	}
+
+	// Worker wakes up in 2021-03.
+	round, err := tbl.Maintain(ctx, day(2021, 3, 15))
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), round.Absorbed, "the two in-window rows move into month partitions")
+	assert.Equal(t, []string{
+		"pgpart_test_tbl_2020_12", "pgpart_test_tbl_2021_01", "pgpart_test_tbl_2021_02",
+		"pgpart_test_tbl_2021_03", "pgpart_test_tbl_2021_04", "pgpart_test_tbl_2021_05",
+	}, round.Created, "gaps between the old horizon and now are backfilled, not just now+2")
+
+	var n int
+	require.NoError(t, pool.QueryRow(ctx,
+		`SELECT count(*) FROM pgpart_test_tbl`).Scan(&n))
+	assert.Equal(t, 2, n, "absorbed rows stay visible through the parent; past-retention row pruned")
+	var inDefault int
+	require.NoError(t, pool.QueryRow(ctx,
+		`SELECT count(*) FROM pgpart_test_tbl_default`).Scan(&inDefault))
+	assert.Zero(t, inDefault, "in-window rows fully drained from the default")
+	assert.Contains(t, attachedNames(t, pool), "pgpart_test_tbl_default",
+		"the safety net re-attaches and keeps catching writes")
+
+	// Writes route into real partitions again; future-dated strays sit in
+	// the default without failing.
+	_, err = pool.Exec(ctx,
+		`INSERT INTO pgpart_test_tbl (k, created_at) VALUES (4, $1)`, day(2021, 3, 20))
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx,
+		`INSERT INTO pgpart_test_tbl (k, created_at) VALUES (5, $1)`, day(2030, 1, 1))
+	require.NoError(t, err, "far-future stray lands in the default instead of erroring")
 }

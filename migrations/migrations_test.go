@@ -34,6 +34,21 @@ func testMigrator(t *testing.T) (*pgxpool.Pool, *pgmigrate.Migrator) {
 	return pool, m
 }
 
+// versionNum extracts a version's numeric prefix ("054_audit_event_default"
+// → 54; legacy digits-only rows "054" → 54). Version identity is the full
+// stem since the veilgateai issue-1 fix; ordering stays numeric-prefix based.
+func versionNum(v string) uint64 {
+	i := 0
+	for i < len(v) && v[i] >= '0' && v[i] <= '9' {
+		i++
+	}
+	n := uint64(0)
+	for j := 0; j < i; j++ {
+		n = n*10 + uint64(v[j]-'0')
+	}
+	return n
+}
+
 func rollbackAbove(t *testing.T, m *pgmigrate.Migrator, pool *pgxpool.Pool, version string) []string {
 	t.Helper()
 	st, err := m.Status(context.Background())
@@ -43,9 +58,12 @@ func rollbackAbove(t *testing.T, m *pgmigrate.Migrator, pool *pgxpool.Pool, vers
 	// (1001+, the product-range contract) — a count that includes them makes
 	// Down roll past the expected floor and every UpDownUp assertion lands
 	// six-plus versions early (observed: expected 034, actual 028).
+	// Orphan rows (another FS tree's bookkeeping) are skipped: Down cannot
+	// roll them back, and counting them would inflate N past the floor.
+	floor := versionNum(version)
 	var newer []string
 	for _, r := range st {
-		if r.Applied && r.Version > version && len(r.Version) == 3 {
+		if r.Applied && !r.Orphan && versionNum(r.Version) > floor && versionNum(r.Version) < 1000 {
 			newer = append(newer, r.Version)
 		}
 	}
@@ -102,7 +120,7 @@ func TestWorkspacePlanFK_UpDownUp(t *testing.T) {
 
 	rolled := rollbackAbove(t, m, pool, "024")
 	require.NotEmpty(t, rolled)
-	assert.Equal(t, "053", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 053（回滚清单随更高版本自动扩展）")
+	assert.Equal(t, "055_analytics_event_default", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 055（回滚清单随更高版本自动扩展）")
 	assert.False(t, fkExists())
 
 	_, wsID := seedMigUserWS(t, pool, "fk25")
@@ -138,7 +156,7 @@ func TestWorkspaceRoleConfig_UpDownUp(t *testing.T) {
 
 	rolled := rollbackAbove(t, m, pool, "025")
 	require.NotEmpty(t, rolled)
-	assert.Equal(t, "053", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 053（回滚清单随更高版本自动扩展）")
+	assert.Equal(t, "055_analytics_event_default", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 055（回滚清单随更高版本自动扩展）")
 	assert.False(t, tableExists("workspace_role"))
 	assert.True(t, tableExists("workspace_role_permission"), "down 应重建行级表")
 
@@ -182,7 +200,7 @@ func TestMemberRemovedBy_UpDownUp(t *testing.T) {
 
 	rolled := rollbackAbove(t, m, pool, "027")
 	require.NotEmpty(t, rolled)
-	assert.Equal(t, "053", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 053（回滚清单随更高版本自动扩展）")
+	assert.Equal(t, "055_analytics_event_default", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 055（回滚清单随更高版本自动扩展）")
 	assert.False(t, colExists())
 
 	_, err = m.Up(ctx, 0)
@@ -218,7 +236,7 @@ func TestQuotaGrantFullUnique_UpDownUp(t *testing.T) {
 
 	rolled := rollbackAbove(t, m, pool, "028")
 	require.NotEmpty(t, rolled)
-	assert.Equal(t, "029", rolled[len(rolled)-1], "框架回滚清单尾（最深回滚位）必须是 029")
+	assert.Equal(t, "029_quota_grant_ref_required", rolled[len(rolled)-1], "框架回滚清单尾（最深回滚位）必须是 029（stem 形态）")
 	assert.True(t, indexPartial(), "down 应恢复 006 的部分唯一索引")
 	require.NoError(t, insert(nil), "down 后 NULL ref 行可落库（列可空、部分索引不覆盖）")
 
@@ -246,8 +264,8 @@ func TestAuditQueryIndexes_UpDownUp(t *testing.T) {
 	assert.True(t, idxExists("idx_audit_actor_time"), "actor 过滤/邮箱搜索支撑索引")
 
 	rolled := rollbackAbove(t, m, pool, "029")
-	require.Equal(t, "053", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 053（回滚清单随更高版本自动扩展）")
-	require.Contains(t, rolled, "033")
+	require.Equal(t, "055_analytics_event_default", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 055（回滚清单随更高版本自动扩展）")
+	require.Contains(t, rolled, "033_notification_month_dedup")
 	assert.False(t, idxExists("idx_audit_created"))
 	assert.False(t, idxExists("idx_audit_actor_time"))
 
@@ -336,7 +354,7 @@ func TestNotificationMonthDedup_UpDownUp(t *testing.T) {
 	require.NoError(t, insertOther("task_reminder", "", "2026-10-08T13:00:00Z"))
 
 	rolled := rollbackAbove(t, m, pool, "032")
-	require.Contains(t, rolled, "033")
+	require.Contains(t, rolled, "033_notification_month_dedup")
 	assert.False(t, idxExists())
 	assert.False(t, colExists())
 	_, err := pool.Exec(ctx, `
@@ -392,8 +410,8 @@ func TestWebhookPendingUniqueAndRotation_UpDownUp(t *testing.T) {
 
 	rolled := rollbackAbove(t, m, pool, "030")
 	require.NotEmpty(t, rolled)
-	assert.Equal(t, "053", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 053（回滚清单随更高版本自动扩展）")
-	assert.Contains(t, rolled, "032")
+	assert.Equal(t, "055_analytics_event_default", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 055（回滚清单随更高版本自动扩展）")
+	assert.Contains(t, rolled, "032_webhook_secret_rotation_autodisable")
 	assert.NotContains(t, indexDef(), "WHERE", "down 后应恢复全量唯一索引")
 	for _, col := range []string{"old_secret", "old_secret_expires_at", "first_failure_at"} {
 		assert.False(t, subColExists(col), "down 后 %s 列应消失", col)
@@ -447,7 +465,7 @@ func TestSessionImpersonatedBy_UpDownUp(t *testing.T) {
 
 	rolled := rollbackAbove(t, m, pool, "033")
 	require.NotEmpty(t, rolled)
-	assert.Equal(t, "053", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 053（回滚清单随更高版本自动扩展）")
+	assert.Equal(t, "055_analytics_event_default", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 055（回滚清单随更高版本自动扩展）")
 	assert.False(t, colExists())
 
 	_, err = m.Up(ctx, 0)
@@ -537,7 +555,7 @@ func TestAuditEventPartition_UpDownUp(t *testing.T) {
 	assert.Equal(t, "p", relkindOf(t, pool, "audit_event"), "035 up 后应为分区母表")
 	assert.Equal(t, []string{"id", "created_at"}, pkColumnsOf(t, pool, "audit_event"),
 		"分区键必须进 PK（PG 唯一约束要求）")
-	assert.False(t, hasDefaultPartition(t, pool, "audit_event"), "不得设 default 分区（ADR 0009 裁决）")
+	assert.True(t, hasDefaultPartition(t, pool, "audit_event"), "054 后必须有 DEFAULT 安全网分区（ADR 0009 2026-11-29 修订：fail-loud 代价是两个月后业务事务连带回滚）")
 
 	now := time.Now().UTC()
 	base := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
@@ -551,8 +569,8 @@ func TestAuditEventPartition_UpDownUp(t *testing.T) {
 
 	rolled := rollbackAbove(t, m, pool, "034")
 	require.NotEmpty(t, rolled)
-	assert.Equal(t, "053", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 053（回滚清单随更高版本自动扩展）")
-	assert.Contains(t, rolled, "036", "036 应先于 035 回滚（高→低）")
+	assert.Equal(t, "055_analytics_event_default", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 055（回滚清单随更高版本自动扩展）")
+	assert.Contains(t, rolled, "036_analytics_event_partition", "036 应先于 035 回滚（高→低）")
 	assert.Equal(t, "r", relkindOf(t, pool, "audit_event"))
 	assert.Equal(t, []string{"id"}, pkColumnsOf(t, pool, "audit_event"))
 	assert.Empty(t, attachedPartitions(t, pool, "audit_event"))
@@ -609,13 +627,13 @@ func TestAnalyticsEventPartition_UpDownUp(t *testing.T) {
 
 	assert.Equal(t, "p", relkindOf(t, pool, "analytics_event"))
 	assert.Equal(t, []string{"id", "created_at"}, pkColumnsOf(t, pool, "analytics_event"))
-	assert.False(t, hasDefaultPartition(t, pool, "analytics_event"))
+	assert.True(t, hasDefaultPartition(t, pool, "analytics_event"), "055 后必须有 DEFAULT 安全网分区（ADR 0009 2026-11-29 修订）")
 
 	preParts := append([]string(nil), attachedPartitions(t, pool, "analytics_event")...)
 
 	rolled := rollbackAbove(t, m, pool, "035")
 	require.NotEmpty(t, rolled)
-	assert.Equal(t, "053", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 053（回滚清单随更高版本自动扩展）")
+	assert.Equal(t, "055_analytics_event_default", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 055（回滚清单随更高版本自动扩展）")
 	assert.Equal(t, "r", relkindOf(t, pool, "analytics_event"))
 	assert.Equal(t, []string{"id"}, pkColumnsOf(t, pool, "analytics_event"))
 
@@ -683,7 +701,7 @@ func TestSchedulePlanUpDownUp(t *testing.T) {
 
 	rolled := rollbackAbove(t, m, pool, "036")
 	require.NotEmpty(t, rolled)
-	assert.Equal(t, "053", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 053（回滚清单随更高版本自动扩展）")
+	assert.Equal(t, "055_analytics_event_default", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 055（回滚清单随更高版本自动扩展）")
 	assert.False(t, tableExists())
 
 	_, err = m.Up(ctx, 0)
@@ -711,7 +729,7 @@ func TestSiteSettingsUpDownUp(t *testing.T) {
 
 	rolled := rollbackAbove(t, m, pool, "037")
 	require.NotEmpty(t, rolled)
-	assert.Equal(t, "053", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 053（回滚清单随更高版本自动扩展）")
+	assert.Equal(t, "055_analytics_event_default", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 055（回滚清单随更高版本自动扩展）")
 	assert.False(t, tableExists())
 
 	_, err = m.Up(ctx, 0)
@@ -763,7 +781,7 @@ func TestLegalAcceptancesUpDownUp(t *testing.T) {
 
 	rolled := rollbackAbove(t, m, pool, "051")
 	require.NotEmpty(t, rolled)
-	assert.Equal(t, "053", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 053（回滚清单随更高版本自动扩展）")
+	assert.Equal(t, "055_analytics_event_default", rolled[0], "框架回滚清单头（最高框架版本回滚位）必须是 055（回滚清单随更高版本自动扩展）")
 	assert.False(t, tableExists())
 	assert.False(t, idxExists())
 
@@ -802,7 +820,7 @@ func TestBillingCancelRequestedUpDownUp(t *testing.T) {
 
 	rolled := rollbackAbove(t, m, pool, "052")
 	require.NotEmpty(t, rolled)
-	assert.Equal(t, "053", rolled[0], "052 为回滚下限时首个回滚位应是 053 本身")
+	assert.Equal(t, "055_analytics_event_default", rolled[0], "052 为回滚下限时首个回滚位应是 055 本身")
 	assert.False(t, colExists())
 	assert.False(t, idxExists())
 

@@ -43,7 +43,7 @@ func (m *Migrator) RegisterPreHook(version string, h Hook) {
 	m.hooks[version] = append(m.hooks[version], h)
 }
 
-var fileRe = regexp.MustCompile(`^([0-9]{3,})_[a-z0-9_]+\.(up|down)\.sql$`)
+var fileRe = regexp.MustCompile(`^([0-9]{3,})_([a-z0-9_]+)\.(up|down)\.sql$`)
 
 type migrationFile struct {
 	version string
@@ -73,12 +73,21 @@ func sortVersions(vs []string) {
 	sort.Slice(vs, func(i, j int) bool { return versionLess(vs[i], vs[j]) })
 }
 
+// scan keys every migration by its FULL stem ("001_core", "1001_rls"), not
+// the numeric prefix alone: two migrators legitimately share one
+// schema_migrations table across different FS trees (framework 001-999 +
+// product 1001+), and an identity key of digits-only silently skipped the
+// second tree's migration whenever the prefixes collided — no error, no
+// table (veilgateai issue 1). The numeric prefix stays the ORDER key and the
+// per-FS uniqueness key: two files with the same prefix inside one FS is a
+// mistake (their order is undefined) and is rejected here.
 func (m *Migrator) scan() (map[string]migrationFile, map[string]migrationFile, []string, error) {
 	entries, err := fs.ReadDir(m.fsys, m.subdir)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("pgm: read migrations dir: %w", err)
 	}
 	ups, downs := map[string]migrationFile{}, map[string]migrationFile{}
+	upPrefix, downPrefix := map[string]string{}, map[string]string{}
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
@@ -93,18 +102,26 @@ func (m *Migrator) scan() (map[string]migrationFile, map[string]migrationFile, [
 			return nil, nil, nil, fmt.Errorf("pgm: read %s: %w", e.Name(), err)
 		}
 
-		mf := migrationFile{version: mat[1], kind: mat[2], name: e.Name(),
+		mf := migrationFile{version: mat[1] + "_" + mat[2], kind: mat[3], name: e.Name(),
 			data: strings.TrimPrefix(string(raw), "\uFEFF")}
-		if mf.kind == "up" {
-			if _, dup := ups[mf.version]; dup {
-				return nil, nil, nil, fmt.Errorf("pgm: duplicate up version %q", mf.version)
+		if !hasNoTxMarker(mf.data) {
+			if err := rejectEmbeddedTx(e.Name(), mf.data); err != nil {
+				return nil, nil, nil, err
 			}
+		}
+		if mf.kind == "up" {
+			if prev, dup := upPrefix[mat[1]]; dup {
+				return nil, nil, nil, fmt.Errorf(
+					"pgm: duplicate up version prefix %q: %s and %s both use it", mat[1], prev, e.Name())
+			}
+			upPrefix[mat[1]] = e.Name()
 			ups[mf.version] = mf
 		} else {
-
-			if _, dup := downs[mf.version]; dup {
-				return nil, nil, nil, fmt.Errorf("pgm: duplicate down version %q", mf.version)
+			if prev, dup := downPrefix[mat[1]]; dup {
+				return nil, nil, nil, fmt.Errorf(
+					"pgm: duplicate down version prefix %q: %s and %s both use it", mat[1], prev, e.Name())
 			}
+			downPrefix[mat[1]] = e.Name()
 			downs[mf.version] = mf
 		}
 	}
@@ -114,6 +131,32 @@ func (m *Migrator) scan() (map[string]migrationFile, map[string]migrationFile, [
 	}
 	sortVersions(versions)
 	return ups, downs, versions, nil
+}
+
+// Embedded transaction guards (veilgateai issue 5): execMigrationOn wraps
+// every transactional file in BEGIN ... COMMIT itself. A file that carries
+// its own BEGIN at the top (or COMMIT at the end — the psql hand-migration
+// habit) makes the inner COMMIT commit the DDL early, leaving the bookkeeping
+// INSERT in a separate transaction; a crash in that window replays into
+// 42P07 "already exists" on the next boot. Detected at scan time so Down and
+// Status refuse the file too, not just Up. Files marked
+// "-- migrate:no-transaction" manage their own boundaries by definition and
+// are exempt.
+var (
+	leadingBeginRe   = regexp.MustCompile(`(?is)\A\s*(?:--[^\n]*\r?\n|/\*.*?\*/\s*)*BEGIN\b`)
+	trailingCommitRe = regexp.MustCompile(`(?is)\bCOMMIT\s*;?\s*(?:--[^\n]*\r?\n?|/\*.*?\*/\s*)*\z`)
+)
+
+func rejectEmbeddedTx(name, data string) error {
+	if leadingBeginRe.MatchString(data) {
+		return fmt.Errorf(
+			"pgm: %s starts with its own BEGIN: pgmigrate already wraps every transactional file in BEGIN...COMMIT — remove the inner BEGIN/COMMIT pair (or mark the file \"-- migrate:no-transaction\")", name)
+	}
+	if trailingCommitRe.MatchString(data) {
+		return fmt.Errorf(
+			"pgm: %s ends with its own COMMIT: pgmigrate already wraps every transactional file in BEGIN...COMMIT — remove the inner BEGIN/COMMIT pair (or mark the file \"-- migrate:no-transaction\")", name)
+	}
+	return nil
 }
 
 type dbRunner interface {
@@ -130,11 +173,31 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 	return err
 }
 
-func normVersion(v string) string {
-	if i := strings.IndexByte(v, '_'); i > 0 {
-		return v[:i]
+// legacyDigits strips a stem to its numeric prefix. Releases before the
+// stem-identity fix stored only the digits ("002") in
+// schema_migrations.version; such a row matches ANY FS version sharing the
+// prefix, because the original identity is unrecoverable. Up resolves the
+// ambiguity once by claiming the row (rewriting it to the stem); Status and
+// Down match it read-only.
+func legacyDigits(stem string) string {
+	if i := strings.IndexByte(stem, '_'); i > 0 {
+		return stem[:i]
 	}
-	return v
+	return stem
+}
+
+func appliedMatch(row, stem string) bool {
+	return row == stem || row == legacyDigits(stem)
+}
+
+// appliedAt resolves when a FS version was applied, matching both the exact
+// stem row and the legacy digits-only row.
+func appliedAt(applied map[string]string, stem string) (string, bool) {
+	if at, ok := applied[stem]; ok {
+		return at, true
+	}
+	at, ok := applied[legacyDigits(stem)]
+	return at, ok
 }
 
 func appliedOn(ctx context.Context, q dbRunner) (map[string]string, error) {
@@ -149,7 +212,7 @@ func appliedOn(ctx context.Context, q dbRunner) (map[string]string, error) {
 		if err := rows.Scan(&v, &at); err != nil {
 			return nil, err
 		}
-		applied[normVersion(v)] = at
+		applied[v] = at
 	}
 	return applied, rows.Err()
 }
@@ -164,6 +227,27 @@ func (m *Migrator) Up(ctx context.Context, limit int) ([]string, error) {
 		ups, _, versions, err := m.scan()
 		if err != nil {
 			return err
+		}
+		// Claim legacy digit-only rows for this FS's stems (inside the run
+		// lock): the row keeps meaning "this FS's migration ran" but becomes
+		// unambiguous. A second migrator sharing the numeric prefix used to
+		// silently match the legacy row and skip its own migration forever
+		// (veilgateai issue 1); after the claim it simply runs.
+		for _, v := range versions {
+			if _, ok := applied[v]; ok {
+				continue
+			}
+			d := legacyDigits(v)
+			at, ok := applied[d]
+			if !ok || d == v {
+				continue
+			}
+			if _, err := conn.Exec(ctx,
+				`UPDATE schema_migrations SET version=$1 WHERE version=$2`, v, d); err != nil {
+				return fmt.Errorf("pgm: claim legacy row %q for %s: %w", d, v, err)
+			}
+			applied[v] = at
+			delete(applied, d)
 		}
 		n := 0
 		for _, v := range versions {
@@ -218,7 +302,7 @@ func (m *Migrator) Down(ctx context.Context, limit int) ([]string, error) {
 		}
 		var appliedVersions []string
 		for _, v := range versions {
-			if _, ok := applied[v]; ok {
+			if _, ok := appliedAt(applied, v); ok {
 				appliedVersions = append(appliedVersions, v)
 			}
 		}
@@ -263,16 +347,26 @@ func (m *Migrator) Status(ctx context.Context) ([]StatusRow, error) {
 	for _, v := range versions {
 		known[v] = true
 		row := StatusRow{Version: v}
-		if at, ok := applied[v]; ok {
+		if at, ok := appliedAt(applied, v); ok {
 			row.Applied = true
 			row.AppliedAt = &at
 		}
 		out = append(out, row)
 	}
+	// Orphans are DB rows no FS version claims — reported with the RAW row
+	// value (stem or digits), not normalized: an orphan from another
+	// migrator's tree is exactly the cross-FS drift Status exists to surface.
 	var orphans []string
-	for v := range applied {
-		if !known[v] {
-			orphans = append(orphans, v)
+	for r := range applied {
+		claimed := false
+		for _, v := range versions {
+			if appliedMatch(r, v) {
+				claimed = true
+				break
+			}
+		}
+		if !claimed {
+			orphans = append(orphans, r)
 		}
 	}
 	sortVersions(orphans)
@@ -313,8 +407,14 @@ func hasNoTxMarker(data string) bool {
 func execMigrationOn(ctx context.Context, conn *pgxpool.Conn, mf migrationFile, isUp bool) error {
 	bookkeeping := fmt.Sprintf("INSERT INTO schema_migrations(version) VALUES ('%s');", mf.version)
 	if !isUp {
-
-		bookkeeping = fmt.Sprintf("DELETE FROM schema_migrations WHERE split_part(version, '_', 1) = '%s';", mf.version)
+		// Delete the row this FS version matches — the exact stem, or the
+		// legacy digits-only row for the same prefix. Deliberately NOT
+		// split_part: another migrator's tree may own a different stem with
+		// the same digits, and rolling this one back must not erase its
+		// bookkeeping (that would re-run the other tree's migration).
+		bookkeeping = fmt.Sprintf(
+			"DELETE FROM schema_migrations WHERE version = '%s' OR version = '%s';",
+			mf.version, legacyDigits(mf.version))
 	}
 
 	pgc := conn.Conn().PgConn()

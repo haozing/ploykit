@@ -1,6 +1,6 @@
 # ADR 0009 · audit_event / analytics_event retention policy: monthly RANGE partitioning + rolling DETACH/DROP
 
-Status: **implemented** (2026-10-07); open booked items live in docs/ROADMAP.md (cold archive, partition health surface)
+Status: **implemented** (2026-10-07); **revised 2026-11-29 — Decision 4's "no default partition" clause reversed** (see the Revision section at the end); open booked items live in docs/ROADMAP.md (cold archive, partition health surface)
 — migrations 035/036 (monthly RANGE partitions, PK changed to (id,created_at), atomic swap-in via transactional DDL) + the platform/pgpart maintenance worker (try-advisory-lock serialization + idempotent EnsureForward + DETACH CONCURRENTLY as a single statement inside the pool) + thin RetentionWorker shells in the audit/analytics domains + both workers wired in example; the keyset cursor's cross-partition EXPLAIN verification has passed. Subsequent maintenance follows the boundaries in this document.
 Open booked items: a cold-archive exit for audit events (this ADR covers rolling cleanup only; the archival policy is a separate decision), and the Decision-4 partition-health admin surface (lag/oldest partition) — the wired workers log each round's created/dropped partitions only, so that surface stays booked (docs/ROADMAP.md, behind the first rolling-archive operational incident).
 
@@ -55,3 +55,40 @@ Industry reference points: Sentry self-hosted events default to 90-day retention
 - Positive: growth is bounded, cleanup costs zero VACUUM, and queries become automatically recency-biased via partition pruning; a reusable decision template now exists for the same-family problem of the notification table's retention policy.
 - Negative: the one-time rebuild migrations of two tables are the heaviest DDL in the framework's history (the lock window must be evaluated); the operations surface gains a partition inventory and worker lag monitoring; cross-partition global uniqueness weakens to (id, created_at).
 - Revisit point: if the first product adopting this framework declares longer audit compliance retention (finance/healthcare), come back to this ADR to adjust "the audit N-month default" and evaluate adding "a cold-archive exit" (a one-sided introduction of option ③).
+
+## Revision (2026-11-29) — DEFAULT partition safety net
+
+**Reverses the "no default partition" clause of Decision 4.** The original
+ruling: a default partition would silently swallow the "missing partition"
+configuration error into an unbounded partition; better to expose it as a
+write failure. The field evidence that changed the tradeoff (veilgateai
+issue 4, verified on a real deployment):
+
+- The failure mode is not a promptly-noticed configuration error but a
+  **two-month time bomb**: 035/036 provision partitions to
+  migration-month+2 only, everything works through testing, and then every
+  audit INSERT fails — with `RecordTx` fail-closed, rolling back the
+  **business** transaction with it.
+- The worker whose absence arms the bomb is fragile by position: it lives in
+  a separate import path (`go mod tidy` drops it when nothing imports it —
+  observed), and its wiring point sits hundreds of lines from
+  `audit.NewRecorder`.
+
+What lands instead of the bare flip (migrations 054/055 + platform/pgpart):
+
+1. `audit_event` / `analytics_event` each get a DEFAULT partition — writes
+   never fail for a missing month partition again.
+2. The ADR's original fear (an unbounded sink) is neutralized in
+   `pgpart.ensureForward`: when maintenance runs, the default is detached,
+   the missing month partitions are **backfilled from the earliest attached
+   month** (not just now+2 — the old code would have left a permanent hole),
+   rows are absorbed into the month partitions, past-retention rows are
+   deleted (DropExpired semantics), and the default is re-attached holding
+   only future-dated strays.
+3. `audit.EnsurePartitions(ctx, pool)` gives products the worker-free boot
+   path; `NewRecorder`'s doc states the prerequisite outright.
+
+The "gaps are never silent" acceptance item is now satisfied differently:
+`Round.Absorbed` (and the worker's log line) reports absorbed-row counts, so
+a lagging maintenance schedule is observable in logs rather than as a write
+failure.

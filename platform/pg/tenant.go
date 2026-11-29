@@ -19,6 +19,38 @@ type Identity struct {
 	UserID      uuid.UUID
 }
 
+// serviceIdentityNS is the frozen UUIDv5 namespace behind ServiceIdentity.
+// The value itself is arbitrary; its immutability is the contract — changing
+// it re-derives every service identity and silently detaches existing audit
+// rows from their actor.
+var serviceIdentityNS = uuid.MustParse("8d1f3b6a-52c7-4e94-9b0d-6a3f2c1e5d47")
+
+// ServiceIdentity derives the canonical service (machine) identity for one
+// workspace: the same UUID for the same workspace on every host and every
+// restart. Machine-initiated tenant-scoped calls (job runners, enclave →
+// control callbacks, anything with no human behind it) previously had to
+// invent a synthetic UUID to satisfy WithTenant's UserID — every product
+// its own convention, none of them distinguishable from a real user in the
+// audit trail (veilgateai issue 2).
+//
+// Audit interplay: when such a call writes audit rows, pass the identity as
+// a *webx.Principal with NO Source set (neither webx.SourceSession nor
+// webx.SourcePAT) — the audit recorder then records actor_type "system"
+// with the service UUID as actor_id instead of masquerading as a user.
+func ServiceIdentity(workspaceID uuid.UUID) Identity {
+	return Identity{
+		WorkspaceID: workspaceID,
+		UserID:      uuid.NewSHA1(serviceIdentityNS, workspaceID[:]),
+	}
+}
+
+// IsService reports whether id is a ServiceIdentity derivation — verified by
+// recomputing it, so no extra bookkeeping is needed anywhere the identity
+// travels.
+func (id Identity) IsService() bool {
+	return id.UserID == uuid.NewSHA1(serviceIdentityNS, id.WorkspaceID[:])
+}
+
 type Beginner interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }
@@ -60,6 +92,32 @@ func beginTenantTx(ctx context.Context, db Beginner, id Identity) (pgx.Tx, error
 	return tx, nil
 }
 
+// WithTenant runs fn inside one transaction whose tenant GUCs
+// (app.workspace_id / app.user_id) are set as transaction-local config, so
+// RLS policies keyed on them see the tenant and a pooled connection never
+// carries tenant context between checkouts.
+//
+// ROW LEVEL SECURITY — write the policies the framework's way, not the
+// naive way. The full working reference lives in
+// example/cmd/app/migrations/1007_rls_demo.up.sql (app.workspace_id() SQL
+// function + NULLIF + FORCE ROW LEVEL SECURITY). Two traps that reference
+// exists to defuse:
+//
+//   - EMPTY-STRING GUC, not NULL: after a tenant transaction rolls back or
+//     commits, the GUC on that pooled connection reads as "" —
+//     current_setting('app.workspace_id', true) returns '' (empty string),
+//     NOT NULL. A policy written as
+//     `USING (workspace_id = current_setting('app.workspace_id', true)::uuid)`
+//     is not fail-closed: bare ''::uuid raises
+//     `invalid input syntax for type uuid: ""` at query time, so any
+//     context-free query (WithService, cross-tenant reads) on a connection
+//     that previously ran WithTenant fails randomly. Write instead:
+//     `USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid)`
+//     (or the packaged app.workspace_id() function from 1007).
+//   - OWNER BYPASS: superusers and table owners skip policy expressions
+//     entirely — local testing on a superuser DSN proves nothing. Production
+//     with a separate migration/runtime role needs `ALTER TABLE ... FORCE
+//     ROW LEVEL SECURITY` or the policies are decorative.
 func WithTenant(ctx context.Context, db Beginner, id Identity, fn func(ctx context.Context, tx pgx.Tx) error) error {
 	if err := rejectNestedTenantScope(ctx, "WithTenant"); err != nil {
 		return err
@@ -86,6 +144,17 @@ func WithTenant(ctx context.Context, db Beginner, id Identity, fn func(ctx conte
 	return nil
 }
 
+// WithService is the escape hatch: a top-level transaction with NO tenant
+// GUCs — for cross-tenant reads, maintenance sweeps, and bootstrap paths.
+// It is NOT the tool for "tenant-scoped work with no human": that is
+// WithTenant + ServiceIdentity (WithService sets no workspace GUC, so RLS
+// policies see no tenant at all — rows either filter to nothing or, with a
+// permissive policy, leak across tenants).
+//
+// On RLS-enabled tables, WithService queries rely on the policy expression
+// reducing to NULL when the GUC is empty — use the NULLIF shape (see the
+// WithTenant doc and example 1007_rls_demo) or cross-tenant queries on
+// pooled connections fail with invalid-uuid syntax errors.
 func WithService(ctx context.Context, db Beginner, fn func(ctx context.Context, tx pgx.Tx) error) error {
 	if _, ok := ctx.Value(tenantKey{}).(Identity); ok {
 		return fmt.Errorf("pg: WithService called inside WithTenant: the service escape hatch must be a separate top-level transaction, not nested in a tenant scope")

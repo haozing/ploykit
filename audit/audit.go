@@ -20,6 +20,15 @@ type Recorder struct {
 	log  *slog.Logger
 }
 
+// NewRecorder builds the audit writer. PARTITION PREREQUISITE (veilgateai
+// issue 4): audit_event is partitioned by month and the write path never
+// creates partitions. Start audit/adapters/workers.RetentionWorker, or call
+// audit.EnsurePartitions at boot, or rely on the 054 DEFAULT partition to
+// catch rows when maintenance is down — but know that RecordTx is
+// fail-closed: an audit write that cannot land rolls back the caller's
+// transaction with it. The worker lives in a separate import path
+// (audit/adapters/workers); if nothing imports it, `go mod tidy` drops it —
+// one more reason to prefer the explicit boot call.
 func NewRecorder(pool *pgxpool.Pool, log *slog.Logger) *Recorder {
 	if log == nil {
 		log = slog.Default()
@@ -63,6 +72,13 @@ func (r *Recorder) record(ctx context.Context, q execer, workspaceID *string, p 
 		}
 		actorID = p.UserID
 		snapshot = map[string]any{"email": p.Email}
+		// A Principal with no Source is the documented shape for
+		// machine-initiated calls (pg.ServiceIdentity): it already records
+		// as actor_type "system"; mark the snapshot so the audit view does
+		// not present a derived service UUID as a person (veilgateai issue 2).
+		if p.Source == "" {
+			snapshot["kind"] = "service"
+		}
 		if p.WorkspaceID != "" {
 			snapshot["role"] = p.Role
 			snapshot["workspace_id"] = p.WorkspaceID

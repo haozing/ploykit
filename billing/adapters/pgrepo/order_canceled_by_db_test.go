@@ -73,7 +73,9 @@ func TestOrderCanceledBy_UpDownUp_051_DB(t *testing.T) {
 	require.NoError(t, err)
 	steps := 0
 	for _, r := range st {
-		if r.Applied && len(r.Version) == 3 && r.Version > "051" {
+		// 版本身份是完整 stem（veilgateai issue 1 修复）：按数字前缀比大小；
+		// 只数框架版本（<1000），孤儿行（他树 bookkeeping）不可回滚也不计数。
+		if r.Applied && !r.Orphan && versionNumOf(r.Version) > 51 && versionNumOf(r.Version) < 1000 {
 			steps++
 		}
 	}
@@ -82,7 +84,7 @@ func TestOrderCanceledBy_UpDownUp_051_DB(t *testing.T) {
 	rolled, err := m.Down(ctx, steps)
 	require.NoError(t, err)
 	require.Len(t, rolled, steps)
-	assert.Equal(t, "051", rolled[len(rolled)-1], "回滚清单末位必须是 051")
+	assert.Equal(t, "051_order_canceled_by", rolled[len(rolled)-1], "回滚清单末位必须是 051（stem 形态）")
 	assert.False(t, colExists(), "down 应对称 DROP 列")
 
 	_, err = m.Up(ctx, 0)
@@ -273,4 +275,17 @@ func TestRegisterChannelProductAtomic_DoubleClick_DB(t *testing.T) {
 		SELECT channel_product_id FROM billing_channel_products
 		WHERE channel = 'catalog' AND plan_code = 'pro' AND interval = 'monthly'`).Scan(&stored))
 	assert.Equal(t, "PROD_A", stored, "映射不得被败者覆盖")
+}
+
+// versionNumOf 提取版本数字前缀（"051_order_canceled_by" → 51；legacy 纯数字行同值）。
+func versionNumOf(v string) uint64 {
+	i := 0
+	for i < len(v) && v[i] >= '0' && v[i] <= '9' {
+		i++
+	}
+	n := uint64(0)
+	for j := 0; j < i; j++ {
+		n = n*10 + uint64(v[j]-'0')
+	}
+	return n
 }

@@ -44,9 +44,9 @@ func (w *RetentionWorker) round(ctx context.Context, now time.Time) error {
 		slog.Debug("partition maintenance lock held elsewhere, skipping round", "worker", w.Name())
 		return nil
 	}
-	if len(r.Created) > 0 || len(r.Dropped) > 0 {
+	if len(r.Created) > 0 || len(r.Dropped) > 0 || r.Absorbed > 0 {
 		slog.Info("audit_event partitions maintained",
-			"worker", w.Name(), "created", r.Created, "dropped", r.Dropped)
+			"worker", w.Name(), "created", r.Created, "dropped", r.Dropped, "absorbed", r.Absorbed)
 	}
 	return nil
 }
