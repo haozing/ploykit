@@ -29,7 +29,7 @@ const sampleScript = `三分钟看懂视频工作室
 开始创作吧`
 
 func TestSplitCards_ChineseSample(t *testing.T) {
-	cards, err := SplitCards(sampleScript)
+	cards, err := SplitCards(sampleScript, "")
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(cards), 3)
 	// 首卡 cover：标题取首段，次段进 Body
@@ -51,7 +51,7 @@ func TestSplitCards_ChineseSample(t *testing.T) {
 }
 
 func TestSplitCards_TooFewParagraphs(t *testing.T) {
-	_, err := SplitCards("只有一段的剧本")
+	_, err := SplitCards("只有一段的剧本", "")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "至少")
 }
@@ -62,7 +62,7 @@ func TestSplitCards_TooManyParagraphs(t *testing.T) {
 	for i := range blocks {
 		blocks[i] = "段落"
 	}
-	_, err := SplitCards(strings.Join(blocks, "\n\n"))
+	_, err := SplitCards(strings.Join(blocks, "\n\n"), "")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "超出上限")
 }
@@ -91,7 +91,7 @@ func TestStripMarkdownLine(t *testing.T) {
 }
 
 func TestKeywordAnchors_TextIsScriptSubstring(t *testing.T) {
-	cards, err := SplitCards(sampleScript)
+	cards, err := SplitCards(sampleScript, "")
 	require.NoError(t, err)
 	// 锚文本必须 ∈ script 原词（否则 resolve 会 missing）
 	anchors := KeywordAnchors(sampleScript, cards)
@@ -140,8 +140,10 @@ func TestComputeWindows_WordTableCeilFrames(t *testing.T) {
 	assert.Equal(t, 0, ws[0][0])
 	// 末窗终点 = ceil(2.5×30) = 75
 	assert.Equal(t, 75, ws[1][1])
-	// 无重叠、顺序衔接：ws[0][1] <= ws[1][0] 或恰好衔接
-	assert.LessOrEqual(t, ws[0][1], ws[1][0]+1)
+	// 交叉溶解口径（freefilm P1-3）：后窗起点前移 fadeFrames 落进前窗
+	// fadeOut 区间（两窗均足够宽时重叠恰为 fadeFrames）。
+	assert.LessOrEqual(t, ws[1][0], ws[0][1])
+	assert.GreaterOrEqual(t, ws[0][1]-ws[1][0], fadeFrames-1, "重叠量 ≈ fadeFrames（钳制时略小）")
 }
 
 func TestComputeWindows_NoWordTable_Proportional(t *testing.T) {
@@ -152,7 +154,9 @@ func TestComputeWindows_NoWordTable_Proportional(t *testing.T) {
 	assert.Equal(t, 0, ws[0][0], "首窗起点归 0")
 	assert.Equal(t, 300, ws[len(ws)-1][1], "末窗终点归 durationFrames")
 	for i := 1; i < len(ws); i++ {
-		assert.GreaterOrEqual(t, ws[i][0], ws[i-1][1]-1, "窗口互不重叠（衔接容差 1 帧）")
+		assert.Greater(t, ws[i][0], ws[i-1][0], "窗口起点严格递增（文档序/z 序）")
+		assert.LessOrEqual(t, ws[i][0], ws[i-1][1], "后窗起点落进前窗（交叉溶解重叠）")
+		assert.LessOrEqual(t, ws[i-1][1]-ws[i][0], fadeFrames, "重叠不超过 fadeFrames")
 	}
 }
 
@@ -198,10 +202,11 @@ func TestNormalizeWindows_FloorGuarantee(t *testing.T) {
 	assert.Equal(t, 300, ws[2][1])
 }
 
-func TestNormalizeWindows_SharedBoundaryNoGap(t *testing.T) {
-	// 无缝硬切口径：相邻窗口共享交界帧（前 end == 后 start）；任何窗口
-	// 不重叠（后 start >= 前 start+1）。builder 的半帧 ε hide set 让交界
-	// 帧归前卡含尾、下一帧起归后卡——不会出现两卡同隐的 1 帧空隙。
+func TestNormalizeWindows_CrossfadeOverlap(t *testing.T) {
+	// 交叉溶解口径（freefilm P1-3）：相邻窗口按 fadeFrames 重叠——前卡
+	// fadeOut [end-12, end] 与后卡 fadeIn [start, start+12] 同区间互补，
+	// 取代「共享交界帧硬切 + 串行淡入淡出」之间的黑帧带（此前实测每次
+	// 卡切换黑 3-5 帧）。两窗均宽时重叠恰为 fadeFrames。
 	cards := []template.Card{
 		{Role: "cover", Title: "封面标题"},
 		{Role: "feature", Title: "中段内容比封面长一些"},
@@ -212,7 +217,27 @@ func TestNormalizeWindows_SharedBoundaryNoGap(t *testing.T) {
 	ws := computeWindows(cards, weights, nil, 30, 300)
 	require.Len(t, ws, 4)
 	for i := 1; i < len(ws); i++ {
-		assert.Greater(t, ws[i][0], ws[i-1][0], "窗口起点严格递增（不重叠）")
-		assert.Equal(t, ws[i-1][1], ws[i][0], "相邻窗口共享交界帧（无缝硬切）")
+		assert.Greater(t, ws[i][0], ws[i-1][0], "窗口起点严格递增（文档序/z 序）")
+		assert.Equal(t, ws[i-1][1]-fadeFrames, ws[i][0],
+			"相邻窗口重叠 fadeFrames（前卡 fadeOut 与后卡 fadeIn 同区间互补）")
 	}
+}
+
+// freefilm P1-4：末卡 CTA 文案不再混入标题行。单行尾段（标题回填路径）
+// Title==Body 由版式层只画一个；多行尾段 Body 只含正文行。
+func TestSplitCards_EndCardBodyExcludesTitle(t *testing.T) {
+	single := "开场段落\n\n中段正文\n\n三十秒后你得到一条成片"
+	cards, err := SplitCards(single, "")
+	require.NoError(t, err)
+	last := cards[len(cards)-1]
+	require.Equal(t, "endcard", last.Role)
+	assert.Equal(t, "三十秒后你得到一条成片", last.Title)
+	assert.Equal(t, last.Title, last.Body, "单行尾段回填：Body=Title（版式层据此只画 CTA）")
+
+	multi := "开场段落\n\n中段正文\n\n收尾标题\n现在就动手试试"
+	cards, err = SplitCards(multi, "")
+	require.NoError(t, err)
+	last = cards[len(cards)-1]
+	assert.Equal(t, "收尾标题", last.Title)
+	assert.Equal(t, "现在就动手试试", last.Body, "多行尾段：CTA 只取正文行，标题不再复读")
 }

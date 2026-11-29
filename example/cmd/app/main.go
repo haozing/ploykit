@@ -349,6 +349,13 @@ func main() {
 		log.Error("product migrate", "err", err)
 		os.Exit(1)
 	}
+	// 审计分区的一次性兜底（veilgateai issue 4）：补齐缺失月份、吸收 054
+	// DEFAULT 分区攒下的行。RetentionWorker 之外的第二条路——boot 时一次，
+	// 不依赖 worker 存活。
+	if err := auditrec.EnsurePartitions(ctx, pool); err != nil {
+		log.Error("audit partitions", "err", err)
+		os.Exit(1)
+	}
 
 	if err := blog.Seed(ctx, pool); err != nil {
 		log.Error("blog seed", "err", err)
@@ -1291,8 +1298,8 @@ func main() {
 	// 剧本→视频生成器（2026-11 批次）：scriptgen/template 注入（app 不能
 	// import scriptgen/template——包环，函数注入是官方对接点）。未注入时
 	// POST compose 返回 503 E_NOT_CONFIGURED、模板目录返回空目录。
-	videoSvc.WithScriptComposer(scriptgen.Prepare, func(script string) ([]videoapp.CardInfo, error) {
-		cis, err := scriptgen.SplitCardInfos(script)
+	videoSvc.WithScriptComposer(scriptgen.Prepare, func(script, templateKey string) ([]videoapp.CardInfo, error) {
+		cis, err := scriptgen.SplitCardInfos(script, templateKey)
 		if err != nil {
 			return nil, err
 		}

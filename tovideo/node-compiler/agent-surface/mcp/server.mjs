@@ -324,6 +324,20 @@ const SCENE_ARGUMENTS = {
     enum: ['none', 'push-in', 'fade-in', 'bounce-soft', 'bounce-strong', 'pulse', 'flash'],
     description: 'Engine-applied motion. Default "none". The SVG itself must be static.',
   },
+  // freefilm P0-2: the freeze entry has always accepted `workspace` and
+  // derives the manifest/bundle keys from it, but this schema omitted it with
+  // additionalProperties:false — every package came out keyed for the
+  // default workspace and the host rejected the upload with
+  // E_VIDEO_NODE_PACKAGE_INVALID (cross-workspace keys). Expose it so the
+  // caller can pass the workspace the upload will be ingested under.
+  workspace: {
+    type: 'string',
+    pattern: '^[a-z0-9][a-z0-9_-]*$',
+    description:
+      'Workspace id the package keys (manifestKey/bundleKey: video/<workspace>/nodes/<hash>.…) '
+      + 'are derived for. Pass the workspace you will upload to; the host rejects keys derived '
+      + 'for a different workspace. Default "ws-demo" exists for local play only.',
+  },
   // SHAPE only. Whether `beat` fits the motion, the frame rate and
   // frameCount (whole frames per beat, whole beats in the package) is the
   // freeze entry's to decide: it answers with FREE_SCENE_BEAT_* codes, and

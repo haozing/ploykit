@@ -659,6 +659,8 @@ func (r *renderer) quote() error {
 // endcard 关注卡：标题 + accent 实心圆角框包 CTA 文案（Body）。
 // CTA 文字与色块同为 layerAccent（20）：切片内文档序保证文字画在色块之上，
 // 不引入 IR 之外的第四层；文字色取 BG，强调色块上必然可读。
+// Title 与 Body 同文（单行尾段的标题回填路径，freefilm P1-4）时只画
+// CTA——同一句话出现两遍（标题一遍、CTA 框一遍）不是版式，是复读。
 func (r *renderer) endcard() error {
 	if strings.TrimSpace(r.card.Title) == "" {
 		return fmt.Errorf("template endcard: title is required")
@@ -666,30 +668,33 @@ func (r *renderer) endcard() error {
 	if strings.TrimSpace(r.card.Body) == "" {
 		return fmt.Errorf("template endcard: body (CTA text) is required")
 	}
+	dupTitle := strings.TrimSpace(r.card.Title) == strings.TrimSpace(r.card.Body)
 	cw := float64(r.t.CanvasW)
 	ch := float64(r.t.CanvasH)
 	s := float64(r.t.SafeMargin)
 	r.shape("bg", r.th.BG, 0, 0, cw, ch, layerBG)
 
-	// 标题居中偏上。字号自适应 64 → 52 → 44。
+	// 标题居中偏上。字号自适应 64 → 52 → 44。同文回填路径只画 CTA。
 	titleW := cw - 2*s
 	var lines []string
 	tBase := 0.0
-	for _, cand := range []float64{baseSectionTitle, 52, 44} {
-		tBase = cand
-		lines = titleLines(r.card.Title, titleW/r.fs(cand), 2)
-		if lines != nil {
-			break
+	if !dupTitle {
+		for _, cand := range []float64{baseSectionTitle, 52, 44} {
+			tBase = cand
+			lines = titleLines(r.card.Title, titleW/r.fs(cand), 2)
+			if lines != nil {
+				break
+			}
 		}
+		if lines == nil {
+			return fmt.Errorf("template endcard: title too long (max 2 lines even at %.0fpx)", r.fs(tBase))
+		}
+		titleSize := r.fs(tBase)
+		titleH := titleSize * 1.3 * float64(len(lines))
+		titleY := evenUp(ch*0.36 - titleH/2)
+		r.text("title", strings.Join(lines, "\n"), r.th.FG, titleSize,
+			s, titleY, titleW, evenUp(titleH), layerContent)
 	}
-	if lines == nil {
-		return fmt.Errorf("template endcard: title too long (max 2 lines even at %.0fpx)", r.fs(tBase))
-	}
-	titleSize := r.fs(tBase)
-	titleH := titleSize * 1.3 * float64(len(lines))
-	titleY := evenUp(ch*0.36 - titleH/2)
-	r.text("title", strings.Join(lines, "\n"), r.th.FG, titleSize,
-		s, titleY, titleW, evenUp(titleH), layerContent)
 
 	// accent 实心圆角框（投影端固定 8px 圆角）包 CTA 文案。
 	ctaSize := r.fs(baseCTA)

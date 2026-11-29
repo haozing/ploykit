@@ -147,10 +147,13 @@ func paragraphText(b block) string {
 
 // SplitCards 把剧本文案分成为模板 Apply 准备的卡片序列：
 // 首卡 Role=cover（Title=首段，Body=次段可选——段落数 ≥3 时吸收次段）；
-// 中间卡 listicle（有 ≥2 个列表项）/ feature（纯标题+正文）；末卡 Role=endcard
-// （批A endcard 版式要求 Body 非空——作为 CTA 文案渲染，空尾段时以标题
-// 文本回填）。卡片数 2-20，超限报可读错误（E_VIDEO_IR_INVALID）。
-func SplitCards(script string) ([]template.Card, error) {
+// 末卡 Role=endcard；中间卡的版式由 preferredRole 决定——
+// 空串/cover/endcard = 按剧本结构自动推导（listicle（有 ≥2 个列表项）/
+// feature）；listicle/feature/quote/chart = 强制该版式（freefilm P1-1：
+// 模板选择此前对版式零影响——六个模板键里只有画布尺寸被消费，用户的选择
+// 被静默忽略）。内容撑不起所选版式时报可读错误而不是悄悄换版式。
+// 卡片数 2-20，超限报可读错误（E_VIDEO_IR_INVALID）。
+func SplitCards(script, preferredRole string) ([]template.Card, error) {
 	blocks := parseBlocks(script)
 	if len(blocks) < MinCards {
 		return nil, inval(fmt.Sprintf(
@@ -163,10 +166,12 @@ func SplitCards(script string) ([]template.Card, error) {
 			len(blocks), MaxCards))
 	}
 	endCard := func(b block) template.Card {
-		c := template.Card{Role: "endcard", Title: b.title, Body: paragraphText(b)}
+		// Body 取正文行（不含标题行）：paragraphText 会把标题混进 CTA 文案，
+		// 单行尾段时 Title 与 CTA 同文重复显示两遍（freefilm P1-4 实测）。
+		// 正文为空时以标题回填——「到此结束」本身就是号召语；同文时版式层
+		// 只画 CTA 不画标题（layout.go endcard）。
+		c := template.Card{Role: "endcard", Title: b.title, Body: joinBody(b)}
 		if strings.TrimSpace(c.Body) == "" {
-			// endcard 版式：Body 是 CTA 文案（必填）。尾段无正文时以标题回填
-			// ——渲染语义上「到此结束」本身就是号召语。
 			c.Body = b.title
 		}
 		return c
@@ -183,24 +188,74 @@ func SplitCards(script string) ([]template.Card, error) {
 	cover := template.Card{Role: "cover", Title: blocks[0].title, Body: paragraphText(blocks[1])}
 	cards = append(cards, cover)
 	for _, b := range blocks[2 : len(blocks)-1] {
-		cards = append(cards, middleCard(b))
+		mc, err := middleCard(b, preferredRole)
+		if err != nil {
+			return nil, err
+		}
+		cards = append(cards, mc)
 	}
 	last := blocks[len(blocks)-1]
 	cards = append(cards, endCard(last))
 	return cards, nil
 }
 
-func middleCard(b block) template.Card {
-	role := "feature"
+// middleCard 产出一个中间卡。preferred 语义见 SplitCards 文档：quote/feature
+// 对任意散文段都成立（quote 做正文/署名换位）；listicle 需要列表行、chart
+// 需要「标签:数值」数据行——缺料即报错，模板选择不再静默失效。
+func middleCard(b block, preferred string) (template.Card, error) {
+	auto := "feature"
 	if len(b.items) >= 2 {
-		role = "listicle"
+		auto = "listicle"
 	}
-	return template.Card{
-		Role:  role,
-		Title: b.title,
-		Body:  joinBody(b),
-		Items: b.items,
+	switch preferred {
+	case "", "cover", "endcard":
+		// cover/endcard 描述的是首/末卡（生成器固定），对中间卡无偏好语义。
+		return template.Card{Role: auto, Title: b.title, Body: joinBody(b), Items: b.items}, nil
+	case "feature":
+		return template.Card{Role: "feature", Title: b.title, Body: joinBody(b), Items: b.items}, nil
+	case "listicle":
+		if len(b.items) < 2 {
+			return template.Card{}, inval(
+				"script: listicle 模板要求每个正文段至少 2 条列表行（- / · / 1. 开头）——把文案改成列表行，或改用 feature 模板")
+		}
+		return template.Card{Role: "listicle", Title: b.title, Body: joinBody(b), Items: b.items}, nil
+	case "quote":
+		// 引言版式换位：Body=引言（正文优先，单行段退回标题），Title=署名。
+		body, sig := joinBody(b), b.title
+		if strings.TrimSpace(body) == "" {
+			body, sig = b.title, ""
+		}
+		return template.Card{Role: "quote", Title: sig, Body: body}, nil
+	case "chart":
+		if len(b.items) < 3 || len(b.items) > 6 {
+			return template.Card{}, inval(
+				"script: chart 模板要求正文段带 3-6 条数据行（「- 标签:数值」形式的列表行）——把数据写成列表行，或改用 feature 模板")
+		}
+		labels, values, ok := splitChartItems(b.items)
+		if !ok {
+			return template.Card{}, inval(
+				"script: chart 模板的列表行须是「标签:数值」形式（如 - 月活: 1200）——当前行缺数值或格式不对")
+		}
+		return template.Card{Role: "chart", Title: b.title, Items: labels, Values: values}, nil
 	}
+	return template.Card{}, inval("script: 未知模板偏好 " + preferred)
+}
+
+// splitChartItems 把「标签:数值」列表行拆成 chart 版式要的标签/数值两组。
+func splitChartItems(items []string) (labels []string, values []float64, ok bool) {
+	for _, it := range items {
+		kv := strings.SplitN(it, ":", 2)
+		if len(kv) != 2 {
+			return nil, nil, false
+		}
+		var v float64
+		if _, err := fmt.Sscanf(strings.TrimSpace(kv[1]), "%g", &v); err != nil {
+			return nil, nil, false
+		}
+		labels = append(labels, strings.TrimSpace(kv[0]))
+		values = append(values, v)
+	}
+	return labels, values, true
 }
 
 // cardWeights 每卡的非空白 rune 权重（词表→卡片按比例分配的依据，

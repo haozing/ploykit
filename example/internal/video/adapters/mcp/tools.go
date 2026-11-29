@@ -911,7 +911,8 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 	mcpAdd(s, "video_set_meta",
 		"Update the canvas/timing metadata — width, height, fps and/or duration_sec. Omitted fields are left unchanged, so one call can change just the aspect or just the length. "+
 			"Changing fps or duration re-interprets existing frame windows (they stay numeric), so re-check with video_snapshot_frame afterwards. "+
-			"Bounds: 360-2160 px per side, fps in 24|25|30|50|60, duration <= 600s.",
+			"Bounds: 360-2160 px per side, fps in 24|25|30|50|60, duration <= 600s. "+
+			"The 360px floor applies to the CANVAS: to verify a small widget (a 260px-wide dot cluster, say), place it on a normal canvas project — the widget keeps its own viewport and position, only the canvas must be >= 360.",
 		ScopeWrite, func(ctx context.Context, _ *mcp.CallToolRequest, in setMetaIn) (any, error) {
 			p, err := resolveWorkspacePrincipal(ctx, deps, webx.PrincipalFrom(ctx), in.WorkspaceID)
 			if err != nil {
@@ -1547,8 +1548,14 @@ func requireToolScope(ctx context.Context, scope string) error {
 	// stack, but the video tool face is an agent-capability boundary: ADR 0017
 	// promises pat-all credentials are rejected, so reject them here rather
 	// than letting a nil scope bypass the declaration (delivery audit P1).
+	// The message must tell the caller HOW to fix it (freefilm P0-4): the
+	// same unrestricted PAT works fine on REST, so the MCP-only refusal
+	// reads as a bug unless the two PAT kinds are named.
 	if p.Scope == nil {
-		return fmt.Errorf("%w: video MCP tools require a PAT with an explicit credential scope", ErrScopeDenied)
+		return fmt.Errorf("%w: video MCP tools require a PAT with an explicit credential scope — "+
+			"create the PAT with workspace_ids and permissions declared (e.g. video:* for this workspace); "+
+			"an unrestricted PAT is allow-all on the REST surface but is refused here (agent-capability boundary)",
+			ErrScopeDenied)
 	}
 	if !p.Scope.Allows(scope) {
 		return fmt.Errorf("%w: PAT scope does not include %s", ErrScopeDenied, scope)

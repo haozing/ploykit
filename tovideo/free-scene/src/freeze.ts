@@ -893,7 +893,7 @@ function warningsFrom(diagnostics: readonly Diagnostic[], textCount: number, mot
   if (textCount > 0) {
     warnings.push({
       code: FREE_SCENE_TEXT_WARN,
-      message: `The SVG contains ${textCount} <text> element(s). Font resolution is the renderer's job: freezing does not guarantee the same glyphs on another machine.`,
+      message: `The SVG contains ${textCount} <text> element(s). Font resolution is the RENDER HOST's job: font-family is resolved by whatever fonts are installed on the machine that renders (freefilm P1-6 measured: monospace fell back to serif on a host with no mono font), and the package hash covers the SVG bytes only, not the glyphs any host resolves them to — the same package can render different glyphs on different machines. Bind a woff2 font via the package's font bindings when the text must be reproducible.`,
     });
   }
   if (diagnostics.some((item) => item.code === 'MOTION_ENVELOPE_CLIPPED')) {

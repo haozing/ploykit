@@ -98,7 +98,7 @@ func TestScriptComposer_SignatureCompatibility(t *testing.T) {
 		return IR{Meta: Meta{FPS: 30, Width: 1080, Height: 1920, DurationSec: 3}}, nil
 	}
 	s := &ProjectService{log: testLogger()}
-	s.WithScriptComposer(c, func(script string) ([]CardInfo, error) {
+	s.WithScriptComposer(c, func(script, templateKey string) ([]CardInfo, error) {
 		return []CardInfo{{Role: "cover", Title: "t"}}, nil
 	})
 	assert.NotNil(t, s.composer)

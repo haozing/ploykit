@@ -1,6 +1,7 @@
 package videoapp
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -943,7 +944,7 @@ func (s *ProjectService) SetScript(ctx context.Context, p *webx.Principal, proje
 			// Voice track changed between the phases: aligner words are
 			// pinned to the old audio — drop to estimate (always safe).
 			s.log.Info("setscript: voice changed during derivation; falling back to estimate", "project_id", projectID)
-			ir.Words = EstimateWords(script, ir.Meta.DurationSec)
+			ir.Words = EstimateWords(script, EstimateDurationSec(script))
 			source = WordSourceEstimated
 			return nil
 		}
@@ -1046,7 +1047,12 @@ func (s *ProjectService) deriveWordsUnlocked(ctx context.Context, ir *IR, script
 			}
 			words := vr.Words
 			if len(words) == 0 {
-				words = EstimateWords(script, vr.durationOr(scratch.Meta.DurationSec))
+				// TTS produced no word timings: estimate from the script's own
+				// length — the audio's duration when the synth reported one,
+				// else chars/4.5s. The old fallback fed Meta.DurationSec (the
+				// 10s Create() default) back in, pinning every no-audio
+				// project at 10s (freefilm P1-2).
+				words = EstimateWords(script, vr.durationOr(EstimateDurationSec(script)))
 			} else {
 				words = s.stampSource(words, WordSourceTTS)
 			}
@@ -1079,7 +1085,10 @@ func (s *ProjectService) deriveWordsUnlocked(ctx context.Context, ir *IR, script
 			s.log.Warn("aligner failed; falling back", "err", aerr)
 		}
 	}
-	work.words = EstimateWords(script, scratch.Meta.DurationSec)
+	// Final fallback (no synth, no aligner): estimate from the script length,
+	// NOT Meta.DurationSec — the self-referential variant kept every
+	// project at the 10s default no matter the script (freefilm P1-2).
+	work.words = EstimateWords(script, EstimateDurationSec(script))
 	work.audio = scratch.Audio // keep any pre-existing voice/bgm as observed
 	return work, WordSourceEstimated, nil
 }
@@ -1688,6 +1697,9 @@ func (s *ProjectService) UploadAsset(ctx context.Context, p *webx.Principal, pro
 	}
 	switch contentType {
 	case "image/png", "image/jpeg", "image/gif", "image/webp",
+		"image/svg+xml", // freefilm P0-3：节点包 scene-svg 资产的合法入口（引擎侧
+		// 已 sanitize 过的静态矢量）；存储栈对 svg 一律 attachment（dispositionFor），
+		// 直接导航只下载不执行，<img> 消费不受影响。
 		"audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav",
 		"font/woff2": // 品牌字体（2026-11-17）：与图片同一条上传/登记车道
 	default:
@@ -1735,6 +1747,8 @@ func (s *ProjectService) UploadAsset(ctx context.Context, p *webx.Principal, pro
 		ext = "gif"
 	case "image/webp":
 		ext = "webp"
+	case "image/svg+xml":
+		ext = "svg"
 	case "audio/mpeg":
 		ext = "mp3"
 	case "audio/mp4":
@@ -1806,6 +1820,25 @@ func magicMatches(contentType string, data []byte) bool {
 		// mislabeled WOFF1 is a mismatch, the projector only ever emits
 		// format('woff2')).
 		return len(data) >= 4 && string(data[:4]) == "wOF2"
+	case "image/svg+xml":
+		// SVG is text, not a binary container: strip a BOM, leading
+		// whitespace and an optional <?xml ...?> declaration, then require an
+		// <svg root followed by a delimiter (so "<svgz" does not pass).
+		// freefilm P0-3 — the free-scene node packages' scene-svg artifacts
+		// are engine-sanitized static vectors.
+		s := bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+		s = bytes.TrimLeft(s, " \t\r\n")
+		if bytes.HasPrefix(s, []byte("<?xml")) {
+			if i := bytes.IndexByte(s, '>'); i >= 0 {
+				s = bytes.TrimLeft(s[i+1:], " \t\r\n")
+			}
+		}
+		if !bytes.HasPrefix(s, []byte("<svg")) {
+			return false
+		}
+		rest := s[4:]
+		return len(rest) > 0 && (rest[0] == '>' || rest[0] == '/' || rest[0] == ' ' ||
+			rest[0] == '\t' || rest[0] == '\r' || rest[0] == '\n')
 	}
 	return false
 }

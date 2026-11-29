@@ -15,10 +15,11 @@ import (
 // 内部已跑；Mutate 会再跑一次作为最终门）。
 type ScriptComposer func(script, templateKey, themeKey string, words []Word) (IR, error)
 
-// CardSplitter 是分卡摘要投影：输入与 ScriptComposer 相同（词表可为 nil），
-// 返回每张卡的 role/title 摘要，供响应体 cards 字段使用。与 composer 一同
-// 注入（scriptgen 同时暴露两者，摘要与合成永远同源）。
-type CardSplitter func(script string) ([]CardInfo, error)
+// CardSplitter 是分卡摘要投影：输入与 ScriptComposer 的剧本/模板选择相同
+// （词表无关），返回每张卡的 role/title 摘要，供响应体 cards 字段使用。
+// 与 composer 一同注入（scriptgen 同时暴露两者，摘要与合成永远同源——
+// 含 templateKey 对中间卡版式的强制，freefilm P1-1）。
+type CardSplitter func(script, templateKey string) ([]CardInfo, error)
 
 // WithScriptComposer 注入剧本→IR 合成器 + 分卡摘要（boot / 测试接线点，
 // 幂等覆盖；splitter 可为 nil——nil 时响应的 cards 为空数组）。
@@ -213,9 +214,10 @@ func (s *ProjectService) ComposeProject(ctx context.Context, p *webx.Principal, 
 	newVersion, resolutions, err := s.Mutate(ctx, p, projectID, in.ExpectedVersion, func(ir *IR) error {
 		words := pre.words
 		if pre.staleAgainst(ir) {
-			// 阶段间隙换过配音轨：aligner 词钉在旧音频上——降级 estimated。
+			// 阶段间隙换过配音轨：aligner 词钉在旧音频上——降级 estimated
+			//（时长按剧本字数估，不再回灌 Meta.DurationSec——freefilm P1-2 自锁）。
 			s.log.Info("compose: voice changed during derivation; falling back to estimate", "project_id", projectID)
-			words = EstimateWords(in.Script, ir.Meta.DurationSec)
+			words = EstimateWords(in.Script, EstimateDurationSec(in.Script))
 			wordsSource = WordSourceEstimated
 		}
 		composed, cerr := s.composer(in.Script, in.TemplateKey, in.ThemeKey, words)
@@ -231,9 +233,11 @@ func (s *ProjectService) ComposeProject(ctx context.Context, p *webx.Principal, 
 		return ComposeResult{}, err
 	}
 	// 卡片摘要（合成已成功；分卡失败不可能——同一输入刚通过了合成）。
+	// 摘要带 templateKey：所选模板现在决定中间卡版式（freefilm P1-1），
+	// 摘要与合成必须同源。
 	cards := []CardInfo{}
 	if s.cardSplitter != nil {
-		if ci, cerr := s.cardSplitter(in.Script); cerr == nil {
+		if ci, cerr := s.cardSplitter(in.Script, in.TemplateKey); cerr == nil {
 			cards = ci
 		}
 	}

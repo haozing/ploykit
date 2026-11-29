@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	videoapp "myproduct/internal/video/app"
 )
 
@@ -510,4 +513,21 @@ func mustGet(t *testing.T, key string) Template {
 		t.Fatalf("template %q not found", key)
 	}
 	return tpl
+}
+
+// freefilm P1-4：Title 与 Body 同文（单行尾段回填路径）时只画 CTA，
+// 不再标题/CTA 各复读一遍。
+func TestApply_EndcardDedupWhenTitleEqualsBody(t *testing.T) {
+	tpl, _ := Get("endcard")
+	th, ok := GetTheme("ink")
+	require.True(t, ok)
+	elems, err := Apply(tpl, th, Card{Role: "endcard", Title: "三十秒后你得到一条成片", Body: "三十秒后你得到一条成片"}, 3, 3, [2]int{200, 260})
+	require.NoError(t, err)
+	ids := map[string]bool{}
+	for _, el := range elems {
+		ids[strings.SplitN(el.ID, "_", 4)[3]] = true
+	}
+	assert.False(t, ids["title"], "同文时标题元素不画（只留 CTA）")
+	assert.True(t, ids["cta_box"])
+	assert.True(t, ids["cta_text"])
 }

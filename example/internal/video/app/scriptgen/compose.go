@@ -39,29 +39,20 @@ func Compose(script, templateKey, themeKey string, words []videoapp.Word) (video
 	if !ok {
 		return videoapp.IR{}, inval("theme: 未知主题 key「" + themeKey + "」——请先查 GET /api/video/templates 目录")
 	}
-	cards, err := SplitCards(script)
+	cards, err := SplitCards(script, templateKey)
 	if err != nil {
 		return videoapp.IR{}, err
 	}
 
 	fps := tmpl.FPS
-	// durationSec：词表末词 end 优先；无词表时按中文播报速度估算（4.5 字/秒，
-	// 与案例库 EstimateWords 的语速假设同量级），下限 3 秒保证 Validate 通过。
+	// durationSec：词表末词 end 优先；无词表时按剧本字数估（videoapp.
+	// EstimateDurationSec：4.5 字/秒、下限 3 秒——与词表派生同一估算口径，
+	// freefilm P1-2 修复后服务层降级路径也走它，两侧不再分叉）。
 	durationSec := 0.0
 	if len(words) > 0 {
 		durationSec = words[len(words)-1].End
 	} else {
-		chars := 0
-		for _, c := range cards {
-			chars += runeWeight(c.Title) + runeWeight(c.Body)
-			for _, it := range c.Items {
-				chars += runeWeight(it)
-			}
-		}
-		durationSec = float64(chars) / 4.5
-		if durationSec < 3 {
-			durationSec = 3
-		}
+		durationSec = videoapp.EstimateDurationSec(script)
 	}
 
 	weights := cardWeights(cards)
@@ -79,15 +70,23 @@ func Compose(script, templateKey, themeKey string, words []videoapp.Word) (video
 	}
 	total := len(cards)
 	elemSeq := 0
+	// 每卡 title 元素 id（Apply 实际产出为准）：quote 版式没有 title 元素、
+	// endcard 同文去重路径也不画 title（freefilm P1-1/P1-4）——高亮目标按
+	// 实际存在与否取，不存在则退 X-4 全画布 overlay。
+	titleIDs := make([]string, total)
 	for i, card := range cards {
 		// 批A 契约：idx 1 基（1 <= idx <= total）。
 		elems, aerr := template.Apply(tmpl, th, card, i+1, total, windows[i])
 		if aerr != nil {
 			return videoapp.IR{}, inval("template apply: " + aerr.Error())
 		}
+		wantTitle := fmt.Sprintf("tpl_%s_%02d_title", card.Role, i+1)
 		for j := range elems {
 			elemSeq++
 			el := elems[j]
+			if el.ID == wantTitle {
+				titleIDs[i] = wantTitle
+			}
 			// 淡入淡出锚在所属卡窗口（windowFades 契约）：window[i] 为
 			// [startFrame, endFrame]，与元素窗口同源。
 			el.Animations = append(el.Animations, windowFades(elemSeq, windows[i][0], windows[i][1])...)
@@ -98,16 +97,16 @@ func Compose(script, templateKey, themeKey string, words []videoapp.Word) (video
 	// resolvedFrom 携带（渲染端 anchorTime(resolvedFrom) 直读）。ID 加序号
 	// 去重（同一关键词可能在多卡重复出现，Validate 要求 id 唯一性由去重
 	// 效果保证——Validate 本身只查非空，但 MCP/审计视图按 id 归属）。
-	// TargetElementID = 该卡 title 元素：无 target 的 highlight 走 X-4 全画布
-	// overlay（z=10000 accent 色罩整帧淡出），成片里读作"整帧褪色"（真调
-	// preview_frames f100 实拍）；元素级化后高亮只闪 title 区域。
+	// TargetElementID = 该卡 title 元素（实际存在才指向）：无 target 的
+	// highlight 走 X-4 全画布 overlay（z=10000 accent 色罩整帧淡出），成片
+	// 里读作"整帧褪色"（真调 preview_frames f100 实拍）；元素级化后高亮只闪
+	// title 区域。
 	for i, ka := range KeywordAnchorsLocated(script, cards) {
-		c := cards[ka.CardIdx]
 		ir.Effects = append(ir.Effects, videoapp.Effect{
 			ID:              "fx_kw_" + itoa(i),
 			Anchor:          ka.Anchor,
 			Type:            videoapp.EffectHighlight,
-			TargetElementID: fmt.Sprintf("tpl_%s_%02d_title", c.Role, ka.CardIdx+1),
+			TargetElementID: titleIDs[ka.CardIdx],
 			Params:          mustParams(`{"color":"` + th.Accent + `"}`),
 		})
 	}
@@ -171,10 +170,11 @@ type CardInfo struct {
 }
 
 // SplitCardInfos 分卡摘要投影（app.CardSplitter 的 scriptgen 实现）：
-// 与 Compose 的分卡逻辑同源（SplitCards），摘要与合成永远一致。
+// 与 Compose 的分卡逻辑同源（SplitCards，含 templateKey 版式偏好——
+// 摘要必须如实反映所选模板将产出的卡片，freefilm P1-1）。
 // 形态匹配 app.CardSplitter（Go 结构化类型：同字段名/类型即可赋值兼容）。
-func SplitCardInfos(script string) ([]CardInfo, error) {
-	cards, err := SplitCards(script)
+func SplitCardInfos(script, templateKey string) ([]CardInfo, error) {
+	cards, err := SplitCards(script, templateKey)
 	if err != nil {
 		return nil, err
 	}

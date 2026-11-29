@@ -695,7 +695,7 @@ func TestIntegration_ComposeProject_PreservesAudio(t *testing.T) {
 	e.svc.WithScriptComposer(func(script, templateKey, themeKey string, words []Word) (IR, error) {
 		// composer 产物（scriptgen.Compose 同形态）不带 Audio 字段。
 		return IR{Meta: Meta{FPS: 30, Width: 1080, Height: 1920, DurationSec: 3}, Script: script}, nil
-	}, func(script string) ([]CardInfo, error) { return nil, nil })
+	}, func(script, templateKey string) ([]CardInfo, error) { return nil, nil })
 
 	_, err = e.svc.ComposeProject(ctx, p, pr.ID, ComposeInput{Script: "第一段\n\n第二段", TemplateKey: "t", ThemeKey: "dark"})
 	require.NoError(t, err)

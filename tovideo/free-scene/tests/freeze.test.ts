@@ -673,9 +673,12 @@ describe('freezeScene: text', () => {
     if (!result.ok) return;
     const warning = result.warnings.find((item) => item.code === FREE_SCENE_TEXT_WARN);
     expect(warning).toBeDefined();
-    // It says that font resolution is the renderer's job, and how many.
+    // It says that font resolution is the render host's job, and how many
+    // (freefilm P1-6: the warning must also name the host-font dependence
+    // and the hash-does-not-cover-glyphs fact).
     expect(warning?.message).toMatch(/font/iu);
-    expect(warning?.message).toMatch(/renderer/iu);
+    expect(warning?.message).toMatch(/RENDER HOST/iu);
+    expect(warning?.message).toMatch(/different machines/iu);
   });
 
   it('counts every <text> element', async () => {

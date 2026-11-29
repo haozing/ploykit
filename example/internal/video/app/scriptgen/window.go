@@ -9,8 +9,8 @@ import (
 
 // minCardSeconds 是每张卡的时间窗保底（秒）。末卡 CTA、纯标题短卡在
 // 字符占比/词表映射下可能被压到个位数帧（真调抓出：endcard [299,300]
-// 仅 1 帧），视觉上不可读。1.5s 与案例库淡入淡出（12 帧 ≈0.4s）叠加
-// 仍有 ≥20 帧的稳定阅读期。
+// 仅 1 帧），视觉上不可读。1.5s（45 帧 @30fps）扣除卡间交叉溶解的
+// 12 帧后仍有 ≥33 帧的稳定阅读期。
 const minCardSeconds = 1.5
 
 // computeWindows 计算每张卡的元素时间窗口（GLOBAL-TIMELINE 帧钟，§7.0：
@@ -21,11 +21,11 @@ const minCardSeconds = 1.5
 // 为帧（与 EstimateWords 的字数比例口径一致）；
 // 词表为空：按字数比例在帧轴 [0, durationFrames] 上均匀切分。
 //
-// 保证：窗口单调、相邻共享交界帧（前窗 end = 后窗 start——同一帧属于两卡
-// 边界，配合 builder 的半帧 ε hide set 构成无缝硬切：交界帧归前卡含尾、
-// 下一帧起归后卡，任何 seek 上不会出现两卡同显或同隐）、首窗起 0、末窗终
-// durationFrames、每窗宽度 ≥ minCardSeconds 对应帧数（帧轴总量不足时按
-// 现有帧数尽力而为）。
+// 保证：窗口单调、首窗起 0、末窗终 durationFrames、每窗宽度 ≥
+// minCardSeconds 对应帧数（帧轴总量不足时按现有帧数尽力而为），且相邻
+// 窗口按 fadeFrames 重叠构成卡间交叉溶解（见 crossfadeWindows——freefilm
+// P1-3 之前是共享交界帧的硬切 + 串行淡入淡出，交界两侧各 12 帧 alpha
+// 近 0，实测 10 秒 4 卡成片含 19 个近黑帧）。
 func computeWindows(cards []template.Card, weights []int, words []videoapp.Word, fps, durationFrames int) [][2]int {
 	n := len(cards)
 	out := make([][2]int, n)
@@ -87,7 +87,37 @@ func computeWindows(cards []template.Card, weights []int, words []videoapp.Word,
 		}
 	}
 	floor := minCardFrames(fps)
-	return normalizeWindows(out, durationFrames, floor)
+	return crossfadeWindows(normalizeWindows(out, durationFrames, floor))
+}
+
+// crossfadeWindows 把相邻卡的时间窗从共享交界帧改为按 fadeFrames 重叠：
+// 后卡 start 前移到前卡 fadeOut 的起点，于是前卡的 fadeOut（结束在窗口
+// 关帧）与后卡的 fadeIn（锚在窗口开帧）恰好在同一 12 帧区间内互补——同
+// easing（power2.out）下 fadeIn 的 alpha(t)=1-(1-t)² 与 fadeOut 的
+// alpha(t)=(1-t)² 逐帧求和恒为 1，衔接处不再有黑帧带（freefilm P1-3：
+// 此前 fadeOut 到 0 之后 fadeIn 才从 0 起，10 秒 4 卡成片实测 19 个近黑
+// 帧，每次卡切换必黑 3-5 帧）。
+//
+// 兼发条件：相邻两窗都宽于 1 帧（退化短窗保持 normalizeWindows 的共享
+// 交界硬切——windowFades 本就不发淡入淡出）；前移量钳制为不超过
+// fadeFrames、且后窗起点仍严格在前窗起点之后（起点序 = 文档序/z 序）。
+// 窗口只变宽（起点前移、终点不动），normalizeWindows 的保底/钳制结论
+// 全部保持成立。
+func crossfadeWindows(ws [][2]int) [][2]int {
+	for i := 1; i < len(ws); i++ {
+		prev, cur := ws[i-1], ws[i]
+		if cur[1]-cur[0] <= 1 || prev[1]-prev[0] <= 1 {
+			continue
+		}
+		ov := fadeFrames
+		if cur[0]-ov <= prev[0] {
+			ov = cur[0] - prev[0] - 1
+		}
+		if ov > 0 {
+			ws[i][0] -= ov
+		}
+	}
+	return ws
 }
 
 // minCardFrames 把每卡保底秒数换算为帧数（ceil 口径，§7.0 时钟）。
@@ -128,12 +158,12 @@ func charToTokenIndex(char, tokenSum, tokenCount int) int {
 // 顺序钳制保证 start ≤ end 且全部落在 [0, durationFrames]（IR Validate
 // 的窗口边界；endFrame == durationFrames 合法——窗口含尾，末帧可见）。
 //
-// 交界帧共享（而非"后窗 = 前窗 end + 1"错帧）是刻意的：builder 的 visible
-// set 落在 startFrame 帧内半帧处（seek(startFrame+1) 起可见）、hide set 落
-// 在 endFrame 帧后半帧处（seek(endFrame+1) 起隐藏）——交界帧 F 上前卡可见
-// （含尾）、后卡未开，F+1 上前卡已隐、后卡可见：每个 seek 落点恰有一张卡
-// 在场，无缝硬切零黑隙。若改为错帧衔接，交界处会出现一帧两卡同隐（批6a
-// 在 hide-at-tEnd 精确落位下实测的"切换帧双零"1 帧空隙，案例库 §7.0）。
+// 本函数产出的是共享交界帧的硬切布局；卡间交叉溶解由后置的
+// crossfadeWindows 在此基础上把相邻窗口改为 fadeFrames 重叠（freefilm
+// P1-3）。硬切布局仍是退化短窗（宽 ≤1 帧、windowFades 不发淡入淡出）
+// 和交叉溶解钳制后的最终形态，交界帧语义见 builder 的半帧 ε hide set：
+// hide set 落在 endFrame 帧后半帧处（seek(endFrame+1) 起隐藏），两窗重叠
+// 期间两卡同显属交叉溶解的刻意行为（alpha 互补，见 crossfadeWindows）。
 func normalizeWindows(ws [][2]int, durationFrames, floorFrames int) [][2]int {
 	n := len(ws)
 	if n == 0 {
@@ -227,9 +257,12 @@ const fadeFrames = 12
 //
 // 锚定语义（builder 侧规则：无 startAnchor 的 fadeIn/fadeOut 挂在所属元素
 // 自己的窗口上）：fadeIn 锚在窗口开帧、fadeOut 结束在窗口关帧——淡入淡出
-// 跟卡走而不是全落 t=0。此前无锚版本双双落在 t=0，是两处真调症状的根因：
-// fadeOut fromTo 的 immediateRender 在构建期把全部元素写回可见（f0 叠印），
-// 其完成态 autoAlpha=0 在 0.4s 后压制一切后续帧（f60 全黑）。
+// 跟卡走而不是全落 t=0。与 crossfadeWindows 的窗口重叠配合：后卡 fadeIn
+// 的 [start, start+12] 与前卡 fadeOut 的 [end-12, end] 在重叠区间逐帧
+// alpha 互补（freefilm P1-3），卡间无黑帧带。此前无锚版本双双落在 t=0，
+// 是两处真调症状的根因：fadeOut fromTo 的 immediateRender 在构建期把全部
+// 元素写回可见（f0 叠印），其完成态 autoAlpha=0 在 0.4s 后压制一切后续
+// 帧（f60 全黑）。
 //
 // 窗口开在 0 帧（首卡）时不发 fadeIn：锚在 0 的 fromTo 在 seek(0) 渲染
 // progress 0（autoAlpha=0），会把 F0 压黑（batch-6 F0 黑帧同类病灶）。

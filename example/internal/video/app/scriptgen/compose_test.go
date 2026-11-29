@@ -111,7 +111,7 @@ func TestPrepare_MatchesCompose(t *testing.T) {
 }
 
 func TestSplitCards_BulletOnlyMiddleRoles(t *testing.T) {
-	cards, err := SplitCards(composeSampleScript)
+	cards, err := SplitCards(composeSampleScript, "")
 	require.NoError(t, err)
 	require.Equal(t, "cover", cards[0].Role)
 	require.Equal(t, "endcard", cards[len(cards)-1].Role)
@@ -120,4 +120,41 @@ func TestSplitCards_BulletOnlyMiddleRoles(t *testing.T) {
 	for _, c := range cards {
 		assert.True(t, roles[c.Role], "卡 role %q 必须在模板目录内", c.Role)
 	}
+}
+
+// freefilm P1-1：templateKey 此前对版式零影响（六个模板只被取画布/fps，
+// 选项被静默忽略，同一段剧本六个模板产出逐字节相同的 cards/elements）。
+// 现在 listicle/feature/quote/chart 强制决定中间卡版式；内容撑不起时报
+// 可读错误；cover/endcard（首/末卡版式）维持自动推导。
+func TestCompose_TemplateKeyDrivesLayout(t *testing.T) {
+	// quote：中间卡全部 quote，Body/Title 换位（正文=引言、标题=署名）。
+	irQuote, err := Compose(composeSampleScript, "quote", "ink", nil)
+	require.NoError(t, err)
+	quoteRoles := map[string]bool{}
+	for _, el := range irQuote.Elements {
+		if strings.HasPrefix(el.ID, "tpl_") {
+			quoteRoles[strings.SplitN(el.ID, "_", 3)[1]] = true
+		}
+	}
+	assert.True(t, quoteRoles["quote"], "quote 模板必须产出 quote 版式卡片，实际: %v", quoteRoles)
+	assert.False(t, quoteRoles["feature"], "选了 quote 后中间卡不应再是 feature")
+
+	// feature：全部中间卡 feature（即使段落带列表行也不升 listicle）。
+	irFeature, err := Compose(composeSampleScript, "feature", "ink", nil)
+	require.NoError(t, err)
+	featureRoles := map[string]bool{}
+	for _, el := range irFeature.Elements {
+		if strings.HasPrefix(el.ID, "tpl_") {
+			featureRoles[strings.SplitN(el.ID, "_", 3)[1]] = true
+		}
+	}
+	assert.False(t, featureRoles["listicle"], "feature 模板压制 listicle 自动推导")
+
+	// listicle：有列表行的样例剧本可用；quote 换位后 chart 无数据行报可读错误。
+	_, err = Compose(composeSampleScript, "listicle", "ink", nil)
+	require.Error(t, err, "样例剧本存在无列表行的正文段，listicle 强制应报错")
+	assert.Contains(t, err.Error(), "listicle")
+	_, err = Compose(composeSampleScript, "chart", "ink", nil)
+	require.Error(t, err, "无数据行的剧本在 chart 模板下应报错")
+	assert.Contains(t, err.Error(), "chart")
 }

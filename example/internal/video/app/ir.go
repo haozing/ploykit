@@ -1743,10 +1743,44 @@ func PrevWordIndexes(ir *IR) map[string]int {
 	return out
 }
 
+// charsPerSecond is the assumed narration pace (≈4.5 字/秒 for Chinese
+// prose, the same figure scriptgen.Compose uses). It drives the
+// script-length → duration estimate when NO audio track pins the timeline.
+const charsPerSecond = 4.5
+
+// minDurationSec floors every estimated timeline (Validate requires a
+// positive duration and anything under 3s cannot hold cover + endcard).
+const minDurationSec = 3.0
+
+// EstimateDurationSec derives the film length from the script itself: non
+// blank rune count / 4.5 chars per second, floored at 3s. The no-audio
+// fallback for word derivation and compose — previously the fallback fed
+// ir.Meta.DurationSec back into EstimateWords, whose own output then became
+// the new duration: a self-referential loop that pinned every project at
+// the Create() default of 10s regardless of script length (freefilm P1-2:
+// 13-word and 162-word scripts both produced 10.000s films). When an audio
+// track exists its duration overrides this estimate (see deriveWords).
+func EstimateDurationSec(script string) float64 {
+	n := 0
+	for _, r := range script {
+		if r == ' ' || r == '\t' || r == '\n' || r == '\r' {
+			continue
+		}
+		n++
+	}
+	d := float64(n) / charsPerSecond
+	if d < minDurationSec {
+		return minDurationSec
+	}
+	return d
+}
+
 // EstimateWords splits the script into words and distributes durationSec
 // evenly by character count (source=estimated). Punctuation-adjacent runs
 // collapse into one word so estimated cues stay readable. Pure function; the
-// degrade path when neither TTS nor Aligner is configured.
+// degrade path when neither TTS nor Aligner is configured. Callers without
+// an audio track should pass EstimateDurationSec(script) — not a stale
+// ir.Meta.DurationSec (see its doc comment).
 func EstimateWords(script string, durationSec float64) []Word {
 	fields := strings.Fields(script)
 	if len(fields) == 0 || durationSec <= 0 {

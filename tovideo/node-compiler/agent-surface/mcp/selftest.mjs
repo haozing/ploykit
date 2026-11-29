@@ -659,12 +659,23 @@ try {
 
   const frozen = await call(scenes, 'freeze_scene', {
     svg: SCENE, name: 'selftest-scene', viewport: { width: 1280, height: 540 }, frameCount: 30,
+    // freefilm P0-2: `workspace` must be schema-exposed so callers can derive
+    // keys for their own workspace instead of the ws-demo default (which the
+    // ingest host rejects as cross-workspace).
+    workspace: 'ws-selftest',
   });
   if (frozen.ok) {
     expect('freeze_scene echoes the asset hash', frozen.assetHash === inspected.hash,
       `${inspected.hash?.slice(0, 12)} vs ${String(frozen.assetHash).slice(0, 12)}`);
     expect('freeze_scene returns the package texts',
       typeof frozen.scene?.package?.manifestText === 'string' && typeof frozen.scene?.package?.bundleText === 'string');
+    {
+      const manifestForWs = JSON.parse(frozen.scene?.package?.manifestText ?? '{}');
+      expect('freeze_scene derives the manifest keys for the requested workspace',
+        manifestForWs.manifestKey === `video/ws-selftest/nodes/${manifestForWs.bundleHash}.manifest.json`
+        && manifestForWs.bundleKey === `video/ws-selftest/nodes/${manifestForWs.bundleHash}.bundle.json`,
+        JSON.stringify({ manifestKey: manifestForWs.manifestKey, bundleKey: manifestForWs.bundleKey }));
+    }
     // The echoed SVG IS the asset: its bytes hash to the identity.
     const { createHash } = await import('node:crypto');
     const svgSha = createHash('sha256').update(frozen.scene?.svg ?? '', 'utf8').digest('hex');
