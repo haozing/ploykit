@@ -79,7 +79,7 @@ func PropsHandler(deps PropsHandlerDeps) http.Handler {
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
-			warn("renderx: props 端点查找 Loader 失败（%s）: %v", rt.Path, err)
+			warn("renderx: props route loader lookup failed (%s): %v", rt.Path, err)
 			http.Error(w, "props lookup failed", http.StatusInternalServerError)
 			return
 		}
@@ -89,7 +89,7 @@ func PropsHandler(deps PropsHandlerDeps) http.Handler {
 				w.WriteHeader(http.StatusNotFound)
 				return
 			}
-			warn("renderx: props 端点取数失败（%s）: %v", path, err)
+			warn("renderx: props route load failed (%s): %v", path, err)
 			http.Error(w, "props load failed", http.StatusInternalServerError)
 			return
 		}
