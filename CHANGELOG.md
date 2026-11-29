@@ -9,6 +9,88 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [0.36.0] — 2026-11-30
+
+Go-only release: the tag's diff touches no `packages/` code, so the npm
+packages stay at their 0.35.1 versions. Two product field reports landed in
+this batch and were verified at the source before fixing: the veilgateai
+integration report (six framework issues — five fixed here, scaffolding
+booked) and the freefilm video-engine report (every engine-side item fixed;
+the website-side items stay in the tovideo product repo). The tovideo
+semantic-node ecosystem migrated in v0.35.x's tail (5d7ac0f, c28dce7) is
+part of this module release.
+
+### Added
+- `pg.ServiceIdentity(workspaceID)` / `Identity.IsService()` — the canonical
+  per-workspace machine identity (frozen-namespace UUIDv5): machine-initiated
+  tenant-scoped calls stop inventing per-product synthetic user UUIDs
+  (veilgateai #2). Pass it as a `webx.Principal` with no Source and audit
+  records `kind: "service"` instead of masquerading as a person.
+- `audit.EnsurePartitions(ctx, pool)` + `audit.RetentionTable(pool)` — the
+  worker-free boot-time form of partition maintenance.
+- `pgpart`: gap backfill (missing months from the earliest attached
+  partition, not just now+2), DEFAULT-partition absorption, and
+  `Round.Absorbed` reporting.
+
+### Changed
+- **ADR 0009 revised — DEFAULT safety-net partitions.** `audit_event` /
+  `analytics_event` gain a DEFAULT partition (054/055): an insert past the
+  provisioned month horizon lands in the default instead of failing, so
+  `RecordTx`'s fail-closed audit write no longer rolls the **business**
+  transaction back with it (veilgateai #4: the two-month time bomb measured
+  on a real deployment). The original "missing partition must fail loud"
+  ruling is reversed in the ADR with the field evidence; the unbounded-sink
+  fear is neutralized by pgpart's absorption path.
+- **pgmigrate: version identity is the full stem** (`001_core`), not the
+  numeric prefix. Two migrator trees sharing one `schema_migrations` table
+  with colliding numeric prefixes used to silently skip the second tree's
+  migration forever (veilgateai #1); they now apply. Legacy digits-only rows
+  are claimed (rewritten to the stem) on the next Up — an older pgmigrate
+  still reads claimed rows correctly, so the upgrade is compatible both
+  ways. Down bookkeeping deletes the exact stem, never a foreign tree's row.
+- `webx` timeouts: a handler finishing exactly at the deadline is rescued
+  (100 ms grace — measured 268/300 on-time handlers were 504'd by the race);
+  after a timeout the wrapper's `Unwrap`/`Hijack` are sealed so the abandoned
+  handler goroutine cannot race net/http's own flush.
+- video compose: `templateKey` now decides the middle-card layout
+  (quote / feature / listicle / chart forced; content that cannot carry the
+  chosen layout raises a readable error instead of silently ignoring the
+  user's choice); film duration derives from script length when no audio
+  track exists (previously pinned at the 10 s creation default regardless of
+  script length); adjacent cards cross-fade over a 12-frame overlap with
+  complementary alphas instead of a 3–5 frame near-black band at every cut
+  (freefilm P1-1/P1-2/P1-3).
+- `freeze_scene` MCP schema exposes `workspace` (freefilm P0-2: packages
+  were always keyed for `ws-demo` and rejected by ingest as cross-workspace).
+- `UploadAsset` accepts `image/svg+xml` (freefilm P0-3) — the node package
+  scene-svg artifacts finally have a legal upload path; the serving stack
+  keeps forcing `Content-Disposition: attachment` for SVG.
+
+### Fixed
+- pgmigrate rejects migration files carrying their own `BEGIN`/`COMMIT`
+  (veilgateai #5 — the inner COMMIT split the DDL from the bookkeeping
+  transaction; detected at scan time, `-- migrate:no-transaction` exempt).
+- `webx.Recover` re-panics `http.ErrAbortHandler`: a handler that cuts a
+  stream short now surfaces to the client as an unexpected EOF instead of a
+  clean-but-truncated response (veilgateai #7).
+- endcard: the CTA text no longer repeats the title (single-line tail
+  blocks rendered the same sentence twice); keyword highlights target the
+  elements the layout actually produced (quote / deduped endcard have no
+  title element — falls back to the full-canvas overlay).
+- free-scene `FREE_SCENE_TEXT_WARN` names the host-font dependence and the
+  hash-does-not-cover-glyphs fact (freefilm P1-6).
+- renderx: the two remaining Chinese log strings are gone — the
+  docs-language guard is back to zero failures.
+
+### Notes
+- Products already running the retention worker need nothing. Products that
+  use `audit.NewRecorder` without the worker should either start it, call
+  `audit.EnsurePartitions` once at boot, or rely on the 054/055 default —
+  the recorder's doc comment now states the prerequisite outright.
+- Free-scene exit/cross-dissolve motions (`fade-out`, `dissolve`) and the
+  `ploykit new-web` scaffold are booked in docs/ROADMAP.md with trigger
+  conditions.
+
 ## [0.35.1] — 2026-11-23
 
 Release correction. v0.35.0 published `@ploykit/hooks@0.10.0`, but its sibling
