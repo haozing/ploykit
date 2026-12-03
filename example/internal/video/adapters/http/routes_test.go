@@ -305,11 +305,13 @@ func TestWorkspaceFromKey(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestMount_RegistersAll16Routes(t *testing.T) {
+func TestMount_RegistersAll17Routes(t *testing.T) {
 	// Route registration smoke: Mount on a recording mux, count video routes.
-	// 16 = 11 条 §4.7 契约路由 + 3 条剧本→视频生成器路由（templates/compose/effects）
+	// 17 = 11 条 §4.7 契约路由 + 3 条剧本→视频生成器路由（templates/compose/effects）
 	//      + 1 条 node package 入库路由（stage 3.7, POST /api/video/nodes）
-	//      + 1 条渲染取消路由（freefilm P1-12, POST /api/video/renders/{id}/cancel）。
+	//      + 1 条渲染取消路由（freefilm P1-12, POST /api/video/renders/{id}/cancel）
+	//      + 1 条组件变体替换路由（remediation Task 6,
+	//        PUT /api/video/projects/{id}/components/{elementID}/variant）。
 	mux := webx.NewMux()
 	Mount(mux, Deps{Authz: testAuthorizer()}, func(next http.Handler) http.Handler { return next })
 	routes := mux.Routes()
@@ -319,7 +321,7 @@ func TestMount_RegistersAll16Routes(t *testing.T) {
 			video++
 		}
 	}
-	assert.Equal(t, 16, video, "exactly the 11 §4.7 routes + 3 scriptgen routes + 1 node ingest route + 1 cancel route registered")
+	assert.Equal(t, 17, video, "exactly the 11 §4.7 routes + 3 scriptgen routes + 1 node ingest route + 1 cancel route + 1 replace-variant route registered")
 	paths := map[string]bool{}
 	for _, rt := range routes {
 		if strings.Contains(rt.Path, "/api/video/") {
@@ -477,4 +479,88 @@ func TestHandleComposeProject_MembershipDenied_Is403(t *testing.T) {
 	ok, err := s.CanAccess(context.Background(), p, "ws1")
 	require.NoError(t, err)
 	assert.False(t, ok, "denied membership must not pass the compose gate")
+}
+
+// --- Task 6: PUT /api/video/projects/{id}/components/{elementID}/variant ---
+
+// TestReplaceComponent_MembershipDenied_Is403 anchors the route
+// on the same authorization chain as every other IR write: the Components
+// service runs the write through ProjectService.Mutate, whose membership gate
+// fires first (403 E_FORBIDDEN) before anything else.
+func TestReplaceComponent_MembershipDenied_Is403(t *testing.T) {
+	// The Components service must carry the SAME (denying) ProjectService so
+	// the membership gate inside Mutate is what answers — a Components
+	// service without the project mutator wired would 503 first (that
+	// degradation is covered by the validation test below). The repo stub
+	// answers not-found so the gate order under test is exactly
+	// membership(403) — which Mutate enforces inside its transaction —
+	// rather than a variant lookup hit.
+	dep := Deps{Svc: svc(false), Components: videoapp.NewComponentService(missingRepo{}, nil, nil, nil).
+		WithProjectMutator(svc(false))}
+	p := principal("ws1", false)
+	w := run(dep.handleReplaceComponentVariant, http.MethodPut,
+		"/api/video/projects/p1/components/hero/variant",
+		`{"variant_id":"var-1","expected_version":4}`, p,
+		map[string]string{"id": "p1", "elementID": "hero"})
+	require.Equal(t, http.StatusForbidden, w.Code)
+	var body webx.ErrorBody
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, "E_FORBIDDEN", body.Code)
+}
+
+// missingRepo is the always-miss SourceRepository double for handler-level
+// gate-order tests (app's fakeSourceRepo lives in the app test package and
+// cannot be imported).
+type missingRepo struct{}
+
+func (missingRepo) PutSource(context.Context, *videoapp.ComponentSource) error { return nil }
+func (missingRepo) Source(context.Context, string, string) (*videoapp.ComponentSource, error) {
+	return nil, videoapp.ErrNotFound
+}
+func (missingRepo) PutVariant(context.Context, *videoapp.ComponentVariant) error { return nil }
+func (missingRepo) Variant(context.Context, string, string) (*videoapp.ComponentVariant, error) {
+	return nil, videoapp.ErrNotFound
+}
+func (missingRepo) VariantByHash(context.Context, string, string) (*videoapp.ComponentVariant, error) {
+	return nil, videoapp.ErrNotFound
+}
+
+// TestReplaceComponent_ValidationErrors: missing variant_id is
+// 400 E_VALIDATION at the handler layer; an unwired Components service is
+// 503 E_NOT_CONFIGURED (structured degradation, not a 500).
+func TestReplaceComponent_ValidationErrors(t *testing.T) {
+	wired := Deps{Svc: svc(true), Components: videoapp.NewComponentService(nil, nil, nil, nil)}
+	unwired := Deps{Svc: svc(true)}
+	p := principal("ws1", false)
+	pv := map[string]string{"id": "p1", "elementID": "hero"}
+
+	w := run(wired.handleReplaceComponentVariant, http.MethodPut,
+		"/api/video/projects/p1/components/hero/variant", `{"expected_version":4}`, p, pv)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	var body webx.ErrorBody
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Contains(t, body.Message, "variant_id")
+
+	w = run(unwired.handleReplaceComponentVariant, http.MethodPut,
+		"/api/video/projects/p1/components/hero/variant", `{"variant_id":"v","expected_version":4}`, p, pv)
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, "E_NOT_CONFIGURED", body.Code)
+}
+
+// TestMount_RegistersReplaceVariantRoute pins the new contract route (Task 6)
+// and bumps the route-count smoke accordingly.
+func TestMount_RegistersReplaceVariantRoute(t *testing.T) {
+	mux := webx.NewMux()
+	Mount(mux, Deps{Authz: testAuthorizer()}, func(next http.Handler) http.Handler { return next })
+	paths := map[string]bool{}
+	for _, rt := range mux.Routes() {
+		if strings.Contains(rt.Path, "/api/video/") {
+			paths[rt.Method+" "+rt.Path] = true
+		}
+	}
+	assert.True(t, paths["PUT /api/video/projects/{id}/components/{elementID}/variant"],
+		"PUT variant route registered")
+	assert.False(t, paths["GET /api/video/projects/{id}/components/{elementID}/variant"],
+		"the replace entry is PUT only")
 }

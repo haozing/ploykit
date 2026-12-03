@@ -1,8 +1,11 @@
 package videoapp
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -12,6 +15,54 @@ import (
 	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
 )
+
+// fakeManifestStore extends noopStorageStore with a readable in-memory object
+// map: Replace reads the variant's manifest.json out of storage to fill
+// frameCount/FPS from the artifact itself, so the fake must serve real
+// manifest bytes at the variant's manifestKey.
+type fakeManifestStore struct {
+	noopStorageStore
+	objects map[string][]byte
+}
+
+func (s *fakeManifestStore) Open(_ context.Context, key string) (io.ReadCloser, storagexObject, error) {
+	data, ok := s.objects[key]
+	if !ok {
+		return nil, storagexObject{}, errors.New("fakeManifestStore: object missing: " + key)
+	}
+	return io.NopCloser(bytes.NewReader(data)), storagexObject{Key: key}, nil
+}
+
+// putManifest writes a minimal valid NodePackage v9 manifest at the given key
+// (the shape loadManifestBytes accepts: versions, background, content-
+// addressed keys, positive frameCount/frameRate/viewport) with the caller's
+// frameCount/fps/viewport pinned.
+func (s *fakeManifestStore) putManifest(key string, wsID string, bundleHash string, frameCount, fps int, vp Viewport) {
+	manifest := map[string]any{
+		"manifestVersion":   "1",
+		"consumerProfile":   NodeConsumerProfileV9,
+		"artifactProtocol":  "9",
+		"manifestKey":       key,
+		"bundleKey":         "video/" + wsID + "/nodes/" + bundleHash + ".bundle.json",
+		"bundleHash":        bundleHash,
+		"bundleBytesSha256": remediationNodeHash,
+		"nodeId":            "fixture-node",
+		"background":        "page",
+		"viewport":          map[string]any{"width": vp.Width, "height": vp.Height},
+		"frameRate":         map[string]any{"numerator": fps, "denominator": 1},
+		"frameCount":        frameCount,
+		"requirements":      []string{},
+		"assets":            []string{},
+		"fontFamilies":      []string{},
+		"anchors":           []string{},
+		"events":            map[string]any{},
+	}
+	b, err := json.Marshal(manifest)
+	if err != nil {
+		panic("putManifest: " + err.Error())
+	}
+	s.objects[key] = b
+}
 
 // ctxBackground is the tests' context source (named to keep call sites short).
 func ctxBackground() context.Context { return context.Background() }
@@ -304,5 +355,327 @@ func TestCreateVariantGoIRLaneRefusesUntilTask10(t *testing.T) {
 	var we *webx.Error
 	if !errors.As(err, &we) || we.Code != "E_COMPONENT_COMPILER_UNAVAILABLE" {
 		t.Fatalf("want the structured pending error, got %v", err)
+	}
+}
+
+// --- Task 6: Replace / RestoreVariant -------------------------------------
+//
+// §22.1: the stateful fake project. fakeMutatingProject is the ProjectMutator
+// double — it keeps ONE IR with ONE node element (the "hero" instance) and a
+// version counter, replaying Mutate's exact semantics the replace flow relies
+// on: membership pass, optimistic-lock check against the counter, fn applied
+// in-transaction, version bumped exactly once per successful mutate.
+type fakeMutatingProject struct {
+	ir      *IR
+	version int
+	mutated int // number of fn invocations that reached the ir (observability)
+}
+
+// fakeProjectIR builds the standard replace-fixture project: the §22.1
+// node IR with the hero element explicitly id'd and placed (atFrame 48, x/y
+// placement, 960px viewport) so the preservation assertions read on real
+// placement fields rather than the fixture defaults.
+func fakeProjectIR() *IR {
+	ir := validIRWithNodeAtFrame(48)
+	el := &ir.Elements[0]
+	el.ID = "hero"
+	el.X, el.Y = 40, 80
+	el.Node.ViewportW, el.Node.ViewportH = 960, 540
+	el.Node.FPS = 30
+	ir.Meta.Width, ir.Meta.Height = 1920, 1080
+	return ir
+}
+
+func newComponentServiceWithVariants(mut *fakeMutatingProject, variants ...ComponentVariant) (*ComponentService, *fakeSourceRepo, *fakeManifestStore, *recordingAuditor) {
+	repo := newFakeSourceRepo()
+	store := &fakeManifestStore{objects: map[string][]byte{}}
+	audit := &recordingAuditor{}
+	svc := NewComponentService(repo, &fakeComponentCompiler{}, store, audit).
+		WithProjectMutator(mut)
+	return svc, repo, store, audit
+}
+
+func (f *fakeMutatingProject) Mutate(_ context.Context, _ *webx.Principal, _ string, expectedVersion *int, fn func(ir *IR) error) (int, []AnchorResolution, error) {
+	if expectedVersion != nil && *expectedVersion != f.version {
+		return 0, nil, conflict(f.version)
+	}
+	if err := fn(f.ir); err != nil {
+		return 0, nil, err
+	}
+	f.mutated++
+	f.version++
+	return f.version, nil, nil
+}
+
+// CanAccess always allows: the tenant gate is exercised through the repo's
+// workspace predicates in these tests, not through the membership double.
+func (f *fakeMutatingProject) CanAccess(context.Context, *webx.Principal, string) (bool, error) {
+	return true, nil
+}
+
+// projectNodeRef returns the CURRENT NodeRef of the element with the given id
+// in the fake project (§22.1 helper): the plan's rollback/preservation test
+// reads placement fields through it after each operation.
+func projectNodeRef(pr *fakeMutatingProject, elementID string) *NodeRef {
+	for i := range pr.ir.Elements {
+		if pr.ir.Elements[i].ID == elementID {
+			return pr.ir.Elements[i].Node
+		}
+	}
+	return nil
+}
+
+// storeVariants publishes the given variants into the fake repo (bypassing
+// PutVariant's draft pinning): replace fixtures construct published variants
+// directly because today no code path sets published (the review gate is
+// Task 15) — the service must NOT draft-gate away the test setup.
+func storeVariants(repo *fakeSourceRepo, variants ...ComponentVariant) {
+	for i := range variants {
+		v := variants[i]
+		if v.WorkspaceID == "" {
+			v.WorkspaceID = "ws-components"
+		}
+		if v.ID == "" {
+			v.ID = "var-" + v.VariantHash[:12]
+		}
+		key := v.WorkspaceID + "|" + v.VariantHash
+		stored := v
+		repo.variants[key] = &stored
+	}
+}
+
+// publishedNodeVariant returns the §22.1 fixture variant as a published
+// node-bundle variant of the fixture source, identity-discriminated by id:
+// the seed (part of the source identity) carries the id so two fixture ids
+// never collide on the repo's (workspace|hash) key. The viewport/fps are
+// pinned to the fake project's hero geometry (960x540 @30) — Replace gates
+// on that match (an aspect/fps change is SceneSpec recompile territory, not
+// a swap), so every fixture must compile inside it. Events are declared so
+// the test can assert the NodeRef picked them up.
+func publishedNodeVariant(id string) ComponentVariant {
+	src := validComponentSource()
+	src.Context.Seed = int64(len(id))*10 + int64([]rune(id)[0])
+	v := variantFor(src, midnightStyle(), Viewport{Width: 960, Height: 540}, 30)
+	v.ID = id
+	v.SourceID = "src-fixture-" + id
+	v.Status = VariantStatusPublished
+	v.ArtifactKind = ArtifactKindNodeBundle
+	// Per-id artifact hash: the manifest store is content-addressed by
+	// bundleHash, so two fixtures sharing the fixed hash would overwrite each
+	// other's manifest.json (the frameCount rollback assertion needs two).
+	v.BundleHash = remediationNodeHash[:56] + fmt.Sprintf("%08x", len(id)*1000+int([]rune(id)[0]))
+	v.BundleBytesSHA256 = remediationNodeHash
+	v.ManifestKey = "video/" + v.WorkspaceID + "/nodes/" + v.BundleHash + ".manifest.json"
+	v.BundleKey = "video/" + v.WorkspaceID + "/nodes/" + v.BundleHash + ".bundle.json"
+	v.Events = map[string]NodeEventWindow{"enter": {Start: 0, End: 12}}
+	return v
+}
+
+// TestReplacePreservesPlacementAndAllowsRollback is the plan Task 6 Step 1
+// test (verbatim semantics): replace swaps the NodeRef identity fields
+// (key/hash/events/frameCount/FPS/viewport/SourceID/VariantID) while
+// placement (x/y, atFrame/atBeat, Host) survives; the version increments
+// exactly once per operation; and RestoreVariant points the element back at
+// the old variant without touching the old artifact (it only unbinds).
+func TestReplacePreservesPlacementAndAllowsRollback(t *testing.T) {
+	oldV, newV := publishedNodeVariant("old"), publishedNodeVariant("new")
+	if oldV.VariantHash == newV.VariantHash {
+		t.Fatal("fixtures must be two distinct variant identities")
+	}
+	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
+	svc, repo, store, audit := newComponentServiceWithVariants(pr, oldV, newV)
+	storeVariants(repo, oldV, newV)
+	store.putManifest(oldV.ManifestKey, oldV.WorkspaceID, oldV.BundleHash, 120, 30, oldV.Viewport)
+	store.putManifest(newV.ManifestKey, newV.WorkspaceID, newV.BundleHash, 90, 30, newV.Viewport)
+	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+
+	version, err := svc.Replace(ctxBackground(), owner, "project", "hero", newV.ID, intp(4))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if version != 5 {
+		t.Fatalf("version=%d", version)
+	}
+	got := projectNodeRef(pr, "hero")
+	if got == nil {
+		t.Fatal("hero element vanished")
+	}
+	if got.VariantID != newV.ID || got.AtFrame == nil || *got.AtFrame != 48 || got.ViewportW != 960 {
+		t.Fatalf("placement lost: %+v", got)
+	}
+	if got.ViewportW != newV.Viewport.Width || got.ViewportH != newV.Viewport.Height {
+		t.Fatalf("viewport must follow the variant compile identity: %+v vs %+v", got, newV.Viewport)
+	}
+	if got.SourceID != newV.SourceID || got.BundleKey != newV.BundleKey || got.BundleHash != newV.BundleHash {
+		t.Fatalf("identity fields not refreshed from the new variant: %+v", got)
+	}
+	if len(got.Events) != 1 || got.Events["enter"].End != 12 {
+		t.Fatalf("events not carried into the NodeRef: %+v", got.Events)
+	}
+	// FrameCount/FPS come from the artifact manifest (90 frames @ 30fps for
+	// the "new" fixture above), not from caller input.
+	if got.FrameCount != 90 || got.FPS != 30 {
+		t.Fatalf("frameCount/FPS wrong: frameCount=%d fps=%d", got.FrameCount, got.FPS)
+	}
+
+	// Rollback: RestoreVariant points the element back at the old variant.
+	if _, err := svc.RestoreVariant(ctxBackground(), owner, "project", "hero", oldV.ID, intp(5)); err != nil {
+		t.Fatal(err)
+	}
+	rolledBack := projectNodeRef(pr, "hero")
+	if rolledBack.VariantID != oldV.ID {
+		t.Fatal("rollback failed")
+	}
+	if rolledBack.FrameCount != 120 {
+		t.Fatalf("rollback must restore the old artifact's frameCount, got %d", rolledBack.FrameCount)
+	}
+	// The old artifact was never deleted — only the reference unbound.
+	if _, err := repo.Variant(ctxBackground(), "ws-components", oldV.ID); err != nil {
+		t.Fatalf("old variant artifact must survive rollback: %v", err)
+	}
+	// Storage is untouched by both operations (rollback only rebinds refs).
+	if len(store.puts) != 0 {
+		t.Fatalf("replace/restore must not write storage objects, put keys = %v", store.puts)
+	}
+	// Both operations audited, restore under its own action name.
+	if len(audit.actions) != 2 || audit.actions[0] != AuditComponentReplaced || audit.actions[1] != AuditComponentRestored {
+		t.Fatalf("audit actions = %v, want [replaced, restored]", audit.actions)
+	}
+}
+
+// TestReplaceRejectsForeignVariant anchors the tenant gate: a variant row of
+// ANOTHER workspace must be indistinguishable from a nonexistent one
+// (ErrNotFound semantics — the repository's cross-workspace reads already
+// answer ErrNotFound; the service maps it to a 404-class webx error and must
+// never leak the foreign row's contents into the error).
+func TestReplaceRejectsForeignVariant(t *testing.T) {
+	oldV := publishedNodeVariant("old")
+	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
+	svc, repo, store, _ := newComponentServiceWithVariants(pr, oldV)
+	storeVariants(repo, oldV)
+	store.putManifest(oldV.ManifestKey, oldV.WorkspaceID, oldV.BundleHash, 90, 30, oldV.Viewport)
+	foreign := publishedNodeVariant("foreign")
+	foreign.WorkspaceID = "ws-other"
+	storeVariants(repo, foreign)
+	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+
+	_, err := svc.Replace(ctxBackground(), owner, "project", "hero", foreign.ID, intp(4))
+	if err == nil {
+		t.Fatal("foreign variant must be rejected")
+	}
+	var we *webx.Error
+	if !errors.As(err, &we) || we.Status != 404 {
+		t.Fatalf("foreign variant must read as not-found (no existence leak), got %v", err)
+	}
+	// The project was not mutated by the failed replace.
+	if pr.mutated != 0 || pr.version != 4 {
+		t.Fatalf("failed replace must not touch the project (mutated=%d version=%d)", pr.mutated, pr.version)
+	}
+}
+
+// TestReplaceGatesOnPublishedStatus: draft/rejected variants are diagnostics
+// only — embedding one must be refused with a field error, not silently
+// swapped in.
+func TestReplaceGatesOnPublishedStatus(t *testing.T) {
+	draft := publishedNodeVariant("draftV")
+	draft.Status = VariantStatusDraft
+	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
+	svc, repo, store, _ := newComponentServiceWithVariants(pr, draft)
+	storeVariants(repo, draft)
+	store.putManifest(draft.ManifestKey, draft.WorkspaceID, draft.BundleHash, 90, 30, draft.Viewport)
+	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+	_, err := svc.Replace(ctxBackground(), owner, "project", "hero", draft.ID, intp(4))
+	var we *webx.Error
+	if !errors.As(err, &we) || we.Code != "E_VIDEO_VARIANT_NOT_EMBEDDABLE" {
+		t.Fatalf("draft variant must be refused with E_VIDEO_VARIANT_NOT_EMBEDDABLE, got %v", err)
+	}
+	if pr.mutated != 0 {
+		t.Fatal("refused replace must not mutate")
+	}
+}
+
+// TestReplaceRejectsGoIRVariantIntoNodeRef: only node-bundle artifacts can be
+// written into a NodeRef; the go-ir lane enters SceneSpec/native lowering
+// (Task 10 — until then a structured error), never the embedded-node path.
+func TestReplaceRejectsGoIRVariantIntoNodeRef(t *testing.T) {
+	goIR := variant("goirV")
+	goIR.Status = VariantStatusPublished
+	goIR.ArtifactKind = ArtifactKindGoIR
+	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
+	svc, repo, _, _ := newComponentServiceWithVariants(pr, goIR)
+	storeVariants(repo, goIR)
+	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+	_, err := svc.Replace(ctxBackground(), owner, "project", "hero", goIR.ID, intp(4))
+	var we *webx.Error
+	if !errors.As(err, &we) || we.Status != 400 {
+		t.Fatalf("go-ir variant into NodeRef must be a 400-class refusal, got %v", err)
+	}
+}
+
+// TestReplaceVersionConflict: the optimistic-lock contract composes — a stale
+// expectedVersion aborts before the mutation fn runs and reports 409
+// E_VIDEO_VERSION_CONFLICT (the shared Mutate semantics).
+func TestReplaceVersionConflict(t *testing.T) {
+	oldV, newV := publishedNodeVariant("old"), publishedNodeVariant("new")
+	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
+	svc, repo, store, _ := newComponentServiceWithVariants(pr, oldV, newV)
+	storeVariants(repo, oldV, newV)
+	store.putManifest(newV.ManifestKey, newV.WorkspaceID, newV.BundleHash, 90, 30, newV.Viewport)
+	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+	_, err := svc.Replace(ctxBackground(), owner, "project", "hero", newV.ID, intp(2))
+	var we *webx.Error
+	if !errors.As(err, &we) || we.Code != "E_VIDEO_VERSION_CONFLICT" {
+		t.Fatalf("want E_VIDEO_VERSION_CONFLICT, got %v", err)
+	}
+	if pr.mutated != 0 {
+		t.Fatal("conflict must abort before the mutation fn")
+	}
+}
+
+// TestReplaceUnknownElementAndMissingVariant: element existence and variant
+// existence are both checked inside the same transaction boundary — a missing
+// element is the precise E_VIDEO_ELEMENT_NOT_FOUND code; a missing variant id
+// reads as not-found without leaking whether some other workspace holds it.
+func TestReplaceUnknownElementAndMissingVariant(t *testing.T) {
+	oldV := publishedNodeVariant("old")
+	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
+	svc, repo, store, _ := newComponentServiceWithVariants(pr, oldV)
+	storeVariants(repo, oldV)
+	store.putManifest(oldV.ManifestKey, oldV.WorkspaceID, oldV.BundleHash, 90, 30, oldV.Viewport)
+	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+
+	_, err := svc.Replace(ctxBackground(), owner, "project", "ghost", oldV.ID, intp(4))
+	var we *webx.Error
+	if !errors.As(err, &we) || we.Code != "E_VIDEO_ELEMENT_NOT_FOUND" {
+		t.Fatalf("unknown element must be E_VIDEO_ELEMENT_NOT_FOUND, got %v", err)
+	}
+	_, err = svc.Replace(ctxBackground(), owner, "project", "hero", "var-nonexistent", intp(4))
+	if !errors.As(err, &we) || we.Status != 404 {
+		t.Fatalf("missing variant must be 404-class, got %v", err)
+	}
+}
+
+// TestReplaceIsIdempotentUnderSameVariant: replacing with the variant already
+// embedded re-runs the identity write (same fields) and still bumps the
+// version once per accepted call — no hidden short-circuit, no double bump.
+func TestReplaceIsIdempotentUnderSameVariant(t *testing.T) {
+	v := publishedNodeVariant("same")
+	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
+	svc, repo, store, _ := newComponentServiceWithVariants(pr, v)
+	storeVariants(repo, v)
+	store.putManifest(v.ManifestKey, v.WorkspaceID, v.BundleHash, 90, 30, v.Viewport)
+	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+	if _, err := svc.Replace(ctxBackground(), owner, "project", "hero", v.ID, intp(4)); err != nil {
+		t.Fatal(err)
+	}
+	v2, err := svc.Replace(ctxBackground(), owner, "project", "hero", v.ID, intp(5))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v2 != 6 {
+		t.Fatalf("second replace must bump exactly once more, version=%d", v2)
+	}
+	if projectNodeRef(pr, "hero").VariantID != v.ID {
+		t.Fatal("variant binding lost on re-replace")
 	}
 }

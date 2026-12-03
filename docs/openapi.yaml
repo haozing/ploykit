@@ -4970,6 +4970,112 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         default:
           $ref: '#/components/responses/DefaultError'
+  /api/video/projects/{id}/components/{elementID}/variant:
+    put:
+      operationId: replaceVideoProjectComponentVariant
+      tags: [video]
+      summary: 替换/恢复节点元素的组件变体（video:write；placement 保留；restore=true 为审计回滚 video.component.restored）
+      description: |
+        把项目里一个已嵌入 node 元素指向另一支已发布（published）组件变体
+        （整改计划 Task 6：ReplaceComponent + RestoreVariant，与 MCP 工具
+        `video_replace_component` 共享同一服务方法，两端跑完全相同的门禁）。
+
+        **保留与刷新**：元素身份（elementId）、位置（x/y）、尺寸、时间锚
+        （atFrame/atBeat）与 Host 变换原样保留；NodeRef 的包身份字段
+        （manifestKey/bundleKey/bundleHash/bundleBytesSha256、sourceId/
+        variantId 谱系、公开事件窗口）与 frameCount/fps/viewport 一律从目标
+        变体行与 artifact manifest 刷新——客户端不能自选这些值。项目版本只递增一次。
+
+        **门禁**（同一 Mutate 事务内）：
+        ① 工作区成员身份（403 E_FORBIDDEN 先于任何变体查询——非成员无权探测 id 存在性）；
+        ② 变体必须属于当前工作区（跨租户变体 id 与不存在的 id 同样 404 E_VIDEO_VARIANT_NOT_FOUND，无存在性泄露）；
+        ③ status=published（draft/rejected 只能诊断用，嵌入拒绝 400 E_VIDEO_VARIANT_NOT_EMBEDDABLE）；
+        ④ artifactKind=node-bundle（go-ir 快照走 SceneSpec/native lowering，不入 NodeRef，400 E_VIDEO_VARIANT_NOT_NODE_BUNDLE）；
+        ⑤ 元素存在且 Type=node（404 E_VIDEO_ELEMENT_NOT_FOUND / 400 E_VIDEO_IR_INVALID）；
+        ⑥ viewport/fps 一致性：变体按不同视口或帧率编译 → 400
+           E_VIDEO_VARIANT_VIEWPORT_MISMATCH / E_VIDEO_VARIANT_FPS_MISMATCH
+           （改比例/改时序是 SceneSpec 重编译，不是替换）；
+        ⑦ expected_version 乐观锁（不符 409 E_VIDEO_VERSION_CONFLICT，不覆盖）。
+
+        旧变体只解除当前实例引用，Artifact 永不删除：换回旧变体 id 即回滚
+        （body 传 `restore: true`，审计动作 video.component.restored；正向替换
+        为 video.component.replaced）。二者都不消耗渲染配额。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          description: 项目 ID
+        - name: elementID
+          in: path
+          required: true
+          schema: { type: string }
+          description: 已嵌入的 node 元素 ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [variant_id]
+              properties:
+                variant_id:
+                  type: string
+                  description: 目标组件变体 ID（published node-bundle 变体；restore=true 时传旧变体 ID）
+                expected_version:
+                  type: integer
+                  description: 乐观锁预期版本；与服务端当前 version 不符即 409
+                restore:
+                  type: boolean
+                  description: true = 恢复旧变体（审计 video.component.restored）；缺省 = 正向替换（video.component.replaced）
+      responses:
+        '200':
+          description: 已替换/已恢复（返回新版本号）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, element_id, variant_id]
+                properties:
+                  version: { type: integer, description: 替换后的乐观锁版本号 }
+                  element_id: { type: string, description: 被替换的元素 ID }
+                  variant_id: { type: string, description: 现指向的变体 ID }
+                  restored: { type: boolean, description: 本次为恢复旧变体（仅 restore=true 时出现） }
+        '400':
+          description: |
+            拒绝面：缺 variant_id（E_VALIDATION）；draft/rejected 变体
+            （E_VIDEO_VARIANT_NOT_EMBEDDABLE）；go-ir 快照
+            （E_VIDEO_VARIANT_NOT_NODE_BUNDLE）；目标元素不是 node 元素
+            （E_VIDEO_IR_INVALID）；变体视口/帧率与现嵌入不一致
+            （E_VIDEO_VARIANT_VIEWPORT_MISMATCH / E_VIDEO_VARIANT_FPS_MISMATCH——改比例/时序走 SceneSpec 重编译）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 项目、元素或变体不存在（E_VIDEO_PROJECT_NOT_FOUND / E_VIDEO_ELEMENT_NOT_FOUND / E_VIDEO_VARIANT_NOT_FOUND——跨工作区变体同码，无存在性泄露）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: 乐观锁冲突（E_VIDEO_VERSION_CONFLICT）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: 组件服务未接线（E_NOT_CONFIGURED）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        default:
+          $ref: '#/components/responses/DefaultError'
   /api/video/files/{key...}:
     get:
       operationId: getVideoFile

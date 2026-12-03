@@ -13,11 +13,23 @@ const ElementNode = "node"
 // NodeRef is the host-side descriptor for one embedded node package.
 // It is an exchange contract, not a compiler: Go loads/validates/projects;
 // the fixed browser consumer samples the ArtifactBundle.
+//
+// Remediation Task 6 adds the optional component lineage fields: SourceID/
+// VariantID name the workspace-scoped component rows the artifact was
+// compiled from (present only when the package was placed through the
+// component authoring path — pre-remediation embeds stay without them), and
+// Events carries the variant's public event windows so Task 7's beat wiring
+// can resolve them without reopening the bundle. Only the Replace/
+// RestoreVariant flow writes these fields; it derives them from the verified
+// variant row, never from client input.
 type NodeRef struct {
 	ManifestKey       string             `json:"manifestKey"`
 	BundleKey         string             `json:"bundleKey"`
 	BundleHash        string             `json:"bundleHash"`
 	BundleBytesSHA256 string             `json:"bundleBytesSha256"`
+	SourceID          string             `json:"sourceId,omitempty"`
+	VariantID         string             `json:"variantId,omitempty"`
+	Events            map[string]NodeEventWindow `json:"events,omitempty"`
 	AtFrame           *int               `json:"atFrame,omitempty"`
 	AtBeat            *BeatRef           `json:"atBeat,omitempty"`
 	FrameCount        int                `json:"frameCount"`
@@ -26,6 +38,11 @@ type NodeRef struct {
 	ViewportH         float64            `json:"viewportH"`
 	Assets            []NodeAssetBinding `json:"assets,omitempty"`
 	Fonts             []NodeFontBinding  `json:"fonts,omitempty"`
+	// Host is the restricted host-side transform (opacity/uniform scale/
+	// translate tweens, Task 8). Declared as the pointer here so the lineage
+	// contract is complete; validation/sampling semantics are Task 8's —
+	// Replace/Restore preserve it verbatim and never generate one.
+	Host *HostTransform `json:"host,omitempty"`
 }
 
 // NodeAssetBinding maps an artifact assetId to a workspace storage key and

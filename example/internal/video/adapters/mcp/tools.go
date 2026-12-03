@@ -71,6 +71,10 @@ type addEffectIn struct {
 type Deps struct {
 	Svc *videoapp.ProjectService
 	Cap videoapp.CapProbe
+	// Components is the component-authoring service (remediation Task 6):
+	// video_replace_component drives its Replace/RestoreVariant. Nil = the
+	// tool degrades to E_NOT_CONFIGURED (capability offline, structured).
+	Components *videoapp.ComponentService
 	// Store serves the snapshot projection's asset inlining (data URIs, the
 	// same zero-network document shape as the render pipeline). Optional: nil
 	// only degrades video_snapshot_frame when the IR carries image elements.
@@ -114,6 +118,7 @@ type Deps struct {
 // snapshot → decide → edit again.
 func RegisterTools(s *mcp.Server, deps Deps) {
 	registerEmbedNodeTool(s, deps)
+	registerReplaceComponentTool(s, deps)
 	// ==================== Hands: deterministic execution ====================
 
 	// ---- video_compose (video:write) ----

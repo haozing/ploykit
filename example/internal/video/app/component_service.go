@@ -4,16 +4,50 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
 )
 
-// Audit action for one compiled variant (remediation plan Task 5: authoring
-// is an auditable data write, not a render — it consumes no render quota).
-const AuditComponentVariantCreated = "video.component.variant.created"
+// Audit actions for the component authoring surface (remediation plan Tasks
+// 5 and 6: authoring is an auditable data write, not a render — it consumes
+// no render quota).
+const (
+	// AuditComponentVariantCreated fires once per compiled variant.
+	AuditComponentVariantCreated = "video.component.variant.created"
+	// AuditComponentReplaced fires when Replace points an embedded node
+	// element at a new published variant.
+	AuditComponentReplaced = "video.component.replaced"
+	// AuditComponentRestored is RestoreVariant's action — the rollback of one
+	// replace, recorded under its own name so lineage queries can tell a
+	// deliberate rollback from a fresh replacement.
+	AuditComponentRestored = "video.component.restored"
+)
+
+// ErrVariantNotFound maps the repository's ErrNotFound sentinel onto the
+// 404-class surface Replace/RestoreVariant answer with. A foreign tenant's
+// variant is indistinguishable from a nonexistent one — that is the point
+// (existence erasure, same posture as the file routes).
+var ErrVariantNotFound = webx.NewError(404, "E_VIDEO_VARIANT_NOT_FOUND", "component variant not found")
+
+// ErrVariantNotEmbeddable is the status gate: only published variants may be
+// embedded into a NodeRef. draft/rejected variants exist for diagnostics
+// (compile verification, review lineage) — swapping a live element onto one
+// would publish unreviewed pixels, so it is refused with a distinct code.
+var ErrVariantNotEmbeddable = webx.NewError(400, "E_VIDEO_VARIANT_NOT_EMBEDDABLE",
+	"variant is not published: draft/rejected variants are diagnostics-only and cannot be embedded")
+
+// ErrVariantNotNodeBundle is the lane gate: only node-bundle artifacts are
+// embedded into a NodeRef (the fixed browser consumer's contract). A go-ir
+// snapshot enters SceneSpec/native lowering (Task 10 — until then the
+// CreateVariant go-ir lane refuses upstream); it must never be written into
+// an embedded node descriptor.
+var ErrVariantNotNodeBundle = webx.NewError(400, "E_VIDEO_VARIANT_NOT_NODE_BUNDLE",
+	"only node-bundle artifacts can be embedded into a node element; go-ir snapshots go through SceneSpec/native lowering (remediation Task 10)")
 
 // ComponentCompiler is the author-time compile port (remediation plan Task 5
 // Interfaces block). The adapter lives in
@@ -50,20 +84,48 @@ type CompiledVariant struct {
 // (remediation plan Task 5). HTTP/MCP faces call CreateVariant; tenancy,
 // the compile → double-hash → persist → register → audit flow and the draft
 // status all live here. Task 15 adds the review gate at this entry.
+//
+// Task 6 adds Replace/RestoreVariant: pointing an embedded node element at a
+// published variant inside one project Mutate. The mutation runs through the
+// ProjectMutator port (satisfied by *ProjectService) so the same FOR UPDATE
+// row lock, optimistic version check, full IR Validate and in-tx audit that
+// guard every other IR write guard this one too.
 type ComponentService struct {
 	repo     SourceRepository
 	compiler ComponentCompiler
 	store    storagex.Store
 	audit    Auditor
+	projects ProjectMutator
+}
+
+// ProjectMutator is the transactional IR-write port Replace/RestoreVariant
+// need from the project domain. *ProjectService satisfies it (Mutate +
+// CanAccess); the narrow interface keeps ComponentService free of a concrete
+// dependency on the whole ProjectService surface. CanAccess runs BEFORE the
+// variant read so the write path's documented first gate is membership
+// (403) — a non-member never learns whether a variant id exists.
+type ProjectMutator interface {
+	Mutate(ctx context.Context, p *webx.Principal, projectID string, expectedVersion *int,
+		fn func(ir *IR) error) (int, []AnchorResolution, error)
+	CanAccess(ctx context.Context, p *webx.Principal, wsID string) (bool, error)
 }
 
 // NewComponentService wires the service. compiler nil = every CreateVariant
 // degrades (no dynamic compilation); store nil = node-bundle variants refuse
 // at the storage step; audit nil skips the audit record (tests only —
-// production wiring always passes one).
+// production wiring always passes one). projects nil = Replace/RestoreVariant
+// refuse with E_NOT_CONFIGURED (the faces only wire them where the project
+// domain is present).
 func NewComponentService(repo SourceRepository, compiler ComponentCompiler,
 	store storagex.Store, audit Auditor) *ComponentService {
 	return &ComponentService{repo: repo, compiler: compiler, store: store, audit: audit}
+}
+
+// WithProjectMutator installs the transactional IR-write dependency (Task 6).
+// Returns the receiver for call chaining.
+func (s *ComponentService) WithProjectMutator(m ProjectMutator) *ComponentService {
+	s.projects = m
+	return s
 }
 
 // CreateVariant runs the author-time compile pipeline for one
@@ -202,4 +264,209 @@ func (s *ComponentService) CreateVariant(ctx context.Context, p *webx.Principal,
 func errComponentCompilerUnavailable() *webx.Error {
 	return webx.NewError(503, "E_COMPONENT_COMPILER_UNAVAILABLE",
 		"component compiler is not configured")
+}
+
+// --- Task 6: Replace / RestoreVariant --------------------------------------
+
+// Replace points the node element `elementID` of `projectID` at the published
+// variant `variantID` (plan Task 6 Step 2). Inside ONE project Mutate
+// transaction (same FOR UPDATE row lock, optimistic expectedVersion check,
+// full IR Validate as every other IR write):
+//
+//  1. the variant row is read through the workspace-scoped repository — a
+//     foreign tenant's variant reads ErrNotFound and maps to the same 404 as
+//     a miss (existence erasure);
+//  2. the variant must be status=published (draft/rejected are
+//     diagnostics-only) and artifactKind=node-bundle (go-ir snapshots enter
+//     SceneSpec/native lowering, never a NodeRef);
+//  3. the element must exist and be Type=node (placement targets are not
+//     swappable);
+//  4. the NodeRef's identity fields (manifestKey/bundleKey/bundleHash/
+//     bundleBytesSha256/sourceId/variantId/events/frameCount/fps/viewport)
+//     are refreshed FROM THE VARIANT ROW — placement (elementID, x/y, w/h,
+//     atFrame/atBeat, Host and any other hand-tuned fields) is preserved
+//     verbatim. The version bumps exactly once (Mutate's own increment);
+//  5. the previous variant is only UNREFERENCED — artifacts are immutable,
+//     nothing is deleted, so RestoreVariant can point back at it later.
+//
+// RestoreVariant is the same flow recorded under the video.component.restored
+// audit action; Replace records video.component.replaced.
+func (s *ComponentService) Replace(ctx context.Context, p *webx.Principal,
+	projectID, elementID, variantID string, expectedVersion *int) (int, error) {
+	return s.replaceVariant(ctx, p, projectID, elementID, variantID, expectedVersion, AuditComponentReplaced)
+}
+
+// RestoreVariant rolls one replace back: same gates, same single-version
+// bump, old artifact untouched (rollback = pointing at the previously
+// embedded variant row; its storage objects were never removed).
+func (s *ComponentService) RestoreVariant(ctx context.Context, p *webx.Principal,
+	projectID, elementID, variantID string, expectedVersion *int) (int, error) {
+	return s.replaceVariant(ctx, p, projectID, elementID, variantID, expectedVersion, AuditComponentRestored)
+}
+
+// loadManifestKey reads and strictly validates the variant's manifest.json
+// out of storage (the same loader path DescriptorFromManifest uses), giving
+// Replace the artifact's own frameCount/frameRate/viewport to write into the
+// NodeRef. The manifest's content-addressed key shape is re-checked here, so
+// a variant row whose keys were tampered with fails closed instead of
+// projecting a window the artifact cannot keep.
+func loadManifestKey(ctx context.Context, store storagex.Store, manifestKey string) (*nodePackageManifestV9, error) {
+	reader, _, err := store.Open(ctx, manifestKey)
+	if err != nil {
+		return nil, err
+	}
+	defer reader.Close()
+	data, err := io.ReadAll(io.LimitReader(reader, int64(maxNodeManifestBytes)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxNodeManifestBytes {
+		return nil, fmt.Errorf("manifest exceeds %d bytes", maxNodeManifestBytes)
+	}
+	return loadManifestBytes(data)
+}
+
+// replaceVariant is the shared implementation; `action` selects the audit
+// record (replaced vs restored) so lineage queries can distinguish a fresh
+// swap from a rollback.
+func (s *ComponentService) replaceVariant(ctx context.Context, p *webx.Principal,
+	projectID, elementID, variantID string, expectedVersion *int, action string) (int, error) {
+	if p == nil || p.WorkspaceID == "" {
+		return 0, ErrForbidden
+	}
+	if s.projects == nil {
+		return 0, webx.NewError(503, "E_NOT_CONFIGURED", "component replace: project mutator not wired")
+	}
+	if s.repo == nil {
+		return 0, webx.NewError(503, "E_NOT_CONFIGURED", "component replace: variant repository not wired")
+	}
+	// Membership first (the project write path's documented first gate): a
+	// non-member gets the plain 403 before any variant lookup — the variant
+	// id's existence is not theirs to probe.
+	ok, err := s.projects.CanAccess(ctx, p, p.WorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	if !ok {
+		return 0, ErrForbidden
+	}
+	if elementID == "" || variantID == "" {
+		return 0, irInvalid(&ValidationError{Field: "elementId", Msg: "elementId and variantId are required"})
+	}
+	// Variant read BEFORE the Mutate: the repository predicates on the
+	// caller's workspace, so a foreign id is indistinguishable from a miss
+	// here — and both abort before the project row is locked. The row is
+	// immutable (variants are never edited in place), so reading it outside
+	// the transaction cannot observe a torn state; the inside-the-tx element
+	// existence and version checks are what make the whole operation atomic.
+	v, err := s.repo.Variant(ctx, p.WorkspaceID, variantID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return 0, ErrVariantNotFound
+		}
+		return 0, fmt.Errorf("replace variant: %w", err)
+	}
+	if v.Status != VariantStatusPublished {
+		return 0, ErrVariantNotEmbeddable
+	}
+	if v.ArtifactKind != ArtifactKindNodeBundle {
+		return 0, ErrVariantNotNodeBundle
+	}
+	if v.BundleHash == "" || v.BundleBytesSHA256 == "" || v.ManifestKey == "" || v.BundleKey == "" {
+		return 0, irInvalid(&ValidationError{Field: "variantId",
+			Msg: fmt.Sprintf("variant %s carries no compiled artifact keys (bundle/manifest missing)", v.ID)})
+	}
+	// FrameCount/FPS come from the artifact manifest, not caller input: the
+	// NodeRef contract (validateNodeRef → resolveNodeWindow) derives the
+	// half-open window from frameCount, so the value must be the artifact's
+	// own. The manifest was verified at compile/persist time; here it is
+	// re-read (storage truth) rather than invented from the variant row.
+	if s.store == nil {
+		return 0, webx.NewError(503, "E_NOT_CONFIGURED", "component replace: storage port not wired")
+	}
+	manifest, err := loadManifestKey(ctx, s.store, v.ManifestKey)
+	if err != nil {
+		return 0, irInvalid(&ValidationError{Field: "variantId",
+			Msg: fmt.Sprintf("variant %s manifest unreadable: %v", v.ID, err)})
+	}
+	// Viewport/fps agreement gate: the embedded element's placement window
+	// and native viewport were fitted to the incumbent's compile identity.
+	// A variant compiled for a different aspect or fps would either break
+	// validateNodeRef's native-viewport rule at the next write or reflow the
+	// layout silently — both are SceneSpec recompile (Task 10) outcomes, not
+	// swap outcomes, so the replace refuses with the same 400 family and a
+	// pointer at the recompile path.
+	if manifest.Viewport.Width <= 0 || manifest.Viewport.Height <= 0 || manifest.FrameRate.Numerator <= 0 || manifest.FrameRate.Denominator != 1 {
+		return 0, irInvalid(&ValidationError{Field: "variantId",
+			Msg: fmt.Sprintf("variant %s manifest has an invalid viewport/frameRate", v.ID)})
+	}
+	currentViewportOK := true
+	currentFPSOK := true
+
+	newVersion, _, err := s.projects.Mutate(ctx, p, projectID, expectedVersion, func(ir *IR) error {
+		idx := -1
+		for i := range ir.Elements {
+			if ir.Elements[i].ID == elementID {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			return ErrElementNotFound
+		}
+		el := &ir.Elements[idx]
+		if el.Type != ElementNode || el.Node == nil {
+			return irInvalid(&ValidationError{Field: "elementId",
+				Msg: fmt.Sprintf("element %s is not a node element; only node elements carry a component variant", elementID)})
+		}
+		// Aspect/fps changes are re-layout outcomes: refuse inside the tx
+		// (where the element's CURRENT placement is authoritative) so a
+		// mismatched variant never lands, not even transiently.
+		if currentViewportOK && (el.Node.ViewportW != manifest.Viewport.Width || el.Node.ViewportH != manifest.Viewport.Height) {
+			return webx.NewError(400, "E_VIDEO_VARIANT_VIEWPORT_MISMATCH",
+				fmt.Sprintf("variant %s was compiled for a different viewport (%vx%v vs the embedded %vx%v); changing the aspect ratio is a SceneSpec recompile, not a swap",
+					v.ID, manifest.Viewport.Width, manifest.Viewport.Height, el.Node.ViewportW, el.Node.ViewportH))
+		}
+		if currentFPSOK && el.Node.FPS != manifest.FrameRate.Numerator {
+			return webx.NewError(400, "E_VIDEO_VARIANT_FPS_MISMATCH",
+				fmt.Sprintf("variant %s was compiled at %d fps but the embedded node runs at %d; retime via SceneSpec recompile, not a swap",
+					v.ID, manifest.FrameRate.Numerator, el.Node.FPS))
+		}
+		// Identity refresh from the verified variant row; placement (X/Y/W/H,
+		// AtFrame/AtBeat, Host, Assets/Fonts bindings and everything else
+		// hand-tuned) survives untouched. Assets/fonts stay the incumbent's:
+		// the variant row names artifacts, not tenant storage bindings — a
+		// different variant whose artifact needs different assets must be
+		// re-embedded (its bundle names its own assetIds).
+		el.Node.ManifestKey = v.ManifestKey
+		el.Node.BundleKey = v.BundleKey
+		el.Node.BundleHash = v.BundleHash
+		el.Node.BundleBytesSHA256 = v.BundleBytesSHA256
+		el.Node.SourceID = v.SourceID
+		el.Node.VariantID = v.ID
+		el.Node.Events = v.Events
+		if el.Node.Events == nil {
+			el.Node.Events = map[string]NodeEventWindow{}
+		}
+		el.Node.FrameCount = manifest.FrameCount
+		el.Node.FPS = manifest.FrameRate.Numerator
+		el.Node.ViewportW = manifest.Viewport.Width
+		el.Node.ViewportH = manifest.Viewport.Height
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	if s.audit != nil {
+		s.audit.Record(ctx, &p.WorkspaceID, p.UserID, action,
+			"video_project", projectID, map[string]any{
+				"elementId":    elementID,
+				"variantId":    v.ID,
+				"variantHash":  v.VariantHash,
+				"sourceId":     v.SourceID,
+				"artifactKind": v.ArtifactKind,
+				"version":      newVersion,
+			})
+	}
+	return newVersion, nil
 }

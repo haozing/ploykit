@@ -1350,14 +1350,16 @@ func main() {
 		Path:   env("TOVIDEO_COMPILER_PATH", ""),
 		Script: env("TOVIDEO_COMPILER_SCRIPT", ""),
 	})
-	componentSvc := videoapp.NewComponentService(componentRepo, componentCompiler, videoStore, videoAud)
-	_ = componentSvc // faces consume it from T6 on; wiring is the Task 5 deliverable
+	componentSvc := videoapp.NewComponentService(componentRepo, componentCompiler, videoStore, videoAud).
+		// Remediation Task 6: Replace/RestoreVariant mutate project IRs
+		// through the same ProjectService.Mutate the other write paths use.
+		WithProjectMutator(videoSvc)
 
 	// wsMW fills principal.WorkspaceID from the X-Workspace-Id header
 	// (delivery-audit-video-studio §3 N2: without it every session/PAT
 	// request carries an empty workspace and dies at membership); authz
 	// gates the registered video:* role keys per route.
-	videohttp.Mount(mux, videohttp.Deps{Svc: videoSvc, Store: videoStore, Authz: authorizer}, wsMW)
+	videohttp.Mount(mux, videohttp.Deps{Svc: videoSvc, Store: videoStore, Authz: authorizer, Components: componentSvc}, wsMW)
 
 	// video render worker: dedicated river client on the "video" queue
 	// (MaxWorkers env-tunable, default 1). The client starts/drains inside a
@@ -1438,6 +1440,9 @@ func main() {
 		videomcp.RegisterTools(mcpServer, videomcp.Deps{
 			Svc: videoSvc,
 			Cap: videoCapProbe{rt: capxRuntime},
+			// Remediation Task 6: video_replace_component drives the component
+			// service's Replace/RestoreVariant (same service the REST face uses).
+			Components: componentSvc,
 			// video_snapshot_frame 的两条腿：Store 内联资产 data URI（与渲染
 			// 路径同款零网络文档）；Snapshot 读 videorender 的桥接槽（capx
 			// 构建有真实现，stub 构建为 nil → 工具报 E_NOT_CONFIGURED）。

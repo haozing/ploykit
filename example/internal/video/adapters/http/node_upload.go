@@ -126,3 +126,46 @@ func (d Deps) handleUploadNode(w http.ResponseWriter, r *http.Request, p *webx.P
 	}
 	webx.WriteJSON(w, http.StatusCreated, result)
 }
+
+// handleReplaceComponentVariant is PUT /api/video/projects/{id}/components/
+// {elementID}/variant (remediation plan Task 6 Step 2: the REST face of
+// ComponentService.Replace / RestoreVariant — the MCP tool
+// video_replace_component shares the same service method, so both surfaces
+// run identical gates). Body: variant_id (required) + expected_version
+// (optional optimistic lock, same semantics as PUT .../ir) + restore (true =
+// the audited rollback RestoreVariant). The handler owns decoding and the
+// restore switch only; tenancy, published/node-bundle gates, element
+// existence, the version bump and the audit records live in the service.
+func (d Deps) handleReplaceComponentVariant(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
+	if d.Components == nil {
+		webx.WriteErr(w, videoapp.ErrNotConfigured)
+		return
+	}
+	var req struct {
+		VariantID       string `json:"variant_id"`
+		ExpectedVersion *int   `json:"expected_version"`
+		Restore         bool   `json:"restore"`
+	}
+	if !webx.DecodeJSON(w, r, &req) {
+		return
+	}
+	if req.VariantID == "" {
+		webx.ErrValidation(w, "variant_id is required (the published node-bundle variant to embed)")
+		return
+	}
+	apply := d.Components.Replace
+	if req.Restore {
+		apply = d.Components.RestoreVariant
+	}
+	version, err := apply(r.Context(), p, r.PathValue("id"), r.PathValue("elementID"),
+		req.VariantID, req.ExpectedVersion)
+	if err != nil {
+		writeSvcErr(w, err)
+		return
+	}
+	out := map[string]any{"version": version, "element_id": r.PathValue("elementID"), "variant_id": req.VariantID}
+	if req.Restore {
+		out["restored"] = true
+	}
+	webx.WriteJSON(w, http.StatusOK, out)
+}
