@@ -1,0 +1,400 @@
+// Package components adapts the video domain's SourceRepository port to
+// PostgreSQL (remediation plan Task 4). It is the ONLY persistence model for
+// component sources and variants — services must not grow a second one.
+//
+// Semantics (see videoapp.SourceRepository for the contract):
+//   - Content-identified upserts: (workspace_id, source_hash) and
+//     (workspace_id, variant_hash) are unique; a replay with the same
+//     identity keeps the first row (artifacts/identities are immutable) and
+//     the stored ID is written back into the caller's struct.
+//   - Caller-supplied identity hashes are verified against a recomputation
+//     before insert — a hash that does not match its content is refused
+//     (fail closed; a wrong hash would silently fork the identity space).
+//   - Tenant isolation: every statement carries the workspace predicate or a
+//     workspace-scoped unique key; a foreign tenant's hash reads back as
+//     ErrNotFound, indistinguishable from a miss.
+//   - Defensive copies both ways: rows are cloned out of the scan buffers
+//     and the caller's Put* structs are cloned before persisting, so neither
+//     side can observe or cause in-place mutations of the other.
+package components
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/haozing/ploykit/platform/ids"
+
+	videoapp "myproduct/internal/video/app"
+)
+
+// PGStore is the PostgreSQL SourceRepository over the 1012 schema
+// (video_component_source / video_component_variant).
+type PGStore struct {
+	pool *pgxpool.Pool
+}
+
+// NewPGStore builds the repository on the given pool. The pool's lifetime is
+// owned by the caller.
+func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
+
+var _ videoapp.SourceRepository = (*PGStore)(nil)
+
+// notFound wraps videoapp.ErrNotFound with the addressing context; callers
+// match on errors.Is(err, videoapp.ErrNotFound).
+func notFound(what string) error {
+	return fmt.Errorf("%s: %w", what, videoapp.ErrNotFound)
+}
+
+// PutSource upserts one source by (workspace_id, source_hash). An empty
+// SourceHash is computed from the content; a caller-supplied one is verified
+// by recomputation. On replay the FIRST row wins and its ID is synced into
+// src (identity is immutable once persisted).
+func (s *PGStore) PutSource(ctx context.Context, src *videoapp.ComponentSource) error {
+	if src == nil {
+		return errors.New("components: PutSource requires a source")
+	}
+	stored := *src
+	stored.Inputs = cloneRaw(src.Inputs)
+	if stored.SourceHash == "" {
+		if err := stored.ComputeSourceHash(); err != nil {
+			return err
+		}
+	} else {
+		check := stored
+		check.SourceHash = ""
+		if err := check.ComputeSourceHash(); err != nil {
+			return err
+		}
+		if check.SourceHash != stored.SourceHash {
+			return fmt.Errorf("components: sourceHash %s does not match the source content (expected %s)",
+				stored.SourceHash, check.SourceHash)
+		}
+	}
+	if err := stored.Validate(); err != nil {
+		return err
+	}
+	id := stored.ID
+	if id == "" {
+		id = ids.NewV7().String()
+	}
+	contextJSON, err := json.Marshal(stored.Context)
+	if err != nil {
+		return fmt.Errorf("components: context: %w", err)
+	}
+	tag, err := s.pool.Exec(ctx, `
+		INSERT INTO video_component_source
+			(id, workspace_id, definition_ref, kind, inputs, context, source_hash)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (workspace_id, source_hash) DO NOTHING`,
+		id, stored.WorkspaceID, stored.DefinitionRef, string(stored.Kind),
+		rawJSONOrEmptyObject(stored.Inputs), contextJSON, stored.SourceHash)
+	if err != nil {
+		return fmt.Errorf("components: put source: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		// Identity replay: adopt the first row's ID (its identity is
+		// immutable; later identical submissions never fork it).
+		if err := s.pool.QueryRow(ctx, `
+			SELECT id FROM video_component_source
+			WHERE workspace_id = $1 AND source_hash = $2`,
+			stored.WorkspaceID, stored.SourceHash).Scan(&id); err != nil {
+			return fmt.Errorf("components: put source replay: %w", err)
+		}
+	}
+	src.ID = id
+	src.SourceHash = stored.SourceHash
+	return nil
+}
+
+// Source reads one source by (workspaceID, sourceHash). Misses — including a
+// hash that only exists in another workspace — return ErrNotFound.
+func (s *PGStore) Source(ctx context.Context, workspaceID, sourceHash string) (*videoapp.ComponentSource, error) {
+	row := s.pool.QueryRow(ctx, `
+		SELECT id, workspace_id, definition_ref, kind, inputs, context, source_hash
+		FROM video_component_source
+		WHERE workspace_id = $1 AND source_hash = $2`,
+		workspaceID, sourceHash)
+	var id, storedWs, defRef, kind string
+	var inputs, contextJSON []byte
+	var hash string
+	if err := row.Scan(&id, &storedWs, &defRef, &kind, &inputs, &contextJSON, &hash); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, notFound(fmt.Sprintf("component source %s in workspace %s", sourceHash, workspaceID))
+		}
+		return nil, fmt.Errorf("components: get source: %w", err)
+	}
+	src := &videoapp.ComponentSource{
+		ID:            id,
+		WorkspaceID:   storedWs,
+		DefinitionRef: defRef,
+		Kind:          videoapp.ComponentKind(kind),
+		Inputs:        cloneRaw(json.RawMessage(inputs)),
+		SourceHash:    hash,
+	}
+	if len(contextJSON) > 0 {
+		if err := json.Unmarshal(contextJSON, &src.Context); err != nil {
+			return nil, fmt.Errorf("components: source %s context: %w", id, err)
+		}
+	}
+	src.Context.Assets = cloneRaw(src.Context.Assets)
+	src.Context.Measurements = cloneRaw(src.Context.Measurements)
+	return src, nil
+}
+
+// PutVariant upserts one variant by (workspace_id, variant_hash). Empty
+// status defaults to draft. The variant's source row is resolved with the
+// workspace predicate BEFORE any write: an unknown source (including a
+// source that only exists in another workspace) is ErrNotFound, not an FK
+// 500; an empty SourceHash adopts the source row's hash, and a set one must
+// MATCH the source row's hash (a variant is only ever persisted against the
+// source it was derived from). An empty VariantHash is computed; a
+// caller-supplied one is verified by recomputation. On replay the FIRST row
+// wins and its ID is synced into v.
+func (s *PGStore) PutVariant(ctx context.Context, v *videoapp.ComponentVariant) error {
+	if v == nil {
+		return errors.New("components: PutVariant requires a variant")
+	}
+	stored := cloneVariant(v)
+	if stored.Status == "" {
+		stored.Status = videoapp.VariantStatusDraft
+	}
+	var sourceRowHash string
+	if err := s.pool.QueryRow(ctx, `
+		SELECT source_hash FROM video_component_source
+		WHERE workspace_id = $1 AND id = $2`,
+		stored.WorkspaceID, stored.SourceID).Scan(&sourceRowHash); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return notFound(fmt.Sprintf("component source %s in workspace %s", stored.SourceID, stored.WorkspaceID))
+		}
+		return fmt.Errorf("components: put variant source lookup: %w", err)
+	}
+	if stored.SourceHash == "" {
+		stored.SourceHash = sourceRowHash
+	} else if stored.SourceHash != sourceRowHash {
+		return fmt.Errorf("components: variant claims sourceHash %s but its source row %s carries %s",
+			stored.SourceHash, stored.SourceID, sourceRowHash)
+	}
+	if stored.VariantHash == "" {
+		if err := stored.ComputeVariantHash(); err != nil {
+			return err
+		}
+	} else {
+		check := stored
+		check.VariantHash = ""
+		if err := check.ComputeVariantHash(); err != nil {
+			return err
+		}
+		if check.VariantHash != stored.VariantHash {
+			return fmt.Errorf("components: variantHash %s does not match the variant identity (expected %s)",
+				stored.VariantHash, check.VariantHash)
+		}
+	}
+	if err := stored.Validate(); err != nil {
+		return err
+	}
+	id := stored.ID
+	if id == "" {
+		id = ids.NewV7().String()
+	}
+	styleJSON, err := json.Marshal(stored.Style)
+	if err != nil {
+		return fmt.Errorf("components: style: %w", err)
+	}
+	viewportJSON, err := json.Marshal(stored.Viewport)
+	if err != nil {
+		return fmt.Errorf("components: viewport: %w", err)
+	}
+	eventsJSON, err := json.Marshal(eventsOrEmpty(stored.Events))
+	if err != nil {
+		return fmt.Errorf("components: events: %w", err)
+	}
+	degradedJSON, err := json.Marshal(degradedOrEmpty(stored.Degraded))
+	if err != nil {
+		return fmt.Errorf("components: degraded: %w", err)
+	}
+	tag, err := s.pool.Exec(ctx, `
+		INSERT INTO video_component_variant
+			(id, source_id, source_hash, workspace_id, style, viewport, fps,
+			 consumer_profile, artifact_kind, ir_snapshot, variant_hash,
+			 manifest_key, bundle_key, bundle_hash, bundle_bytes_sha256,
+			 events, degraded, status, review, review_override_reason)
+		VALUES ($1, $2, $3, $4, $5, $6, $7,
+			 $8, $9, $10, $11,
+			 $12, $13, $14, $15,
+			 $16, $17, $18, $19, $20)
+		ON CONFLICT (workspace_id, variant_hash) DO NOTHING`,
+		id, stored.SourceID, stored.SourceHash, stored.WorkspaceID,
+		styleJSON, viewportJSON, stored.FPS,
+		stored.ConsumerProfile, stored.ArtifactKind, nullableJSON(stored.IRSnapshot), stored.VariantHash,
+		stored.ManifestKey, stored.BundleKey, stored.BundleHash, stored.BundleBytesSHA256,
+		eventsJSON, degradedJSON, stored.Status, nullableJSON(stored.Review), stored.ReviewOverrideReason)
+	if err != nil {
+		return fmt.Errorf("components: put variant: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		if err := s.pool.QueryRow(ctx, `
+			SELECT id FROM video_component_variant
+			WHERE workspace_id = $1 AND variant_hash = $2`,
+			stored.WorkspaceID, stored.VariantHash).Scan(&id); err != nil {
+			return fmt.Errorf("components: put variant replay: %w", err)
+		}
+	}
+	v.ID = id
+	v.SourceHash = stored.SourceHash
+	v.VariantHash = stored.VariantHash
+	v.Status = stored.Status
+	return nil
+}
+
+// Variant reads one variant by (workspaceID, id). Misses — including a row
+// that only exists in another workspace — return ErrNotFound.
+func (s *PGStore) Variant(ctx context.Context, workspaceID, id string) (*videoapp.ComponentVariant, error) {
+	row := s.pool.QueryRow(ctx, selectVariantSQL+` WHERE workspace_id = $1 AND id = $2`, workspaceID, id)
+	return scanVariant(row, workspaceID, "id "+id)
+}
+
+// VariantByHash reads one variant by (workspaceID, variantHash). Misses —
+// including a hash that only exists in another workspace — return
+// ErrNotFound (tenant isolation: the foreign row is never returned).
+func (s *PGStore) VariantByHash(ctx context.Context, workspaceID, variantHash string) (*videoapp.ComponentVariant, error) {
+	row := s.pool.QueryRow(ctx, selectVariantSQL+` WHERE workspace_id = $1 AND variant_hash = $2`, workspaceID, variantHash)
+	return scanVariant(row, workspaceID, "hash "+variantHash)
+}
+
+const selectVariantSQL = `
+	SELECT id, source_id, source_hash, workspace_id, style, viewport, fps,
+	       consumer_profile, artifact_kind, ir_snapshot, variant_hash,
+	       manifest_key, bundle_key, bundle_hash, bundle_bytes_sha256,
+	       events, degraded, status, review, review_override_reason
+	FROM video_component_variant`
+
+func scanVariant(row pgx.Row, workspaceID, what string) (*videoapp.ComponentVariant, error) {
+	var id, sourceID, sourceHash, wsID string
+	var styleJSON, viewportJSON []byte
+	var fps int
+	var consumerProfile, artifactKind, variantHash string
+	var irSnapshot []byte
+	var manifestKey, bundleKey, bundleHash, bundleBytesSha256 string
+	var eventsJSON, degradedJSON []byte
+	var status string
+	var review []byte
+	var reviewOverrideReason string
+	if err := row.Scan(&id, &sourceID, &sourceHash, &wsID, &styleJSON, &viewportJSON, &fps,
+		&consumerProfile, &artifactKind, &irSnapshot, &variantHash,
+		&manifestKey, &bundleKey, &bundleHash, &bundleBytesSha256,
+		&eventsJSON, &degradedJSON, &status, &review, &reviewOverrideReason); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, notFound(fmt.Sprintf("component variant %s in workspace %s", what, workspaceID))
+		}
+		return nil, fmt.Errorf("components: get variant: %w", err)
+	}
+	v := &videoapp.ComponentVariant{
+		ID:                   id,
+		SourceID:             sourceID,
+		SourceHash:           sourceHash,
+		WorkspaceID:          wsID,
+		FPS:                  fps,
+		ConsumerProfile:      consumerProfile,
+		ArtifactKind:         artifactKind,
+		IRSnapshot:           cloneRaw(json.RawMessage(irSnapshot)),
+		VariantHash:          variantHash,
+		ManifestKey:          manifestKey,
+		BundleKey:            bundleKey,
+		BundleHash:           bundleHash,
+		BundleBytesSHA256:    bundleBytesSha256,
+		Degraded:             []string{},
+		Status:               status,
+		Review:               cloneRaw(json.RawMessage(review)),
+		ReviewOverrideReason: reviewOverrideReason,
+	}
+	if err := json.Unmarshal(styleJSON, &v.Style); err != nil {
+		return nil, fmt.Errorf("components: variant %s style: %w", id, err)
+	}
+	if err := json.Unmarshal(viewportJSON, &v.Viewport); err != nil {
+		return nil, fmt.Errorf("components: variant %s viewport: %w", id, err)
+	}
+	v.Events = map[string]videoapp.NodeEventWindow{}
+	if len(eventsJSON) > 0 {
+		if err := json.Unmarshal(eventsJSON, &v.Events); err != nil {
+			return nil, fmt.Errorf("components: variant %s events: %w", id, err)
+		}
+	}
+	if len(degradedJSON) > 0 {
+		if err := json.Unmarshal(degradedJSON, &v.Degraded); err != nil {
+			return nil, fmt.Errorf("components: variant %s degraded: %w", id, err)
+		}
+	}
+	if v.Events == nil {
+		v.Events = map[string]videoapp.NodeEventWindow{}
+	}
+	if v.Degraded == nil {
+		v.Degraded = []string{}
+	}
+	return v, nil
+}
+
+// cloneVariant deep-copies every reference-bearing field of v so the store
+// never persists (or reads back through) memory the caller can mutate.
+func cloneVariant(v *videoapp.ComponentVariant) videoapp.ComponentVariant {
+	out := *v
+	out.IRSnapshot = cloneRaw(v.IRSnapshot)
+	out.Review = cloneRaw(v.Review)
+	if v.Events != nil {
+		out.Events = make(map[string]videoapp.NodeEventWindow, len(v.Events))
+		for event, window := range v.Events {
+			out.Events[event] = window
+		}
+	}
+	if v.Degraded != nil {
+		out.Degraded = append([]string(nil), v.Degraded...)
+	}
+	return out
+}
+
+// cloneRaw copies JSON bytes so caller-owned buffers are never shared.
+func cloneRaw(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make(json.RawMessage, len(raw))
+	copy(out, raw)
+	return out
+}
+
+// rawJSONOrEmptyObject normalizes empty inputs to a JSON object (the 1012
+// columns are NOT NULL DEFAULT '{}').
+func rawJSONOrEmptyObject(raw json.RawMessage) []byte {
+	if len(raw) == 0 {
+		return []byte("{}")
+	}
+	return raw
+}
+
+// nullableJSON maps empty optional payloads to SQL NULL.
+func nullableJSON(raw json.RawMessage) []byte {
+	if len(raw) == 0 {
+		return nil
+	}
+	return raw
+}
+
+// eventsOrEmpty keeps a nil map from persisting as JSON null.
+func eventsOrEmpty(events map[string]videoapp.NodeEventWindow) map[string]videoapp.NodeEventWindow {
+	if events == nil {
+		return map[string]videoapp.NodeEventWindow{}
+	}
+	return events
+}
+
+// degradedOrEmpty keeps a nil slice from persisting as JSON null.
+func degradedOrEmpty(degraded []string) []string {
+	if degraded == nil {
+		return []string{}
+	}
+	return degraded
+}

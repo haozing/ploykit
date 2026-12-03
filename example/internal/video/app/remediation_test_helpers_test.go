@@ -1,14 +1,15 @@
 package videoapp
 
+import "encoding/json"
+
 // Shared fixtures for the video-component architecture remediation plan
 // (docs/superpowers/plans/2026-12-03-video-component-architecture-remediation.md,
-// §22.1). Later remediation tasks EXTEND THIS FILE with the remaining §22.1
-// helpers — validComponentSource, variant, variantFor, validSceneSpec,
-// validSceneSpecWithLayout, validSceneSpecWithBadge, validComponentBundle and
-// midnightStyle. Those depend on types that only exist once tasks T4 (component
-// source), T10 (variants) and T12 (SceneSpec/bundle) land, so they are
-// deliberately NOT referenced here yet; do not start a same-named fixture in
-// another test file (§22.1: one meaning per name, no divergent copies).
+// §22.1). Remediation tasks EXTEND THIS FILE with the remaining §22.1
+// helpers — validSceneSpec, validSceneSpecWithLayout, validSceneSpecWithBadge
+// and validComponentBundle are still pending (T10/T12 types). The component
+// source/variant helpers below landed with Task 4; do not start a same-named
+// fixture in another test file (§22.1: one meaning per name, no divergent
+// copies).
 //
 // intp is already defined in ir_test.go and is shared package-wide; this file
 // only adds float64p.
@@ -92,3 +93,66 @@ func nodeIRWithFrames(frames, fps int) *IR {
 
 // float64p is the float twin of ir_test.go's intp (§22.1 pointer helpers).
 func float64p(v float64) *float64 { return &v }
+
+// validComponentSource is the §22.1 component-source fixture: a native
+// (go-ir) component "hero-title@3" with a minimal inputs/context payload. The
+// JSON key order inside inputs is deliberately unsorted — canonical hashing
+// must not depend on it (plan Task 4: reuse the Node canonical rules).
+func validComponentSource() ComponentSource {
+	return ComponentSource{
+		WorkspaceID:   "ws-components",
+		DefinitionRef: "hero-title@3",
+		Kind:          ComponentNative,
+		Inputs:        json.RawMessage(`{"title":"春天","accentColor":"#FF3D8A","lines":2}`),
+		Context: SourceContext{
+			AlgorithmSetVersion: "as-2026-12",
+			Seed:                42,
+			Assets:              json.RawMessage(`{"background":"bg-dawn.png"}`),
+			Measurements:        json.RawMessage(`{"safeArea":[64,64]}`),
+		},
+	}
+}
+
+// variant returns the §22.1 variant fixture with the given ID: the standard
+// draft variant of validComponentSource under midnightStyle at the portrait
+// 1080x1920@30 viewport (same shape variantFor produces; the caller only
+// pins the ID).
+func variant(id string) ComponentVariant {
+	v := variantFor(validComponentSource(), midnightStyle(), Viewport{Width: 1080, Height: 1920}, 30)
+	v.ID = id
+	return v
+}
+
+// variantFor derives the §22.1 variant fixture: the deterministic draft
+// variant identity (sourceHash + style + viewport + fps + consumer profile)
+// of source under style/viewport/fps. Hash errors cannot happen for plan
+// fixtures (finite tokens, valid JSON); the panic turns a broken fixture into
+// an immediate, loud test failure instead of a silently empty hash.
+func variantFor(source ComponentSource, style StyleProfile, viewport Viewport, fps int) ComponentVariant {
+	v, err := DeriveVariant(source, style, viewport, fps)
+	if err != nil {
+		panic("remediation fixture variantFor: " + err.Error())
+	}
+	return v
+}
+
+// midnightStyle is the §22.1 dark style fixture ("midnight@1"): a full token
+// set over the standard node style ref, used to prove variant identity
+// discriminates on style.
+func midnightStyle() StyleProfile {
+	return StyleProfile{
+		Name:    "midnight",
+		Version: "1",
+		Node:    NodeStyleRef{Name: "hero-title", Version: "3"},
+		Visual: VisualTokens{
+			Background: "#0B1020", Text: "#F5F7FF", Accent: "#5B8CFF",
+			Muted: "#6B7280", Surface: "#141B33", Stroke: "#27314F",
+		},
+		Typography: TypographyTokens{Family: "Noto Sans SC", Weight: "600", Scale: 1.25, LineHeight: 1.4},
+		Layout:     LayoutTokens{SafeMargin: 64, Gap: 24, BlockHeight: 160, Small: 24, Medium: 40, Large: 64},
+		Motion: MotionTokens{
+			Mood: "calm", Enter: "fade-rise", Exit: "fade", Easing: "ease-out",
+			DurationFrames: 12,
+		},
+	}
+}
