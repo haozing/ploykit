@@ -24,6 +24,8 @@ import (
 	"time"
 
 	"github.com/haozing/ploykit/platform/capx"
+
+	videoapp "myproduct/internal/video/app"
 )
 
 // errSnapshotCaptured is the sentinel onFrame error for the walk fallback: it
@@ -162,7 +164,7 @@ func (c *snapshotCache) put(k string, res *SnapshotResult) {
 // TestSeekFrames_MatchesSequentialWalk; the RenderFrames walk remains as the
 // fallback for renderers that do not implement FrameSeeker.
 type capxSnapshotter struct {
-	rt *capx.Runtime
+	rt RenderRuntime
 }
 
 // pngDimensions reads the IHDR chunk — the honest pixel size of the captured
@@ -238,7 +240,8 @@ func captureFrames(ctx context.Context, s capxSnapshotter, doc SnapshotDoc, spec
 }
 
 func (s capxSnapshotter) Snapshot(ctx context.Context, doc SnapshotDoc, spec SnapshotSpec) (*SnapshotResult, error) {
-	if s.rt == nil || !s.rt.Available() {
+	cr := rtOf(s.rt)
+	if cr == nil || !cr.Available() {
 		return nil, ErrSnapshotNotConfigured
 	}
 	got, err := captureFrames(ctx, s, doc, spec, []int{spec.Frame})
@@ -270,7 +273,8 @@ func (s capxSnapshotter) Snapshot(ctx context.Context, doc SnapshotDoc, spec Sna
 // （frame N 的像素只取决于 (doc, spec, N)）与单帧路径 byte-identical，走
 // 同一条投影/D-01 语义单一来源。
 func (s capxSnapshotter) SnapshotMulti(ctx context.Context, doc SnapshotDoc, base SnapshotSpec, frames []int) ([]SnapshotResult, error) {
-	if s.rt == nil || !s.rt.Available() {
+	cr := rtOf(s.rt)
+	if cr == nil || !cr.Available() {
 		return nil, ErrSnapshotNotConfigured
 	}
 	// 去重升序（调用方已保证非空，这里再防御一次）。
@@ -357,7 +361,7 @@ func (c cachedSnapshotter) Snapshot(ctx context.Context, doc SnapshotDoc, spec S
 func (c cachedSnapshotter) SnapshotMulti(ctx context.Context, doc SnapshotDoc, base SnapshotSpec, frames []int) ([]SnapshotResult, error) {
 	inner, hasMulti := any(c.inner).(SnapshotMulti)
 	if !hasMulti {
-		inner = loopMulti{snap: c.inner}
+		inner = MultiFor(c.inner)
 	}
 	if doc.CacheScope == "" {
 		return inner.SnapshotMulti(ctx, doc, base, frames)
@@ -394,24 +398,42 @@ func (c cachedSnapshotter) SnapshotMulti(ctx context.Context, doc SnapshotDoc, b
 	return out, nil
 }
 
-// SetSnapshotter overrides the shared.go no-op for the capx build: installs
-// the runtime-backed cached bridge. The `any` parameter mirrors
-// SetCapxRuntime so the main.go call site is tag-portable (the default
-// build's stub discards the value).
-func SetSnapshotter(v any) {
-	rt, _ := v.(*capx.Runtime)
-	snapshotter = cachedSnapshotter{inner: capxSnapshotter{rt: rt}, cache: newSnapshotCache()}
-	frameExtractor = runtimeFrameExtractor{rt: rt}
+// NewCapxSnapshotter builds the runtime-backed cached snapshot bridge over
+// an injected runtime (capx build; Task 17: instance injection — the
+// composition root hands the value straight to the MCP Deps, no global
+// slot). Returns the app.Snapshotter contract so the adapter never imports
+// this package.
+func NewCapxSnapshotter(rt RenderRuntime) videoapp.Snapshotter {
+	return cachedSnapshotter{inner: capxSnapshotter{rt: rtOf(rt)}, cache: newSnapshotCache()}
+}
+
+// rtOf narrows the RenderRuntime interface back to *capx.Runtime (the only
+// production implementation; a foreign implementation yields nil and the
+// bridge degrades to ErrSnapshotNotConfigured like an inert runtime).
+func rtOf(rt RenderRuntime) *capx.Runtime {
+	if cr, ok := rt.(*capx.Runtime); ok {
+		return cr
+	}
+	return nil
 }
 
 // runtimeFrameExtractor is the 成品抽帧 half of the bridge (video_render_
 // frames): capx.ExtractFrameAt pipes one lossless PNG from the encoded MP4
 // straight into memory — the encoded truth the IR snapshots cannot show
-// (burned/soft subtitles, muxing, compression artifacts).
-type runtimeFrameExtractor struct{ rt *capx.Runtime }
+// (burned/soft subtitles, muxing, compression artifacts). Constructed via
+// NewRuntimeFrameExtractor (render_pipeline.go) over the same injected
+// runtime the pipeline uses.
+type runtimeFrameExtractor struct{ rt RenderRuntime }
+
+// available reports whether the injected runtime is the real capx one and
+// its probes came back healthy.
+func (e runtimeFrameExtractor) available() bool {
+	cr, ok := e.rt.(*capx.Runtime)
+	return ok && cr != nil && cr.Available()
+}
 
 func (e runtimeFrameExtractor) ExtractFrame(ctx context.Context, videoPath string, sec float64) ([]byte, error) {
-	if e.rt == nil || !e.rt.Available() {
+	if !e.available() {
 		return nil, ErrFrameExtractNotConfigured
 	}
 	var buf bytes.Buffer

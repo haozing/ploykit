@@ -313,13 +313,26 @@ func testWorker(t *testing.T) *Worker {
 	return NewWorker(WorkerDeps{Log: slog.New(slog.DiscardHandler)})
 }
 
+// testWorkerWithRuntime builds the worker with the real capx pipeline bound
+// to rt (Task 17: the global CapxRuntime slot is gone — the runtime rides
+// WithPipeline(NewCapxPipeline(rt)) at construction).
+func testWorkerWithRuntime(t *testing.T, rt *capx.Runtime) *Worker {
+	t.Helper()
+	return NewWorker(WorkerDeps{Log: slog.New(slog.DiscardHandler)},
+		WithPipeline(NewCapxPipeline(rt)))
+}
+
+// finishSubtitlesRowWithRuntime mirrors finishSubtitlesRow but carries the
+// pngSource the runtime threads through the subtitle stages.
+func subSource(rt *capx.Runtime) pngSource {
+	return pngSource{rt: rt}
+}
+
 // TestFinishSubtitles_SoftMode: subtitle_mode=soft runs the video through
 // SoftSubtitles and the deliverable carries a mov_text track (real ffmpeg).
 func TestFinishSubtitles_SoftMode(t *testing.T) {
 	ctx := t.Context()
 	rt := testRuntime(t, "")
-	CapxRuntime = rt
-	t.Cleanup(func() { CapxRuntime = nil })
 
 	dir := t.TempDir()
 	video := encodeTinyVideo(t, ctx, rt, dir)
@@ -328,8 +341,8 @@ func TestFinishSubtitles_SoftMode(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w := testWorker(t)
-	out, note, err := w.finishSubtitles(ctx, finishSubtitlesRow(),
+	w := testWorkerWithRuntime(t, rt)
+	out, note, err := w.finishSubtitles(ctx, subSource(rt), finishSubtitlesRow(),
 		videoapp.RenderParams{SubtitleMode: "soft"}, dir, video, srt)
 	if err != nil {
 		t.Fatalf("finishSubtitles(soft): %v", err)
@@ -359,8 +372,6 @@ func TestFinishSubtitles_SoftMode(t *testing.T) {
 func TestFinishSubtitles_SoftKeepsAudio(t *testing.T) {
 	ctx := t.Context()
 	rt := testRuntime(t, "")
-	CapxRuntime = rt
-	t.Cleanup(func() { CapxRuntime = nil })
 
 	dir := t.TempDir()
 	silent := encodeTinyVideo(t, ctx, rt, dir)
@@ -398,7 +409,7 @@ func TestFinishSubtitles_SoftKeepsAudio(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, note, err := testWorker(t).finishSubtitles(ctx, finishSubtitlesRow(),
+	out, note, err := testWorkerWithRuntime(t, rt).finishSubtitles(ctx, subSource(rt), finishSubtitlesRow(),
 		videoapp.RenderParams{SubtitleMode: "soft"}, dir, video, srt)
 	if err != nil {
 		t.Fatalf("finishSubtitles(soft): %v", err)
@@ -423,18 +434,16 @@ func TestFinishSubtitles_SoftKeepsAudio(t *testing.T) {
 func TestFinishSubtitles_NoneMode(t *testing.T) {
 	ctx := t.Context()
 	rt := testRuntime(t, "")
-	CapxRuntime = rt
-	t.Cleanup(func() { CapxRuntime = nil })
 
 	dir := t.TempDir()
 	video := encodeTinyVideo(t, ctx, rt, dir)
-	w := testWorker(t)
+	w := testWorkerWithRuntime(t, rt)
 
 	for _, tc := range []struct {
 		mode string
 		srt  string
 	}{{"none", "x.srt"}, {"", "x.srt"}, {"burn", ""}, {"soft", ""}} {
-		out, note, err := w.finishSubtitles(ctx, finishSubtitlesRow(),
+		out, note, err := w.finishSubtitles(ctx, subSource(rt), finishSubtitlesRow(),
 			videoapp.RenderParams{SubtitleMode: tc.mode}, dir, video, tc.srt)
 		if err != nil {
 			t.Fatalf("mode=%q srt=%q: %v", tc.mode, tc.srt, err)
@@ -454,8 +463,6 @@ func TestFinishSubtitles_NoneMode(t *testing.T) {
 func TestFinishSubtitles_BurnSuccess(t *testing.T) {
 	ctx := t.Context()
 	rt := testRuntime(t, "")
-	CapxRuntime = rt
-	t.Cleanup(func() { CapxRuntime = nil })
 
 	dir := t.TempDir()
 	video := encodeTinyVideo(t, ctx, rt, dir)
@@ -464,8 +471,8 @@ func TestFinishSubtitles_BurnSuccess(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w := testWorker(t)
-	out, note, err := w.finishSubtitles(ctx, finishSubtitlesRow(),
+	w := testWorkerWithRuntime(t, rt)
+	out, note, err := w.finishSubtitles(ctx, subSource(rt), finishSubtitlesRow(),
 		videoapp.RenderParams{SubtitleMode: "burn"}, dir, video, srt)
 	if err != nil {
 		if strings.Contains(err.Error(), "no libass support") {
@@ -503,8 +510,6 @@ func TestFinishSubtitles_BurnDegradesToSoft(t *testing.T) {
 	}
 	stubFFmpeg := compileNoLibassStub(t, t.TempDir())
 	rt := testRuntime(t, stubFFmpeg)
-	CapxRuntime = rt
-	t.Cleanup(func() { CapxRuntime = nil })
 
 	dir := t.TempDir()
 	// the base video is encoded by the REAL ffmpeg (the stub cannot encode);
@@ -516,8 +521,8 @@ func TestFinishSubtitles_BurnDegradesToSoft(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w := testWorker(t)
-	out, note, err := w.finishSubtitles(ctx, finishSubtitlesRow(),
+	w := testWorkerWithRuntime(t, rt)
+	out, note, err := w.finishSubtitles(ctx, subSource(rt), finishSubtitlesRow(),
 		videoapp.RenderParams{SubtitleMode: "burn"}, dir, video, srt)
 	if err != nil {
 		t.Fatalf("finishSubtitles(burn, no-libass): %v", err)
@@ -541,8 +546,6 @@ func TestFinishSubtitles_BurnDegradesToSoft(t *testing.T) {
 func TestEncodeAndUpload_PutsSoftDeliverable(t *testing.T) {
 	ctx := t.Context()
 	rt := testRuntime(t, "")
-	CapxRuntime = rt
-	t.Cleanup(func() { CapxRuntime = nil })
 
 	dir := t.TempDir()
 	video := encodeTinyVideo(t, ctx, rt, dir)
@@ -552,12 +555,13 @@ func TestEncodeAndUpload_PutsSoftDeliverable(t *testing.T) {
 	}
 
 	store := newMemStore()
-	w := NewWorker(WorkerDeps{Log: slog.New(slog.DiscardHandler), Store: store, TmpDir: dir})
+	w := NewWorker(WorkerDeps{Log: slog.New(slog.DiscardHandler), Store: store, TmpDir: dir},
+		WithPipeline(NewCapxPipeline(rt)))
 
 	// finishSubtitles is the storage-feeding stage; assert what lands in the
 	// store would be the subtitled file by running the stage and putting the
 	// result through the same key format the pipeline uses.
-	out, note, err := w.finishSubtitles(ctx, finishSubtitlesRow(),
+	out, note, err := w.finishSubtitles(ctx, subSource(rt), finishSubtitlesRow(),
 		videoapp.RenderParams{SubtitleMode: "soft"}, dir, video, srt)
 	if err != nil {
 		t.Fatalf("finishSubtitles: %v", err)

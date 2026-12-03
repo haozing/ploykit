@@ -20,14 +20,20 @@ func (stubPipeline) Run(_ context.Context, _ *Worker, _ renderRow, _ *videoapp.I
 
 func pickPipeline(deps WorkerDeps) pipeline { return stubPipeline{} }
 
-// SetCapxRuntime is a no-op on the default build: CapxRuntime (and the
-// whole capx pipeline) only exists under the capx tag, so main.go can call
-// this unconditionally and the default build simply discards the injection.
-func SetCapxRuntime(_ any) {}
+// Task 17: the composition root no longer calls tag-portable setters on the
+// default build. The runtime is injected via NewCapxPipeline /
+// NewCapxSnapshotter / NewRuntimeFrameExtractor — symbols that only exist
+// under the capx tag — so on this build nothing injects anything: the worker
+// keeps the stub pipeline and the MCP Deps keep nil bridges. Every consumer
+// degrades to the structured E_NOT_CONFIGURED signals.
 
-// SetSnapshotter is the matching no-op for the snapshot bridge (default
-// build): the tool layer's SnapshotterFor() stays nil and the
-// video_snapshot_frame tool degrades to ErrSnapshotNotConfigured. The `any`
-// parameter mirrors SetCapxRuntime: the capx build takes *capx.Runtime here,
-// so the main.go call site stays tag-portable.
-func SetSnapshotter(_ any) {}
+// RenderRuntimeOf is the default build's narrowing of the composition
+// root's `any` runtime variable: always nil (the capx build's
+// render_runtime.go asserts *capx.Runtime). main wires
+// videoRenderRuntime := videorender.RenderRuntimeOf(capxRuntime) — a
+// call site that compiles on both tags; here the nil result means the
+// injected pipeline/bridges never materialize (constructors are capx-only
+// symbols anyway).
+func RenderRuntimeOf(rt any) any {
+	return nil
+}

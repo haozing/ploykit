@@ -80,6 +80,12 @@ func (f *fakeQuota) Release(_ context.Context, _, key string, _ int64, _ time.Ti
 	return nil
 }
 
+// Period / IsIdemReplay satisfy the extended QuotaPort (Task 17): the fake
+// mirrors the quota package semantics the adapter carries in production.
+func (f *fakeQuota) Period(now time.Time) string { return now.UTC().Format("2006-01") }
+
+func (f *fakeQuota) IsIdemReplay(err error) bool { return errors.Is(err, quota.ErrIdemReplay) }
+
 type fakeAudit struct{ txActions, actions []string }
 
 func (f *fakeAudit) RecordTx(_ context.Context, _ pgx.Tx, _ *string, _ string, action, _, _ string, _ map[string]any) error {

@@ -1257,25 +1257,32 @@ func main() {
 
 	// capx runtime: env-gated, inert when Chrome/ffmpeg are missing — every
 	// consumer degrades to structured E_NOT_CONFIGURED, boot stays green.
+	// VIDEO_RENDER_ENABLED (Task 17, plan §23.1): the render gate defaults to
+	// the mcpOn compatibility value (old deployments keep rendering exactly
+	// when the MCP surface is on) but can be flipped independently — turning
+	// MCP off no longer silently stops REST renders, and render maintenance
+	// no longer has to take the agent surface down with it.
+	videoRenderOn := mcpOn
+	if v := os.Getenv("VIDEO_RENDER_ENABLED"); v != "" {
+		videoRenderOn = v == "1" || strings.EqualFold(v, "true")
+	}
 	capxRuntime, capxErr := capx.New(capx.Config{
-		Enabled:    &mcpOn, // reuse the agent-facing gate: video studio is an agent-driven surface
+		Enabled:    &videoRenderOn,
 		ChromePath: env("CAPX_CHROME_PATH", ""),
 		FFMpegPath: env("CAPX_FFMPEG_PATH", ""),
 	})
 	if capxErr != nil {
 		log.Warn("capx runtime degraded", "err", capxErr)
 	}
-	// Inject the runtime into the capx-tagged render pipeline (L3 smoke
-	// finding F3: the var existed but was never assigned — every render
-	// failed ErrNotConfigured 97ms in). main.go is the only production
-	// assigner; CapxRuntime lives behind the capx build tag, so the default
-	// build has no such symbol and pipeline callers are tag-gated to match.
-	videorender.SetCapxRuntime(capxRuntime)
-	// Same injection for the single-frame snapshot bridge (video_snapshot_frame
-	// MCP tool — the agent's visual feedback loop): the capx build stores a
-	// runtime-backed cached snapshotter, the default build discards it and the
-	// tool degrades to E_NOT_CONFIGURED. Tag-portable like SetCapxRuntime.
-	videorender.SetSnapshotter(capxRuntime)
+	// Task 17 injection (no setters, no package-level slots): the runtime is
+	// narrowed ONCE and the three constructors (pipeline / snapshotter /
+	// frame extractor) build their instances from it. RenderRuntimeOf is
+	// tag-gated — on the default build it always returns nil, so the worker
+	// keeps the stub pipeline and the MCP Deps keep nil bridges (identical
+	// degradation to the old setter path, minus the globals). The variables
+	// stay typed `any`/interface so this file compiles both tags unchanged.
+	videoRenderRT := videorender.RenderRuntimeOf(capxRuntime)
+	videoWiring := videorender.NewWiring(videoRenderRT)
 
 	videoMembership := videomcpMemberAdapter{repo: wsRepo}
 	videoAud := videoAuditAdapter{rec: auditor}
@@ -1365,6 +1372,14 @@ func main() {
 	// (MaxWorkers env-tunable, default 1). The client starts/drains inside a
 	// workers.Runner wrapper mirroring schedule.NewFireRunner.
 	videoWorkers := river.NewWorkers()
+	videoCancels := videoapp.NewCancelRegistry()
+	// capx build with a usable runtime: videoWiring.Pipeline injects the real
+	// capture/encode pipeline (Task 17). nil option = the compiled-in stub
+	// (default build / inert runtime), which fails renders E_NOT_CONFIGURED.
+	var videoWorkerOpts []videorender.WorkerOption
+	if videoWiring.Pipeline != nil {
+		videoWorkerOpts = append(videoWorkerOpts, videoWiring.Pipeline)
+	}
 	videoWorker := videorender.NewWorker(videorender.WorkerDeps{
 		Pool:         pool,
 		Store:        videoStore,
@@ -1373,12 +1388,23 @@ func main() {
 		QuotaRelease: videoQuota,
 		Log:          log,
 		TmpDir:       videoTmpDir,
-	})
+	}, videoWorkerOpts...)
+	videoWorker.UseCancelRegistry(videoCancels)
 	river.AddWorker(videoWorkers, videoWorker)
-	// User-facing cancel surface (freefilm P1-12): the HTTP/MCP cancel
-	// endpoint shares the worker's wiring (pool/quota/audit/publish) so the
-	// row CAS and the in-flight context cancel see the same values.
-	videorender.SetCancelEnv(pool, videoQuota, videoAud, videoPub, log)
+	// User-facing cancel surface (freefilm P1-12, Task 17 shape): an explicit
+	// Canceler instance sharing the worker's wiring (pool/quota/audit/publish)
+	// AND the same in-flight registry, so the row CAS and the context cancel
+	// see the same values. Handed to the service below (Svc.Cancel →
+	// RenderCanceler); no package-level env.
+	videoCanceler := videorender.NewCanceler(videorender.CancelerDeps{
+		Pool:    pool,
+		Quota:   videoQuota,
+		Audit:   videoAud,
+		Publish: videoPub,
+		Log:     log,
+		Cancels: videoCancels,
+	})
+	videoSvc.UseRenderService(videoapp.NewRenderService(videoCanceler))
 	// Lifecycle knobs (delivery-audit-video-studio §4 P1 — all three were
 	// left at river defaults before: JobTimeout 1min killed every >60s
 	// render into a retry-discard loop, MaxAttempts defaulted to 25, and an
@@ -1387,23 +1413,30 @@ func main() {
 	// freefilm P0-8) so the WORKER's budget fires first with a precise
 	// message; this client-level timeout is the backstop for a job whose ctx
 	// never reaches the worker.
-	JobTimeout := envDuration("CAPX_RENDER_JOB_TIMEOUT", 95*time.Minute)
+	//
+	// Task 17 alignment: ONE jobTimeout variable now feeds river's
+	// JobTimeout AND SoftStopTimeout, the runner's StopWait
+	// (= jobTimeout+time.Minute, plan-mandated shape) and the drain budget —
+	// the previous code re-read the env with DIFFERENT default fallbacks
+	// (95min at river config vs 15min at StopWait/Drain), so the explicit
+	// default disagreement could never surface.
+	jobTimeout := envDuration("CAPX_RENDER_JOB_TIMEOUT", 95*time.Minute)
 	videoClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues: map[string]river.QueueConfig{
 			videorender.QueueName: {MaxWorkers: envInt("CAPX_RENDER_WORKERS", 1)},
 		},
 		Workers: videoWorkers,
-		JobTimeout: JobTimeout,
+		JobTimeout: jobTimeout,
 		// Two attempts, then discard: renders are snapshot-deterministic, a
 		// second failure is not transient (quota is released by the worker).
 		MaxAttempts: 2,
 		// Soft stop lets in-flight captures finish (or hit JobTimeout) before
 		// cancellation propagates; the runner's stop window below must cover
 		// this plus persistence margin.
-		SoftStopTimeout: JobTimeout,
+		SoftStopTimeout: jobTimeout,
 		// Rescue a stuck job (process died mid-render without cleanup) after
 		// JobTimeout + 15min, comfortably above one full render.
-		RescueStuckJobsAfter: JobTimeout + 15*time.Minute,
+		RescueStuckJobsAfter: jobTimeout + 15*time.Minute,
 	})
 	if err != nil {
 		log.Error("video river client", "err", err)
@@ -1415,12 +1448,12 @@ func main() {
 	// interrupted, retried, and interrupted again until discarded
 	// (delivery-audit-video-studio §4 P1).
 	wk.Add(&videoRunner{client: videoClient,
-		StopWait: envDuration("CAPX_RENDER_JOB_TIMEOUT", 15*time.Minute) + time.Minute})
+		StopWait: jobTimeout + time.Minute})
 	// The video queue drains on its own window: the renderer refuses new jobs
 	// at once but must be allowed to finish (or interrupt) the in-flight one.
 	// A shared 45s window truncated the 16-minute StopWait every deploy
 	// (delivery audit P1); the budget makes Drain honour it.
-	wk.SetDrainBudget("video_render_queue", envDuration("CAPX_RENDER_JOB_TIMEOUT", 15*time.Minute)+time.Minute)
+	wk.SetDrainBudget("video_render_queue", jobTimeout+time.Minute)
 	videoWorker.SweepOrphans(ctx)
 	// Reconciler (round4 §4 P5 / F-WKR-01): closes queued/running renders
 	// whose river job already reached discarded/cancelled — releases quota on
@@ -1444,14 +1477,14 @@ func main() {
 			// service's Replace/RestoreVariant (same service the REST face uses).
 			Components: componentSvc,
 			// video_snapshot_frame 的两条腿：Store 内联资产 data URI（与渲染
-			// 路径同款零网络文档）；Snapshot 读 videorender 的桥接槽（capx
-			// 构建有真实现，stub 构建为 nil → 工具报 E_NOT_CONFIGURED）。
+			// 路径同款零网络文档）；Snapshot 是注入的桥接实例（Task 17：
+			// NewCapxSnapshotter 产物；capx 构建有真实现，stub 构建为 nil →
+			// 工具报 E_NOT_CONFIGURED，降级行为不变）。
 			Store:    videoStore,
-			Snapshot: videorender.SnapshotterFor,
+			Snapshot: videoWiring.Snapshot,
 			// video_render_frames（批G G-07 成品抽帧眼）的第三条腿：FrameExtract
-			// 读 videorender 的抽帧桥接槽（SetSnapshotter 一并安装，同一个
-			// capx.Runtime；stub 构建为 nil → 工具报 E_NOT_CONFIGURED）。
-			FrameExtract: videorender.FrameExtractorFor,
+			// 是同一个注入 runtime 产出的抽帧桥实例（NewRuntimeFrameExtractor）。
+			FrameExtract: videoWiring.Extractor,
 		})
 	}
 
@@ -2009,6 +2042,14 @@ func (a videoQuotaAdapter) ReleasePeriod(ctx context.Context, workspaceID, key s
 	return a.svc.ReleasePeriod(ctx, workspaceID, key, n, period)
 }
 
+// Period satisfies the extended videoapp.QuotaPort (Task 17): the period
+// format is a quota concern the adapter owns — the domain formats nothing.
+func (a videoQuotaAdapter) Period(now time.Time) string { return quota.Period(now) }
+
+// IsIdemReplay satisfies the extended videoapp.QuotaPort (Task 17): replay
+// classification rides the same port.
+func (a videoQuotaAdapter) IsIdemReplay(err error) bool { return errors.Is(err, quota.ErrIdemReplay) }
+
 type videoEnqueuer struct{ client *river.Client[pgx.Tx] }
 
 func (e *videoEnqueuer) InsertTx(ctx context.Context, tx pgx.Tx, args any, opts *river.InsertOpts) error {
@@ -2041,7 +2082,7 @@ func (r *videoRunner) Run(ctx context.Context) error {
 	// window does NOT fit minute-scale captures (§8.1 of the video plan).
 	wait := r.StopWait
 	if wait == 0 {
-		wait = envDuration("CAPX_RENDER_JOB_TIMEOUT", 15*time.Minute) + time.Minute
+		wait = envDuration("CAPX_RENDER_JOB_TIMEOUT", 95*time.Minute) + time.Minute
 	}
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), wait)
 	defer cancel()

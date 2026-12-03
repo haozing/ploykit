@@ -25,7 +25,6 @@ import (
 	"github.com/haozing/ploykit/platform/webx"
 
 	videoapp "myproduct/internal/video/app"
-	videorender "myproduct/internal/video/render"
 )
 
 // Scope names (authz catalog keys; the wiring layer registers them).
@@ -79,15 +78,15 @@ type Deps struct {
 	// same zero-network document shape as the render pipeline). Optional: nil
 	// only degrades video_snapshot_frame when the IR carries image elements.
 	Store storagex.Store
-	// Snapshot returns the single-frame capture bridge (videorender.
-	// SnapshotterFor in production wiring; a fake in tests). Nil-safe: the
-	// snapshot tools report E_NOT_CONFIGURED when nil or when the bridge
-	// itself is unwired (stub build).
-	Snapshot func() videorender.Snapshotter
-	// FrameExtract returns the encoded-output frame extractor bridge
-	// (videorender.FrameExtractorFor in production wiring; a fake in tests).
-	// Nil-safe like Snapshot: video_render_frames reports E_NOT_CONFIGURED.
-	FrameExtract func() videorender.FrameExtractor
+	// Snapshot is the single-frame capture bridge INSTANCE (Task 17: the
+	// composition root injects videorender.NewCapxSnapshotter(rt); nil =
+	// capture offline — the snapshot tools degrade to E_NOT_CONFIGURED, the
+	// same observable behavior as the old unwired global slot).
+	Snapshot videoapp.Snapshotter
+	// FrameExtract is the encoded-output frame extractor bridge instance
+	// (videorender.NewRuntimeFrameExtractor(rt) in production wiring; nil =
+	// video_render_frames reports E_NOT_CONFIGURED).
+	FrameExtract videoapp.FrameExtractor
 }
 
 // RegisterTools installs the video_* MCP tool family — the agent's hands and
@@ -444,11 +443,13 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			if strings.TrimSpace(in.RenderID) == "" {
 				return nil, errors.New("render_id is required")
 			}
-			stopped, err := videorender.CancelByUser(ctx, p.WorkspaceID, in.RenderID, p.UserID)
+			// Task 17: the cancel goes through RenderService (Svc.Cancel →
+			// the injected RenderCanceler); no videorender import here.
+			render, err := deps.Svc.Cancel(ctx, p, in.RenderID)
 			if err != nil {
 				return nil, err
 			}
-			return map[string]any{"render_id": in.RenderID, "stopped": stopped, "status": map[bool]string{true: "interrupted", false: "not-running"}[stopped]}, nil
+			return map[string]any{"render_id": render.ID, "stopped": true, "status": render.Status}, nil
 		})
 
 	// ==================== Eyes: ground truth to judge by ====================
@@ -523,7 +524,7 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			// seeks it should take seconds, so two minutes is already generous.
 			cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 			defer cancel()
-			res, err := snap.Snapshot(cctx, videorender.SnapshotDoc{
+			res, err := snap.Snapshot(cctx, videoapp.SnapshotDoc{
 				HTML:       html,
 				TimelineID: "main",
 				// Unforgeable cache identity: workspace + project + version.
@@ -531,7 +532,7 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 				// which made the process-wide capture cache serve one tenant's
 				// frame to another (delivery audit P0).
 				CacheScope: p.WorkspaceID + "/" + pr.ID + "/" + strconv.Itoa(pr.Version),
-			}, videorender.SnapshotSpec{
+			}, videoapp.SnapshotSpec{
 				Width: geom.CanvasW, Height: geom.CanvasH, Scale: geom.Scale,
 				FPS:            pr.IR.Meta.FPS,
 				Frame:          frame,
@@ -540,7 +541,7 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			if err != nil {
 				// 桥接未接线（stub 构建 / 运行时惰性）：结构化降级——agent 能
 				// 读懂去退化用 video_inspect。
-				if errors.Is(err, videorender.ErrSnapshotNotConfigured) {
+				if errors.Is(err, videoapp.ErrSnapshotNotConfigured) {
 					return nil, videoapp.ErrNotConfigured
 				}
 				return nil, err
@@ -587,7 +588,7 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			if len(in.Frames) < 2 || len(in.Frames) > 6 {
 				return nil, errors.New("frames must contain 2-6 frame numbers")
 			}
-			multi := videorender.MultiFor(snap)
+			multi := videoapp.MultiFor(snap)
 			if multi == nil {
 				return nil, videoapp.ErrNotConfigured
 			}
@@ -627,7 +628,7 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			// single-frame tool.
 			cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 			defer cancel()
-			results, err := multi.SnapshotMulti(cctx, videorender.SnapshotDoc{
+			results, err := multi.SnapshotMulti(cctx, videoapp.SnapshotDoc{
 				HTML:       html,
 				TimelineID: "main",
 				// Unforgeable cache identity: workspace + project + version.
@@ -635,13 +636,13 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 				// which made the process-wide capture cache serve one tenant's
 				// frame to another (delivery audit P0).
 				CacheScope: p.WorkspaceID + "/" + pr.ID + "/" + strconv.Itoa(pr.Version),
-			}, videorender.SnapshotSpec{
+			}, videoapp.SnapshotSpec{
 				Width: geom.CanvasW, Height: geom.CanvasH, Scale: geom.Scale,
 				FPS:            pr.IR.Meta.FPS,
 				DurationFrames: total,
 			}, frames)
 			if err != nil {
-				if errors.Is(err, videorender.ErrSnapshotNotConfigured) {
+				if errors.Is(err, videoapp.ErrSnapshotNotConfigured) {
 					return nil, videoapp.ErrNotConfigured
 				}
 				return nil, err
@@ -1062,10 +1063,7 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			if len(in.Frames) < 2 || len(in.Frames) > 6 {
 				return nil, errors.New("frames must contain 2-6 time_sec values")
 			}
-			extract := videorender.FrameExtractorFor()
-			if deps.FrameExtract != nil {
-				extract = deps.FrameExtract()
-			}
+			extract := deps.FrameExtract
 			if extract == nil {
 				return nil, videoapp.ErrNotConfigured
 			}
@@ -1455,7 +1453,7 @@ func snapshotGeometry(canvasW, canvasH, reqW, reqH int) (snapshotGeom, error) {
 	return g, nil
 }
 
-func prepareSnapshot(ctx context.Context, deps Deps, p *webx.Principal, in snapshotIn) (*webx.Principal, videorender.Snapshotter, error) {
+func prepareSnapshot(ctx context.Context, deps Deps, p *webx.Principal, in snapshotIn) (*webx.Principal, videoapp.Snapshotter, error) {
 	if strings.TrimSpace(in.ProjectID) == "" {
 		return nil, nil, errors.New("project_id is required")
 	}
@@ -1478,10 +1476,7 @@ func prepareSnapshot(ctx context.Context, deps Deps, p *webx.Principal, in snaps
 	if w%2 != 0 || h%2 != 0 {
 		return nil, nil, errors.New("width and height must be even (libx264 yuv420p contract)")
 	}
-	snap := videorender.SnapshotterFor()
-	if deps.Snapshot != nil {
-		snap = deps.Snapshot()
-	}
+	snap := deps.Snapshot
 	if snap == nil {
 		return nil, nil, videoapp.ErrNotConfigured
 	}

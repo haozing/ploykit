@@ -33,26 +33,46 @@ import (
 	videoapp "myproduct/internal/video/app"
 )
 
-// capxPipeline drives one render through capx + ffmpeg.
-type capxPipeline struct{}
+// RenderRuntime is the assembled capability surface this package consumes
+// (Task 17): the pipeline/snapshotter/extractor constructors take this
+// interface instead of reading the CapxRuntime global. *capx.Runtime
+// satisfies it directly; the narrow interface keeps the dependency surface
+// visible and test doubles small.
+type RenderRuntime interface {
+	Renderer() (capx.Renderer, error)
+	EncodePNGStream(ctx context.Context, w io.Writer, spec capx.FrameSpec, frames io.Reader, opts capx.EncodeOptions) error
+	MuxAV(ctx context.Context, out io.Writer, videoPath, voicePath, bgmPath string, voiceVolume, bgmVolume float64) error
+	BurnSubtitles(ctx context.Context, videoPath, srtPath string, w io.Writer) error
+	SoftSubtitles(ctx context.Context, videoPath, srtPath string, w io.Writer) error
+	ExtractFrameAt(ctx context.Context, videoPath string, sec float64, w io.Writer) error
+}
 
+// NewCapxPipeline builds the real capture/encode pipeline around an injected
+// runtime (capx build only). A nil runtime still constructs — renders fail
+// with ErrNotConfigured at Run time, mirroring the CapAvailable gate.
+func NewCapxPipeline(rt RenderRuntime) pipeline {
+	return capxPipeline{rt: rt}
+}
+
+// capxPipeline drives one render through capx + ffmpeg.
+type capxPipeline struct {
+	rt RenderRuntime
+}
+
+// pickPipeline remains the no-option default: main wires the runtime via
+// NewCapxPipeline + WithPipeline; nothing else constructs capxPipeline.
 func pickPipeline(deps WorkerDeps) pipeline { return capxPipeline{} }
 
-// CapxRuntime is the assembled capability injected at wiring time (capx.New).
-// An inert runtime (Enabled nil/false) fails renders with capx's
-// ErrNotConfigured — consistent with the CapAvailable gate at submit.
-var CapxRuntime *capx.Runtime
-
-func (capxPipeline) Run(ctx context.Context, w *Worker, row renderRow, ir *videoapp.IR,
+func (p capxPipeline) Run(ctx context.Context, w *Worker, row renderRow, ir *videoapp.IR,
 	params videoapp.RenderParams, onFrame func(frame int)) (string, string, error) {
 
-	if CapxRuntime == nil {
+	if p.rt == nil {
 		return "", "", ErrNotConfigured
 	}
 	if w.deps.Store == nil {
 		return "", "", fmt.Errorf("video render: storage not wired")
 	}
-	renderer, err := CapxRuntime.Renderer()
+	renderer, err := p.rt.Renderer()
 	if err != nil {
 		return "", "", err
 	}
@@ -109,13 +129,17 @@ func (capxPipeline) Run(ctx context.Context, w *Worker, row renderRow, ir *video
 
 	// 4-7. frames → ffmpeg stdin (image2pipe), progress per N frames; the
 	// capture loop and EncodePNGStream are coupled through an os.Pipe.
-	return w.encodeAndUpload(ctx, row, ir, params, spec, pngSource{html: html, renderer: renderer}, onFrame)
+	return w.encodeAndUpload(ctx, row, ir, params, spec,
+		pngSource{html: html, renderer: renderer, rt: p.rt}, onFrame)
 }
 
-// pngSource bundles what the coupled capture→encode step needs.
+// pngSource bundles what the coupled capture→encode step needs (the runtime
+// rides along so the encoder/subtitle/mux stages read the SAME injected
+// instance — no global).
 type pngSource struct {
 	html     []byte
 	renderer capx.Renderer
+	rt       RenderRuntime
 }
 
 // encodeAndUpload runs the capture loop with its stdin plumbed into
@@ -202,7 +226,7 @@ func (w *Worker) encodeAndUpload(ctx context.Context, row renderRow, ir *videoap
 				encodeDone <- fmt.Errorf("encoder panic: %v", rec)
 			}
 		}()
-		err := CapxRuntime.EncodePNGStream(ctx, videoOut, spec, pr, capx.EncodeOptions{})
+		err := src.rt.EncodePNGStream(ctx, videoOut, spec, pr, capx.EncodeOptions{})
 		pr.Close()
 		videoOut.Close()
 		encodeDone <- err
@@ -239,7 +263,7 @@ func (w *Worker) encodeAndUpload(ctx context.Context, row renderRow, ir *videoap
 		if err != nil {
 			return "", "", err
 		}
-		if merr := CapxRuntime.MuxAV(ctx, mf, videoPath, voicePath, bgmPath, voiceVolume, bgmVolume); merr != nil {
+		if merr := src.rt.MuxAV(ctx, mf, videoPath, voicePath, bgmPath, voiceVolume, bgmVolume); merr != nil {
 			mf.Close()
 			return "", "", fmt.Errorf("mux: %w", merr)
 		}
@@ -254,7 +278,7 @@ func (w *Worker) encodeAndUpload(ctx context.Context, row renderRow, ir *videoap
 	// render (design §3.4 / F-C06-01). The degradation fact is returned as a
 	// non-fatal note for the worker to surface via logs + WS state.
 	origFinal := finalPath
-	finalPath, subNote, err := w.finishSubtitles(ctx, row, params, workDir, finalPath, srtPath)
+	finalPath, subNote, err := w.finishSubtitles(ctx, src, row, params, workDir, finalPath, srtPath)
 	if err != nil {
 		return "", "", err
 	}
@@ -283,7 +307,7 @@ func (w *Worker) encodeAndUpload(ctx context.Context, row renderRow, ir *videoap
 	}
 
 	thumbKey := fmt.Sprintf("video/%s/renders/%s/thumb.png", row.WorkspaceID, row.ID)
-	if thumb, terr := firstThumb(ctx, w, finalPath); terr == nil && thumb != nil {
+	if thumb, terr := firstThumb(ctx, src.rt, finalPath); terr == nil && thumb != nil {
 		if _, err := w.deps.Store.Put(ctx, thumbKey, "image/png", bytes.NewReader(thumb)); err != nil {
 			w.deps.Log.Warn("thumb put failed (non-fatal)", "render_id", row.ID, "err", err)
 		}
@@ -298,7 +322,7 @@ func (w *Worker) encodeAndUpload(ctx context.Context, row renderRow, ir *videoap
 // logging/WS, so the fact is observable without abusing the error column.
 // The returned file is the caller's to remove — this function only cleans up
 // its own intermediates (the burned output abandoned by a degrade).
-func (w *Worker) finishSubtitles(ctx context.Context, row renderRow, params videoapp.RenderParams,
+func (w *Worker) finishSubtitles(ctx context.Context, src pngSource, row renderRow, params videoapp.RenderParams,
 	workDir, finalPath, srtPath string) (path, note string, err error) {
 
 	if srtPath == "" || (params.SubtitleMode != "burn" && params.SubtitleMode != "soft") {
@@ -311,7 +335,7 @@ func (w *Worker) finishSubtitles(ctx context.Context, row renderRow, params vide
 		if ferr != nil {
 			return "", "", ferr
 		}
-		berr := CapxRuntime.BurnSubtitles(ctx, finalPath, srtPath, bf)
+		berr := src.rt.BurnSubtitles(ctx, finalPath, srtPath, bf)
 		bf.Close()
 		if berr == nil {
 			return burnPath, "", nil
@@ -331,7 +355,7 @@ func (w *Worker) finishSubtitles(ctx context.Context, row renderRow, params vide
 	if ferr != nil {
 		return "", "", ferr
 	}
-	serr := CapxRuntime.SoftSubtitles(ctx, finalPath, srtPath, sf)
+	serr := src.rt.SoftSubtitles(ctx, finalPath, srtPath, sf)
 	sf.Close()
 	if serr != nil {
 		os.Remove(softPath)
@@ -366,8 +390,8 @@ func (w *Worker) tempFile(ctx context.Context, key string) (string, error) {
 // deriveURLs and the promise stops being a permanent 404. Best-effort: a
 // failed extraction is a logged warning (the render stays succeeded), the
 // caller treats nil as "no thumb".
-func firstThumb(ctx context.Context, w *Worker, finalPath string) ([]byte, error) {
-	return runtimeFrameExtractor{rt: CapxRuntime}.ExtractFrame(ctx, finalPath, 0)
+func firstThumb(ctx context.Context, rt RenderRuntime, finalPath string) ([]byte, error) {
+	return NewRuntimeFrameExtractor(rt).ExtractFrame(ctx, finalPath, 0)
 }
 
 func copyFile(dst string, r io.Reader) error {
@@ -382,7 +406,8 @@ func copyFile(dst string, r io.Reader) error {
 	return f.Close()
 }
 
-// SetCapxRuntime assigns the pipeline's runtime from the composition root
-// (main.go). Named setter rather than a direct var write so the call site
-// is tag-portable: the default build's stub declares the same signature.
-func SetCapxRuntime(rt *capx.Runtime) { CapxRuntime = rt }
+// NewRuntimeFrameExtractor builds the 成品抽帧 bridge over an injected
+// runtime (capx build; Task 17: instance injection, no frameExtractor var).
+func NewRuntimeFrameExtractor(rt RenderRuntime) FrameExtractor {
+	return runtimeFrameExtractor{rt: rt}
+}

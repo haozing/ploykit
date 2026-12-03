@@ -19,7 +19,6 @@ import (
 	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
 
-	videorender "myproduct/internal/video/render"
 	videoapp "myproduct/internal/video/app"
 )
 
@@ -272,19 +271,18 @@ func (d Deps) handleGetRender(w http.ResponseWriter, r *http.Request, p *webx.Pr
 // same video:render scope as submission. A render that is already terminal
 // answers 409 E_VIDEO_RENDER_NOT_CANCELLABLE.
 func (d Deps) handleCancelRender(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
-	stopped, err := videorender.CancelByUser(r.Context(), p.WorkspaceID, r.PathValue("id"), p.UserID)
+	// Task 17: the cancel surface lives on RenderService (videoapp.Cancel —
+	// the composition root wired render.NewCanceler behind the RenderCanceler
+	// port); this handler no longer imports videorender. The contract is
+	// byte-identical: 409 E_VIDEO_RENDER_NOT_CANCELLABLE for already-terminal
+	// / missing / cross-workspace renders, 200 {id, status:interrupted} on a
+	// stop.
+	render, err := d.Svc.Cancel(r.Context(), p, r.PathValue("id"))
 	if err != nil {
 		writeSvcErr(w, err)
 		return
 	}
-	if !stopped {
-		webx.WriteJSON(w, http.StatusConflict, map[string]any{
-			"error":   "E_VIDEO_RENDER_NOT_CANCELLABLE",
-			"message": "render is not queued/running (terminal, missing, or in another workspace)",
-		})
-		return
-	}
-	webx.WriteJSON(w, http.StatusOK, map[string]any{"id": r.PathValue("id"), "status": videoapp.RenderInterrupted})
+	webx.WriteJSON(w, http.StatusOK, map[string]any{"id": render.ID, "status": render.Status})
 }
 
 // handleUploadAsset parses one multipart part (storagex.ParseUpload; the

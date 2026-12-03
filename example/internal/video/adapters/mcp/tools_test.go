@@ -15,7 +15,6 @@ import (
 
 	"github.com/haozing/ploykit/platform/webx"
 	videoapp "myproduct/internal/video/app"
-	videorender "myproduct/internal/video/render"
 )
 
 // sessionCtx / patCtx build tool-handler contexts the way the stateless
@@ -164,8 +163,8 @@ func TestAddEffectArgsTargetElementRoundtrip(t *testing.T) {
 // tests — its presence just satisfies the capability check).
 type snapFake struct{}
 
-func (snapFake) Snapshot(context.Context, videorender.SnapshotDoc, videorender.SnapshotSpec) (*videorender.SnapshotResult, error) {
-	return nil, videorender.ErrSnapshotNotConfigured
+func (snapFake) Snapshot(context.Context, videoapp.SnapshotDoc, videoapp.SnapshotSpec) (*videoapp.SnapshotResult, error) {
+	return nil, videoapp.ErrSnapshotNotConfigured
 }
 
 // decodeSnapshotIn pins the wire shape of the snapshot tool's arguments (the
@@ -235,7 +234,7 @@ func TestPrepareSnapshot_StubBuildReportsNotConfigured(t *testing.T) {
 		"agent-readable text, got: %s", wxErr.Message)
 	// deps.Snapshot 在场但桥接未接线（stub 构建）：同样的 E_NOT_CONFIGURED。
 	in2 := decodeSnapshotIn(t, `{"project_id":"p1","frame":0}`)
-	_, _, err2 := prepareSnapshot(context.Background(), Deps{Snapshot: func() videorender.Snapshotter { return nil }}, p, in2)
+	_, _, err2 := prepareSnapshot(context.Background(), Deps{}, p, in2)
 	require.Error(t, err2)
 	var wxErr2 *webx.Error
 	require.True(t, errors.As(err2, &wxErr2))
@@ -246,20 +245,20 @@ func TestPrepareSnapshot_StubBuildReportsNotConfigured(t *testing.T) {
 // 返回 ErrSnapshotNotConfigured（运行时惰性），handler 层应映射为同一个
 // E_NOT_CONFIGURED（agent 只看到一个稳定降级信号）。
 func TestSnapshotBridgeError_MapsToNotConfigured(t *testing.T) {
-	// handler 的映射逻辑是 errors.Is(err, videorender.ErrSnapshotNotConfigured)
+	// handler 的映射逻辑是 errors.Is(err, videoapp.ErrSnapshotNotConfigured)
 	// → videoapp.ErrNotConfigured；这里验证哨兵可被 errors.Is 命中（wrap 链），
 	// agent 侧只看到 E_NOT_CONFIGURED 一个稳定信号。
-	err := videorender.ErrSnapshotNotConfigured
+	err := videoapp.ErrSnapshotNotConfigured
 	require.Error(t, err)
 	wrapped := fmt.Errorf("snapshot: %w", err)
-	assert.True(t, errors.Is(wrapped, videorender.ErrSnapshotNotConfigured))
+	assert.True(t, errors.Is(wrapped, videoapp.ErrSnapshotNotConfigured))
 }
 
 // TestPrepareSnapshot_WorkspaceResolve: PAT workspace 解析语义（单工作区
 // scope 自动解析；多工作区要求显式 workspace_id；scope 外 id 拒）。
 func TestPrepareSnapshot_WorkspaceResolve(t *testing.T) {
 	base := `{"project_id":"p1","frame":0}`
-	deps := Deps{Snapshot: func() videorender.Snapshotter { return snapFake{} }}
+	deps := Deps{Snapshot: snapFake{}}
 	// 单工作区 PAT：从 scope 自动解析，不需要 workspace_id。
 	p, _, err := prepareSnapshot(context.Background(), deps, patPrincipal([]string{"ws1"}, "video:write"), decodeSnapshotIn(t, base))
 	require.NoError(t, err)
@@ -405,25 +404,25 @@ func TestProjectHTML_StorageGate(t *testing.T) {
 func TestMultiFor_NativeVsLoop(t *testing.T) {
 	// 原生（同时实现两接口）：同一实例直通——capx 构建的 cachedSnapshotter
 	// 就是这个形状，MultiFor 不得再包一层 loop。
-	native := videorender.MultiFor(multiFakeBridge{})
+	native := videoapp.MultiFor(multiFakeBridge{})
 	require.NotNil(t, native)
-	res, err := native.SnapshotMulti(context.Background(), videorender.SnapshotDoc{}, videorender.SnapshotSpec{Frame: 7}, []int{4, 2})
+	res, err := native.SnapshotMulti(context.Background(), videoapp.SnapshotDoc{}, videoapp.SnapshotSpec{Frame: 7}, []int{4, 2})
 	require.NoError(t, err)
 	require.Len(t, res, 2)
 	assert.Equal(t, 4, res[0].Frame, "native bridge receives the raw frames list")
 	assert.Equal(t, 2, res[1].Frame)
 
 	// 非 multi 桥接 → loop fallback，逐帧调 Snapshot（snapOK 每帧出真结果）。
-	loop := videorender.MultiFor(snapOK{})
+	loop := videoapp.MultiFor(snapOK{})
 	require.NotNil(t, loop)
-	res, err = loop.SnapshotMulti(context.Background(), videorender.SnapshotDoc{}, videorender.SnapshotSpec{Frame: 7}, []int{1, 3})
+	res, err = loop.SnapshotMulti(context.Background(), videoapp.SnapshotDoc{}, videoapp.SnapshotSpec{Frame: 7}, []int{1, 3})
 	require.NoError(t, err)
 	require.Len(t, res, 2)
 	assert.Equal(t, 1, res[0].Frame)
 	assert.Equal(t, 3, res[1].Frame)
 
 	// nil 桥接 → nil（工具层报 E_NOT_CONFIGURED 的路径）。
-	assert.Nil(t, videorender.MultiFor(nil))
+	assert.Nil(t, videoapp.MultiFor(nil))
 }
 
 // multiFakeBridge implements BOTH Snapshotter and SnapshotMulti — the shape
@@ -431,10 +430,10 @@ func TestMultiFor_NativeVsLoop(t *testing.T) {
 // untouched, not wrap it in the loop fallback).
 type multiFakeBridge struct{ snapFake }
 
-func (multiFakeBridge) SnapshotMulti(_ context.Context, _ videorender.SnapshotDoc, _ videorender.SnapshotSpec, frames []int) ([]videorender.SnapshotResult, error) {
-	out := make([]videorender.SnapshotResult, 0, len(frames))
+func (multiFakeBridge) SnapshotMulti(_ context.Context, _ videoapp.SnapshotDoc, _ videoapp.SnapshotSpec, frames []int) ([]videoapp.SnapshotResult, error) {
+	out := make([]videoapp.SnapshotResult, 0, len(frames))
 	for _, f := range frames {
-		out = append(out, videorender.SnapshotResult{Frame: f, PNG: []byte("PNG")})
+		out = append(out, videoapp.SnapshotResult{Frame: f, PNG: []byte("PNG")})
 	}
 	return out, nil
 }
@@ -443,8 +442,8 @@ func (multiFakeBridge) SnapshotMulti(_ context.Context, _ videorender.SnapshotDo
 // fallback path in MultiFor's native-vs-loop test.
 type snapOK struct{}
 
-func (snapOK) Snapshot(_ context.Context, _ videorender.SnapshotDoc, spec videorender.SnapshotSpec) (*videorender.SnapshotResult, error) {
-	return &videorender.SnapshotResult{Frame: spec.Frame, PNG: []byte("PNG"), Width: spec.Width, Height: spec.Height}, nil
+func (snapOK) Snapshot(_ context.Context, _ videoapp.SnapshotDoc, spec videoapp.SnapshotSpec) (*videoapp.SnapshotResult, error) {
+	return &videoapp.SnapshotResult{Frame: spec.Frame, PNG: []byte("PNG"), Width: spec.Width, Height: spec.Height}, nil
 }
 
 // ==================== 批2 E2E 契约修复（P1-1/P1-2/P1-3/P2-4/P2-5） ====================

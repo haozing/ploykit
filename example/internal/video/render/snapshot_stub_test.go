@@ -7,18 +7,14 @@ import (
 	"testing"
 )
 
-// TestSnapshotterFor_StubUnwired: 默认构建（无 capx 标签）SetSnapshotter 是
-// no-op，SnapshotterFor 恒 nil —— video_snapshot_frame 的 prepareSnapshot
+// TestStubBuild_NeverWiresBridges: 默认构建（无 capx 标签）没有可注入的桥
+// 实现——NewWiring 全零、NewCapxSnapshotter/NewRuntimeFrameExtractor 不存在，
+// 组装根拿到的 Deps 字段恒 nil —— video_snapshot_frame / video_render_frames
 // 依赖这个 nil 报 E_NOT_CONFIGURED（工具层测试在 adapters/mcp）。
-func TestSnapshotterFor_StubUnwired(t *testing.T) {
-	SetSnapshotter(nil) // 组装根在默认构建下的调用就是丢弃
-	if SnapshotterFor() != nil {
-		t.Fatal("stub build must never expose a snapshot bridge")
-	}
-	// G-07：抽帧桥接槽在 stub 构建同样恒 nil（video_render_frames 报
-	// E_NOT_CONFIGURED 的依赖面）。
-	if FrameExtractorFor() != nil {
-		t.Fatal("stub build must never expose a frame extractor bridge")
+func TestStubBuild_NeverWiresBridges(t *testing.T) {
+	wiring := NewWiring(RenderRuntimeOf(nil)) // 组装根在默认构建下的调用
+	if wiring.Snapshot != nil || wiring.Extractor != nil || wiring.Pipeline != nil {
+		t.Fatal("stub build must never produce bridge instances or a pipeline option")
 	}
 	// MultiFor(nil) → nil：批量眼与单帧眼共享同一个降级信号。
 	if MultiFor(nil) != nil {
