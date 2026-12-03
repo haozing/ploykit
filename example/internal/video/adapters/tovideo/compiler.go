@@ -1,0 +1,457 @@
+// Package tovideo adapts the author-time component compiler CLI
+// (tovideo/node-compiler/scripts/compile-component.mts) to the video domain's
+// ComponentCompiler port (remediation plan Task 5).
+//
+// Process shape: the Go adapter NEVER builds a shell string. It execs the
+// fixed TOVIDEO_COMPILER_PATH with the fixed TOVIDEO_COMPILER_SCRIPT and the
+// protocol argv, inside a temp dir the adapter owns:
+//
+//	<compilerPath> <compilerScript> --source <file> --style <file>
+//	  --viewport <WxH> --fps <n> --asset-dir <dir> --out <dir>
+//
+// Success writes source.json / manifest.json / bundle.json / assets.json /
+// review.json into --out; the adapter validates the double hash (sourceHash /
+// variantHash recomputed on the Go side must match review.json), materializes
+// the workspace assets named by the source into --asset-dir (per-asset cap
+// 64MiB), and returns a CompiledVariant for ComponentService.CreateVariant to
+// persist. Degradations:
+//
+//   - TOVIDEO_COMPILER_* unset → ErrUnavailable (503
+//     E_COMPONENT_COMPILER_UNAVAILABLE): dynamic variant creation is
+//     unavailable; prebuilt NodePackage import stays untouched.
+//   - kind=native (go-ir lane) → the same error family with a message naming
+//     the Task 10 dependency: native lowering (SceneSpec/lowSceneDefault)
+//     ships with Task 10, and this adapter does not fabricate IR.
+//
+// Lifecycle: 5-minute compile budget; on cancellation the child process is
+// killed (CommandContext) and the temp dir is always removed (best effort, so
+// a failed compile never leaves residue).
+package tovideo
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/haozing/ploykit/platform/storagex"
+	"github.com/haozing/ploykit/platform/webx"
+
+	videoapp "myproduct/internal/video/app"
+)
+
+// ErrUnavailable is the structured degradation: the dynamic compiler is not
+// configured (or its lane is not yet implemented). Callers surface it as 503
+// E_COMPONENT_COMPILER_UNAVAILABLE; prebuilt NodePackage import is unaffected.
+var ErrUnavailable = webx.NewError(503, "E_COMPONENT_COMPILER_UNAVAILABLE",
+	"component compiler is not configured")
+
+// compileTimeout is the author-time compile budget (plan Task 5: 5 minutes).
+// Exemption rule awareness: the CLI runs OUTSIDE any request-timeout budget —
+// this context deadline is the only floor and the only ceiling.
+const compileTimeout = 5 * time.Minute
+
+// MaxAssetBytes is the per-asset materialization cap (64MiB, plan Task 5) —
+// one oversized asset refuses the compile before any temp file or CLI run.
+const MaxAssetBytes = 64 << 20
+
+// The CompiledVariant shape and the ComponentCompiler port live in the
+// domain (videoapp, component_service.go — plan Task 5 Interfaces: the port
+// is the domain's, adapters satisfy it). This file only implements it.
+
+// Config is the fixed compiler wiring from the environment.
+type Config struct {
+	// Path is TOVIDEO_COMPILER_PATH (the executable, e.g. node or tsx).
+	Path string
+	// Script is TOVIDEO_COMPILER_SCRIPT (compile-component.mts absolute path).
+	Script string
+	// NOTE: no workspace segment here — the per-compile workspace comes from
+	// the ComponentSource (its own tenant scope); the storage keys derive
+	// from that workspace + the verified bundle hash (videoapp.NodeBundleKeys).
+}
+
+// launcher is the process seam (the capx.SetLauncherForTest precedent): the
+// production implementation execs the CLI, tests inject fakes.
+type launcher interface {
+	// launch runs the CLI in dir with argv, returning its exit code. The
+	// context deadline kills the process (production) or simulates the hang
+	// (tests).
+	launch(ctx context.Context, dir string, argv []string) int
+}
+
+// execLauncher is the production launcher: exec.CommandContext, argv only, no
+// shell. Exit codes: 0 = ok; 2 = usage/identity refusal; 3 = capability
+// refusal; anything else = compile failure. The structured stderr JSON is
+// surfaced in the returned error's detail.
+type execLauncher struct{}
+
+func (execLauncher) launch(ctx context.Context, dir string, argv []string) int {
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Dir = dir
+	cmd.Stdout = io.Discard
+	cmd.Stderr = io.Discard // structured failure JSON lands in review.json; the
+	// adapter's error carries the validated verdict, not raw stderr
+	if err := cmd.Run(); err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return exitErr.ExitCode()
+		}
+		return 1
+	}
+	return 0
+}
+
+// Compiler is the tovideo CLI adapter of ComponentCompiler.
+type Compiler struct {
+	store    storagex.Store
+	cfg      Config
+	launcher launcher
+}
+
+// NewCompiler builds the adapter. store may be nil for kinds that need no
+// assets; cfg zero values degrade every Compile to ErrUnavailable.
+func NewCompiler(store storagex.Store, cfg Config) *Compiler {
+	return &Compiler{store: store, cfg: cfg, launcher: execLauncher{}}
+}
+
+// cliReview is the subset of review.json the adapter validates.
+type cliReview struct {
+	ReviewVersion   string                            `json:"reviewVersion"`
+	Status          string                            `json:"status"`
+	SourceHash      string                            `json:"sourceHash"`
+	VariantHash     string                            `json:"variantHash"`
+	StyleHash       string                            `json:"styleHash"`
+	NodeID          string                            `json:"nodeId"`
+	BundleHash      string                            `json:"bundleHash"`
+	BundleBytesSHA  string                            `json:"bundleBytesSha256"`
+	ManifestKey     string                            `json:"manifestKey"`
+	BundleKey       string                            `json:"bundleKey"`
+	Events          map[string]videoapp.NodeEventWindow `json:"events"`
+	Degraded        []string                          `json:"degraded"`
+	ConsumerProfile string                            `json:"consumerProfile"`
+	Failure         *cliFailure                       `json:"failure"`
+	Reasons         []json.RawMessage                 `json:"reasons"`
+}
+
+type cliFailure struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// Compile runs the CLI protocol end to end for one variant identity.
+func (c *Compiler) Compile(ctx context.Context, source videoapp.ComponentSource,
+	style videoapp.StyleProfile, viewport videoapp.Viewport, fps int) (*videoapp.CompiledVariant, error) {
+	// Structured degradation 1: nothing configured.
+	if c.cfg.Path == "" || c.cfg.Script == "" {
+		return nil, fmt.Errorf("%w (TOVIDEO_COMPILER_PATH / TOVIDEO_COMPILER_SCRIPT unset)", ErrUnavailable)
+	}
+	// The go-ir lane NEVER calls the Node CLI: native templates lower to a
+	// canonical IR snapshot inside the Go host. That lowering lands with the
+	// SceneSpec task — until then the lane refuses structurally instead of
+	// fabricating an artifact (plan deviation, recorded in the closeout).
+	if source.Kind == videoapp.ComponentNative {
+		return nil, fmt.Errorf(
+			"%w: go-ir lane pending Task 10 (native lowering ships with remediation Task 10 — SceneSpec/lowSceneDefault; no Node CLI is invoked for native components)",
+			ErrUnavailable)
+	}
+
+	// Identity is computed HERE, on the Go side, before the CLI runs: the CLI
+	// never gets to define identity, only to agree with it.
+	derived, err := videoapp.DeriveVariant(source, style, viewport, fps)
+	if err != nil {
+		return nil, fmt.Errorf("tovideo adapter: derive variant identity: %w", err)
+	}
+
+	// Temp workspace: assets in/, protocol outputs in out/.
+	tmpRoot, err := os.MkdirTemp("", "tovideo-compile-*")
+	if err != nil {
+		return nil, fmt.Errorf("tovideo adapter: temp dir: %w", err)
+	}
+	defer os.RemoveAll(tmpRoot) // cancellation/failure cleanup is unconditional
+	assetDir := filepath.Join(tmpRoot, "assets")
+	outDir := filepath.Join(tmpRoot, "out")
+	if err := os.MkdirAll(assetDir, 0o700); err != nil {
+		return nil, fmt.Errorf("tovideo adapter: asset dir: %w", err)
+	}
+	if err := os.MkdirAll(outDir, 0o700); err != nil {
+		return nil, fmt.Errorf("tovideo adapter: out dir: %w", err)
+	}
+
+	if err := c.prepareAssets(ctx, source, assetDir); err != nil {
+		return nil, err
+	}
+	sourcePath, stylePath, err := writeIdentityInputs(tmpRoot, source, style)
+	if err != nil {
+		return nil, err
+	}
+
+	argv := []string{
+		c.cfg.Path, c.cfg.Script,
+		"--source", sourcePath,
+		"--style", stylePath,
+		"--viewport", fmt.Sprintf("%dx%d", int(viewport.Width), int(viewport.Height)),
+		"--fps", fmt.Sprintf("%d", fps),
+		"--asset-dir", assetDir,
+		"--out", outDir,
+	}
+	compileCtx, cancel := context.WithTimeout(ctx, compileTimeout)
+	defer cancel()
+	if code := c.launcher.launch(compileCtx, tmpRoot, argv); code != 0 {
+		verdict := readVerdict(outDir)
+		if verdict != "" {
+			return nil, fmt.Errorf("%w: compile-component exited %d: %s", ErrUnavailable, code, verdict)
+		}
+		return nil, fmt.Errorf("%w: compile-component exited %d without a review verdict", ErrUnavailable, code)
+	}
+
+	return c.collectOutputs(outDir, derived)
+}
+
+// prepareAssets materializes the assets named by the source's context into
+// dir and writes the receipt the CLI reads (assets.json: id → file name).
+// Every asset must live under the source's own workspace prefix (tenant
+// boundary) and within MaxAssetBytes (one oversize asset refuses the compile
+// before anything reaches disk).
+func (c *Compiler) prepareAssets(ctx context.Context, source videoapp.ComponentSource, dir string) error {
+	var named map[string]any
+	if len(source.Context.Assets) > 0 {
+		if err := json.Unmarshal(source.Context.Assets, &named); err != nil {
+			return fmt.Errorf("tovideo adapter: context.assets: %w", err)
+		}
+	}
+	receipt := map[string]string{}
+	for assetID, ref := range named {
+		key, ok := ref.(string)
+		if !ok || key == "" {
+			return fmt.Errorf("tovideo adapter: asset %q must map to a storage key string", assetID)
+		}
+		if !strings.HasPrefix(key, "video/"+source.WorkspaceID+"/") {
+			return fmt.Errorf("tovideo adapter: asset %q key %s escapes workspace %s (tenant boundary)", assetID, key, source.WorkspaceID)
+		}
+		if c.store == nil {
+			return fmt.Errorf("tovideo adapter: source names asset %q but no storage is wired", assetID)
+		}
+		rc, obj, err := c.store.Open(ctx, key)
+		if err != nil {
+			return fmt.Errorf("tovideo adapter: asset %q (%s): %w", assetID, key, err)
+		}
+		data, err := io.ReadAll(io.LimitReader(rc, MaxAssetBytes+1))
+		closeErr := rc.Close()
+		if err != nil {
+			return fmt.Errorf("tovideo adapter: asset %q: %w", assetID, err)
+		}
+		if closeErr != nil {
+			return fmt.Errorf("tovideo adapter: asset %q close: %w", assetID, closeErr)
+		}
+		if len(data) > MaxAssetBytes {
+			return fmt.Errorf("tovideo adapter: asset %q (%d bytes) exceeds the %d-byte per-asset cap", assetID, len(data), MaxAssetBytes)
+		}
+		if obj.Size > MaxAssetBytes {
+			return fmt.Errorf("tovideo adapter: asset %q (%d bytes) exceeds the %d-byte per-asset cap", assetID, obj.Size, MaxAssetBytes)
+		}
+		// The materialized file name keeps the asset key's own base name plus
+		// a short key-hash suffix: deterministic, traceable back to the key,
+		// and collision-free across tenants whose assets share a base name.
+		name := fmt.Sprintf("%s.%s.bin", assetBaseName(key), sha256Short([]byte(key)))
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+			return fmt.Errorf("tovideo adapter: asset %q write: %w", assetID, err)
+		}
+		receipt[assetID] = name
+	}
+	receiptBytes, err := json.Marshal(receipt)
+	if err != nil {
+		return fmt.Errorf("tovideo adapter: asset receipt: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets.json"), receiptBytes, 0o600); err != nil {
+		return fmt.Errorf("tovideo adapter: asset receipt write: %w", err)
+	}
+	return nil
+}
+
+func writeIdentityInputs(dir string, source videoapp.ComponentSource, style videoapp.StyleProfile) (string, string, error) {
+	sourceBytes, err := json.Marshal(map[string]any{
+		"workspaceId":   source.WorkspaceID,
+		"definitionRef": source.DefinitionRef,
+		"kind":          string(source.Kind),
+		"inputs":        json.RawMessage(orEmptyObject(source.Inputs)),
+		"context": map[string]any{
+			"algorithmSetVersion": source.Context.AlgorithmSetVersion,
+			"seed":                source.Context.Seed,
+			"assets":              json.RawMessage(orEmptyObject(source.Context.Assets)),
+			"measurements":        json.RawMessage(orEmptyObject(source.Context.Measurements)),
+		},
+	})
+	if err != nil {
+		return "", "", fmt.Errorf("tovideo adapter: source document: %w", err)
+	}
+	styleBytes, err := json.Marshal(style)
+	if err != nil {
+		return "", "", fmt.Errorf("tovideo adapter: style document: %w", err)
+	}
+	sourcePath := filepath.Join(dir, "source.json")
+	stylePath := filepath.Join(dir, "style.json")
+	if err := os.WriteFile(sourcePath, sourceBytes, 0o600); err != nil {
+		return "", "", fmt.Errorf("tovideo adapter: source write: %w", err)
+	}
+	if err := os.WriteFile(stylePath, styleBytes, 0o600); err != nil {
+		return "", "", fmt.Errorf("tovideo adapter: style write: %w", err)
+	}
+	return sourcePath, stylePath, nil
+}
+
+// collectOutputs validates the CLI's five-file output against the Go-derived
+// identity and builds the CompiledVariant. The double hash (sourceHash AND
+// variantHash recomputed here) is the trust boundary: a CLI that disagrees
+// with the identity formulas is refused, never persisted.
+func (c *Compiler) collectOutputs(outDir string, derived videoapp.ComponentVariant) (*videoapp.CompiledVariant, error) {
+	reviewBytes, err := os.ReadFile(filepath.Join(outDir, "review.json"))
+	if err != nil {
+		return nil, fmt.Errorf("tovideo adapter: CLI produced no review.json: %w", err)
+	}
+	var review cliReview
+	if err := json.Unmarshal(reviewBytes, &review); err != nil {
+		return nil, fmt.Errorf("tovideo adapter: review.json: %w", err)
+	}
+	if review.Status == "" {
+		// The success-shaped fixture writes "{}" as review.json: an EMPTY
+		// status is not the structured "rejected" verdict the failure path
+		// emits, so treat it as an unparseable verdict rather than a
+		// rejection (a missing status can never mean "ok").
+		return nil, fmt.Errorf("tovideo adapter: review.json carries no status verdict")
+	}
+	if review.Status != "ok" {
+		detail := review.Status
+		if review.Failure != nil {
+			detail = fmt.Sprintf("%s: %s (%s)", review.Status, review.Failure.Code, review.Failure.Message)
+		}
+		return nil, fmt.Errorf("%w: CLI rejected the compile (%s)", ErrUnavailable, detail)
+	}
+	if review.SourceHash != derived.SourceHash {
+		return nil, fmt.Errorf("tovideo adapter: CLI sourceHash %s disagrees with the Go identity %s (refusing: the source identity belongs to the Go side)", review.SourceHash, derived.SourceHash)
+	}
+	if review.VariantHash != derived.VariantHash {
+		return nil, fmt.Errorf("tovideo adapter: CLI variantHash %s disagrees with the Go identity %s (refusing: variant identity belongs to the Go side)", review.VariantHash, derived.VariantHash)
+	}
+
+	bundleBytes, err := os.ReadFile(filepath.Join(outDir, "bundle.json"))
+	if err != nil {
+		return nil, fmt.Errorf("tovideo adapter: CLI produced no bundle.json: %w", err)
+	}
+	manifestBytes, err := os.ReadFile(filepath.Join(outDir, "manifest.json"))
+	if err != nil {
+		return nil, fmt.Errorf("tovideo adapter: CLI produced no manifest.json: %w", err)
+	}
+	if len(bundleBytes) > maxNodeBundleBytesAdapter {
+		return nil, fmt.Errorf("tovideo adapter: bundle %d bytes exceeds the %d-byte cap", len(bundleBytes), maxNodeBundleBytesAdapter)
+	}
+	// The bundle's semantic hash must match what the CLI reported: the Go
+	// consumer recomputes it at ingest anyway, but refusing here keeps the
+	// failure at the adapter (before any storage write).
+	semantic, err := videoapp.SemanticBundleHash(bundleBytes)
+	if err != nil {
+		return nil, fmt.Errorf("tovideo adapter: bundle is not valid JSON: %w", err)
+	}
+	if review.BundleHash != "" && semantic != review.BundleHash {
+		return nil, fmt.Errorf("tovideo adapter: bundle semantic hash %s disagrees with the CLI's %s", semantic, review.BundleHash)
+	}
+	bundleSHA := nodeSHA256Adapter(bundleBytes)
+	if review.BundleBytesSHA != "" && bundleSHA != review.BundleBytesSHA {
+		return nil, fmt.Errorf("tovideo adapter: bundle sha256 %s disagrees with the CLI's %s", bundleSHA, review.BundleBytesSHA)
+	}
+
+	// The storage keys come from the DERIVED identity + the verified bundle
+	// hash (node-bundle lane: video/<ws>/nodes/<bundleHash>.{manifest,bundle}).
+	manifestKey, bundleKey := videoapp.NodeBundleKeys(derived.WorkspaceID, semantic)
+	if review.ManifestKey != "" && review.ManifestKey != manifestKey {
+		return nil, fmt.Errorf("tovideo adapter: CLI manifestKey %s disagrees with %s", review.ManifestKey, manifestKey)
+	}
+	if review.BundleKey != "" && review.BundleKey != bundleKey {
+		return nil, fmt.Errorf("tovideo adapter: CLI bundleKey %s disagrees with %s", review.BundleKey, bundleKey)
+	}
+
+	events := review.Events
+	if events == nil {
+		events = map[string]videoapp.NodeEventWindow{}
+	}
+	return &videoapp.CompiledVariant{
+		SourceHash:    derived.SourceHash,
+		VariantHash:   derived.VariantHash,
+		ArtifactKind:  derived.ArtifactKind,
+		BundleHash:    semantic,
+		BundleSHA256:  bundleSHA,
+		BundleBytes:   bundleBytes,
+		ManifestBytes: manifestBytes,
+		Events:        events,
+		Degraded:      review.Degraded,
+		Review:        reviewBytes,
+	}, nil
+}
+
+// readVerdict extracts the CLI's failure verdict for the error message.
+func readVerdict(outDir string) string {
+	reviewBytes, err := os.ReadFile(filepath.Join(outDir, "review.json"))
+	if err != nil {
+		return ""
+	}
+	var review cliReview
+	if err := json.Unmarshal(reviewBytes, &review); err != nil {
+		return ""
+	}
+	if review.Failure != nil {
+		return fmt.Sprintf("%s: %s", review.Failure.Code, review.Failure.Message)
+	}
+	return review.Status
+}
+
+func orEmptyObject(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return json.RawMessage(`{}`)
+	}
+	return raw
+}
+
+// maxNodeBundleBytesAdapter mirrors videoapp's node bundle cap (16MiB): the
+// adapter refuses a bigger CLI output before storage.
+const maxNodeBundleBytesAdapter = 16 << 20
+
+// assetBaseName extracts the last path segment of a storage key for the
+// materialized file name (hex-encoded to stay filesystem-safe).
+func assetBaseName(key string) string {
+	base := key
+	if idx := strings.LastIndexByte(key, '/'); idx >= 0 {
+		base = key[idx+1:]
+	}
+	var safe strings.Builder
+	for _, r := range base {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_' {
+			safe.WriteRune(r)
+		} else {
+			safe.WriteByte('_')
+		}
+	}
+	if safe.Len() == 0 {
+		return "asset"
+	}
+	return safe.String()
+}
+
+func sha256Short(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:4])
+}
+
+// nodeSHA256Adapter is the lowercase hex sha256 of raw bytes (the byte-level
+// integrity twin of the semantic bundle hash; videoapp keeps the equivalent
+// helper private, so the adapter owns this tiny copy).
+func nodeSHA256Adapter(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}

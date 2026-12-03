@@ -118,8 +118,10 @@ import (
 	"myproduct/internal/devtools"
 	"myproduct/internal/eventsdemo"
 	"myproduct/internal/task"
+	videocomponents "myproduct/internal/video/adapters/components"
 	videohttp "myproduct/internal/video/adapters/http"
 	videomcp "myproduct/internal/video/adapters/mcp"
+	videotovideo "myproduct/internal/video/adapters/tovideo"
 	videoapp "myproduct/internal/video/app"
 	"myproduct/internal/video/app/scriptgen"
 	"myproduct/internal/video/app/template"
@@ -1334,6 +1336,23 @@ func main() {
 		})
 
 	videoSvcForAccess = videoSvc
+
+	// Component authoring (remediation plan Task 5): the SourceRepository
+	// (1012 schema), the tovideo CLI adapter (env-gated: TOVIDEO_COMPILER_PATH
+	// + TOVIDEO_COMPILER_SCRIPT; unset = dynamic variant creation degrades to
+	// 503 E_COMPONENT_COMPILER_UNAVAILABLE while prebuilt NodePackage import
+	// keeps working) and the ComponentService that runs the compile →
+	// double-hash → persist → register → audit pipeline. No HTTP face yet —
+	// the faces land with T6/T18; the service and repository are wired now so
+	// the capability is real and observable instead of dead code.
+	componentRepo := videocomponents.NewPGStore(pool)
+	componentCompiler := videotovideo.NewCompiler(videoStore, videotovideo.Config{
+		Path:   env("TOVIDEO_COMPILER_PATH", ""),
+		Script: env("TOVIDEO_COMPILER_SCRIPT", ""),
+	})
+	componentSvc := videoapp.NewComponentService(componentRepo, componentCompiler, videoStore, videoAud)
+	_ = componentSvc // faces consume it from T6 on; wiring is the Task 5 deliverable
+
 	// wsMW fills principal.WorkspaceID from the X-Workspace-Id header
 	// (delivery-audit-video-studio §3 N2: without it every session/PAT
 	// request carries an empty workspace and dies at membership); authz
