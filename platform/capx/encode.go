@@ -136,7 +136,18 @@ func (r *Runtime) EncodePNGStream(ctx context.Context, w io.Writer, spec FrameSp
 // Extracted so tests can pin the flags that keep long encodes alive
 // (freefilm P0-9: -nostats removes the \r progress stream whose un-drained
 // volume deadlocked a 3600-frame render).
+//
+// The output size follows the spec's ENCODED dimensions (EncodedDimensions):
+// with a non-trivial Scale the captured frames arrive at viewport×deviceScale
+// (possibly odd after Chrome rounding), so an explicit scale filter pins the
+// delivered MP4 to the encoded size; an unscaled spec keeps the
+// trunc-to-even belt-and-braces filter (audit §4 P10) unchanged.
 func encodePNGStreamArgs(spec FrameSpec, opts EncodeOptions, out mp4Output) []string {
+	filter := "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+	if spec.Scale > 0 && spec.Scale != 1 {
+		w, h := spec.EncodedDimensions()
+		filter = fmt.Sprintf("scale=%d:%d", w, h)
+	}
 	return []string{
 		"-y",
 		"-f", "image2pipe",
@@ -148,7 +159,8 @@ func encodePNGStreamArgs(spec FrameSpec, opts EncodeOptions, out mp4Output) []st
 		// yuv420p requires even width/height; FrameSpec.Validate rejects
 		// odd specs upstream, but raw encode entry points (tests, future
 		// callers) get trunc-to-even instead of a cryptic ffmpeg failure.
-		"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+		// A scaled spec replaces it with the exact encoded size (above).
+		"-vf", filter,
 		"-crf", strconv.Itoa(opts.CRF),
 		"-preset", opts.Preset,
 		"-movflags", out.movflags,

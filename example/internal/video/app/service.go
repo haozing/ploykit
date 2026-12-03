@@ -91,12 +91,20 @@ const UploadLimitLarge = 50 << 20
 // RenderParams are the render-time overrides persisted with ir_snapshot
 // (§4.9.5): params + snapshot jointly reproduce output_key.
 type RenderParams struct {
-	FPS           int     `json:"fps,omitempty"`
-	Width         int     `json:"width,omitempty"`
-	Height        int     `json:"height,omitempty"`
-	BurnSubtitles bool    `json:"burn_subtitles"`
-	SubtitleMode  string  `json:"subtitle_mode,omitempty"` // burn|soft|none
-	BGMVolume     float64 `json:"bgm_volume,omitempty"`
+	FPS   int `json:"fps,omitempty"`
+	Width int `json:"width,omitempty"`
+	// Height pairs with Width (must be given together; 0 = inherit).
+	Height int `json:"height,omitempty"`
+	// OutputMode selects how Width/Height relate to the IR canvas
+	// (render_geometry.go, remediation plan Task 2 / F-02). The zero value —
+	// and any legacy payload without the key — is inherit: the canvas itself,
+	// exactly the pre-remediation behavior. Only an explicit scale resamples
+	// the output; an aspect change is refused here and must go through
+	// SceneSpec recompilation instead of shrinking the Chrome viewport.
+	OutputMode    OutputMode `json:"output_mode,omitempty"`
+	BurnSubtitles bool       `json:"burn_subtitles"`
+	SubtitleMode  string     `json:"subtitle_mode,omitempty"` // burn|soft|none
+	BGMVolume     float64    `json:"bgm_volume,omitempty"`
 }
 
 // normalize fills defaults per §4.9.5 (fps/size default to IR meta).
@@ -144,6 +152,12 @@ func renderParamInvalid(field, msg string) error {
 func (p *RenderParams) validate() error {
 	if p.BGMVolume < 0 || p.BGMVolume > 1 {
 		return renderParamInvalid("params.bgm_volume", "must be between 0 and 1")
+	}
+	switch p.OutputMode {
+	case "", OutputInherit, OutputScale, OutputReflow:
+	default:
+		return renderParamInvalid("params.output_mode",
+			"unsupported (valid: inherit, scale, reflow, or unset)")
 	}
 	if p.FPS != 0 && !validFPS[p.FPS] {
 		return renderParamInvalid("params.fps",
@@ -1372,6 +1386,16 @@ func (s *ProjectService) SubmitRender(ctx context.Context, p *webx.Principal, pr
 		return nil, conflict(pr.Version)
 	}
 	params.normalize(pr.IR)
+
+	// 1c. geometry gate (remediation plan Task 2 / F-02): resolve the output
+	// geometry against the snapshot IR BEFORE the quota transaction — a
+	// rejected geometry (inherit with an overriding size, aspect change,
+	// odd target) costs no quota, creates no render row and no river job.
+	// The decision itself is recomputed by the worker pipeline, so params +
+	// snapshot stay the joint reproduction key.
+	if _, gerr := ResolveGeometry(pr.IR, params); gerr != nil {
+		return nil, gerr
+	}
 
 	// 2. ONE transaction for the whole submission (audit Â§4 P2): quota
 	// charge (idem-keyed) + render row + river job + audit commit or roll

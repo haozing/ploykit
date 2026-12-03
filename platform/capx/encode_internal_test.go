@@ -79,6 +79,70 @@ func TestEncodePNGStreamArgs_IncludeNoStats(t *testing.T) {
 	}
 }
 
+// TestEncodedDimensions pins the encode-size derivation (remediation plan
+// Task 2, F-02 wiring): Scale 0 and 1 both mean 1:1; a fractional scale
+// shrinks the encoded bitmap to even dimensions (libx264/yuv420p), rounding
+// a odd product UP so the picture never loses its last row/column.
+func TestEncodedDimensions(t *testing.T) {
+	cases := []struct {
+		name string
+		spec FrameSpec
+		w, h int
+	}{
+		{"zero-scale-is-1:1", FrameSpec{Width: 320, Height: 180}, 320, 180},
+		{"unit-scale-is-1:1", FrameSpec{Width: 320, Height: 180, Scale: 1}, 320, 180},
+		{"half", FrameSpec{Width: 1080, Height: 1920, Scale: 0.5}, 540, 960},
+		{"double", FrameSpec{Width: 1080, Height: 1920, Scale: 2}, 2160, 3840},
+		// 1080*0.505 = 545.4 → int 545 (odd) → rounds up to 546;
+		// 1920*0.505 = 969.6 → int 969 (odd) → rounds up to 970.
+		{"odd-product-rounds-up-even", FrameSpec{Width: 1080, Height: 1920, Scale: 0.505}, 546, 970},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w, h := tc.spec.EncodedDimensions()
+			if w != tc.w || h != tc.h {
+				t.Fatalf("EncodedDimensions() = %dx%d, want %dx%d", w, h, tc.w, tc.h)
+			}
+			if w%2 != 0 || h%2 != 0 {
+				t.Fatalf("encoded %dx%d is odd; libx264/yuv420p would fail", w, h)
+			}
+		})
+	}
+}
+
+// TestEncodePNGStreamArgs_ScaleUsesEncodedDimensions pins the encoder wiring:
+// with a non-trivial Scale the invocation must resize the incoming bitmap to
+// the ENCODED dimensions (the captured frames arrive at viewport×deviceScale,
+// possibly odd after Chrome rounding), while an unscaled spec keeps the
+// belt-and-braces trunc-to-even filter unchanged.
+func TestEncodePNGStreamArgs_ScaleUsesEncodedDimensions(t *testing.T) {
+	vfFor := func(spec FrameSpec) string {
+		out := mp4OutputFor(&limitedWriter{limit: 1 << 20})
+		args := encodePNGStreamArgs(spec, EncodeOptions{CRF: 18, Preset: "medium"}, out)
+		for i, a := range args {
+			if a == "-vf" && i+1 < len(args) {
+				return args[i+1]
+			}
+		}
+		t.Fatal("encode args carry no -vf filter")
+		return ""
+	}
+
+	const truncEven = "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+	if got := vfFor(FrameSpec{Width: 1080, Height: 1920, FPS: 30, DurationFrames: 90}); got != truncEven {
+		t.Fatalf("unscaled -vf = %q, want %q", got, truncEven)
+	}
+	if got := vfFor(FrameSpec{Width: 1080, Height: 1920, FPS: 30, DurationFrames: 90, Scale: 1}); got != truncEven {
+		t.Fatalf("scale=1 -vf = %q, want %q", got, truncEven)
+	}
+	if got := vfFor(FrameSpec{Width: 1080, Height: 1920, FPS: 30, DurationFrames: 90, Scale: 0.5}); got != "scale=540:960" {
+		t.Fatalf("scale=0.5 -vf = %q, want scale=540:960", got)
+	}
+	if got := vfFor(FrameSpec{Width: 1080, Height: 1920, FPS: 30, DurationFrames: 90, Scale: 2}); got != "scale=2160:3840" {
+		t.Fatalf("scale=2 -vf = %q, want scale=2160:3840", got)
+	}
+}
+
 // limitedWriter is the smallest io.Writer that mp4OutputFor classifies as a
 // pipe (fragmented layout) — enough for the args test.
 type limitedWriter struct{ limit int }

@@ -87,6 +87,28 @@ type FrameSpec struct {
 	DurationFrames int
 }
 
+// EncodedDimensions returns the bitmap size the ENCODER must produce for
+// this spec (remediation plan Task 2, F-02 wiring): Scale 0 and 1 both mean
+// 1:1, any other scale shrinks/grows the capture to even dimensions —
+// libx264/yuv420p fails on odd sizes, so an odd product rounds UP (the last
+// row/column is kept, never truncated away). The capture viewport itself
+// stays Width×Height CSS pixels regardless; only the encoded bitmap scales.
+func (s FrameSpec) EncodedDimensions() (int, int) {
+	scale := s.Scale
+	if scale == 0 {
+		scale = 1
+	}
+	return even(int(float64(s.Width)*scale)), even(int(float64(s.Height)*scale))
+}
+
+// even rounds v up to the nearest even number.
+func even(v int) int {
+	if v%2 != 0 {
+		return v + 1
+	}
+	return v
+}
+
 // Frame is one rendered frame handed to the FrameFunc callback.
 type Frame struct {
 	// Index is the 0-based frame number.

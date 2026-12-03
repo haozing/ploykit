@@ -83,8 +83,21 @@ func (capxPipeline) Run(ctx context.Context, w *Worker, row renderRow, ir *video
 	if total <= 0 {
 		total = videoapp.DurationFrames(ir, fps)
 	}
+	// Output geometry (remediation plan Task 2 / F-02): the same policy the
+	// submit gate enforced, recomputed here to build the capture spec. The
+	// CSS viewport stays the authored canvas in every mode; scale mode
+	// resamples only the captured bitmap (FrameSpec.Scale), so layout and
+	// node text never reflow. Inherit keeps Scale 0 (1:1) — params.Width/
+	// Height are deliberately NOT put into the viewport anymore: the submit
+	// gate now rejects inherit-with-override, and the pipeline trusts the
+	// persisted row it was handed.
+	dec, gerr := videoapp.ResolveGeometry(ir, params)
+	if gerr != nil {
+		return "", "", fmt.Errorf("render geometry: %w", gerr)
+	}
 	spec := capx.FrameSpec{
-		Width: params.Width, Height: params.Height, FPS: fps, DurationFrames: total,
+		Width: dec.ViewportW, Height: dec.ViewportH, Scale: dec.Scale,
+		FPS: fps, DurationFrames: total,
 	}
 	if err := spec.Validate(); err != nil {
 		return "", "", fmt.Errorf("frame spec: %w", err)
