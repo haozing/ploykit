@@ -184,6 +184,13 @@
         node.style.background = el.color;
       }
       if (el.radius !== undefined) node.style.borderRadius = el.radius + 'px';
+      // shape stroke (freefilm P1-9): CSS border paints inside the box and
+      // follows border-radius, so a transparent shape (no color/gradient)
+      // with a stroke renders a RING — the neon-circle look shapes could not
+      // express before. Validation already requires color+width together.
+      if (el.strokeColor && el.strokeWidth) {
+        node.style.border = el.strokeWidth + 'px solid ' + el.strokeColor;
+      }
     }
     if (el.opacity) node.style.opacity = String(el.opacity);
     node.id = el.id;
@@ -725,6 +732,19 @@
       tl.set(node, { transformOrigin: ox + '% ' + oy + '%' }, at);
       tl.fromTo(node, { scale: an.fromValue },
         { scale: an.toValue, duration: an.durationFrames / fps,
+          ease: an.easing || 'power2.out', immediateRender: false }, at);
+    },
+    // blur（effects registry）：高斯模糊半径补间，单位 px。走 CSS 自定义属性
+    // --blur + 一次声明的 filter: blur(var(--blur))：GSAP 直接补 `filter`
+    // 字符串会整体覆盖元素已有的 filter（image 的 contrast/saturate 会被
+    // 冲掉），且 seek 回退时字符串格式不保证一致；一个数字变量没有这两个
+    // 问题。immediateRender 恒 false，与 fade 两腿同理——blur 几乎总与
+    // fadeIn 配对，at==0 的"从透明开始"由 fadeIn 承担。
+    blur: function (tl, node, an, at) {
+      if (an.fromValue == null || an.toValue == null) return;
+      node.style.filter = 'blur(var(--blur))';
+      tl.fromTo(node, { '--blur': an.fromValue + 'px' },
+        { '--blur': an.toValue + 'px', duration: an.durationFrames / fps,
           ease: an.easing || 'power2.out', immediateRender: false }, at);
     }
   };

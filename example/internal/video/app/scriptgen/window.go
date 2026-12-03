@@ -91,18 +91,23 @@ func computeWindows(cards []template.Card, weights []int, words []videoapp.Word,
 }
 
 // crossfadeWindows 把相邻卡的时间窗从共享交界帧改为按 fadeFrames 重叠：
-// 后卡 start 前移到前卡 fadeOut 的起点，于是前卡的 fadeOut（结束在窗口
-// 关帧）与后卡的 fadeIn（锚在窗口开帧）恰好在同一 12 帧区间内互补——同
-// easing（power2.out）下 fadeIn 的 alpha(t)=1-(1-t)² 与 fadeOut 的
-// alpha(t)=(1-t)² 逐帧求和恒为 1，衔接处不再有黑帧带（freefilm P1-3：
-// 此前 fadeOut 到 0 之后 fadeIn 才从 0 起，10 秒 4 卡成片实测 19 个近黑
-// 帧，每次卡切换必黑 3-5 帧）。
+// 后卡 start 前移 fadeFrames，于是两卡在同一个 12 帧区间里同显——后卡的
+// 演员入场与前卡的演员退场交叠，观众看到的是交叉溶解而不是硬切。
+//
+// 重叠本身不消除黑帧，露不露底取决于同显的两层是什么（渲染门禁实测）：
+//   - 两个半透明的全幅 bg：合成不透明度是 a₁ + a₂(1−a₁)，不是 a₁+a₂。
+//     各 50% 时只有 75%，缺的 25% 是黑画布——每次切换掉 59 luma。
+//     所以 bg（舞台）不交叉：后卡 bg 淡入盖住前卡 bg，前卡 bg 保持不透明
+//     直到窗口关闭（stageFade）。
+//   - 两个演员层：它们坐在不透明的舞台上，自己的透明度不会露出画布，
+//     可以放心交叉。
+// （freefilm P1-3 修的是"串行淡入淡出之间必黑"，当时把 bg 也当成演员
+// 交叉了，那个坑由渲染门禁在 2026-12-02 抓到。）
 //
 // 兼发条件：相邻两窗都宽于 1 帧（退化短窗保持 normalizeWindows 的共享
-// 交界硬切——windowFades 本就不发淡入淡出）；前移量钳制为不超过
-// fadeFrames、且后窗起点仍严格在前窗起点之后（起点序 = 文档序/z 序）。
-// 窗口只变宽（起点前移、终点不动），normalizeWindows 的保底/钳制结论
-// 全部保持成立。
+// 交界硬切）；前移量钳制为不超过 fadeFrames、且后窗起点仍严格在前窗起点
+// 之后（起点序 = 文档序/z 序）。窗口只变宽（起点前移、终点不动），
+// normalizeWindows 的保底/钳制结论全部保持成立。
 func crossfadeWindows(ws [][2]int) [][2]int {
 	for i := 1; i < len(ws); i++ {
 		prev, cur := ws[i-1], ws[i]
@@ -163,7 +168,7 @@ func charToTokenIndex(char, tokenSum, tokenCount int) int {
 // P1-3）。硬切布局仍是退化短窗（宽 ≤1 帧、windowFades 不发淡入淡出）
 // 和交叉溶解钳制后的最终形态，交界帧语义见 builder 的半帧 ε hide set：
 // hide set 落在 endFrame 帧后半帧处（seek(endFrame+1) 起隐藏），两窗重叠
-// 期间两卡同显属交叉溶解的刻意行为（alpha 互补，见 crossfadeWindows）。
+// 期间两卡同显属交叉溶解的刻意行为（演员层交叉；舞台层见 stageFade）。
 func normalizeWindows(ws [][2]int, durationFrames, floorFrames int) [][2]int {
 	n := len(ws)
 	if n == 0 {
@@ -251,40 +256,3 @@ func normalizeWindows(ws [][2]int, durationFrames, floorFrames int) [][2]int {
 // fadeFrames 是窗口切换的淡入淡出时长（帧）。约 0.4s @30fps，
 // 与 P0-2 案例库的入场淡入时长一致（10-12 帧量级）。
 const fadeFrames = 12
-
-// windowFades 为一张卡的元素追加 fadeIn/fadeOut 动画（seq 使动画 id 确定
-// 性唯一——同一 Compose 内不重号，Compose 输出可复现）。
-//
-// 锚定语义（builder 侧规则：无 startAnchor 的 fadeIn/fadeOut 挂在所属元素
-// 自己的窗口上）：fadeIn 锚在窗口开帧、fadeOut 结束在窗口关帧——淡入淡出
-// 跟卡走而不是全落 t=0。与 crossfadeWindows 的窗口重叠配合：后卡 fadeIn
-// 的 [start, start+12] 与前卡 fadeOut 的 [end-12, end] 在重叠区间逐帧
-// alpha 互补（freefilm P1-3），卡间无黑帧带。此前无锚版本双双落在 t=0，
-// 是两处真调症状的根因：fadeOut fromTo 的 immediateRender 在构建期把全部
-// 元素写回可见（f0 叠印），其完成态 autoAlpha=0 在 0.4s 后压制一切后续
-// 帧（f60 全黑）。
-//
-// 窗口开在 0 帧（首卡）时不发 fadeIn：锚在 0 的 fromTo 在 seek(0) 渲染
-// progress 0（autoAlpha=0），会把 F0 压黑（batch-6 F0 黑帧同类病灶）。
-// StartAnchor 留空：可见性由元素窗口持有（Apply 已写 StartFrame/EndFrame），
-// 淡入淡出只负责不透明度轴——两轴正交（timeline-builder §"ORTHOGONAL
-// AXES BY DESIGN"）；resolvedFrom 由 Mutate 的 ResolveAll 全量重解析补齐
-// （无锚动画不受影响）。sf/ef 为该卡窗口（含首含尾）；窗口宽 ≤1 帧时
-// 两个方向都不发（没有可读的渐变空间）。
-func windowFades(seq, sf, ef int) []videoapp.ElementAnimation {
-	var out []videoapp.ElementAnimation
-	if ef-sf <= 1 {
-		// 折叠/单帧窗口：没有可读的渐变空间，双向都不发（元素只在
-		// 一帧内在场，淡入淡出都来不及呈现）。
-		return out
-	}
-	if sf > 0 {
-		out = append(out, videoapp.ElementAnimation{
-			ID: "an_fadein_" + itoa(seq), Type: "fadeIn", DurationFrames: fadeFrames, Easing: "power2.out",
-		})
-	}
-	out = append(out, videoapp.ElementAnimation{
-		ID: "an_fadeout_" + itoa(seq), Type: "fadeOut", DurationFrames: fadeFrames, Easing: "power2.out",
-	})
-	return out
-}

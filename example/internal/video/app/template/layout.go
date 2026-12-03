@@ -548,8 +548,12 @@ func (r *renderer) chart() error {
 	labelSize := r.fs(baseChartLabel)
 	valueSize := r.fs(baseChartValue)
 	const (
-		gap    = 40.0
-		lblBox = 128.0 // 柱底类目标签盒宽（居中于柱）
+		gap = 40.0
+		// lblBoxMin is the floor for the label box under each bar; it grows
+		// with the bar (see lblBox below) so wide bars get room for their
+		// labels. At 128 fixed, four 214px bars each carried a label box
+		// narrower than half the bar and "不用找素材" truncated to "不用找…".
+		lblBoxMin = 128.0
 	)
 	avail := cw - 2*s
 	// 向下取偶（不是向上）：保证 rowW = barW*n + gap*(n-1) <= avail，
@@ -557,9 +561,21 @@ func (r *renderer) chart() error {
 	barW := math.Floor((avail-gap*float64(n-1))/float64(n)/2) * 2
 	rowW := barW*float64(n) + gap*float64(n-1)
 	x0 := evenUp(s + (avail-rowW)/2)
+	// Each label box is as wide as the bar plus half the gap on either side,
+	// so a label may use the full bar width without touching its neighbour.
+	// The first and last boxes would then stick out past the safe margin by
+	// gap/2 (rowW is centred, often flush with the margin), so each box is
+	// additionally capped at twice its centre's distance to the nearer
+	// margin — still centred on the bar, never past the edge. evenUp keeps
+	// every box even like the rest of this layout.
+	lblWant := evenUp(math.Max(lblBoxMin, barW+gap))
 	for i := 0; i < n; i++ {
 		x := x0 + float64(i)*(barW+gap)
 		cx := x + barW/2
+		lblBox := lblWant
+		if room := 2 * math.Min(cx-s, s+avail-cx); room < lblBox {
+			lblBox = evenUp(math.Floor(room/2) * 2)
+		}
 		h := (values[i] / max) * (areaBottom - areaTop)
 		if h < 8 {
 			h = 8 // 非零最小可见高度

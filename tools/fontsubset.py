@@ -76,6 +76,19 @@ add("".join(chr(c) for c in range(0x3000, 0x3040)))      # CJK punctuation
 add("".join(chr(c) for c in range(0xFF00, 0xFFF0)))      # fullwidth forms
 add("¥—…·λ⁴①②③")                                        # misc seen in content
 
+# 5. GB2312 hanzi, both levels (2026-12-02, freefilm P0-5): the subset used to
+# carry only the harness strings (948 code points), so any real user script
+# fell through the CSS fallback chain — measured as a serif face on Windows —
+# and every projection depended on the host machine's fonts. Level 1 (常用
+# 3755) + level 2 (次常用 3008) is the complete GB2312 hanzi set; with this,
+# arbitrary Chinese scripts render in the vendored face on every machine.
+for _hi in range(0xB0, 0xF8):
+    for _lo in range(0xA1, 0xFF):
+        try:
+            add(bytes([_hi, _lo]).decode("gb2312"))
+        except UnicodeDecodeError:
+            pass  # unassigned GB2312 code point
+
 chars.discard("\n")
 chars.discard("\r")
 chars.discard("\t")

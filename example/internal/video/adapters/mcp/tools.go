@@ -124,7 +124,17 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 		Theme           string `json:"theme" jsonschema:"theme key from video_list_templates (ink|midnight|vigoro|pastel)"`
 		ExpectedVersion *int   `json:"expected_version,omitempty" jsonschema:"optimistic-lock version; omit to skip the check"`
 		WorkspaceID     string `json:"workspace_id,omitempty" jsonschema:"target workspace — required only for multi-workspace PATs; single-workspace PATs resolve automatically"`
+		Motion          *videoapp.Motion `json:"motion,omitempty" jsonschema:"card motion {enter?, enterParam?, exit?, exitParam?} — effect names from video_list_effects; omit for a plain fade both ways"`
 	}
+	mcpAdd(s, "video_list_effects",
+		"List the effects menu: named motion recipes (popIn, riseIn, dissolveOut, ...) the cards of a composition can enter and leave with. "+
+			"Each entry says which element types it applies to, whether it targets a group (staggered), and its tunable params with defaults and ranges. "+
+			"Pass a name as video_compose's motion.enter / motion.exit (with motion.enterParam / exitParam for overrides). "+
+			"The recipes expand into IR animation atoms at compose; nothing but atoms reaches the IR.",
+		ScopeRead, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (any, error) {
+			return map[string]any{"effects": deps.Svc.EffectsCatalog()}, nil
+		})
+
 	mcpAdd(s, "video_compose",
 		"Compose a whole video from one narration script (THE normal path — no hand-placed elements needed): cards are split from the script "+
 			"(blank lines / list items), laid out with the chosen template × theme, timed against the derived word table (TTS → aligner → estimated, "+
@@ -137,9 +147,13 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			if err != nil {
 				return nil, err
 			}
-			res, err := deps.Svc.ComposeProject(ctx, p, in.ProjectID, videoapp.ComposeInput{
+			input := videoapp.ComposeInput{
 				Script: in.Script, TemplateKey: in.Template, ThemeKey: in.Theme, ExpectedVersion: in.ExpectedVersion,
-			})
+			}
+			if in.Motion != nil {
+				input.Motion = *in.Motion
+			}
+			res, err := deps.Svc.ComposeProject(ctx, p, in.ProjectID, input)
 			if err != nil {
 				return nil, err
 			}
@@ -404,6 +418,34 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			return map[string]any{"render_id": r.ID, "status": r.Status}, nil
 		})
 
+	// ---- video_cancel_render (video:render) ----
+	// freefilm P1-12: stops a queued/running render — the row CASes to
+	// interrupted (quota released via the released_at claim) and the
+	// in-flight capture/encode context is canceled so the pipeline stops
+	// instead of finishing into a discarded render. already-terminal renders
+	// answer stopped=false (nothing to stop, not an error).
+	type cancelRenderIn struct {
+		RenderID    string `json:"render_id" jsonschema:"render id (from video_render / video_list_renders)"`
+		WorkspaceID string `json:"workspace_id,omitempty" jsonschema:"target workspace — required only for multi-workspace PATs; single-workspace PATs resolve automatically"`
+	}
+	mcpAdd(s, "video_cancel_render",
+		"Cancel a queued or running render: the render row moves to interrupted (its quota spend is released) and the in-flight capture/encode stops. "+
+			"Already-finished (succeeded/failed) renders answer stopped=false — nothing to cancel. Same workspace scoping as the rest of the render tools.",
+		ScopeRender, func(ctx context.Context, _ *mcp.CallToolRequest, in cancelRenderIn) (any, error) {
+			p, err := resolveWorkspacePrincipal(ctx, deps, webx.PrincipalFrom(ctx), in.WorkspaceID)
+			if err != nil {
+				return nil, err
+			}
+			if strings.TrimSpace(in.RenderID) == "" {
+				return nil, errors.New("render_id is required")
+			}
+			stopped, err := videorender.CancelByUser(ctx, p.WorkspaceID, in.RenderID, p.UserID)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"render_id": in.RenderID, "stopped": stopped, "status": map[bool]string{true: "interrupted", false: "not-running"}[stopped]}, nil
+		})
+
 	// ==================== Eyes: ground truth to judge by ====================
 
 	// ---- video_inspect (video:read) ----
@@ -463,15 +505,20 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			if frame > total-1 {
 				frame, clamped = total-1, true
 			}
-			w, h := in.Width, in.Height
-			if w == 0 {
-				w, h = pr.IR.Meta.Width, pr.IR.Meta.Height
+			geom, err := snapshotGeometry(pr.IR.Meta.Width, pr.IR.Meta.Height, in.Width, in.Height)
+			if err != nil {
+				return nil, err
 			}
 			html, err := projectHTML(ctx, deps, pr.IR)
 			if err != nil {
 				return nil, err
 			}
-			res, err := snap.Snapshot(ctx, videorender.SnapshotDoc{
+			// Hard server-side cap (freefilm P0-7): a snapshot that outlives
+			// its client keeps a pool Chrome busy for minutes; with direct
+			// seeks it should take seconds, so two minutes is already generous.
+			cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			defer cancel()
+			res, err := snap.Snapshot(cctx, videorender.SnapshotDoc{
 				HTML:       html,
 				TimelineID: "main",
 				// Unforgeable cache identity: workspace + project + version.
@@ -480,7 +527,8 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 				// frame to another (delivery audit P0).
 				CacheScope: p.WorkspaceID + "/" + pr.ID + "/" + strconv.Itoa(pr.Version),
 			}, videorender.SnapshotSpec{
-				Width: w, Height: h, FPS: pr.IR.Meta.FPS,
+				Width: geom.CanvasW, Height: geom.CanvasH, Scale: geom.Scale,
+				FPS:            pr.IR.Meta.FPS,
 				Frame:          frame,
 				DurationFrames: total,
 			})
@@ -543,9 +591,9 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 				return nil, err
 			}
 			total := videoapp.DurationFrames(pr.IR, pr.IR.Meta.FPS)
-			w, h := in.Width, in.Height
-			if w == 0 {
-				w, h = pr.IR.Meta.Width, pr.IR.Meta.Height
+			geom, err := snapshotGeometry(pr.IR.Meta.Width, pr.IR.Meta.Height, in.Width, in.Height)
+			if err != nil {
+				return nil, err
 			}
 			// 去重升序 + 越界钳制（钳到最后一帧并在响应里标记——单帧工具
 			// 同款语义，批量路径保持一致）。
@@ -570,7 +618,11 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			if err != nil {
 				return nil, err
 			}
-			results, err := multi.SnapshotMulti(ctx, videorender.SnapshotDoc{
+			// Hard server-side cap (freefilm P0-7): same rationale as the
+			// single-frame tool.
+			cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			defer cancel()
+			results, err := multi.SnapshotMulti(cctx, videorender.SnapshotDoc{
 				HTML:       html,
 				TimelineID: "main",
 				// Unforgeable cache identity: workspace + project + version.
@@ -579,7 +631,8 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 				// frame to another (delivery audit P0).
 				CacheScope: p.WorkspaceID + "/" + pr.ID + "/" + strconv.Itoa(pr.Version),
 			}, videorender.SnapshotSpec{
-				Width: w, Height: h, FPS: pr.IR.Meta.FPS,
+				Width: geom.CanvasW, Height: geom.CanvasH, Scale: geom.Scale,
+				FPS:            pr.IR.Meta.FPS,
 				DurationFrames: total,
 			}, frames)
 			if err != nil {
@@ -1359,6 +1412,44 @@ type setAudioIn struct {
 //   - capability offline (deps.Snapshot nil or the bridge unwired) → the
 //     E_NOT_CONFIGURED error that tells the agent to fall back to
 //     video_inspect
+// snapshotGeom is the capture geometry derived from a snapshot request
+// (freefilm P0-6): the viewport is ALWAYS the authored canvas — the page
+// lays out exactly as projected — and a smaller request rides the device
+// scale factor, so the PNG comes back as a real downscaled thumbnail of the
+// whole frame. Before this, the requested size went straight into the
+// viewport and a 540-wide request of a 1080 canvas returned the top-left
+// corner magnified (calibrated with boxes at known positions).
+type snapshotGeom struct {
+	CanvasW, CanvasH int
+	Scale            float64 // 1 = full size; 0.5 = half-resolution thumbnail
+}
+
+// snapshotGeometry validates an optional requested size against the canvas.
+// Zero means "canvas size". Non-zero must be even, both axes given, preserve
+// the canvas aspect ratio (within 0.5%) and stay within 0.1×–2×.
+func snapshotGeometry(canvasW, canvasH, reqW, reqH int) (snapshotGeom, error) {
+	g := snapshotGeom{CanvasW: canvasW, CanvasH: canvasH, Scale: 1}
+	if reqW == 0 && reqH == 0 {
+		return g, nil
+	}
+	if reqW == 0 || reqH == 0 {
+		return g, errors.New("width and height must be passed together (or both omitted for the canvas size)")
+	}
+	if reqW%2 != 0 || reqH%2 != 0 {
+		return g, fmt.Errorf("width and height must be even (got %dx%d)", reqW, reqH)
+	}
+	xs := float64(reqW) / float64(canvasW)
+	ys := float64(reqH) / float64(canvasH)
+	if d := (xs - ys) / xs; d < -0.005 || d > 0.005 {
+		return g, fmt.Errorf("requested %dx%d does not preserve the canvas aspect ratio %dx%d — capture stays at the canvas and scales uniformly", reqW, reqH, canvasW, canvasH)
+	}
+	if xs < 0.1 || xs > 2 {
+		return g, fmt.Errorf("requested scale %.3f is outside 0.1–2.0 (canvas %dx%d)", xs, canvasW, canvasH)
+	}
+	g.Scale = xs
+	return g, nil
+}
+
 func prepareSnapshot(ctx context.Context, deps Deps, p *webx.Principal, in snapshotIn) (*webx.Principal, videorender.Snapshotter, error) {
 	if strings.TrimSpace(in.ProjectID) == "" {
 		return nil, nil, errors.New("project_id is required")

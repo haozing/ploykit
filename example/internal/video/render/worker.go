@@ -30,11 +30,36 @@ const (
 	ProgressEveryN = 15                   // frames between progress UPDATE + WS push
 	OrphanAfter    = 10 * time.Minute     // running rows older than this at boot → failed
 	// Lifecycle knobs live at client construction in main.go (river.Config):
-	// JobTimeout = CAPX_RENDER_JOB_TIMEOUT (default 15min — river's 1min
-	// default killed every >60s render), MaxAttempts = 2 (river's default is
+	// JobTimeout = CAPX_RENDER_JOB_TIMEOUT (default 95min — river's 1min
+	// default killed every >60s render; 95min sits ABOVE renderJobBudget's
+	// 90min cap so the worker's own frame-scaled budget fires first and the
+	// failure carries a precise message), MaxAttempts = 2 (river's default is
 	// 25), SoftStopTimeout = JobTimeout (so drain lets captures finish), and
 	// RescueStuckJobsAfter = JobTimeout + 15min. Delivery audit §4 P1.
 )
+
+// renderJobBudget is the per-render time budget, scaled by the frame count
+// (freefilm P0-8): the queue-wide 15-minute JobTimeout killed a 1800-frame
+// render AFTER it had captured all 1800 frames — the reconciler flipped it to
+// failed at the 30-minute mark (two river attempts × 15min) and deleted the
+// encoded work. A render that cannot finish inside its budget is
+// deterministic — the same snapshot retried needs the same time — so the
+// worker fails it with a precise message instead of burning a retry.
+//
+// 1.5s/frame is ~5× the measured worst case under a busy machine (the hero
+// film captured at ~0.3s/frame locally, ~1s/frame through the worker while
+// the machine was contended); the 5-minute base covers asset preload,
+// subtitle burns and the encode/mux tail.
+func renderJobBudget(frames int) time.Duration {
+	if frames <= 0 {
+		frames = 1
+	}
+	b := 5*time.Minute + time.Duration(frames)*1500*time.Millisecond
+	if b > 90*time.Minute {
+		b = 90 * time.Minute
+	}
+	return b
+}
 
 // ErrNotConfigured is returned by the stub pipeline when the capx tag is off
 // (or Chrome/ffmpeg missing): the worker marks the render failed with it.
@@ -153,8 +178,9 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[videoapp.RenderArgs]) 
 
 	// Terminal-state short-circuit (at-least-once delivery): a retry after a
 	// terminal write (succeeded/failed by an earlier attempt, or failed by a
-	// sweep) must not re-run the pipeline, re-put storage, re-release quota,
-	// or flip the row back to running (audit §4 P5).
+	// sweep, or interrupted by a user cancel — freefilm P1-12) must not
+	// re-run the pipeline, re-put storage, re-release quota, or flip the row
+	// back to running (audit §4 P5).
 	switch row.Status {
 	case videoapp.RenderSucceeded:
 		w.deps.Log.Info("video render: already succeeded; stale attempt skipped", "render_id", row.ID)
@@ -162,7 +188,19 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[videoapp.RenderArgs]) 
 	case videoapp.RenderFailed:
 		w.deps.Log.Info("video render: already failed; stale attempt skipped", "render_id", row.ID)
 		return nil
+	case videoapp.RenderInterrupted:
+		w.deps.Log.Info("video render: already interrupted; stale attempt skipped", "render_id", row.ID)
+		return nil
 	}
+
+	// Per-render cancel hook (freefilm P1-12): CancelByUser marks the row
+	// interrupted and fires this cancel, so the capture/encode pipeline
+	// aborts mid-flight instead of finishing into a discarded render. Fired
+	// again by the defer below after a normal finish — a no-op then.
+	ctx, cancelRender := context.WithCancel(ctx)
+	defer cancelRender()
+	videoapp.RegisterRenderCancel(row.ID, cancelRender)
+	defer videoapp.CancelRegisteredRender(row.ID)
 
 	// 1. mark running + WS push. ErrTerminalSkip from the guarded UPDATE
 	// means another attempt closed the row concurrently — stop quietly.
@@ -198,9 +236,26 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[videoapp.RenderArgs]) 
 	}
 
 	// 3-7. pipeline (assets preload → projector → capx frames → subtitles →
-	// mux → storage put). Context cancellation (drain) surfaces here.
-	outputKey, subNote, perr := w.pipe.Run(ctx, w, row, ir, row.Params, onFrame)
+	// mux → storage put), inside the render's own frame-scaled budget
+	// (freefilm P0-8). Context cancellation (drain / client JobTimeout)
+	// surfaces here as ctx.Err(); a budget expiry surfaces as
+	// bctx.DeadlineExceeded and is a deterministic fail, not a retry.
+	bctx, cancelBudget := context.WithTimeout(ctx, renderJobBudget(total))
+	defer cancelBudget()
+	outputKey, subNote, perr := w.pipe.Run(bctx, w, row, ir, row.Params, onFrame)
 	if perr != nil {
+		if errors.Is(bctx.Err(), context.DeadlineExceeded) {
+			// The budget ran out with the job ctx still alive: retrying the
+			// same deterministic snapshot needs the same time — fail once,
+			// with the numbers in the message. Writes go through a context
+			// decoupled from the expired budget (pgx rejects the original;
+			// same trap as the interrupted path below).
+			msg := fmt.Sprintf("render budget exceeded: %d frames did not finish in %s (5min base + 1.5s/frame) — reduce the frame count or lighten the composition", total, renderJobBudget(total))
+			failCtx, fcancel := context.WithTimeout(context.WithoutCancel(bctx), 10*time.Second)
+			defer fcancel()
+			_ = w.fail(failCtx, &row, msg)
+			return river.JobCancel(errSilentFail)
+		}
 		if ctx.Err() != nil {
 			// Soft-stop / job-timeout cancellation: the compensation writes
 			// MUST run on a context decoupled from the cancelled job ctx —

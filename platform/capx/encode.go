@@ -1,7 +1,6 @@
 package capx
 
 import (
-	"bufio"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -122,14 +121,30 @@ func (r *Runtime) EncodePNGStream(ctx context.Context, w io.Writer, spec FrameSp
 	}
 	ffmpeg := r.encoderPath()
 	out := mp4OutputFor(w)
-	args := []string{
+	args := encodePNGStreamArgs(spec, opts, out)
+	// Decode the length-prefixed protocol into a raw PNG byte stream for
+	// ffmpeg's stdin.
+	pr, pw := io.Pipe()
+	go func() {
+		err := decodeFrameStreamTo(frames, pw)
+		_ = pw.CloseWithError(err) // EOF on success -> clean close
+	}()
+	return runFFMpeg(ctx, ffmpeg, args, w, pr, out.outputPath())
+}
+
+// encodePNGStreamArgs builds the ffmpeg invocation for the PNG-stream encode.
+// Extracted so tests can pin the flags that keep long encodes alive
+// (freefilm P0-9: -nostats removes the \r progress stream whose un-drained
+// volume deadlocked a 3600-frame render).
+func encodePNGStreamArgs(spec FrameSpec, opts EncodeOptions, out mp4Output) []string {
+	return []string{
 		"-y",
 		"-f", "image2pipe",
 		"-framerate", strconv.Itoa(spec.FPS),
 		"-i", "-",
 		"-c:v", "libx264",
 		"-pix_fmt", "yuv420p",
-		// Belt-and-braces for odd dimensions (audit Â§4 P10): libx264
+		// Belt-and-braces for odd dimensions (audit §4 P10): libx264
 		// yuv420p requires even width/height; FrameSpec.Validate rejects
 		// odd specs upstream, but raw encode entry points (tests, future
 		// callers) get trunc-to-even instead of a cryptic ffmpeg failure.
@@ -140,14 +155,44 @@ func (r *Runtime) EncodePNGStream(ctx context.Context, w io.Writer, spec FrameSp
 		"-f", "mp4",
 		out.path,
 	}
-	// Decode the length-prefixed protocol into a raw PNG byte stream for
-	// ffmpeg's stdin.
-	pr, pw := io.Pipe()
-	go func() {
-		err := decodeFrameStreamTo(frames, pw)
-		_ = pw.CloseWithError(err) // EOF on success -> clean close
-	}()
-	return runFFMpeg(ctx, ffmpeg, args, w, pr, out.outputPath())
+}
+
+// withNoStats prepends -nostats to an ffmpeg invocation (freefilm P0-9).
+// ffmpeg prints \r-separated progress lines to stderr with NO newline until
+// exit; on long encodes that stream exceeds any pipe buffer, and once the
+// drainer falls behind ffmpeg blocks forever writing its next progress
+// update (a 3600-frame render deadlocked at the same output byte twice,
+// 0 CPU). The engine never consumes progress — it only keeps a stderr tail
+// for error context — so the stream is removed at the source, and the raw
+// tail drain in runFFMpeg is the second line of defense.
+func withNoStats(args []string) []string {
+	return append([]string{"-nostats"}, args...)
+}
+
+// drainStderrTail reads r until EOF, keeping only the LAST keepTail bytes in
+// errBuf (space-flattened). Raw-byte read on purpose: ffmpeg's stderr carries
+// \r-separated progress lines with NO newline, which a Scanner reads as one
+// unterminated token until its buffer cap — the early exit that let the
+// stderr pipe fill and deadlock long encodes (freefilm P0-9).
+func drainStderrTail(r io.Reader, errBuf *strings.Builder, keepTail int) {
+	var tail []byte
+	buf := make([]byte, 32*1024)
+	for {
+		n, err := r.Read(buf)
+		if n > 0 {
+			tail = append(tail, buf[:n]...)
+			if len(tail) > keepTail {
+				tail = tail[len(tail)-keepTail:]
+			}
+		}
+		if err != nil {
+			if len(tail) == 0 {
+				tail = []byte("(no stderr)")
+			}
+			errBuf.WriteString(strings.Join(strings.Fields(string(tail)), " "))
+			return
+		}
+	}
 }
 
 // decodeFrameStreamTo reads the length-prefixed protocol from pr and writes
@@ -441,6 +486,7 @@ func runFFMpegPipe(ctx context.Context, ffmpeg string, args []string, w io.Write
 // own file by name and nothing is copied (w is only the signal for WHICH
 // layout and file).
 func runFFMpeg(ctx context.Context, ffmpeg string, args []string, w io.Writer, stdin io.Reader, outputPath string) error {
+	args = withNoStats(args)
 	cmd := exec.CommandContext(ctx, ffmpeg, args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -470,19 +516,13 @@ func runFFMpeg(ctx context.Context, ffmpeg string, args []string, w io.Writer, s
 	}
 
 	// Collect stderr in the background; only the tail matters for errors.
+	// Raw-byte drain (NOT a Scanner): ffmpeg's stderr carries \r-separated
+	// progress with no newline, which a Scanner reads as one unterminated
+	// token until its 64KB cap — the early exit that let this pipe fill and
+	// deadlock long encodes (see -nostats above). Keep only the last 8KB:
+	// error context lives at the end, and the volume is unbounded.
 	errBuf := &strings.Builder{}
-	go func() {
-		sc := bufio.NewScanner(stderrPipe)
-		sc.Buffer(make([]byte, 0, 64*1024), 64*1024)
-		lines := make([]string, 0, 16)
-		for sc.Scan() {
-			lines = append(lines, sc.Text())
-			if len(lines) > 12 {
-				lines = lines[1:]
-			}
-		}
-		errBuf.WriteString(strings.Join(lines, "\n"))
-	}()
+	go drainStderrTail(stderrPipe, errBuf, 8*1024)
 
 	if outputPath == "" {
 		if _, err := io.Copy(w, stdout); err != nil {

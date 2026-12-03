@@ -283,6 +283,7 @@ type ProjectService struct {
 	cardSplitter    CardSplitter
 	templateCatalog func() []TemplateCatalogEntry
 	themeCatalog    func() []ThemeCatalogEntry
+	effectsCatalog  func() []EffectCatalogEntry
 }
 
 func NewProjectService(pool *pgxpool.Pool, ports Ports, log *slog.Logger) *ProjectService {

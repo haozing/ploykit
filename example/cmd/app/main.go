@@ -1298,6 +1298,7 @@ func main() {
 	// 剧本→视频生成器（2026-11 批次）：scriptgen/template 注入（app 不能
 	// import scriptgen/template——包环，函数注入是官方对接点）。未注入时
 	// POST compose 返回 503 E_NOT_CONFIGURED、模板目录返回空目录。
+	videoSvc.WithEffectsCatalog(scriptgen.EffectsCatalog)
 	videoSvc.WithScriptComposer(scriptgen.Prepare, func(script, templateKey string) ([]videoapp.CardInfo, error) {
 		cis, err := scriptgen.SplitCardInfos(script, templateKey)
 		if err != nil {
@@ -1353,18 +1354,24 @@ func main() {
 		TmpDir:       videoTmpDir,
 	})
 	river.AddWorker(videoWorkers, videoWorker)
+	// User-facing cancel surface (freefilm P1-12): the HTTP/MCP cancel
+	// endpoint shares the worker's wiring (pool/quota/audit/publish) so the
+	// row CAS and the in-flight context cancel see the same values.
+	videorender.SetCancelEnv(pool, videoQuota, videoAud, videoPub, log)
 	// Lifecycle knobs (delivery-audit-video-studio §4 P1 — all three were
 	// left at river defaults before: JobTimeout 1min killed every >60s
 	// render into a retry-discard loop, MaxAttempts defaulted to 25, and an
-	// unset SoftStopTimeout made drain cancel in-flight work instantly):
-	JobTimeout := envDuration("CAPX_RENDER_JOB_TIMEOUT", 15*time.Minute)
+	// unset SoftStopTimeout made drain cancel in-flight work instantly).
+	// 95min sits above the worker's frame-scaled renderJobBudget cap (90min,
+	// freefilm P0-8) so the WORKER's budget fires first with a precise
+	// message; this client-level timeout is the backstop for a job whose ctx
+	// never reaches the worker.
+	JobTimeout := envDuration("CAPX_RENDER_JOB_TIMEOUT", 95*time.Minute)
 	videoClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues: map[string]river.QueueConfig{
 			videorender.QueueName: {MaxWorkers: envInt("CAPX_RENDER_WORKERS", 1)},
 		},
 		Workers: videoWorkers,
-		// One render of ~30s footage takes 2–4min of frame capture; give the
-		// job its own budget, far above the API default of 1 minute.
 		JobTimeout: JobTimeout,
 		// Two attempts, then discard: renders are snapshot-deterministic, a
 		// second failure is not transient (quota is released by the worker).

@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"image"
+	"image/png"
 	"testing"
 
 	"github.com/haozing/ploykit/platform/capx"
@@ -192,5 +194,112 @@ func TestRenderFrames_InvalidSpec(t *testing.T) {
 		func(ctx context.Context, f capx.Frame) error { return nil })
 	if err == nil {
 		t.Fatal("expected validation error for zero-size spec")
+	}
+}
+
+// TestSeekFrames_MatchesSequentialWalk pins the freefilm P1-8 contract: a
+// direct seek to frame N produces the same PNG as walking 0..N. The snapshot
+// bridge now captures via SeekFrames; if this identity ever breaks, snapshots
+// would silently diverge from the rendered film.
+func TestSeekFrames_MatchesSequentialWalk(t *testing.T) {
+	r := newChromeRuntime(t)
+	rend, err := r.Renderer()
+	if err != nil {
+		t.Fatalf("Renderer: %v", err)
+	}
+	spec := capx.FrameSpec{Width: 320, Height: 180, FPS: 10, DurationFrames: 12}
+	doc := capx.Doc{HTML: testDoc("main"), TimelineID: "main"}
+
+	walked := map[int][]byte{}
+	err = rend.RenderFrames(t.Context(), doc, spec, func(_ context.Context, f capx.Frame) error {
+		walked[f.Index] = f.PNG
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("RenderFrames walk: %v", err)
+	}
+
+	seeker, ok := rend.(capx.FrameSeeker)
+	if !ok {
+		t.Fatal("LocalChromeRenderer must implement FrameSeeker")
+	}
+	// Deliberately out of order: each seek is absolute and independent.
+	for _, target := range []int{11, 0, 4} {
+		var got []byte
+		if err := seeker.SeekFrames(t.Context(), doc, spec, []int{target}, func(_ context.Context, f capx.Frame) error {
+			got = f.PNG
+			return nil
+		}); err != nil {
+			t.Fatalf("SeekFrames(%d): %v", target, err)
+		}
+		if !bytes.Equal(got, walked[target]) {
+			t.Errorf("frame %d: seek PNG != walk PNG (%d vs %d bytes)", target, len(got), len(walked[target]))
+		}
+	}
+}
+
+// TestSeekFrames_ScaleIsThumbnailNotCrop pins the freefilm P0-6 contract:
+// Scale 0.5 keeps the viewport at the authored canvas and returns a scaled
+// bitmap of the WHOLE frame. The regression it guards: the requested size
+// used to go into the viewport, cropping the top-left corner instead.
+func TestSeekFrames_ScaleIsThumbnailNotCrop(t *testing.T) {
+	r := newChromeRuntime(t)
+	rend, err := r.Renderer()
+	if err != nil {
+		t.Fatalf("Renderer: %v", err)
+	}
+	seeker, ok := rend.(capx.FrameSeeker)
+	if !ok {
+		t.Fatal("LocalChromeRenderer must implement FrameSeeker")
+	}
+	// Canvas 400x200: red box top-left (20,20..80,80), blue box bottom-right
+	// (320,120..380,180). At scale 0.5 the bitmap is 200x100 and the box
+	// CENTRES land on (25,25) and (175,75) — a corner-crop would put blue at
+	// the right edge or off-frame entirely.
+	doc := capx.Doc{HTML: `<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>html,body{margin:0;padding:0;overflow:hidden}#stage{width:400px;height:200px;position:relative;background:#111}
+.b{position:absolute;width:60px;height:60px}</style></head><body><div id="stage">
+<div class="b" style="left:20px;top:20px;background:#f00"></div>
+<div class="b" style="left:320px;top:120px;background:#00f"></div>
+</div><script>window.__player={ready:true};window.__timelines={main:{pause:function(){}}};</script>
+</body></html>`, TimelineID: "main"}
+
+	spec := capx.FrameSpec{Width: 400, Height: 200, Scale: 0.5, FPS: 10, DurationFrames: 4}
+	var png []byte
+	if err := seeker.SeekFrames(t.Context(), doc, spec, []int{2}, func(_ context.Context, f capx.Frame) error {
+		png = f.PNG
+		return nil
+	}); err != nil {
+		t.Fatalf("SeekFrames: %v", err)
+	}
+	img, derr := pngDecode(bytes.NewReader(png))
+	if derr != nil {
+		t.Fatalf("decode PNG: %v", derr)
+	}
+	if got := img.Bounds().Dx(); got != 200 {
+		t.Errorf("bitmap width = %d, want 200 (a crop would stay 400 or smaller-with-corner)", got)
+	}
+	if got := img.Bounds().Dy(); got != 100 {
+		t.Errorf("bitmap height = %d, want 100", got)
+	}
+	assertColorNear(t, img, 25, 25, [3]int{240, 0, 0})   // red box centre
+	assertColorNear(t, img, 175, 75, [3]int{0, 0, 240})  // blue box centre
+	assertColorNear(t, img, 100, 50, [3]int{17, 17, 17}) // stage background
+}
+
+// pngDecode and assertColorNear keep the scale test's pixel assertions small.
+func pngDecode(r *bytes.Reader) (image.Image, error) { return png.Decode(r) }
+
+// assertColorNear samples one pixel and allows ±45 per channel — browser
+// resampling at 0.5× blends box edges, but box CENTRES stay solid.
+func assertColorNear(t *testing.T, img image.Image, x, y int, want [3]int) {
+	t.Helper()
+	r0, g0, b0, _ := img.At(x, y).RGBA()
+	got := [3]int{int(r0 >> 8), int(g0 >> 8), int(b0 >> 8)}
+	for i := 0; i < 3; i++ {
+		if d := got[i] - want[i]; d < -45 || d > 45 {
+			t.Errorf("pixel (%d,%d) = %v, want near %v", x, y, got, want)
+			return
+		}
 	}
 }

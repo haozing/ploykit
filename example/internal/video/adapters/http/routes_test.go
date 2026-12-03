@@ -305,10 +305,11 @@ func TestWorkspaceFromKey(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestMount_RegistersAll14Routes(t *testing.T) {
+func TestMount_RegistersAll16Routes(t *testing.T) {
 	// Route registration smoke: Mount on a recording mux, count video routes.
-	// 14 = 11 条 §4.7 契约路由 + 2 条剧本→视频生成器路由（templates/compose）
-	//      + 1 条 node package 入库路由（stage 3.7, POST /api/video/nodes）。
+	// 16 = 11 条 §4.7 契约路由 + 3 条剧本→视频生成器路由（templates/compose/effects）
+	//      + 1 条 node package 入库路由（stage 3.7, POST /api/video/nodes）
+	//      + 1 条渲染取消路由（freefilm P1-12, POST /api/video/renders/{id}/cancel）。
 	mux := webx.NewMux()
 	Mount(mux, Deps{Authz: testAuthorizer()}, func(next http.Handler) http.Handler { return next })
 	routes := mux.Routes()
@@ -318,7 +319,7 @@ func TestMount_RegistersAll14Routes(t *testing.T) {
 			video++
 		}
 	}
-	assert.Equal(t, 14, video, "exactly the 11 §4.7 routes + 2 scriptgen routes + 1 node ingest route registered")
+	assert.Equal(t, 16, video, "exactly the 11 §4.7 routes + 3 scriptgen routes + 1 node ingest route + 1 cancel route registered")
 	paths := map[string]bool{}
 	for _, rt := range routes {
 		if strings.Contains(rt.Path, "/api/video/") {
@@ -424,6 +425,33 @@ func TestHandleComposeProject_ScriptTooLong(t *testing.T) {
 	w := run(d.handleComposeProject, http.MethodPost, "/api/video/projects/p1/compose",
 		`{"script":"`+long+`","template":"a","theme":"b"}`, p, map[string]string{"id": "p1"})
 	require.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+// The HTTP layer must recognise `motion` in the compose body. This is the
+// seam where the flat-vs-nested render params were once lost: the handler's
+// request struct is not ComposeInput, so a field added to one is silently
+// absent from the other and DecodeJSON (DisallowUnknownFields) answers 400
+// E_BAD_JSON. The in-memory service has no composer wired, so the request
+// stops at 503 E_NOT_CONFIGURED — which is the proof: it got PAST decoding.
+// Before `motion` was added to the request struct this very body answered
+// 400 E_BAD_JSON.
+func TestHandleComposeProject_MotionIsDecoded(t *testing.T) {
+	d := Deps{Svc: svc(true)}
+	p := principal("ws1", false)
+	w := run(d.handleComposeProject, http.MethodPost, "/api/video/projects/p1/compose",
+		`{"script":"第一段\n\n第二段","template":"a","theme":"b","motion":{"enter":"popIn","enterParam":{"scale":0.5},"exit":"dissolveOut"}}`, p,
+		map[string]string{"id": "p1"})
+	require.NotEqual(t, http.StatusBadRequest, w.Code, "motion must be a known field, not E_BAD_JSON: %s", w.Body.String())
+	var body webx.ErrorBody
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	assert.Equal(t, "E_NOT_CONFIGURED", body.Code, "decoding passed; the in-memory service has no composer")
+}
+
+func TestMotionOf(t *testing.T) {
+	assert.Equal(t, videoapp.Motion{}, motionOf(nil), "absent motion is the zero value, not a nil deref")
+	m := videoapp.Motion{Enter: "popIn", Exit: "dissolveOut"}
+	assert.Equal(t, m, motionOf(&m))
 }
 
 func TestHandleComposeProject_ComposerNotWired_Is503(t *testing.T) {

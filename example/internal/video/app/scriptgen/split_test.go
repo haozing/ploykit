@@ -160,26 +160,125 @@ func TestComputeWindows_NoWordTable_Proportional(t *testing.T) {
 	}
 }
 
-func TestWindowFades_Shape(t *testing.T) {
-	// 有窗卡：fadeIn 锚窗口开帧（builder 侧规则，StartAnchor 留空由 builder
-	// 按所属元素窗口解析）；fadeOut 结束在窗口关帧。
-	fades := windowFades(1, 30, 300)
+var testCanvas = videoapp.Meta{FPS: 30, Width: 1080, Height: 1920, DurationSec: 10}
+
+// The stage rule: a full-canvas background is the card's paper, not an actor.
+// It must never scale or move under popIn, and it must never fade OUT: two
+// semi-transparent layers composite to a1 + a2*(1-a1), not 1, so a cross-fade
+// of two backgrounds always shows the bare canvas between them (measured as
+// a 43-luma dip on every theme by the render gate). The next stage fades in
+// over the previous one, which stays opaque until its window closes.
+func TestCardMotion_StageOnlyFades(t *testing.T) {
+	stage := &videoapp.Element{ID: "tpl_endcard_03_bg", Type: videoapp.ElementShape, X: 0, Y: 0, W: 1080, H: 1920}
+	pop := videoapp.Motion{Enter: "popIn", Exit: "dissolveOut"}
+	// first card: nothing (a fade anchored at 0 would blank the poster frame)
+	ans, err := cardMotion(stage, 0, 3, [2]int{0, 120}, pop, testCanvas)
+	require.NoError(t, err)
+	require.Empty(t, ans)
+	// middle and last cards: exactly one fadeIn, never a fadeOut
+	for _, idx := range []int{1, 2} {
+		ans, err = cardMotion(stage, idx, 3, [2]int{108, 201}, pop, testCanvas)
+		require.NoError(t, err)
+		require.Len(t, ans, 1, "card %d", idx)
+		assert.Equal(t, "fadeIn", ans[0].Type, "card %d: the stage fades in only", idx)
+	}
+	// no enter motion selected = the stage cuts with the card
+	ans, err = cardMotion(stage, 1, 3, [2]int{108, 201}, videoapp.Motion{Exit: "dissolveOut"}, testCanvas)
+	require.NoError(t, err)
+	require.Empty(t, ans)
+	// an actor-sized shape on the same card still gets the full effect
+	actor := &videoapp.Element{ID: "tpl_endcard_03_cta_box", Type: videoapp.ElementShape, X: 240, Y: 1152, W: 600, H: 180}
+	ans, err = cardMotion(actor, 2, 3, [2]int{255, 360}, pop, testCanvas)
+	require.NoError(t, err)
+	types := []string{}
+	for _, an := range ans {
+		types = append(types, an.Type)
+	}
+	assert.Contains(t, types, "scaleIn", "the actor still pops in")
+	assert.NotContains(t, types, "fadeOut", "the last card's actor does not exit")
+}
+
+func TestCardMotion_DefaultFade(t *testing.T) {
+	// 有窗卡、非首卡：fadeIn 锚窗口开帧、fadeOut 结束在窗口关帧，均为
+	// 显式 atFrame（展开器自己锚定，不依赖 builder 的 per-atom 回退）。
+	el := &videoapp.Element{ID: "e", Type: videoapp.ElementShape, X: 10, Y: 20}
+	fades, err := cardMotion(el, 1, 3, [2]int{30, 300}, DefaultMotion(), testCanvas)
+	require.NoError(t, err)
 	require.Len(t, fades, 2)
 	assert.Equal(t, "fadeIn", fades[0].Type)
 	assert.Equal(t, "fadeOut", fades[1].Type)
-	for _, f := range fades {
-		assert.Greater(t, f.DurationFrames, 0)
-		assert.LessOrEqual(t, f.DurationFrames, 16, "淡入淡出 10-12 帧量级")
-		assert.Nil(t, f.StartAnchor, "StartAnchor 留空——builder 按所属元素窗口锚定")
-	}
-	// 首卡（窗口起 0）不发 fadeIn：锚在 0 的 fromTo 会把 F0 压黑（batch-6
-	// F0 黑帧同类病灶）。
-	fades = windowFades(2, 0, 300)
+	assert.Equal(t, 30, *fades[0].AtFrame, "fadeIn 从窗口开帧起")
+	assert.Equal(t, 300-fades[1].DurationFrames, *fades[1].AtFrame, "fadeOut 结束在窗口关帧（含尾）")
+	// 首卡（窗口起 0）不发入场：锚在 0 的 fromTo 会把 F0 压黑（batch-6
+	// F0 黑帧同类病灶）——对任何入场效果都成立，不只是 fade。
+	fades, err = cardMotion(el, 0, 3, [2]int{0, 300}, DefaultMotion(), testCanvas)
+	require.NoError(t, err)
 	require.Len(t, fades, 1)
 	assert.Equal(t, "fadeOut", fades[0].Type)
-	// 窗口宽 ≤1 帧不发淡出（没有渐变空间）。
-	fades = windowFades(3, 5, 5)
+	// 末卡不发退场：后面没有卡可以交叠，退场只会把画面淡到黑、片子黑屏收尾
+	//（实测末 4 帧 luma 0-6）。
+	fades, err = cardMotion(el, 2, 3, [2]int{30, 300}, DefaultMotion(), testCanvas)
+	require.NoError(t, err)
+	require.Len(t, fades, 1, "末卡入场（从上一卡交叠进来）但不退场")
+	assert.Equal(t, "fadeIn", fades[0].Type)
+	// 窗口宽 ≤1 帧不发（没有渐变空间）。
+	fades, err = cardMotion(el, 1, 3, [2]int{5, 5}, DefaultMotion(), testCanvas)
+	require.NoError(t, err)
 	require.Empty(t, fades)
+	// 节点元素跳过：IR 校验禁止 node 带宿主动画。
+	nodeEl := &videoapp.Element{ID: "n", Type: videoapp.ElementNode}
+	fades, err = cardMotion(nodeEl, 1, 3, [2]int{30, 300}, DefaultMotion(), testCanvas)
+	require.NoError(t, err)
+	require.Empty(t, fades)
+}
+
+func TestCardMotion_RegistryEffects(t *testing.T) {
+	el := &videoapp.Element{ID: "card", Type: videoapp.ElementShape, X: 100, Y: 500}
+	m := videoapp.Motion{Enter: "popIn", Exit: "dissolveOut"}
+	require.NoError(t, ValidateMotion(m))
+	ans, err := cardMotion(el, 1, 3, [2]int{60, 200}, m, testCanvas)
+	require.NoError(t, err)
+	// popIn = scaleIn + fadeIn; dissolveOut = fadeOut + blur
+	types := make([]string, 0, len(ans))
+	for _, a := range ans {
+		types = append(types, a.Type)
+	}
+	assert.Equal(t, []string{"scaleIn", "fadeIn", "fadeOut", "blur"}, types)
+	// 入场锚窗口开帧
+	assert.Equal(t, 60, *ans[0].AtFrame)
+	assert.Equal(t, 60, *ans[1].AtFrame)
+	// 出场结束在窗口关帧（200）
+	for _, a := range ans[2:] {
+		assert.Equal(t, 200, *a.AtFrame+a.DurationFrames, "%s must end on the window's last frame", a.Type)
+	}
+	// 未知效果名是可读错误
+	bad := videoapp.Motion{Enter: "wobble"}
+	err = ValidateMotion(bad)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "未知效果")
+}
+
+func TestComposeWith_Motion(t *testing.T) {
+	ir, err := ComposeWith(composeSampleScript, "cover", "ink", nil, videoapp.Motion{Enter: "riseIn", Exit: "sinkOut"})
+	require.NoError(t, err)
+	require.NoError(t, videoapp.Validate(&ir), "带动效的产物必须过 Validate")
+	var moves, fades int
+	for _, el := range ir.Elements {
+		for _, an := range el.Animations {
+			switch an.Type {
+			case "move":
+				moves++
+			case "fadeIn", "fadeOut":
+				fades++
+			}
+		}
+	}
+	assert.Greater(t, moves, 0, "riseIn/sinkOut 都含 move")
+	assert.Greater(t, fades, 0)
+	// 默认 Compose 与 DefaultMotion 等价
+	a, _ := Compose(composeSampleScript, "cover", "ink", nil)
+	b, _ := ComposeWith(composeSampleScript, "cover", "ink", nil, DefaultMotion())
+	assert.Equal(t, a, b)
 }
 
 func TestNormalizeWindows_FloorGuarantee(t *testing.T) {

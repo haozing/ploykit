@@ -1,0 +1,548 @@
+{
+  "registryVersion": 1,
+  "effects": [
+    {
+      "name": "popIn",
+      "phase": "enter",
+      "summary": "弹跳入场：从六成大小回弹放大，同时淡入",
+      "appliesTo": [
+        "shape",
+        "text",
+        "image"
+      ],
+      "target": "element",
+      "params": {
+        "duration": {
+          "type": "frames",
+          "default": 14,
+          "min": 4,
+          "max": 60
+        },
+        "scale": {
+          "type": "number",
+          "default": 0.6,
+          "min": 0.1,
+          "max": 1.0
+        }
+      },
+      "recipe": [
+        {
+          "atom": "scaleIn",
+          "fromValue": "{scale}",
+          "toValue": "1",
+          "easing": "back.out",
+          "duration": "{duration}"
+        },
+        {
+          "atom": "fadeIn",
+          "easing": "power2.out",
+          "duration": "{duration}"
+        }
+      ],
+      "tests": [
+        "TestExpand_popIn"
+      ]
+    },
+    {
+      "name": "riseIn",
+      "phase": "enter",
+      "summary": "上浮入场：从下方 80px 浮到位，同时淡入",
+      "appliesTo": [
+        "shape",
+        "text",
+        "image"
+      ],
+      "target": "element",
+      "params": {
+        "duration": {
+          "type": "frames",
+          "default": 16,
+          "min": 4,
+          "max": 90
+        },
+        "distance": {
+          "type": "number",
+          "default": 80,
+          "min": 0,
+          "max": 600
+        }
+      },
+      "recipe": [
+        {
+          "atom": "move",
+          "duration": "{duration}",
+          "easing": "power3.out",
+          "from": [
+            "+0",
+            "+{distance}"
+          ],
+          "to": [
+            "+0",
+            "+0"
+          ]
+        },
+        {
+          "atom": "fadeIn",
+          "duration": "{duration}",
+          "easing": "power2.out"
+        }
+      ],
+      "tests": [
+        "TestExpand_riseIn"
+      ]
+    },
+    {
+      "name": "fadeIn",
+      "phase": "enter",
+      "summary": "纯淡入",
+      "appliesTo": [
+        "shape",
+        "text",
+        "image",
+        "node"
+      ],
+      "target": "element",
+      "params": {
+        "duration": {
+          "type": "frames",
+          "default": 12,
+          "min": 2,
+          "max": 120
+        }
+      },
+      "recipe": [
+        {
+          "atom": "fadeIn",
+          "duration": "{duration}",
+          "easing": "power2.out"
+        }
+      ],
+      "tests": [
+        "TestExpand_fadeIn"
+      ]
+    },
+    {
+      "name": "zoomIn",
+      "phase": "enter",
+      "summary": "推进入场：从 1.3 倍缩到位，同时淡入",
+      "appliesTo": [
+        "shape",
+        "text",
+        "image"
+      ],
+      "target": "element",
+      "params": {
+        "duration": {
+          "type": "frames",
+          "default": 18,
+          "min": 4,
+          "max": 90
+        },
+        "from": {
+          "type": "number",
+          "default": 1.3,
+          "min": 1.0,
+          "max": 3.0
+        }
+      },
+      "recipe": [
+        {
+          "atom": "scaleIn",
+          "fromValue": "{from}",
+          "toValue": "1",
+          "easing": "power3.out",
+          "duration": "{duration}"
+        },
+        {
+          "atom": "fadeIn",
+          "duration": "{duration}",
+          "easing": "power2.out"
+        }
+      ],
+      "tests": [
+        "TestExpand_zoomIn"
+      ]
+    },
+    {
+      "name": "blurIn",
+      "phase": "enter",
+      "summary": "虚化入场：从模糊 24px 清晰到位，同时淡入",
+      "appliesTo": [
+        "shape",
+        "text",
+        "image"
+      ],
+      "target": "element",
+      "params": {
+        "duration": {
+          "type": "frames",
+          "default": 18,
+          "min": 4,
+          "max": 90
+        },
+        "blur": {
+          "type": "number",
+          "default": 24,
+          "min": 1,
+          "max": 80
+        }
+      },
+      "recipe": [
+        {
+          "atom": "blur",
+          "fromValue": "{blur}",
+          "toValue": "0",
+          "easing": "power3.out",
+          "duration": "{duration}"
+        },
+        {
+          "atom": "fadeIn",
+          "duration": "{duration}",
+          "easing": "power2.out"
+        }
+      ],
+      "tests": [
+        "TestExpand_blurIn"
+      ]
+    },
+    {
+      "name": "dissolveOut",
+      "phase": "exit",
+      "summary": "虚化退场：淡出同时逐渐模糊",
+      "appliesTo": [
+        "shape",
+        "text",
+        "image",
+        "node"
+      ],
+      "target": "element",
+      "params": {
+        "duration": {
+          "type": "frames",
+          "default": 12,
+          "min": 2,
+          "max": 120
+        },
+        "blur": {
+          "type": "number",
+          "default": 12,
+          "min": 0,
+          "max": 80
+        }
+      },
+      "recipe": [
+        {
+          "atom": "fadeOut",
+          "duration": "{duration}",
+          "easing": "power2.out"
+        },
+        {
+          "atom": "blur",
+          "fromValue": "0",
+          "toValue": "{blur}",
+          "easing": "power2.out",
+          "duration": "{duration}"
+        }
+      ],
+      "tests": [
+        "TestExpand_dissolveOut"
+      ]
+    },
+    {
+      "name": "fadeOut",
+      "phase": "exit",
+      "summary": "纯淡出",
+      "appliesTo": [
+        "shape",
+        "text",
+        "image",
+        "node"
+      ],
+      "target": "element",
+      "params": {
+        "duration": {
+          "type": "frames",
+          "default": 12,
+          "min": 2,
+          "max": 120
+        }
+      },
+      "recipe": [
+        {
+          "atom": "fadeOut",
+          "duration": "{duration}",
+          "easing": "power2.out"
+        }
+      ],
+      "tests": [
+        "TestExpand_fadeOut"
+      ]
+    },
+    {
+      "name": "sinkOut",
+      "phase": "exit",
+      "summary": "下沉退场：向下 60px 沉出，同时淡出",
+      "appliesTo": [
+        "shape",
+        "text",
+        "image"
+      ],
+      "target": "element",
+      "params": {
+        "duration": {
+          "type": "frames",
+          "default": 14,
+          "min": 4,
+          "max": 90
+        },
+        "distance": {
+          "type": "number",
+          "default": 60,
+          "min": 0,
+          "max": 600
+        }
+      },
+      "recipe": [
+        {
+          "atom": "move",
+          "duration": "{duration}",
+          "easing": "power2.out",
+          "from": [
+            "+0",
+            "+0"
+          ],
+          "to": [
+            "+0",
+            "+{distance}"
+          ]
+        },
+        {
+          "atom": "fadeOut",
+          "duration": "{duration}",
+          "easing": "power2.out"
+        }
+      ],
+      "tests": [
+        "TestExpand_sinkOut"
+      ]
+    },
+    {
+      "name": "shrinkOut",
+      "phase": "exit",
+      "summary": "收缩退场：缩到六成同时淡出",
+      "appliesTo": [
+        "shape",
+        "text",
+        "image"
+      ],
+      "target": "element",
+      "params": {
+        "duration": {
+          "type": "frames",
+          "default": 12,
+          "min": 4,
+          "max": 90
+        },
+        "scale": {
+          "type": "number",
+          "default": 0.6,
+          "min": 0.1,
+          "max": 1.0
+        }
+      },
+      "recipe": [
+        {
+          "atom": "scaleIn",
+          "fromValue": "1",
+          "toValue": "{scale}",
+          "easing": "power2.out",
+          "duration": "{duration}"
+        },
+        {
+          "atom": "fadeOut",
+          "duration": "{duration}",
+          "easing": "power2.out"
+        }
+      ],
+      "tests": [
+        "TestExpand_shrinkOut"
+      ]
+    },
+    {
+      "name": "riseInStagger",
+      "phase": "enter",
+      "summary": "错峰上浮：一组元素依次上浮入场",
+      "appliesTo": [
+        "shape",
+        "text",
+        "image"
+      ],
+      "target": "group",
+      "params": {
+        "stagger": {
+          "type": "frames",
+          "default": 3,
+          "min": 0,
+          "max": 12
+        },
+        "duration": {
+          "type": "frames",
+          "default": 16,
+          "min": 4,
+          "max": 90
+        },
+        "distance": {
+          "type": "number",
+          "default": 80,
+          "min": 0,
+          "max": 600
+        }
+      },
+      "recipe": [
+        {
+          "atom": "move",
+          "from": [
+            "+0",
+            "+{distance}"
+          ],
+          "to": [
+            "+0",
+            "+0"
+          ],
+          "easing": "power3.out",
+          "duration": "{duration}"
+        },
+        {
+          "atom": "fadeIn",
+          "easing": "power2.out",
+          "duration": "{duration}"
+        }
+      ],
+      "tests": [
+        "TestExpand_riseInStagger"
+      ]
+    },
+    {
+      "name": "highlightSweep",
+      "phase": "emphasize",
+      "summary": "扫光强调：一道亮光从左到右扫过元素",
+      "appliesTo": [
+        "text",
+        "shape"
+      ],
+      "target": "element",
+      "params": {
+        "duration": {
+          "type": "frames",
+          "default": 18,
+          "min": 6,
+          "max": 120
+        }
+      },
+      "recipe": [
+        {
+          "atom": "move",
+          "from": [
+            "-100",
+            "0"
+          ],
+          "to": [
+            "1100",
+            "0"
+          ],
+          "easing": "power2.inOut",
+          "duration": "{duration}"
+        }
+      ],
+      "tests": [
+        "TestExpand_highlightSweep"
+      ]
+    },
+    {
+      "name": "wiggle",
+      "phase": "emphasize",
+      "summary": "轻晃强调：左右各晃一下",
+      "appliesTo": [
+        "shape",
+        "text",
+        "image"
+      ],
+      "target": "element",
+      "params": {
+        "duration": {
+          "type": "frames",
+          "default": 16,
+          "min": 6,
+          "max": 60
+        }
+      },
+      "recipe": [
+        {
+          "atom": "rotate",
+          "fromValue": "0",
+          "toValue": "3",
+          "easing": "power2.out",
+          "duration": "5"
+        },
+        {
+          "atom": "rotate",
+          "at": 5,
+          "fromValue": "3",
+          "toValue": "-3",
+          "easing": "power2.inOut",
+          "duration": "6"
+        },
+        {
+          "atom": "rotate",
+          "at": 11,
+          "fromValue": "-3",
+          "toValue": "0",
+          "easing": "power2.out",
+          "duration": "5"
+        }
+      ],
+      "tests": [
+        "TestExpand_wiggle"
+      ]
+    },
+    {
+      "name": "pulseSoft",
+      "phase": "emphasize",
+      "summary": "呼吸强调：放大 6% 再回位",
+      "appliesTo": [
+        "shape",
+        "text",
+        "image"
+      ],
+      "target": "element",
+      "params": {
+        "duration": {
+          "type": "frames",
+          "default": 24,
+          "min": 8,
+          "max": 120
+        }
+      },
+      "recipe": [
+        {
+          "atom": "scaleIn",
+          "fromValue": "1",
+          "toValue": "1.06",
+          "easing": "power2.inOut",
+          "duration": "12"
+        },
+        {
+          "atom": "scaleIn",
+          "at": 12,
+          "fromValue": "1.06",
+          "toValue": "1",
+          "easing": "power2.inOut",
+          "duration": "12"
+        }
+      ],
+      "tests": [
+        "TestExpand_pulseSoft"
+      ]
+    }
+  ]
+}

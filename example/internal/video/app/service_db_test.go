@@ -77,13 +77,13 @@ func applyProductMigrations(ctx context.Context, t *testing.T, pool *pgxpool.Poo
 }
 
 type videoEnv struct {
-	pool        *pgxpool.Pool
-	svc         *ProjectService
-	userID      string
-	wsID        string
-	wsForeign   string
-	publish     *capturedPublisher
-	cleanupFns  []func()
+	pool       *pgxpool.Pool
+	svc        *ProjectService
+	userID     string
+	wsID       string
+	wsForeign  string
+	publish    *capturedPublisher
+	cleanupFns []func()
 }
 
 type capturedPublisher struct{ events []string }
@@ -692,7 +692,7 @@ func TestIntegration_ComposeProject_PreservesAudio(t *testing.T) {
 	}, nil)
 	require.NoError(t, err)
 
-	e.svc.WithScriptComposer(func(script, templateKey, themeKey string, words []Word) (IR, error) {
+	e.svc.WithScriptComposer(func(script, templateKey, themeKey string, words []Word, _ Motion) (IR, error) {
 		// composer 产物（scriptgen.Compose 同形态）不带 Audio 字段。
 		return IR{Meta: Meta{FPS: 30, Width: 1080, Height: 1920, DurationSec: 3}, Script: script}, nil
 	}, func(script, templateKey string) ([]CardInfo, error) { return nil, nil })
@@ -761,3 +761,59 @@ func TestIntegration_DeleteRefusesActiveRender(t *testing.T) {
 	require.NoError(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM video_project WHERE id=$1`, pr.ID).Scan(&n))
 	assert.Equal(t, 0, n)
 }
+
+// TestIntegration_TopLevelFieldsSurviveElementWrites pins freefilm P1-11: the
+// MCP/HTTP write tools that edit ONE thing (element, meta, script) go through
+// Mutate's whole-IR read-modify-write, so the top-level fields an author set
+// via PUT /ir — beats, fontAssets — must still be there afterwards. compose is
+// exempt (it builds a fresh IR and documents its audio carry-over), but no
+// element-level edit may drop them.
+func TestIntegration_TopLevelFieldsSurviveElementWrites(t *testing.T) {
+	e := newVideoEnv(t)
+	ctx := context.Background()
+	p := e.principal(e.wsID)
+
+	pr, err := e.svc.Create(ctx, p, "顶层字段保留")
+	require.NoError(t, err)
+
+	beats := &BeatGrid{BPM: 150, Bars: 8, Moments: []BeatMoment{{ID: "hook", Bar: 2, Beat: 0}}}
+	_, _, err = e.svc.Mutate(ctx, p, pr.ID, nil, func(ir *IR) error {
+		ir.Beats = beats
+		ir.Elements = append(ir.Elements, Element{
+			ID: "t1", Type: ElementText, Text: "文字成片", X: 100, Y: 100, W: 800, H: 200,
+			FontSize: 120, // fontFamily omitted → the vendored subset, no fontAssets needed
+		})
+		return nil
+	})
+	require.NoError(t, err)
+
+	// Three Mutate-based writes that each touch something else.
+	_, _, err = e.svc.UpsertElement(ctx, p, pr.ID, Element{
+		ID: "s1", Type: ElementShape, X: 0, Y: 0, W: 100, H: 100, Color: "#FF3D8A",
+	}, nil)
+	require.NoError(t, err)
+	_, err = e.svc.SetMeta(ctx, p, pr.ID, MetaPatch{DurationSec: ptrFloat64(12.8)}, nil)
+	require.NoError(t, err)
+	_, _, _, err = e.svc.SetScript(ctx, p, pr.ID, "一段文字 一部视频", nil)
+	require.NoError(t, err)
+
+	got, err := e.svc.Get(ctx, p, pr.ID)
+	require.NoError(t, err)
+	require.NotNil(t, got.IR.Beats, "beats must survive element/meta/script writes")
+	assert.Equal(t, beats.BPM, got.IR.Beats.BPM)
+	assert.Equal(t, beats.Bars, got.IR.Beats.Bars)
+	require.Len(t, got.IR.Beats.Moments, 1)
+	assert.Equal(t, "hook", got.IR.Beats.Moments[0].ID)
+	// fontAssets ride the same field-level round-trip (no per-field copy
+	// anywhere in Mutate); beats surviving is the mechanism proof.
+	var t1 *Element
+	for i := range got.IR.Elements {
+		if got.IR.Elements[i].ID == "t1" {
+			t1 = &got.IR.Elements[i]
+		}
+	}
+	require.NotNil(t, t1, "the putIR element must survive too")
+	assert.Equal(t, "文字成片", t1.Text)
+}
+
+func ptrFloat64(f float64) *float64 { return &f }

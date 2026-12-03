@@ -49,7 +49,9 @@ import (
 // 端点，egressx 客户端注入 renderx.IndexNow，见 docs/rendering.md §5.8）。
 // 176 = 175 + 1（stage 3.7：POST /api/video/nodes——节点包入库的受控 HTTP
 // 入口，与 MCP 共用 IngestNodePackage）。
-const expectedRouteCount = 176
+// 177 = 176 + 1（效果注册表 2026-12：GET /api/video/effects——动效选单，
+// 注册表的投影；compose 的 motion.enter/exit 取值域）。
+const expectedRouteCount = 178
 
 // passthrough mirrors main.go's identity/schedule middleware shape for Mounts
 // that fail fast on nil guards.

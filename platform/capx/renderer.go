@@ -34,6 +34,26 @@ type Renderer interface {
 	RenderFrames(ctx context.Context, doc Doc, spec FrameSpec, onFrame FrameFunc) error
 }
 
+// FrameSeeker is the direct-seek capture contract (freefilm P1-8): snapshots
+// want frame N, not the film up to N. Walking 0..N cost ~250 ms per frame —
+// a single late-frame snapshot ran half a minute, and a multi-frame preview
+// could monopolize a pool instance for many minutes (freefilm P0-7 measured
+// 749 s after the client had already gone away). The projected player is
+// seek-deterministic by construction (the builder re-applies hidden word
+// spans and endFrame hides on every seek; snapshot.go's old walk-0..N comment
+// asserted capture-identity and the capx test suite pins it), so jumping
+// straight to the target is byte-identical and O(1) per requested frame.
+//
+// RenderFrames stays the render pipeline's path (sequential walk); snapshots
+// assert this optional interface and fall back to RenderFrames when absent
+// (remote renderers, stubs).
+type FrameSeeker interface {
+	// SeekFrames captures exactly the listed frames (any order, duplicates
+	// harmless; each seek is absolute), calling onFrame once per frame in the
+	// order given. Same error contract as RenderFrames.
+	SeekFrames(ctx context.Context, doc Doc, spec FrameSpec, frames []int, onFrame FrameFunc) error
+}
+
 // Doc is one self-contained projected document.
 type Doc struct {
 	// HTML is the complete document (inline gsap + player + IR JSON). It is
@@ -50,6 +70,17 @@ type FrameSpec struct {
 	// Width and Height are the output resolution; they become the browser
 	// viewport exactly (deviceScaleFactor 1, no scrollbars).
 	Width, Height int
+	// Scale is the output bitmap scale factor (freefilm P0-6). 0 and 1 both
+	// mean 1:1 — the viewport stays Width×Height and the screenshot bitmap
+	// is Width×Height. A Scale of 0.5 keeps the viewport at Width×Height CSS
+	// pixels (the page lays out exactly as authored) and captures a
+	// Width×0.5 bitmap: a REAL downscaled thumbnail of the whole canvas. The
+	// previous behavior — putting the requested size straight into the
+	// viewport — cropped the top-left corner instead (a 540-wide request of
+	// a 1080 canvas returned the corner, magnified; calibrated with boxes at
+	// known positions). Only the snapshot path sets Scale; the render
+	// pipeline leaves it 0.
+	Scale float64
 	// FPS is the frames-per-second rate of the timeline seek grid.
 	FPS int
 	// DurationFrames is the total frame count (= ceil(duration * fps)).
@@ -117,6 +148,62 @@ const readyTimeout = 60 * time.Second
 // fresh tab -> setDocumentContent -> wait player ready -> for each frame:
 // pause(t, false) -> double rAF flush -> Page.captureScreenshot -> onFrame.
 func (l *LocalChromeRenderer) RenderFrames(ctx context.Context, doc Doc, spec FrameSpec, onFrame FrameFunc) error {
+	if err := l.precheck(doc, spec); err != nil {
+		return err
+	}
+	inst, release, err := l.Runtime.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	sess, err := inst.beginSession(ctx, doc, spec)
+	if err != nil {
+		return err
+	}
+	defer sess.close()
+	for i := 0; i < spec.DurationFrames; i++ {
+		if err := sess.captureFrame(ctx, i, spec, onFrame); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SeekFrames implements FrameSeeker: the same session setup as RenderFrames,
+// then one absolute seek per requested frame. Byte-identical frames to the
+// walk (pinned by TestSeekFrames_MatchesSequentialWalk), at O(1) seeks.
+func (l *LocalChromeRenderer) SeekFrames(ctx context.Context, doc Doc, spec FrameSpec, frames []int, onFrame FrameFunc) error {
+	if err := l.precheck(doc, spec); err != nil {
+		return err
+	}
+	if len(frames) == 0 {
+		return errors.New("capx: SeekFrames needs at least one frame index")
+	}
+	for _, f := range frames {
+		if f < 0 || f >= spec.DurationFrames {
+			return fmt.Errorf("capx: SeekFrames frame %d out of range [0, %d)", f, spec.DurationFrames)
+		}
+	}
+	inst, release, err := l.Runtime.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	sess, err := inst.beginSession(ctx, doc, spec)
+	if err != nil {
+		return err
+	}
+	defer sess.close()
+	for _, f := range frames {
+		if err := sess.captureFrame(ctx, f, spec, onFrame); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// precheck holds the checks shared by RenderFrames and SeekFrames.
+func (l *LocalChromeRenderer) precheck(doc Doc, spec FrameSpec) error {
 	if !l.Runtime.Available() {
 		return ErrNotConfigured
 	}
@@ -129,114 +216,154 @@ func (l *LocalChromeRenderer) RenderFrames(ctx context.Context, doc Doc, spec Fr
 	if doc.TimelineID == "" {
 		return errors.New("capx: Doc.TimelineID is empty")
 	}
-
-	inst, release, err := l.Runtime.acquire(ctx)
-	if err != nil {
-		return err
-	}
-	defer release()
-	return inst.render(ctx, doc, spec, onFrame)
+	return nil
 }
 
-// render runs one whole render job on the instance: it allocates a fresh tab
-// (so no state leaks between documents), configures it, runs the frame
-// loop, and closes the tab on the way out.
-func (inst *browserInstance) render(ctx context.Context, doc Doc, spec FrameSpec, onFrame FrameFunc) error {
-	inst.mu.Lock()
-	defer inst.mu.Unlock()
+// session is one configured tab ready to capture (viewport + network lock +
+// document + player ready). Every capture job — render or snapshot — runs on
+// one; the only difference is which frames it walks.
+type session struct {
+	inst       *browserInstance
+	timelineID string
+	tabCtx     context.Context
+	stop       func() bool // detaches the caller-cancel hook (context.AfterFunc's stop)
+	cancel     context.CancelFunc
+	cdpCtx     *chromedp.Context
+}
 
-	tabCtx, tabCancel := chromedp.NewContext(inst.ctx)
-	defer tabCancel()
+// beginSession runs one job's setup on the instance: it allocates a fresh tab
+// (so no state leaks between documents), configures viewport + network lock,
+// injects the document and waits for the player. The instance lock is held
+// for the session's whole life — close() releases everything in order.
+func (inst *browserInstance) beginSession(ctx context.Context, doc Doc, spec FrameSpec) (*session, error) {
+	inst.mu.Lock()
+	tabCtx, cancel := chromedp.NewContext(inst.ctx)
 	// Propagate the CALLER's cancellation into the tab context. Deriving from
 	// inst.ctx alone meant a job timeout / drain never interrupted the CDP
 	// calls: the loop kept capturing long after the caller gave up, and a hung
 	// protocol call held the only pool slot indefinitely — the interface
 	// contract promises "canceling ctx aborts the loop".
-	stop := context.AfterFunc(ctx, tabCancel)
-	defer stop()
+	stop := context.AfterFunc(ctx, cancel)
+	s := &session{inst: inst, timelineID: doc.TimelineID, tabCtx: tabCtx, stop: stop, cancel: cancel}
 
 	// Eagerly create the target so configuration failures surface here
 	// rather than mid-loop, and configure viewport + network lock in the
-	// same protocol session.
-	cdpCtx := chromedp.FromContext(tabCtx)
-	if _, err := chromedp.Run(tabCtx, chromedp.EmulateViewport(int64(spec.Width), int64(spec.Height))); err != nil {
-		return fmt.Errorf("capx: viewport: %w", err)
+	// same protocol session. Scale 0/1 keeps the exact v1 protocol calls
+	// (deviceScaleFactor 1); other scales ride the same override with a
+	// fractional factor — viewport stays the authored canvas, the captured
+	// bitmap scales (freefilm P0-6: the old code put the requested size in
+	// the viewport and cropped the corner instead).
+	scale := spec.Scale
+	if scale == 0 {
+		scale = 1
+	}
+	var err error
+	if scale == 1 {
+		_, err = chromedp.Run(tabCtx, chromedp.EmulateViewport(int64(spec.Width), int64(spec.Height)))
+	} else {
+		_, err = chromedp.Run(tabCtx, chromedp.EmulateViewport(int64(spec.Width), int64(spec.Height), chromedp.EmulateScale(scale)))
+	}
+	if err != nil {
+		s.close()
+		return nil, fmt.Errorf("capx: viewport: %w", err)
 	}
 	// Network lock: block every scheme/host/port/path so any accidental
-	// remote reference in a projected document is a hard failure instead of
-	// a nondeterministic fetch (design §4.4.5). Patterns use the URLPattern
+	// remote reference in a projected document is a hard failure instead of a
+	// nondeterministic fetch (design §4.4.5). Patterns use the URLPattern
 	// constructor syntax, which requires an explicit scheme.
+	cdpCtx := chromedp.FromContext(tabCtx)
+	s.cdpCtx = cdpCtx
 	if _, err := cdp.Call(tabCtx, cdpCtx.Target, network.SetBlockedURLs, network.SetBlockedURLsParams{
 		URLPatterns: []*network.BlockPattern{{
 			URLPattern: "*://*:*/*",
 			Block:      true,
 		}},
 	}); err != nil {
-		return fmt.Errorf("capx: network lock: %w", err)
+		s.close()
+		return nil, fmt.Errorf("capx: network lock: %w", err)
 	}
 
 	// setDocumentContent: the projected document enters the page without
 	// any network round trip.
 	tree, err := cdp.Call(tabCtx, cdpCtx.Target, page.GetFrameTree, cdp.Empty{})
 	if err != nil {
-		return fmt.Errorf("capx: frame tree: %w", err)
+		s.close()
+		return nil, fmt.Errorf("capx: frame tree: %w", err)
 	}
 	if _, err := cdp.Call(tabCtx, cdpCtx.Target, page.SetDocumentContent, page.SetDocumentContentParams{
 		FrameID: tree.FrameTree.Frame.ID,
 		HTML:    doc.HTML,
 	}); err != nil {
-		return fmt.Errorf("capx: set document: %w", err)
+		s.close()
+		return nil, fmt.Errorf("capx: set document: %w", err)
 	}
 
 	// Wait for the player's readiness signal (document.fonts.ready +
 	// img.decode() all settled, per the projection contract).
 	if err := awaitReady(tabCtx, readyTimeout); err != nil {
-		return err
+		s.close()
+		return nil, err
 	}
+	return s, nil
+}
 
-	for i := 0; i < spec.DurationFrames; i++ {
-		// Cancellation breaks the loop between frames.
-		if err := tabCtx.Err(); err != nil {
-			return fmt.Errorf("capx: render canceled at frame %d: %w", i, err)
-		}
-		tSec := float64(i) / float64(spec.FPS)
-		if err := seekTimeline(tabCtx, doc.TimelineID, tSec); err != nil {
-			return fmt.Errorf("capx: frame %d: %w", i, err)
-		}
-		// Fail-closed player error channel (delivery audit: the node consumer
-		// used to paint NODE_CONSUMER_ERROR text into the frame while the
-		// render job still succeeded). The projected player records the FIRST
-		// fatal failure on __player.error; check it after every seek so an
-		// error raised by a frame callback (node consumer render, effect
-		// onUpdate hook) aborts the render instead of capturing a broken frame.
-		if msg, perr := playerError(tabCtx); perr != nil {
-			return fmt.Errorf("capx: frame %d: player error probe: %w", i, perr)
-		} else if msg != "" {
-			return fmt.Errorf("capx: frame %d: player error: %s", i, msg)
-		}
-		res, err := cdp.Call(tabCtx, cdpCtx.Target, page.CaptureScreenshot, page.CaptureScreenshotParams{
-			Format:      page.CaptureScreenshotFormatPng,
-			FromSurface: boolPtr(true),
-			// Pin the capture geometry (v2.0 Â§9.2: defaults are not a
-			// contract â a Chrome update changing any of them would silently
-			// alter pixel output).
-			Clip: &page.Viewport{
-				X: 0, Y: 0,
-				Width:  float64(spec.Width),
-				Height: float64(spec.Height),
-				Scale:  1,
-			},
-			CaptureBeyondViewport: boolPtr(false),
-		})
-		if err != nil {
-			return fmt.Errorf("capx: frame %d: capture: %w", i, err)
-		}
-		if len(res.Data) == 0 {
-			return fmt.Errorf("capx: frame %d: capture returned empty PNG", i)
-		}
-		if err := onFrame(ctx, Frame{Index: i, Time: tSec, PNG: res.Data}); err != nil {
-			return fmt.Errorf("capx: frame %d: onFrame: %w", i, err)
-		}
+// close tears the session down in reverse order and releases the instance
+// lock. Safe to call on a partially-built session (nil fields are skipped).
+func (s *session) close() {
+	if s.stop != nil {
+		s.stop()
+	}
+	if s.cancel != nil {
+		s.cancel()
+	}
+	s.inst.mu.Unlock()
+}
+
+// captureFrame seeks the timeline to frame i and captures it: absolute pause
+// + double rAF + player-error probe + screenshot, then onFrame.
+func (s *session) captureFrame(ctx context.Context, i int, spec FrameSpec, onFrame FrameFunc) error {
+	// Cancellation breaks the loop between frames.
+	if err := s.tabCtx.Err(); err != nil {
+		return fmt.Errorf("capx: render canceled at frame %d: %w", i, err)
+	}
+	tSec := float64(i) / float64(spec.FPS)
+	if err := seekTimeline(s.tabCtx, s.timelineID, tSec); err != nil {
+		return fmt.Errorf("capx: frame %d: %w", i, err)
+	}
+	// Fail-closed player error channel (delivery audit: the node consumer
+	// used to paint NODE_CONSUMER_ERROR text into the frame while the
+	// render job still succeeded). The projected player records the FIRST
+	// fatal failure on __player.error; check it after every seek so an
+	// error raised by a frame callback (node consumer render, effect
+	// onUpdate hook) aborts the render instead of capturing a broken frame.
+	if msg, perr := playerError(s.tabCtx); perr != nil {
+		return fmt.Errorf("capx: frame %d: player error probe: %w", i, perr)
+	} else if msg != "" {
+		return fmt.Errorf("capx: frame %d: player error: %s", i, msg)
+	}
+	res, err := cdp.Call(s.tabCtx, s.cdpCtx.Target, page.CaptureScreenshot, page.CaptureScreenshotParams{
+		Format:      page.CaptureScreenshotFormatPng,
+		FromSurface: boolPtr(true),
+		// Pin the capture geometry (v2.0 §9.2: defaults are not a
+		// contract — a Chrome update changing any of them would silently
+		// alter pixel output). Clip stays in CSS pixels; the bitmap comes
+		// back scaled by the device scale factor.
+		Clip: &page.Viewport{
+			X: 0, Y: 0,
+			Width:  float64(spec.Width),
+			Height: float64(spec.Height),
+			Scale:  1,
+		},
+		CaptureBeyondViewport: boolPtr(false),
+	})
+	if err != nil {
+		return fmt.Errorf("capx: frame %d: capture: %w", i, err)
+	}
+	if len(res.Data) == 0 {
+		return fmt.Errorf("capx: frame %d: capture returned empty PNG", i)
+	}
+	if err := onFrame(ctx, Frame{Index: i, Time: tSec, PNG: res.Data}); err != nil {
+		return fmt.Errorf("capx: frame %d: onFrame: %w", i, err)
 	}
 	return nil
 }

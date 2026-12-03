@@ -17,7 +17,7 @@ import (
 // composer 侧的参数错误（scriptgen.Compose 对非法 key 的报错形态——同为
 // E_VIDEO_IR_INVALID，经 Mutate 的错误透传路径原样冒出）。
 func fakeComposer(ir IR) ScriptComposer {
-	return func(script, templateKey, themeKey string, words []Word) (IR, error) {
+	return func(script, templateKey, themeKey string, words []Word, _ Motion) (IR, error) {
 		if templateKey == "bad" {
 			return IR{}, webx.NewError(400, "E_VIDEO_IR_INVALID", "template: 未知模板 key「bad」")
 		}
@@ -94,7 +94,7 @@ func TestScriptComposer_SignatureCompatibility(t *testing.T) {
 	// 形态相同的本地闭包证明注入路径可行；scriptgen 侧的单测
 	// （scriptgen.compose_test.go TestPrepare_MatchesCompose）保证 Prepare
 	// 与 Compose 行为一致，scriptgen 测试再保证 Compose 产物过 Validate。
-	var c ScriptComposer = func(script, templateKey, themeKey string, words []Word) (IR, error) {
+	var c ScriptComposer = func(script, templateKey, themeKey string, words []Word, _ Motion) (IR, error) {
 		return IR{Meta: Meta{FPS: 30, Width: 1080, Height: 1920, DurationSec: 3}}, nil
 	}
 	s := &ProjectService{log: testLogger()}

@@ -6,14 +6,26 @@ import (
 	"github.com/haozing/ploykit/platform/webx"
 )
 
-// ScriptComposer 是"剧本文案 + 模板 + 主题 + 词表 → 完整 IR"的纯函数契约
+// Motion names how a composition's cards enter and leave. The names refer to
+// the effects registry (app/effects); params override each effect's defaults.
+// An empty name means no animation on that side. It lives here, at the IR
+// layer, because it crosses the ScriptComposer boundary — the service hands
+// it to scriptgen, which expands it into atoms.
+type Motion struct {
+	Enter      string             `json:"enter,omitempty"`
+	EnterParam map[string]float64 `json:"enterParam,omitempty"`
+	Exit       string             `json:"exit,omitempty"`
+	ExitParam  map[string]float64 `json:"exitParam,omitempty"`
+}
+
+// ScriptComposer 是"剧本文案 + 模板 + 主题 + 词表 + 动效 → 完整 IR"的纯函数契约
 // （剧本→视频生成器，2026-11 批次）。实现位于 app/scriptgen（scriptgen
 // import app——app 不能反向 import scriptgen，否则包环），boot 时通过
 // WithScriptComposer 注入。words 是 SetScript 同款降级链
 // （TTS → Aligner → EstimateWords）派生的词表，可为 nil（composer 内部
 // 按字数比例估算窗口）。返回的 IR 必须通过 Validate（scriptgen.Compose
 // 内部已跑；Mutate 会再跑一次作为最终门）。
-type ScriptComposer func(script, templateKey, themeKey string, words []Word) (IR, error)
+type ScriptComposer func(script, templateKey, themeKey string, words []Word, motion Motion) (IR, error)
 
 // CardSplitter 是分卡摘要投影：输入与 ScriptComposer 的剧本/模板选择相同
 // （词表无关），返回每张卡的 role/title 摘要，供响应体 cards 字段使用。
@@ -110,6 +122,9 @@ type ComposeInput struct {
 	TemplateKey     string `json:"template"`
 	ThemeKey        string `json:"theme"`
 	ExpectedVersion *int   `json:"expected_version,omitempty"`
+	// Motion selects the cards' enter/exit effects (effects registry names).
+	// Zero value = the composer's default (a plain fade both ways).
+	Motion Motion `json:"motion,omitempty"`
 }
 
 // CardInfo 是一张合成卡片的摘要（role/title 给前端/agent 验视用）。
@@ -220,7 +235,7 @@ func (s *ProjectService) ComposeProject(ctx context.Context, p *webx.Principal, 
 			words = EstimateWords(in.Script, EstimateDurationSec(in.Script))
 			wordsSource = WordSourceEstimated
 		}
-		composed, cerr := s.composer(in.Script, in.TemplateKey, in.ThemeKey, words)
+		composed, cerr := s.composer(in.Script, in.TemplateKey, in.ThemeKey, words, in.Motion)
 		if cerr != nil {
 			return cerr
 		}
@@ -255,4 +270,50 @@ func (s *ProjectService) ComposeProject(ctx context.Context, p *webx.Principal, 
 		WordsSource: wordsSource,
 		Resolutions: resolutions,
 	}, nil
+}
+
+// EffectParamInfo describes one tunable of an effect.
+type EffectParamInfo struct {
+	Type    string  `json:"type"`
+	Default float64 `json:"default"`
+	Min     float64 `json:"min"`
+	Max     float64 `json:"max"`
+}
+
+// EffectInfo is one entry of the effects menu (GET /api/video/effects): what
+// the website and the MCP tool show. The recipe itself is NOT exposed — it is
+// the engine's business; clients pick a name and optional params.
+type EffectInfo struct {
+	Name      string                     `json:"name"`
+	Phase     string                     `json:"phase"`
+	Summary   string                     `json:"summary"`
+	AppliesTo []string                   `json:"appliesTo"`
+	Target    string                     `json:"target"`
+	Params    map[string]EffectParamInfo `json:"params"`
+}
+
+// EffectCatalogEntry is the row type the effects package provides (same
+// package-cycle constraint as the template catalog: app does not import
+// effects, main.go injects a func).
+type EffectCatalogEntry = struct {
+	Name, Phase, Summary, Target string
+	AppliesTo             []string
+	Params                map[string]EffectParamInfo
+}
+
+// WithEffectsCatalog injects the effects menu source (nil = empty menu).
+func (s *ProjectService) WithEffectsCatalog(menu func() []EffectCatalogEntry) {
+	s.effectsCatalog = menu
+}
+
+// EffectsCatalog returns the effects menu.
+func (s *ProjectService) EffectsCatalog() []EffectInfo {
+	out := []EffectInfo{}
+	if s.effectsCatalog == nil {
+		return out
+	}
+	for _, e := range s.effectsCatalog() {
+		out = append(out, EffectInfo{Name: e.Name, Phase: e.Phase, Summary: e.Summary, AppliesTo: e.AppliesTo, Target: e.Target, Params: e.Params})
+	}
+	return out
 }

@@ -19,23 +19,19 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/haozing/ploykit/platform/capx"
 )
 
-// errSnapshotCaptured is the sentinel onFrame error: it stops RenderFrames
-// right after the target frame is captured (the PNG bytes are already in
-// hand). capx wraps onFrame errors with fmt.Errorf("...: %w"), so errors.Is
-// unwraps back to this sentinel deterministically.
+// errSnapshotCaptured is the sentinel onFrame error for the walk fallback: it
+// stops RenderFrames right after the last target frame is captured (the PNG
+// bytes are already in hand). capx wraps onFrame errors with
+// fmt.Errorf("...: %w"), so errors.Is unwraps back to this sentinel
+// deterministically.
 var errSnapshotCaptured = errors.New("snapshot: target frame captured (intentional abort)")
-
-// errSnapshotAllCollected is the multi-frame sentinel: every requested frame
-// has been captured and the walk can stop early. Only used when the highest
-// requested frame is below the last frame of the projection walk — otherwise
-// RenderFrames returns normally on its own.
-var errSnapshotAllCollected = errors.New("snapshot: all target frames captured (intentional abort)")
 
 // snapshotCache is the LRU + TTL cache keyed by the projected document's
 // content digest plus geometry (see snapshotCacheKey). 命中即 cached:true——
@@ -68,12 +64,14 @@ func newSnapshotCache() *snapshotCache {
 // tenant's frame was served to another under the process-wide cache
 // (delivery audit P0). Scope and FPS are folded in as well: scope catches
 // caller bugs in logs/tests, FPS matters because frame N is at t=N/fps.
+// Scale is part of the identity too: the same frame at 0.5× is a different
+// bitmap (freefilm P0-6).
 func snapshotCacheKey(doc SnapshotDoc, spec SnapshotSpec) string {
 	sum := sha256.Sum256(doc.HTML)
 	return doc.CacheScope + "|" + doc.TimelineID + "|" +
 		hexDigest(sum[:16]) + "|" +
 		itoaInt(spec.Frame) + "|" + itoaInt(spec.Width) + "x" + itoaInt(spec.Height) +
-		"|fps" + itoaInt(spec.FPS)
+		"|fps" + itoaInt(spec.FPS) + "|x" + strconv.FormatFloat(spec.Scale, 'g', -1, 64)
 }
 
 // hexDigest renders b as lowercase hex without pulling in encoding/hex (the
@@ -153,74 +151,129 @@ func (c *snapshotCache) put(k string, res *SnapshotResult) {
 	delete(c.entries, victim)
 }
 
-// capxSnapshotter captures single frames via Runtime.Renderer().RenderFrames
-// with an aborting onFrame at the target index.
+// capxSnapshotter captures the requested frames via Runtime.Renderer(),
+// seeking DIRECTLY to each target (freefilm P1-8/P0-7).
+//
+// It used to walk 0..N with RenderFrames — ~250 ms per frame of pure waste
+// (the walk's earlier frames are never looked at), so a late-frame snapshot
+// took half a minute and a runaway preview could hold the pool instance for
+// many minutes after its client had gone. Seek-determinism is by
+// construction (see the package comment) and is pinned by capx's
+// TestSeekFrames_MatchesSequentialWalk; the RenderFrames walk remains as the
+// fallback for renderers that do not implement FrameSeeker.
 type capxSnapshotter struct {
 	rt *capx.Runtime
 }
 
-func (s capxSnapshotter) Snapshot(ctx context.Context, doc SnapshotDoc, spec SnapshotSpec) (*SnapshotResult, error) {
-	if s.rt == nil || !s.rt.Available() {
-		return nil, ErrSnapshotNotConfigured
+// pngDimensions reads the IHDR chunk — the honest pixel size of the captured
+// bitmap. With Scale != 1 the output dims are Chrome's rounding of
+// viewport×dsf, which the caller should not have to re-derive.
+func pngDimensions(png []byte) (int, int, error) {
+	// PNG signature (8) + length (4) + "IHDR" (4) then big-endian w/h.
+	if len(png) < 24 || !bytes.HasPrefix(png, []byte("\x89PNG\r\n\x1a\n")) {
+		return 0, 0, errors.New("snapshot: not a PNG")
 	}
+	if string(png[12:16]) != "IHDR" {
+		return 0, 0, errors.New("snapshot: PNG without IHDR first chunk")
+	}
+	w := int(png[16])<<24 | int(png[17])<<16 | int(png[18])<<8 | int(png[19])
+	h := int(png[20])<<24 | int(png[21])<<16 | int(png[22])<<8 | int(png[23])
+	return w, h, nil
+}
+
+// captureSpec is the capx.FrameSpec for a snapshot: canvas-sized viewport,
+// requested scale, no duration constraint beyond "must cover the targets".
+func captureSpec(spec SnapshotSpec, lastFrame int) capx.FrameSpec {
+	return capx.FrameSpec{
+		Width: spec.Width, Height: spec.Height, Scale: spec.Scale,
+		FPS: spec.FPS, DurationFrames: spec.DurationFrames,
+	}
+}
+
+// captureFrames seeks straight to the listed frames (or walks to them when
+// the renderer has no FrameSeeker), collecting PNGs in order.
+func captureFrames(ctx context.Context, s capxSnapshotter, doc SnapshotDoc, spec SnapshotSpec, frames []int) (map[int]capx.Frame, error) {
 	renderer, err := s.rt.Renderer()
 	if err != nil {
 		return nil, err
 	}
-	target := spec.Frame
-	// Frames up to and including the target. Frame N's pixels depend only on
-	// its own seek (arbitrary-jump pause + double rAF), so walking 0..N and
-	// stopping there is capture-identical to a direct seek — single code path
-	// with the full render pipeline is the point.
-	var got *capx.Frame
+	spec2 := captureSpec(spec, frames[len(frames)-1])
+	got := map[int]capx.Frame{}
+	if seeker, ok := renderer.(capx.FrameSeeker); ok {
+		err := seeker.SeekFrames(ctx, capx.Doc{HTML: string(doc.HTML), TimelineID: doc.TimelineID}, spec2, frames,
+			func(_ context.Context, f capx.Frame) error {
+				got[f.Index] = f
+				return nil
+			})
+		if err != nil {
+			return nil, err
+		}
+		return got, nil
+	}
+	// Fallback: the old walk-0..last (byte-identical semantics, just slower).
+	want := map[int]bool{}
+	for _, f := range frames {
+		want[f] = true
+	}
+	last := frames[len(frames)-1]
 	renderErr := renderer.RenderFrames(ctx,
 		capx.Doc{HTML: string(doc.HTML), TimelineID: doc.TimelineID},
 		capx.FrameSpec{
-			Width: spec.Width, Height: spec.Height, FPS: spec.FPS,
-			DurationFrames: target + 1,
+			Width: spec.Width, Height: spec.Height, Scale: spec.Scale, FPS: spec.FPS,
+			DurationFrames: last + 1,
 		},
 		func(_ context.Context, f capx.Frame) error {
-			if f.Index == target {
-				fc := f
-				got = &fc
-				return errSnapshotCaptured // stop the loop; bytes in hand
+			if want[f.Index] {
+				got[f.Index] = f
+			}
+			if f.Index == last {
+				return errSnapshotCaptured
 			}
 			return nil
 		})
 	if renderErr != nil && !errors.Is(renderErr, errSnapshotCaptured) {
 		return nil, renderErr
 	}
-	if got == nil {
-		// Should not happen (DurationFrames = target+1 guarantees the callback
-		// fires at target), but fail closed rather than hand back a zero PNG.
+	return got, nil
+}
+
+func (s capxSnapshotter) Snapshot(ctx context.Context, doc SnapshotDoc, spec SnapshotSpec) (*SnapshotResult, error) {
+	if s.rt == nil || !s.rt.Available() {
+		return nil, ErrSnapshotNotConfigured
+	}
+	got, err := captureFrames(ctx, s, doc, spec, []int{spec.Frame})
+	if err != nil {
+		return nil, err
+	}
+	f, ok := got[spec.Frame]
+	if !ok {
+		// Should not happen (the seek/walk contract guarantees the target),
+		// but fail closed rather than hand back a zero PNG.
 		return nil, errors.New("video snapshot: capture loop produced no frame")
 	}
+	w, h, derr := pngDimensions(f.PNG)
+	if derr != nil {
+		return nil, derr
+	}
 	return &SnapshotResult{
-		PNG:            got.PNG,
-		Width:          spec.Width,
-		Height:         spec.Height,
-		Frame:          got.Index,
+		PNG:            f.PNG,
+		Width:          w,
+		Height:         h,
+		Frame:          f.Index,
 		DurationFrames: spec.DurationFrames,
 	}, nil
 }
 
-// SnapshotMulti renders every frame in frames from ONE projection walk
-// (video_preview_frames)：文档投影与浏览器起页只付一次，逐帧 seek 是唯一
-// 的逐帧成本——这正是多帧批量眼相对 N 次单帧调用的全部收益。onFrame 命中
-// 任一目标帧就收集、不中止；收齐全部目标帧后用 errSnapshotAllCollected
-// 哨兵提前中止（最高目标帧 = 最后一帧时 RenderFrames 自行正常返回）。帧
-// 序（frame N 的像素只取决于 (doc, spec, N)）与单帧路径 byte-identical，
-// 走同一条投影/D-01 语义单一来源。
+// SnapshotMulti captures every frame in frames from ONE projection session
+// (video_preview_frames)：文档投影与浏览器起页只付一次，逐帧直跳 seek 是
+// 唯一的逐帧成本——这正是多帧批量眼相对 N 次单帧调用的全部收益。帧序
+// （frame N 的像素只取决于 (doc, spec, N)）与单帧路径 byte-identical，走
+// 同一条投影/D-01 语义单一来源。
 func (s capxSnapshotter) SnapshotMulti(ctx context.Context, doc SnapshotDoc, base SnapshotSpec, frames []int) ([]SnapshotResult, error) {
 	if s.rt == nil || !s.rt.Available() {
 		return nil, ErrSnapshotNotConfigured
 	}
-	renderer, err := s.rt.Renderer()
-	if err != nil {
-		return nil, err
-	}
-	// 去重升序（调用方已保证非空，这里再防御一次），哨兵提前中止只在
-	// 最高目标帧 < DurationFrames-1 时启用。
+	// 去重升序（调用方已保证非空，这里再防御一次）。
 	targets := append([]int(nil), frames...)
 	sortInts(targets)
 	lastTarget := targets[len(targets)-1]
@@ -233,44 +286,26 @@ func (s capxSnapshotter) SnapshotMulti(ctx context.Context, doc SnapshotDoc, bas
 			want[f] = true
 		}
 	}
-	got := map[int]capx.Frame{}
-	earlyStop := lastTarget < base.DurationFrames-1
-	renderErr := renderer.RenderFrames(ctx,
-		capx.Doc{HTML: string(doc.HTML), TimelineID: doc.TimelineID},
-		capx.FrameSpec{
-			Width: base.Width, Height: base.Height, FPS: base.FPS,
-			DurationFrames: lastTarget + 1,
-		},
-		func(_ context.Context, f capx.Frame) error {
-			if want[f.Index] {
-				fc := f
-				got[f.Index] = fc
-				if len(got) == len(want) {
-					if earlyStop {
-						return errSnapshotAllCollected
-					}
-					// 收齐且已是最后一帧：正常返回即可（返回 nil 继续无谓
-					// 地走完剩余帧，直接哨兵同样会被 errors.Is 放行——这里
-					// 选择让循环自然结束，语义最干净）。
-				}
-			}
-			return nil
-		})
-	if renderErr != nil && !errors.Is(renderErr, errSnapshotAllCollected) {
-		return nil, renderErr
+	got, err := captureFrames(ctx, s, doc, base, targets)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]SnapshotResult, 0, len(frames))
 	for _, f := range targets {
 		fc, ok := got[f]
 		if !ok {
-			// Should not happen (DurationFrames covers every target), but
-			// fail closed rather than hand back a zero PNG.
+			// Should not happen (every target is covered), but fail closed
+			// rather than hand back a zero PNG.
 			return nil, errors.New("video snapshot: multi capture missing frame " + itoaInt(f))
+		}
+		w, h, derr := pngDimensions(fc.PNG)
+		if derr != nil {
+			return nil, derr
 		}
 		out = append(out, SnapshotResult{
 			PNG:            fc.PNG,
-			Width:          base.Width,
-			Height:         base.Height,
+			Width:          w,
+			Height:         h,
 			Frame:          fc.Index,
 			DurationFrames: base.DurationFrames,
 		})

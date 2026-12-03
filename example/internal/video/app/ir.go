@@ -287,7 +287,11 @@ type Element struct {
 	//   TextAlign     — left|center|right (default left).
 	//   StrokeColor/StrokeWidth — outline painted OUTSIDE the glyphs
 	//                   (paint-order: stroke fill), the die-cut sticker
-	//                   look; both must be set together.
+	//                   look; both must be set together. On SHAPE elements
+	//                   (2026-12-03, freefilm P1-9) the same pair renders a
+	//                   CSS border that follows border-radius — a transparent
+	//                   shape with a stroke is a RING (the neon-circle look
+	//                   shapes could not express before).
 	//   TextShadow    — one drop/glow shadow; the author stacks several
 	//                   elements for richer treatments.
 	//   Opacity       — 0..1 static opacity for ANY element. 0/absent means
@@ -685,7 +689,12 @@ const (
 	// （versus 试点只能拆 30 个手算 shape 绕过）；与 MaxElements 同理，计数只是
 	// 粗代理，真正的资源闸门是 IR 总量。
 	MaxAnimationsPerElement = 32
-	MaxIRBytes              = 256 << 10 // 256 KiB
+	// MaxIRBytes（2026-12-02 上调至 2 MiB，freefilm P1-13）：256 KiB 在
+	// MaxElements×MaxAnimationsPerElement 的理论空间（200×32 = 6400 段动画，
+	// 每段 ~150B JSON）面前站不住——一部 12 柱均衡器 × 48 拍的片子在
+	// 1197 动画 / 140 元素时就撞了墙，而它离两个计数上限都还远。2 MiB
+	// 仍是有界闸门（防失控写入），真正的资源约束是元素/动画计数。
+	MaxIRBytes = 2 << 20 // 2 MiB
 	// MaxFontAssets（2026-11-17）：品牌字体条目上限。每条只是一对
 	// key/family 字符串（字体字节本体在 storagex，不进 IR），上限防的是
 	// 注册表膨胀，不是资源——与 MaxElements 同理的粗代理。
@@ -728,6 +737,12 @@ var validAnimationTypes = map[string]bool{
 	// through the same perspective matrix). ±1–2° reads as a breathing
 	// diorama; anything past ~6° starts to shear visibly.
 	"tilt": true,
+	// blur (effects registry): Gaussian blur radius tween in px, FromValue →
+	// ToValue. The material of "dissolve": a plain fade-out thins to nothing,
+	// a blur-out loses its edges first and reads as the picture going out of
+	// focus. Both endpoints required — a half-specified blur is a write-time
+	// error like resize, not a silent 0.
+	"blur": true,
 }
 
 var validEasings = map[string]bool{
@@ -1103,6 +1118,17 @@ func validateElement(i int, el *Element, meta *Meta, ir *IR) error {
 			}
 			if an.Pivot != nil && (!isFinite(an.Pivot.X) || !isFinite(an.Pivot.Y)) {
 				return ve(af+".pivot", "pivot must be finite canvas coordinates")
+			}
+		}
+		// blur: both radii are mandatory and non-negative (a negative blur
+		// radius is not a sharpen — CSS clamps it to 0 and the tween would
+		// silently do nothing for part of its range).
+		if an.Type == "blur" {
+			if an.FromValue == nil || an.ToValue == nil {
+				return ve(af, "blur requires fromValue and toValue (px radii)")
+			}
+			if *an.FromValue < 0 || *an.ToValue < 0 {
+				return ve(af, "blur radii must be >= 0")
 			}
 		}
 		// NO coordinate clamping exists anywhere (an earlier revision of this

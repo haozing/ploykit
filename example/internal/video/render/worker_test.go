@@ -538,3 +538,24 @@ var (
 	_ QuotaReleasePort = (*fakeQuotaRelease)(nil)
 	_ pipeline         = (*fakePipeline)(nil)
 )
+
+// TestRenderJobBudget pins the freefilm P0-8 shape: base + 1.5s/frame,
+// floored for degenerate inputs and capped at 90min (below the client-level
+// CAPX_RENDER_JOB_TIMEOUT backstop so the worker's precise message wins).
+func TestRenderJobBudget(t *testing.T) {
+	cases := []struct {
+		frames int
+		want   time.Duration
+	}{
+		{0, 5*time.Minute + 1500*time.Millisecond},     // degenerate → 1 frame
+		{-3, 5*time.Minute + 1500*time.Millisecond},    // ditto
+		{300, 5*time.Minute + 450000*time.Millisecond}, // a 10s template film ≈ 12.5min
+		{1800, 5*time.Minute + 2700*time.Second},       // the hero film ≈ 50min
+		{36000, 90 * time.Minute},                      // 600s@60fps ceiling → cap
+	}
+	for _, c := range cases {
+		if got := renderJobBudget(c.frames); got != c.want {
+			t.Errorf("renderJobBudget(%d) = %v, want %v", c.frames, got, c.want)
+		}
+	}
+}

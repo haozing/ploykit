@@ -1,6 +1,7 @@
 package template
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -530,4 +531,59 @@ func TestApply_EndcardDedupWhenTitleEqualsBody(t *testing.T) {
 	assert.False(t, ids["title"], "同文时标题元素不画（只留 CTA）")
 	assert.True(t, ids["cta_box"])
 	assert.True(t, ids["cta_text"])
+}
+
+// A chart label must come out whole. The label box under each bar used to be
+// a fixed 128px whatever the bar width, so with four ~214px bars a five-character
+// label like 不用找素材 was truncated to 不用找… while two-thirds of each bar's
+// width sat empty beside it (seen in the render gate's chart cells).
+func TestChart_LabelsFitWideBars(t *testing.T) {
+	tpl, _ := Get("chart")
+	for _, th := range builtinThemes {
+		card := Card{Role: "chart", Title: "省下的时间（分钟）",
+			Items: []string{"不用剪辑", "不用找素材", "不用学软件"},
+			Body:  "不用剪辑:25,不用找素材:15,不用学软件:40"}
+		elems, err := Apply(tpl, th, card, 1, 1, [2]int{0, 90})
+		if err != nil {
+			t.Fatalf("theme %s: %v", th.Key, err)
+		}
+		for _, el := range elems {
+			if !strings.HasPrefix(el.ID, "tpl_chart_01_label_") {
+				continue
+			}
+			if strings.HasSuffix(el.Text, "…") {
+				t.Errorf("theme %s: %s truncated to %q (box w=%v)", th.Key, el.ID, el.Text, el.W)
+			}
+		}
+	}
+}
+
+// Widening the label box must not push the first or last one past the safe
+// margin: the row is centred and often sits flush with it, so each box is
+// capped by its centre's distance to the nearer edge.
+func TestChart_LabelBoxesStayInSafeArea(t *testing.T) {
+	tpl, _ := Get("chart")
+	ink, _ := GetTheme("ink")
+	for _, n := range []int{3, 4, 5, 6} {
+		items := make([]string, n)
+		vals := make([]string, n)
+		for i := range items {
+			items[i] = fmt.Sprintf("类目%d", i+1)
+			vals[i] = fmt.Sprintf("%s:%d", items[i], (i+1)*7)
+		}
+		card := Card{Role: "chart", Title: "各类目", Items: items, Body: strings.Join(vals, ",")}
+		elems, err := Apply(tpl, ink, card, 1, 1, [2]int{0, 90})
+		if err != nil {
+			// Apply itself refuses an out-of-margin element; that refusal IS
+			// the regression if it ever appears here
+			t.Fatalf("%d bars: %v", n, err)
+		}
+		for _, el := range elems {
+			if strings.HasPrefix(el.ID, "tpl_chart_01_label_") {
+				if el.X < float64(tpl.SafeMargin) || el.X+el.W > float64(tpl.CanvasW-tpl.SafeMargin) {
+					t.Errorf("%d bars: %s spans [%v, %v], safe area is [%d, %d]", n, el.ID, el.X, el.X+el.W, tpl.SafeMargin, tpl.CanvasW-tpl.SafeMargin)
+				}
+			}
+		}
+	}
 }

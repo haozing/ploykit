@@ -19,6 +19,7 @@ import (
 	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
 
+	videorender "myproduct/internal/video/render"
 	videoapp "myproduct/internal/video/app"
 )
 
@@ -82,6 +83,7 @@ func Mount(mux webx.Router, d Deps, wsMW func(http.Handler) http.Handler) {
 	mux.Handle("DELETE /api/video/projects/{id}", wsMW(write(webx.P(d.handleDelete))))
 	mux.Handle("GET /api/video/projects/{id}/preview.html", wsMW(read(webx.P(d.handlePreview))))
 	mux.Handle("POST /api/video/projects/{id}/renders", wsMW(renderPerm(webx.P(d.handleCreateRender))))
+	mux.Handle("POST /api/video/renders/{id}/cancel", wsMW(renderPerm(webx.P(d.handleCancelRender))))
 	mux.Handle("GET /api/video/projects/{id}/renders", wsMW(read(webx.P(d.handleListRenders))))
 	mux.Handle("GET /api/video/renders/{id}", wsMW(read(webx.P(d.handleGetRender))))
 	mux.Handle("POST /api/video/assets", wsMW(write(webx.P(d.handleUploadAsset))))
@@ -94,6 +96,7 @@ func Mount(mux webx.Router, d Deps, wsMW func(http.Handler) http.Handler) {
 	// 剧本→视频生成器（2026-11 批次）：模板/主题目录 + 一键合成 IR。
 	mux.Handle("GET /api/video/templates", wsMW(read(webx.P(d.handleVideoTemplates))))
 	mux.Handle("POST /api/video/projects/{id}/compose", wsMW(write(webx.P(d.handleComposeProject))))
+	mux.Handle("GET /api/video/effects", wsMW(read(webx.P(d.handleVideoEffects))))
 }
 
 func (d Deps) handleList(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
@@ -251,6 +254,28 @@ func (d Deps) handleGetRender(w http.ResponseWriter, r *http.Request, p *webx.Pr
 	webx.WriteJSON(w, http.StatusOK, render)
 }
 
+// handleCancelRender stops a queued/running render on behalf of a workspace
+// member (freefilm P1-12): the row CASes to interrupted (quota released),
+// and a registered in-flight context is canceled so the capture/encode
+// pipeline aborts instead of finishing into a discarded render. Requires the
+// same video:render scope as submission. A render that is already terminal
+// answers 409 E_VIDEO_RENDER_NOT_CANCELLABLE.
+func (d Deps) handleCancelRender(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
+	stopped, err := videorender.CancelByUser(r.Context(), p.WorkspaceID, r.PathValue("id"), p.UserID)
+	if err != nil {
+		writeSvcErr(w, err)
+		return
+	}
+	if !stopped {
+		webx.WriteJSON(w, http.StatusConflict, map[string]any{
+			"error":   "E_VIDEO_RENDER_NOT_CANCELLABLE",
+			"message": "render is not queued/running (terminal, missing, or in another workspace)",
+		})
+		return
+	}
+	webx.WriteJSON(w, http.StatusOK, map[string]any{"id": r.PathValue("id"), "status": videoapp.RenderInterrupted})
+}
+
 // handleUploadAsset parses one multipart part (storagex.ParseUpload; the
 // route's 50MiB body-limit exemption in main.go is matched by
 // UploadLimitLarge here — the single-layer BodyLimitExcept pairs with the
@@ -405,16 +430,31 @@ func (d Deps) handleVideoTemplates(w http.ResponseWriter, r *http.Request, p *we
 	webx.WriteJSON(w, http.StatusOK, cat)
 }
 
+// handleVideoEffects 返回动效选单（效果注册表的投影；前端画入场/出场
+// 两列单选用）。与 templates 同为静态目录：composer 未接线时仍可读。
+func (d Deps) handleVideoEffects(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
+	webx.WriteJSON(w, http.StatusOK, map[string]any{"effects": d.Svc.EffectsCatalog()})
+}
+
+// motionOf maps an absent motion to the zero value (the composer's default).
+func motionOf(m *videoapp.Motion) videoapp.Motion {
+	if m == nil {
+		return videoapp.Motion{}
+	}
+	return *m
+}
+
 // handleComposeProject 一键合成：剧本文案 + 模板 + 主题 → 完整可渲染 IR
 // （服务端管线，词表沿 SetScript 降级链派生，永不因 TTS 缺失失败）。
 // script 非空校验在 handler；模板/主题 key 校验与分卡边界在 scriptgen
 // （映射为 400 E_VIDEO_IR_INVALID 可读文案）。
 func (d Deps) handleComposeProject(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
 	var req struct {
-		Script          string `json:"script"`
-		Template        string `json:"template"`
-		Theme           string `json:"theme"`
-		ExpectedVersion *int   `json:"expected_version"`
+		Script          string           `json:"script"`
+		Template        string           `json:"template"`
+		Theme           string           `json:"theme"`
+		ExpectedVersion *int             `json:"expected_version"`
+		Motion          *videoapp.Motion `json:"motion"`
 	}
 	if !webx.DecodeJSON(w, r, &req) {
 		return
@@ -437,6 +477,7 @@ func (d Deps) handleComposeProject(w http.ResponseWriter, r *http.Request, p *we
 		TemplateKey:     strings.TrimSpace(req.Template),
 		ThemeKey:        strings.TrimSpace(req.Theme),
 		ExpectedVersion: req.ExpectedVersion,
+		Motion:          motionOf(req.Motion),
 	})
 	if err != nil {
 		writeSvcErr(w, err)

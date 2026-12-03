@@ -49,13 +49,37 @@ func TestCompose_PassesValidate(t *testing.T) {
 	}
 	assert.Equal(t, videoapp.DurationFrames(&ir, ir.Meta.FPS), maxEnd,
 		"末窗终点 = DurationFrames（单一真源口径）")
-	// fadeOut 动画已加到每个元素；fadeIn 首卡不发（窗口起 0，锚 0 的
-	// fromTo 会把 F0 压黑）——windowFades 契约，builder 按所属元素窗口锚定。
+	// 动效由注册表展开（cardMotion）：首卡只有出场（F0 不能是 from 态），
+	// 末卡只有入场（退场会让片子黑屏收尾），中间卡入场+出场。每个动画都带
+	// 显式 atFrame（展开器自己锚定窗口，不走 builder 回退）。
+	lastStart := 0
 	for _, el := range ir.Elements {
-		require.NotEmpty(t, el.Animations, "每元素至少带一个 fadeOut")
-		assert.Equal(t, "fadeOut", el.Animations[len(el.Animations)-1].Type)
+		if el.StartFrame != nil && *el.StartFrame > lastStart {
+			lastStart = *el.StartFrame
+		}
+	}
+	for _, el := range ir.Elements {
+		isFirst := el.StartFrame != nil && *el.StartFrame == 0
+		isStage := el.Type == videoapp.ElementShape && el.W >= 1080 && el.H >= 1920
+		if isFirst && isStage {
+			require.Empty(t, el.Animations, "%s 是首卡的舞台：不能有任何动效", el.ID)
+			continue
+		}
+		require.NotEmpty(t, el.Animations, "每元素至少带一个动效（首卡舞台除外）")
+		isLast := el.StartFrame != nil && *el.StartFrame == lastStart
+		var types []string
 		for _, an := range el.Animations {
-			assert.Nil(t, an.StartAnchor, "淡入淡出 StartAnchor 留空（builder 窗口锚定契约）")
+			require.NotNil(t, an.AtFrame, "%s 必须带显式 atFrame", an.ID)
+			assert.Nil(t, an.StartAnchor, "StartAnchor 留空（展开器按窗口锚定）")
+			types = append(types, an.Type)
+		}
+		if isLast || isStage {
+			assert.NotContains(t, types, "fadeOut", "%s 不得退场（末卡会黑屏收尾；舞台淡出会露底）", el.ID)
+		} else {
+			assert.Contains(t, types, "fadeOut", "%s 必须退场", el.ID)
+		}
+		if isFirst {
+			assert.NotContains(t, types, "fadeIn", "%s 是首卡，不得入场", el.ID)
 		}
 	}
 }
@@ -103,11 +127,20 @@ func TestCompose_NoWordTable_DurationEstimated(t *testing.T) {
 }
 
 func TestPrepare_MatchesCompose(t *testing.T) {
-	irA, errA := Prepare(composeSampleScript, "cover", "ink", nil)
+	// an empty motion means the default: Prepare must equal Compose
+	irA, errA := Prepare(composeSampleScript, "cover", "ink", nil, videoapp.Motion{})
 	irB, errB := Compose(composeSampleScript, "cover", "ink", nil)
 	require.NoError(t, errA)
 	require.NoError(t, errB)
-	assert.Equal(t, irB, irA, "Prepare 是 Compose 的绑定别名")
+	assert.Equal(t, irB, irA, "空 motion 的 Prepare 是 Compose 的绑定别名")
+	// a named motion reaches the composition
+	irC, errC := Prepare(composeSampleScript, "cover", "ink", nil, videoapp.Motion{Enter: "popIn", Exit: "dissolveOut"})
+	require.NoError(t, errC)
+	assert.NotEqual(t, irB, irC, "带效果的 Prepare 产物应与默认不同")
+	// an unknown name is refused before anything is composed
+	_, errD := Prepare(composeSampleScript, "cover", "ink", nil, videoapp.Motion{Enter: "wobble"})
+	require.Error(t, errD)
+	assert.Contains(t, errD.Error(), "未知效果")
 }
 
 func TestSplitCards_BulletOnlyMiddleRoles(t *testing.T) {
@@ -157,4 +190,21 @@ func TestCompose_TemplateKeyDrivesLayout(t *testing.T) {
 	_, err = Compose(composeSampleScript, "chart", "ink", nil)
 	require.Error(t, err, "无数据行的剧本在 chart 模板下应报错")
 	assert.Contains(t, err.Error(), "chart")
+}
+
+// A keyword that lands on a card without a title element must NOT produce a
+// highlight. A target-less highlight is not "no highlight": the builder turns
+// it into a z=10000 full-canvas accent overlay, and on the end card (which
+// has no title once its text equals the CTA) that was an 82%-opaque red veil
+// over the whole frame — measured at frame 270 of the first popIn/dissolveOut
+// render (#84110F across every pixel).
+func TestCompose_NoTargetlessHighlight(t *testing.T) {
+	// the last paragraph is one line: the end card's title == its CTA, so the
+	// layout draws the CTA only and there is no title element to target
+	script := "把想法变成视频\n\n写一段文案\n\n三十秒后，你得到一条竖屏短片"
+	ir, err := Compose(script, "feature", "vigoro", nil)
+	require.NoError(t, err)
+	for _, fx := range ir.Effects {
+		require.NotEmpty(t, fx.TargetElementID, "%s (anchor %q) has no target and would become a full-canvas veil", fx.ID, fx.Anchor.Text)
+	}
 }

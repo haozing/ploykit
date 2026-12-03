@@ -4440,6 +4440,34 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         default:
           $ref: '#/components/responses/DefaultError'
+  /api/video/effects:
+    get:
+      operationId: listVideoEffects
+      tags: [video]
+      summary: 动效选单（video:read；效果注册表的投影，前端画入场/出场两列单选用）
+      description: |
+        返回效果注册表（named recipes over the IR animation atoms）的菜单：
+        名称、一句话说明、适用的元素类型、是否组效果、以及每个可调参数的
+        类型/默认值/取值范围。配方本身不暴露——客户端只选名字和参数。
+        POST /api/video/projects/{id}/compose 的 `motion.enter` / `motion.exit`
+        取值域即本目录的 name。
+      responses:
+        '200':
+          description: 动效菜单
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [effects]
+                properties:
+                  effects:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VideoEffectInfo'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/video/templates:
     get:
       operationId: listVideoTemplates
@@ -4511,6 +4539,22 @@ paths:
                 theme:
                   type: string
                   description: 主题 key（GET /api/video/templates 目录）
+                motion:
+                  type: object
+                  description: 卡片动效（可选；缺省 = 纯淡入淡出）。名字取自 GET /api/video/effects
+                  properties:
+                    enter:
+                      type: string
+                      description: 入场效果名（首卡不发入场：F0 不能是 from 态）
+                    enterParam:
+                      type: object
+                      additionalProperties: { type: number }
+                    exit:
+                      type: string
+                      description: 出场效果名（结束在卡片窗口的最后一帧）
+                    exitParam:
+                      type: object
+                      additionalProperties: { type: number }
                 expected_version:
                   type: integer
                   description: 可选乐观锁校验；不符 409
@@ -4737,6 +4781,41 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/video/renders/{id}/cancel:
+    post:
+      operationId: cancelVideoRender
+      tags: [video]
+      summary: 取消排队/进行中的渲染（video:render；行 CAS 到 interrupted，配额按 released_at 一次性释放）
+      description: |
+        只对 queued/running 状态生效：行 CAS 到 interrupted（error=`canceled by user`），
+        并触发进行中截图/编码管线的取消（注册表 fire → ctx cancel）。
+        已终态（succeeded/failed/interrupted）或跨工作区的渲染返回
+        409 E_VIDEO_RENDER_NOT_CANCELLABLE。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          description: 渲染 ID
+      responses:
+        '200':
+          description: 已取消（status=interrupted）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  status: { type: string }
+        '409':
+          description: |
+            E_VIDEO_RENDER_NOT_CANCELLABLE — 渲染已是终态、不存在、或不在该工作区
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/responses/DefaultError'
         default:
           $ref: '#/components/responses/DefaultError'
   /api/video/assets:
@@ -6594,6 +6673,36 @@ components:
           description: |
             exact=文本与 occurrence 都命中；same_text=文本存在但 occurrence 越界（取同文本最近邻）；
             nearest=文本不存在（取全词表最近邻）；missing=words 为空（unresolved，投影跳过）
+    VideoEffectInfo:
+      type: object
+      required: [name, phase, summary, appliesTo, target, params]
+      properties:
+        name:
+          type: string
+          description: 效果名（compose 的 motion.enter / motion.exit 取值）
+        phase:
+          type: string
+          enum: [enter, exit, emphasize]
+          description: enter 锚窗口开帧；exit 结束在窗口末帧；emphasize 在窗口内播放（不是卡片动效）
+        summary:
+          type: string
+        appliesTo:
+          type: array
+          items: { type: string }
+          description: 适用的元素类型 shape|text|image|node
+        target:
+          type: string
+          enum: [element, group]
+        params:
+          type: object
+          additionalProperties:
+            type: object
+            required: [type, default, min, max]
+            properties:
+              type: { type: string, enum: [frames, number] }
+              default: { type: number }
+              min: { type: number }
+              max: { type: number }
     VideoTemplateInfo:
       type: object
       description: 服务端合成模板（剧本→视频生成器；POST compose 的 template 取值域）

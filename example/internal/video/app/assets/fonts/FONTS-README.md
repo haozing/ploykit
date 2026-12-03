@@ -25,10 +25,16 @@ subsetting, so `font-weight: 400 900` in `@font-face` resolves real weights
 `python tools/fontsubset.py`, which prints the digest:
 
 ```
-78e9bd64370210291798e2277d7b8fa30011c04dffa7534d82e8bf3ec49f6a7d
+e51eda1083536ced3812cb79babfff5d96474d6a765c6bc640327f1c083d77d7
 ```
 
-Composition (948 code points):
+Composition (7176 code points; 2026-12-02, freefilm P0-5):
+- **GB2312 hanzi, BOTH levels** (常用 3755 + 次常用 3008) — the subset used
+  to carry only the harness strings (948 code points), so any real user
+  script fell through the CSS fallback chain and rendered in whatever the
+  host machine offered (measured: a serif face on Windows). With the full
+  GB2312 set, arbitrary Chinese scripts render in the vendored face on every
+  machine.
 - every char in `testdata/ir/*.degraded.json` (script + words + element text, cases c02–c09)
 - every string literal consumed by the C01 inline harness
   (`testdata/l1_render_test.go` Text:/Script:/suffix) and the case library
@@ -38,14 +44,9 @@ Composition (948 code points):
 - safety margin: ASCII 0x20–0x7E, CJK punctuation U+3000–303F, fullwidth
   forms U+FF00–FFEF, plus `¥ — … · λ ⁴ ① ② ③`
 
-Unassigned code points inside the U+FF00–FFEF margin block have no glyph in
-the source font either — coverage of assigned code points is complete
-(verified: every `chars.txt` char present in the subset cmap, 932 glyphs).
-
-The subset guarantees the nine-case golden determinism path only. User
-projects can input arbitrary text; glyphs outside `chars.txt` fall through the
-CSS fallback chain (and later get a real missing-glyph check — F-FNT-01
-second half, not in scope here).
+Characters outside GB2312 (big5-only forms, rare CJK ext) still fall through
+the CSS fallback chain; a per-script dynamic subset via `fontAssets` remains
+the escape hatch for those.
 
 ## Regenerating
 
@@ -58,7 +59,10 @@ python -m fontTools.subset C:/Windows/Fonts/NotoSansSC-VF.ttf \
   --output-file=example/internal/video/app/assets/fonts/notosanssc-vf-subset.woff2
 ```
 
-Artifact size: 217 KB (subset of the 10.9 MB VF source).
+Artifact size: 1.9 MB (GB2312-complete; was 217 KB with the harness-only
+charset). Every projected document inlines it as base64 (~2.5 MB) — measured
+impact on capture-ready time is small (the woff2 parse is tens of ms), and it
+buys host-independent typography for every user script.
 
 **Charset change ⇒ chars.txt digest change ⇒ all golden frames affected by
 the font must be regenerated as a full batch** (M3 plan §3.2 / §7.7). The

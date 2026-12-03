@@ -50,8 +50,9 @@ type SnapshotDoc struct {
 type SnapshotSpec struct {
 	Width, Height  int
 	FPS            int
-	Frame          int // 0-based target frame (caller already clamped to [0, DurationFrames-1])
-	DurationFrames int
+	Frame          int     // 0-based target frame (caller already clamped to [0, DurationFrames-1])
+	DurationFrames int     // total frames of the composition
+	Scale          float64 // output bitmap scale (freefilm P0-6): Width/Height stay the CANVAS, the PNG comes back scaled. 0 = 1:1.
 }
 
 // SnapshotResult is one captured frame. Cached is set by the cache layer on

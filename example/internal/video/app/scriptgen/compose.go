@@ -19,7 +19,13 @@ func mustParams(s string) json.RawMessage {
 	return m
 }
 
-// Compose 是纯函数管线终点：剧本 + 模板 + 主题 + 词表 → 完整可渲染 IR。
+// Compose 是纯函数管线终点：剧本 + 模板 + 主题 + 词表 → 完整可渲染 IR，
+// 卡片动效用 DefaultMotion（纯淡入淡出）。要选别的动效用 ComposeWith。
+func Compose(script, templateKey, themeKey string, words []videoapp.Word) (videoapp.IR, error) {
+	return ComposeWith(script, templateKey, themeKey, words, DefaultMotion())
+}
+
+// ComposeWith 是带动效的 Compose：motion 选注册表里的入场/出场效果。
 //
 // 词表（words）可为 nil——此时各卡窗口按字数比例估算（fps = 模板 FPS）；
 // 词表非空时窗口按词表时间轴换算（ceil 帧口径）。产物必须通过
@@ -30,7 +36,10 @@ func mustParams(s string) json.RawMessage {
 // （窗口互不重叠、顺序衔接），effects = 每卡关键词的 highlight（锚文本
 // 必为 script 原词），并跑 ResolveAll 把 resolvedFrom 落盘（Compose 的
 // IR 是"已解析"状态，预览/渲染端零额外工作）。
-func Compose(script, templateKey, themeKey string, words []videoapp.Word) (videoapp.IR, error) {
+func ComposeWith(script, templateKey, themeKey string, words []videoapp.Word, motion videoapp.Motion) (videoapp.IR, error) {
+	if err := ValidateMotion(motion); err != nil {
+		return videoapp.IR{}, err
+	}
 	tmpl, ok := template.Get(templateKey)
 	if !ok {
 		return videoapp.IR{}, inval("template: 未知模板 key「" + templateKey + "」——请先查 GET /api/video/templates 目录")
@@ -69,7 +78,6 @@ func Compose(script, templateKey, themeKey string, words []videoapp.Word) (video
 		Words:  words,
 	}
 	total := len(cards)
-	elemSeq := 0
 	// 每卡 title 元素 id（Apply 实际产出为准）：quote 版式没有 title 元素、
 	// endcard 同文去重路径也不画 title（freefilm P1-1/P1-4）——高亮目标按
 	// 实际存在与否取，不存在则退 X-4 全画布 overlay。
@@ -82,14 +90,18 @@ func Compose(script, templateKey, themeKey string, words []videoapp.Word) (video
 		}
 		wantTitle := fmt.Sprintf("tpl_%s_%02d_title", card.Role, i+1)
 		for j := range elems {
-			elemSeq++
 			el := elems[j]
 			if el.ID == wantTitle {
 				titleIDs[i] = wantTitle
 			}
-			// 淡入淡出锚在所属卡窗口（windowFades 契约）：window[i] 为
-			// [startFrame, endFrame]，与元素窗口同源。
-			el.Animations = append(el.Animations, windowFades(elemSeq, windows[i][0], windows[i][1])...)
+			// 动效按注册表配方展开（cardMotion）：入场锚窗口开帧、出场结束在
+			// 窗口关帧；首卡不发入场（F0 不能是 from 态）。窗口重叠由
+			// crossfadeWindows 提供，与动效选择正交。
+			els, merr := cardMotion(&el, i, total, windows[i], motion, ir.Meta)
+			if merr != nil {
+				return videoapp.IR{}, merr
+			}
+			el.Animations = append(el.Animations, els...)
 			ir.Elements = append(ir.Elements, el)
 		}
 	}
@@ -97,11 +109,15 @@ func Compose(script, templateKey, themeKey string, words []videoapp.Word) (video
 	// resolvedFrom 携带（渲染端 anchorTime(resolvedFrom) 直读）。ID 加序号
 	// 去重（同一关键词可能在多卡重复出现，Validate 要求 id 唯一性由去重
 	// 效果保证——Validate 本身只查非空，但 MCP/审计视图按 id 归属）。
-	// TargetElementID = 该卡 title 元素（实际存在才指向）：无 target 的
-	// highlight 走 X-4 全画布 overlay（z=10000 accent 色罩整帧淡出），成片
-	// 里读作"整帧褪色"（真调 preview_frames f100 实拍）；元素级化后高亮只闪
-	// title 区域。
+	// TargetElementID = 该卡 title 元素，且只有它真的存在时才发高亮。
+	// 无 target 的 highlight 会走 X-4 全画布 overlay：一个 z=10000 的
+	// accent 色罩盖住整帧——在 endcard 上实测是 82% 不透明的红罩把整屏
+	// 染红（#84110F），因为同文去重的 endcard 根本没有 title 元素可指。
+	// 高亮一个不存在的元素没有意义，所以没有 target 的关键词直接跳过。
 	for i, ka := range KeywordAnchorsLocated(script, cards) {
+		if titleIDs[ka.CardIdx] == "" {
+			continue
+		}
 		ir.Effects = append(ir.Effects, videoapp.Effect{
 			ID:              "fx_kw_" + itoa(i),
 			Anchor:          ka.Anchor,
@@ -157,8 +173,13 @@ func itoa(n int) string {
 // Prepare 把 Compose 绑定为 app.ScriptComposer 形态——service 集成点
 // （app/compose.go 定义该函数类型；videoapp 不能 import 本包——会成环，
 // 故用函数注入：main.go / MCP 侧一行 `svc.WithScriptComposer(scriptgen.Prepare, scriptgen.SplitCardInfos)`）。
-func Prepare(script, templateKey, themeKey string, words []videoapp.Word) (videoapp.IR, error) {
-	return Compose(script, templateKey, themeKey, words)
+// Prepare binds Compose to the app.ScriptComposer shape (the service hands
+// the motion through; an empty one means the default fade).
+func Prepare(script, templateKey, themeKey string, words []videoapp.Word, motion videoapp.Motion) (videoapp.IR, error) {
+	if motion.Enter == "" && motion.Exit == "" {
+		return Compose(script, templateKey, themeKey, words)
+	}
+	return ComposeWith(script, templateKey, themeKey, words, motion)
 }
 
 // CardInfo 是卡片摘要的本地投影（role/title）。类型别名不可用（app/
