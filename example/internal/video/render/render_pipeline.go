@@ -72,16 +72,20 @@ func (capxPipeline) Run(ctx context.Context, w *Worker, row renderRow, ir *video
 		return "", "", fmt.Errorf("project: %w", err)
 	}
 
-	fps := params.FPS
-	if fps == 0 {
-		fps = ir.Meta.FPS
-	}
-	// Single-source frame formula (delivery audit P8): the same
-	// ceil(max(meta, voice) x fps) the service persists with; the row value
-	// normally wins and this is only the fallback.
+	// Output clock (remediation plan Task 3 / F-01): fps is a SAMPLING rate,
+	// not a retimer. BuildSamplingPlan resolves the output fps (params.FPS,
+	// inheriting ir.Meta.FPS on 0 — the normalize rule) and the output frame
+	// count from the SINGLE DurationFrames formula. Only capx sampling and
+	// encoding run on OutputFPS; the projected document below keeps speaking
+	// SourceFPS (projector + node windows + beat grid are built from the IR),
+	// so the film is the same 3 seconds whether it is sampled 72, 90 or 180
+	// times.
+	plan := videoapp.BuildSamplingPlan(ir, params.FPS)
+	// The row value normally wins (it was persisted from the same formula at
+	// submit); plan.OutputFrames is only the fallback.
 	total := row.FramesTotal
 	if total <= 0 {
-		total = videoapp.DurationFrames(ir, fps)
+		total = plan.OutputFrames
 	}
 	// Output geometry (remediation plan Task 2 / F-02): the same policy the
 	// submit gate enforced, recomputed here to build the capture spec. The
@@ -97,7 +101,7 @@ func (capxPipeline) Run(ctx context.Context, w *Worker, row renderRow, ir *video
 	}
 	spec := capx.FrameSpec{
 		Width: dec.ViewportW, Height: dec.ViewportH, Scale: dec.Scale,
-		FPS: fps, DurationFrames: total,
+		FPS: plan.OutputFPS, DurationFrames: total,
 	}
 	if err := spec.Validate(); err != nil {
 		return "", "", fmt.Errorf("frame spec: %w", err)

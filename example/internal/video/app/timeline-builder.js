@@ -944,6 +944,17 @@
     // capx positions frames with tl.pause(t,false) directly. onUpdate fires
     // for those seeks too (capx passes suppressEvents=false), so this is the
     // single frame hook for browser capture and interactive scrubbing alike.
+    //
+    // FPS semantics (remediation plan Task 3, audit F-01): `fps` here is the
+    // SOURCE clock (IR.meta.fps) and stays so forever. The output fps is only
+    // a SAMPLING rate — capx seeks this one timeline at i/outputFPS, so
+    // onUpdate may fire on a denser (60) or sparser (24) grid than the source
+    // grid, and `tl.time() * fps` still maps every seek back to the same
+    // source frame the wall-clock time has always meant. Never scale node
+    // windows, tween durations or the frame count by the output fps: that
+    // would retime the node, and retiming is only reachable through a
+    // SceneSpec recompile (BuildSamplingPlan in the Go host freezes this
+    // split: OutputFPS for capx+ffmpeg, SourceFPS for everything here).
     tl.eventCallback('onUpdate', function () {
       if (nodeConsumers.length === 0) return;
       var f = Math.max(0, Math.min(durationFrames, Math.round(tl.time() * fps)));

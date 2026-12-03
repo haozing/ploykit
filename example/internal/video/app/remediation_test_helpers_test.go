@@ -75,5 +75,20 @@ func validIRWithNodeAtFrame(start int) *IR {
 	return remediationNodeFixture(1080, 1920, 30, start)
 }
 
+// nodeIRWithFrames is the plan Task 3 FPS-resampling fixture
+// (nodeIRWithFrames(90,30) in the plan's Step 1 test): a timeline of EXACTLY
+// `frames` source frames at `fps` — durationSec = frames/fps, so the film and
+// the node are the same 3 seconds — whose node window [0, frames) spans the
+// whole film. Unlike remediationNodeFixture (whose meta duration pads all
+// validFPS rates so windows always fit), this fixture makes the output-frame
+// formula directly observable: ceil(frames/fps × outputFPS) must be the whole
+// encoded film at every sampling rate, with the node window never truncated.
+func nodeIRWithFrames(frames, fps int) *IR {
+	ir := remediationNodeFixture(1080, 1920, fps, 0)
+	ir.Meta.DurationSec = float64(frames) / float64(fps)
+	ir.Elements[0].Node.FrameCount = frames
+	return ir
+}
+
 // float64p is the float twin of ir_test.go's intp (§22.1 pointer helpers).
 func float64p(v float64) *float64 { return &v }

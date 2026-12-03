@@ -341,7 +341,7 @@ func TestRenderParamsValidate(t *testing.T) {
 	assert.Equal(t, "E_VIDEO_RENDER_PARAMS_INVALID", we.Code)
 	assert.Contains(t, we.Message, "params.fps")
 
-	for _, fps := range []int{24, 25, 30, 50, 60} {
+	for _, fps := range []int{18, 20, 24, 25, 30, 50, 60} {
 		require.NoError(t, (&RenderParams{FPS: fps}).validate(), "whitelisted fps")
 	}
 	require.NoError(t, (&RenderParams{FPS: 0}).validate(), "fps=0 = inherit meta (checked pre-normalize)")

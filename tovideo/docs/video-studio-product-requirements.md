@@ -565,7 +565,7 @@ flowchart TD
 **Data：**
 - 项目 ID、工作区、具有 render 权限的调用方。
 - 可选 expected version。
-- RenderParams：FPS、宽高、字幕模式、BGM 音量及兼容 burn_subtitles。
+- RenderParams：FPS（输出采样率，不重定时——只改变采样/编码频率与输出帧数，节点时长与动效节奏不变）、宽高、字幕模式、BGM 音量及兼容 burn_subtitles。
 - REST Idempotency-Key 或 MCP request_id。
 
 **Primary course：**
@@ -1069,7 +1069,7 @@ And 项目及其授权记录保留，等待完成或取消后再删除
 
 | Property | Type | 规则 |
 |---|---|---|
-| `fps` | `Int`（optional） | 0/省略表示继承项目 FPS |
+| `fps` | `Int`（optional） | **输出采样率**，取值 18/20/24/25/30/50/60；0/省略表示继承项目 FPS。fps 只改变 capx 的采样与编码频率（输出帧数 = 有效时长 × 输出 fps，向上取整；同一 3 秒片子在 24/30/60fps 下分别为 72/90/180 帧），**不重定时**：IR 与节点的内部时间语义（动画进度、节点窗口、节拍）不随 fps 改变，输出时长不变；让节点加速/减速必须重新走 SceneSpec 编译，不存在"调 fps 变快变慢"的路径 |
 | `width` | `Int`（optional） | 0/省略表示继承；否则 64–4096 |
 | `height` | `Int`（optional） | 0/省略表示继承；否则 64–4096 |
 | `burn_subtitles` | `Bool`（optional，输入） | 旧兼容字段；规范化响应中始终出现 |

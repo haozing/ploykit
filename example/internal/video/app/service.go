@@ -161,7 +161,7 @@ func (p *RenderParams) validate() error {
 	}
 	if p.FPS != 0 && !validFPS[p.FPS] {
 		return renderParamInvalid("params.fps",
-			"unsupported (valid: 24, 25, 30, 50, 60, or 0 to inherit the project's fps)")
+			"unsupported (valid: 18, 20, 24, 25, 30, 50, 60, or 0 to inherit the project's fps)")
 	}
 	// Size override bounds. The viewport is driven straight into Chrome and
 	// the frame size into ffmpeg, so an unbounded request (width=100000) is a
