@@ -2,6 +2,7 @@ package videoapp
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -72,7 +73,9 @@ type Auditor interface {
 
 // QuotaPort is the quota consumption surface: ConsumeWith (idempotency-keyed)
 // for render submission, Release for failure compensation (adapter wraps
-// quota.Service).
+// quota.Service). Period/IsIdemReplay ride the same port (Task 17): the
+// domain never imports the quota package — the period format and the
+// idempotency-replay classification are quota concerns the adapter owns.
 type QuotaPort interface {
 	// ConsumeWithTx charges one unit inside the CALLER's transaction with a
 	// client idempotency key (audit §4 P2/P7): the charge commits atomically
@@ -84,6 +87,12 @@ type QuotaPort interface {
 	ReleaseTx(ctx context.Context, tx pgx.Tx, workspaceID, key string, n int64, period string) error
 	// Release is the non-transactional fallback (pure-port mode / sweep).
 	Release(ctx context.Context, workspaceID, key string, n int64, now time.Time) error
+	// Period formats the consumption period (e.g. "2026-01") the release
+	// path must charge against — frozen on the row at submission.
+	Period(now time.Time) string
+	// IsIdemReplay reports whether a ConsumeWithTx error is the duplicate-
+	// submission signal (the replay path returns the first render instead).
+	IsIdemReplay(err error) bool
 }
 
 // Membership answers "may this user act in this workspace". Platform-admin
@@ -124,6 +133,140 @@ type CapProbe interface {
 // operations — REST 403 / MCP 200 on the same call).
 type Authorizer interface {
 	CanIn(ctx context.Context, p *webx.Principal, perm string) bool
+}
+
+// RenderCanceler is the user-facing render-cancel surface (plan Task 17):
+// the adapters (REST handler / MCP tool) call this port instead of importing
+// the render package. The implementation (render.NewCanceler) performs the
+// DB CAS (queued|running → interrupted with the one-shot quota-release
+// claim), fires the in-flight cancel registry and pushes the WS frame. The
+// DB CAS is the cross-instance truth; the in-process registry only
+// accelerates the stop.
+type RenderCanceler interface {
+	CancelByUser(ctx context.Context, workspaceID, renderID, userID string) (bool, error)
+}
+
+// ErrRenderNotCancellable is the contract shape for "this render cannot be
+// canceled right now" (terminal, missing, or in another workspace) — 409
+// E_VIDEO_RENDER_NOT_CANCELLABLE, defined in app so both faces answer with
+// the same code without importing the render package.
+var ErrRenderNotCancellable = webx.NewError(409, "E_VIDEO_RENDER_NOT_CANCELLABLE",
+	"render is not queued/running (terminal, missing, or in another workspace)")
+
+// ErrSnapshotUnwired is what the MCP snapshot/frame-extract tools return when
+// no bridge instance was injected at all (nil Deps field).
+var ErrSnapshotUnwired = errors.New("video snapshot: capture bridge not wired")
+
+// ErrSnapshotNotConfigured is the capture capability's stable degradation
+// signal (Task 17 moved the sentinel into app so the adapters can errors.Is
+// against it WITHOUT importing the render package; render aliases it). It
+// covers both "capx tag off / bridge nil" and "runtime inert (no Chrome)".
+var ErrSnapshotNotConfigured = errors.New("video snapshot: capture capability not configured (build tag capx / no Chrome)")
+
+// --- capture / extraction bridge contracts (plan Task 17) ---
+//
+// The MCP tools' "eyes" (single-frame snapshot, batch preview, encoded-output
+// frame extraction) previously read package-level slots in the render
+// package, forcing every adapter to import videorender. The contracts live
+// here now (tag-free: no capx types), the render package provides the
+// implementations (NewCapxSnapshotter / NewRuntimeFrameExtractor / MultiFor),
+// and main injects the instances. The stub build simply leaves the Deps
+// fields nil and the tools degrade to E_NOT_CONFIGURED — same observable
+// behavior, no package-level state.
+
+// SnapshotDoc is one snapshot job's inputs — everything needed to rebuild the
+// projected document deterministically.
+//
+// CacheScope is the cache-identity component and MUST be unforgeable across
+// tenants: callers pass "<workspace_id>/<project_id>/<version>". "" = uncached.
+type SnapshotDoc struct {
+	HTML       []byte
+	TimelineID string
+	CacheScope string
+}
+
+// SnapshotSpec is the capture geometry + timing (mirrors capx.FrameSpec
+// without the import).
+type SnapshotSpec struct {
+	Width, Height int
+	FPS           int
+	// Frame is the 0-based target frame (caller already clamped to
+	// [0, DurationFrames-1]).
+	Frame          int
+	DurationFrames int
+	// Scale is the output bitmap scale (freefilm P0-6): Width/Height stay the
+	// CANVAS, the PNG comes back scaled. 0 = 1:1.
+	Scale float64
+}
+
+// SnapshotResult is one captured frame. Cached is set by the cache layer on
+// a hit.
+type SnapshotResult struct {
+	PNG            []byte
+	Width, Height  int
+	Frame          int
+	DurationFrames int
+	Cached         bool
+}
+
+// Snapshotter captures one frame of a projected document (the agent's "eyes"
+// for the video studio). The content-keyed cache is an implementation detail
+// of the capx bridge; a nil implementation in Deps = capture offline.
+type Snapshotter interface {
+	Snapshot(ctx context.Context, doc SnapshotDoc, spec SnapshotSpec) (*SnapshotResult, error)
+}
+
+// SnapshotMulti renders MANY frames of ONE projected document in a single
+// pass: the document projection and the browser page are paid once, the
+// per-frame seek is the only per-frame cost. Results come back in the SAME
+// order as the frames argument; cached true marks frames served from the
+// capture cache. Implementations may fall back to per-frame Snapshot calls —
+// the semantics are identical because frame N's pixels depend only on
+// (doc, spec, N).
+type SnapshotMulti interface {
+	SnapshotMulti(ctx context.Context, doc SnapshotDoc, base SnapshotSpec, frames []int) ([]SnapshotResult, error)
+}
+
+// MultiFor returns the multi-frame path of a bridge: the capx build's
+// snapshotter implements SnapshotMulti natively; anything else (tests,
+// exotic bridges) gets the generic loop fallback. nil → nil (the tool
+// degrades identically).
+func MultiFor(snap Snapshotter) SnapshotMulti {
+	switch v := snap.(type) {
+	case nil:
+		return nil
+	case SnapshotMulti:
+		return v
+	default:
+		return loopMultiSnapshotter{snap: v}
+	}
+}
+
+// loopMultiSnapshotter is the universal fallback: N independent Snapshot
+// calls (same pixels, more browser sessions).
+type loopMultiSnapshotter struct{ snap Snapshotter }
+
+func (l loopMultiSnapshotter) SnapshotMulti(ctx context.Context, doc SnapshotDoc, base SnapshotSpec, frames []int) ([]SnapshotResult, error) {
+	out := make([]SnapshotResult, 0, len(frames))
+	for _, f := range frames {
+		spec := base
+		spec.Frame = f
+		res, err := l.snap.Snapshot(ctx, doc, spec)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *res)
+	}
+	return out, nil
+}
+
+// FrameExtractor pulls one lossless PNG frame at sec seconds out of an
+// encoded video FILE (the agent's eye on the real encoded output — IR
+// snapshots show the projected document, this sees the encoder's work:
+// burned/soft subtitles, muxing, compression artifacts). Implementations
+// pipe ffmpeg stdout into memory; nothing touches disk.
+type FrameExtractor interface {
+	ExtractFrame(ctx context.Context, videoPath string, sec float64) ([]byte, error)
 }
 
 // Ports is the full injection surface of the domain (§4.3, plus Store for

@@ -1,0 +1,359 @@
+package videoapp
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/haozing/ploykit/platform/ids"
+	"github.com/haozing/ploykit/platform/webx"
+)
+
+// AssetService owns the material surface (remediation plan Task 17): the
+// video_asset registry rows, the write-time reference existence gate, the
+// reference list and the key authorization ladder the file handler uses.
+// It shares ProjectService's pool/ports/log (one backing state, split
+// responsibility) — constructed via NewAssetService and reached either
+// directly or through the ProjectService compat façade (same method names,
+// delegated bodies). Upload's channel caps and the content-type whitelist
+// stay on the façade's UploadAsset (single call site for both channels).
+type AssetService struct {
+	svc *ProjectService
+}
+
+// NewAssetService binds the asset surface to the parent service's state.
+func NewAssetService(parent *ProjectService) *AssetService {
+	return &AssetService{svc: parent}
+}
+
+// assetsOf resolves the asset surface for a possibly zero-value facade
+// (struct-literal construction in tests skips NewProjectService).
+func (s *ProjectService) assetsOf() *AssetService {
+	if s.assets == nil {
+		return &AssetService{svc: s}
+	}
+	return s.assets
+}
+
+// sha256Hex is the content digest shared by upload and TTS registration.
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// bytesReader adapts a byte slice to io.Reader for storage Put calls.
+func bytesReader(b []byte) io.Reader { return &byteSliceReader{b: b} }
+
+type byteSliceReader struct {
+	b []byte
+	i int
+}
+
+func (r *byteSliceReader) Read(p []byte) (int, error) {
+	if r.i >= len(r.b) {
+		return 0, io.EOF
+	}
+	n := copy(p, r.b[r.i:])
+	r.i += n
+	return n, nil
+}
+
+// magicMatches reports whether data's file header carries the magic bytes of
+// the declared content type (e2e agent2 P2-5). Unknown-to-the-whitelist
+// types never reach here (the caller's whitelist switch runs first). An
+// empty/too-short body matches nothing — a 5-byte "hello" cannot pass as a
+// PNG.
+func magicMatches(contentType string, data []byte) bool {
+	switch contentType {
+	case "image/png":
+		// \x89PNG\r\n\x1a\n — the 4-byte \x89PNG prefix pins the family.
+		return len(data) >= 4 && data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G'
+	case "image/jpeg":
+		// SOI + first marker byte: every JPEG starts \xFF\xD8\xFF.
+		return len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF
+	case "image/gif":
+		// GIF87a / GIF89a signature.
+		return len(data) >= 6 && (string(data[:6]) == "GIF87a" || string(data[:6]) == "GIF89a")
+	case "image/webp":
+		// RIFF container, WEBP fourcc at offset 8.
+		return len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP"
+	case "audio/mpeg":
+		// ID3v2 tag, or a bare MPEG audio frame sync (0xFF Ex: 11-bit sync).
+		return (len(data) >= 3 && string(data[:3]) == "ID3") ||
+			(len(data) >= 2 && data[0] == 0xFF && data[1]&0xE0 == 0xE0)
+	case "audio/mp4":
+		// ISO-BMFT: size box then 'ftyp' at offset 4 (m4a/mp4 containers).
+		return len(data) >= 12 && string(data[4:8]) == "ftyp"
+	case "audio/wav", "audio/x-wav":
+		// RIFF container, WAVE form identifier at offset 8.
+		return len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WAVE"
+	case "font/woff2":
+		// WOFF2 signature "wOF2" (the WOFF1 signature is "wOF " — a
+		// mislabeled WOFF1 is a mismatch, the projector only ever emits
+		// format('woff2')).
+		return len(data) >= 4 && string(data[:4]) == "wOF2"
+	case "image/svg+xml":
+		// SVG is text, not a binary container: strip a BOM, leading
+		// whitespace and an optional <?xml ...?> declaration, then require an
+		// <svg root followed by a delimiter (so "<svgz" does not pass).
+		// freefilm P0-3 — the free-scene node packages' scene-svg artifacts
+		// are engine-sanitized static vectors.
+		s := bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+		s = bytes.TrimLeft(s, " \t\r\n")
+		if bytes.HasPrefix(s, []byte("<?xml")) {
+			if i := bytes.IndexByte(s, '>'); i >= 0 {
+				s = bytes.TrimLeft(s[i+1:], " \t\r\n")
+			}
+		}
+		if !bytes.HasPrefix(s, []byte("<svg")) {
+			return false
+		}
+		rest := s[4:]
+		return len(rest) > 0 && (rest[0] == '>' || rest[0] == '/' || rest[0] == ' ' ||
+			rest[0] == '\t' || rest[0] == '\r' || rest[0] == '\n')
+	}
+	return false
+}
+
+// registerAsset inserts one video_asset row (migration 1011). tx nil = own
+// statement (pool Exec); non-nil = join the caller's transaction (TTS voice
+// registration rides SetScript's locked phase).
+func (a *AssetService) registerAsset(ctx context.Context, tx pgx.Tx, wsID, projectID, key, kind string, size int64, sha, contentType string) error {
+	const q = `INSERT INTO video_asset
+		(id, workspace_id, project_id, key, kind, bytes, sha256, content_type)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (key) DO NOTHING`
+	if tx != nil {
+		_, err := tx.Exec(ctx, q, ids.NewV7().String(), wsID, projectID, key, kind, size, sha, contentType)
+		return err
+	}
+	_, err := a.svc.pool.Exec(ctx, q, ids.NewV7().String(), wsID, projectID, key, kind, size, sha, contentType)
+	return err
+}
+
+// ListAssets lists a project's registered assets (migration 1011 reference
+// list), newest first.
+func (a *AssetService) ListAssets(ctx context.Context, p *webxPrincipal, projectID string) ([]Asset, error) {
+	if !uuidShape(projectID) {
+		return nil, ErrProjectNotFound
+	}
+	ok, aerr := a.svc.canAccess(ctx, p.WorkspaceID, p.UserID, p.IsPlatformAdmin)
+	if aerr != nil {
+		return nil, aerr
+	}
+	if !ok {
+		return nil, ErrForbidden
+	}
+	rows, err := a.svc.pool.Query(ctx, `
+		SELECT id, workspace_id, project_id, key, kind, bytes, sha256, content_type, created_at
+		FROM video_asset WHERE project_id=$1 AND workspace_id=$2
+		ORDER BY created_at DESC LIMIT 200`, projectID, p.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Asset{}
+	for rows.Next() {
+		var asset Asset
+		if err := rows.Scan(&asset.ID, &asset.Workspace, &asset.ProjectID, &asset.Key, &asset.Kind, &asset.Bytes,
+			&asset.SHA256, &asset.ContentType, &asset.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, asset)
+	}
+	return out, rows.Err()
+}
+
+// CanAccessKey decides whether the principal may serve one storage key
+// through /api/video/files (F-AUTH-01/F-TRA-01). Layered authorization:
+// (1) workspace membership is the handler's first gate; (2) THIS check is the
+// second — the key must trace to a registered ownership credential: a
+// video_asset row (uploads and TTS voice scratch), or a video_render row
+// (outputs and thumbnails share the render id namespace).
+func (a *AssetService) CanAccessKey(ctx context.Context, p *webxPrincipal, key string) (bool, error) {
+	if a.svc.pool == nil {
+		return false, nil
+	}
+	// Render outputs / thumbnails: video/<ws>/renders/<renderID>/<file>.
+	if rest, ok := strings.CutPrefix(key, "video/"); ok {
+		wsSeg, tail, _ := strings.Cut(rest, "/")
+		if wsSeg == p.WorkspaceID && strings.HasPrefix(tail, "renders/") {
+			renderID, _, _ := strings.Cut(strings.TrimPrefix(tail, "renders/"), "/")
+			if renderID != "" {
+				var n int
+				if err := a.svc.pool.QueryRow(ctx,
+					`SELECT count(*) FROM video_render WHERE id=$1 AND workspace_id=$2`,
+					renderID, p.WorkspaceID).Scan(&n); err != nil {
+					return false, err
+				}
+				return n > 0, nil
+			}
+		}
+	}
+	// Assets (uploads + TTS voice scratch): registered video_asset rows.
+	var n int
+	if err := a.svc.pool.QueryRow(ctx,
+		`SELECT count(*) FROM video_asset WHERE key=$1 AND workspace_id=$2`,
+		key, p.WorkspaceID).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+// assetKeysForProject lists the storage keys registered for one project
+// (the video_asset reference list), used by the project delete sweep.
+func (a *AssetService) assetKeysForProject(ctx context.Context, wsID, projectID string) ([]string, error) {
+	rows, err := a.svc.pool.Query(ctx,
+		`SELECT key FROM video_asset WHERE project_id=$1 AND workspace_id=$2`, projectID, wsID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var keys []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		keys = append(keys, k)
+	}
+	return keys, rows.Err()
+}
+
+// validateAssetRefs enforces write-time existence for every image element
+// src, every embedded node storage key, every brand-font key and every audio
+// track key: a reference must trace to a video_asset registry row OR the
+// storage object itself must exist (legacy window; fail-closed on probe
+// errors). See the façade's full historical note on ProjectService.
+func (a *AssetService) validateAssetRefs(ctx context.Context, wsID string, ir *IR) error {
+	if a.svc.pool == nil && a.svc.ports.Store == nil {
+		// No registry AND no storage: existence is unknowable, so fail open
+		// (Mutate itself cannot run without a pool anyway — this keeps direct
+		// callers safe).
+		return nil
+	}
+	for i := range ir.Elements {
+		el := &ir.Elements[i]
+		if el.Type != ElementImage || el.Src == "" {
+			continue
+		}
+		if err := a.assetRefExists(ctx, wsID, el.Src,
+			fmt.Sprintf("elements[%d].src", i)); err != nil {
+			return err
+		}
+	}
+	// Node element keys (delivery audit): every key a node needs is a storage
+	// key under the same registry-or-storage contract; the explicit prefix
+	// check rejects another tenant's key before any probe runs.
+	for i := range ir.Elements {
+		el := &ir.Elements[i]
+		if el.Type != ElementNode || el.Node == nil {
+			continue
+		}
+		refs := []struct{ field, key string }{
+			{fmt.Sprintf("elements[%d].node.manifestKey", i), el.Node.ManifestKey},
+			{fmt.Sprintf("elements[%d].node.bundleKey", i), el.Node.BundleKey},
+		}
+		for j, binding := range el.Node.Assets {
+			refs = append(refs, struct{ field, key string }{
+				fmt.Sprintf("elements[%d].node.assets[%d].key", i, j), binding.Key})
+		}
+		for j, binding := range el.Node.Fonts {
+			refs = append(refs, struct{ field, key string }{
+				fmt.Sprintf("elements[%d].node.fonts[%d].key", i, j), binding.Key})
+		}
+		for _, ref := range refs {
+			if ref.key == "" {
+				continue
+			}
+			if !strings.HasPrefix(ref.key, "video/"+wsID+"/") {
+				return webx.NewError(400, "E_VIDEO_IR_INVALID", fieldMsg(ref.field,
+					"node storage key must live under video/<this workspace>/ (cross-workspace references are rejected)"))
+			}
+			if err := a.assetRefExists(ctx, wsID, ref.key, ref.field); err != nil {
+				return err
+			}
+		}
+	}
+	// FontAssets (brand fonts): same registry-or-storage contract as image src.
+	for i := range ir.FontAssets {
+		if err := a.assetRefExists(ctx, wsID, ir.FontAssets[i].Key,
+			fmt.Sprintf("fontAssets[%d].key", i)); err != nil {
+			return err
+		}
+	}
+	// Audio tracks: same registry-or-storage contract as image src.
+	if ir.Audio != nil {
+		for _, t := range []struct {
+			field string
+			track *AudioTrack
+		}{
+			{"audio.voice.key", ir.Audio.Voice},
+			{"audio.bgm.key", ir.Audio.BGM},
+		} {
+			if t.track == nil || t.track.Key == "" {
+				continue
+			}
+			if err := a.assetRefExists(ctx, wsID, t.track.Key, t.field); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// assetRefExists enforces the registry-or-storage contract for one reference
+// (image src or audio key). Field feeds the E_VIDEO_IR_INVALID details.field
+// surface (same shape as every pure Validate error).
+func (a *AssetService) assetRefExists(ctx context.Context, wsID, key, field string) error {
+	// Registry first (the round-8+ path; also the ownership credential). A
+	// nil pool (unit contexts) skips the registry and lets the storage probe
+	// decide — production Mutate cannot reach this function without a pool.
+	if a.svc.pool != nil {
+		var n int
+		if err := a.svc.pool.QueryRow(ctx,
+			`SELECT count(*) FROM video_asset WHERE key=$1 AND workspace_id=$2`,
+			key, wsID).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return nil
+		}
+	}
+	// Legacy window: unregistered but physically present. A storage failure
+	// reads as absence (fail-closed). TENANT GATE: the probe is only
+	// meaningful for objects inside this workspace's key prefix.
+	if a.svc.ports.Store != nil && strings.HasPrefix(key, "video/"+wsID+"/") {
+		body, _, oerr := a.svc.ports.Store.Open(ctx, key)
+		if oerr == nil {
+			if body != nil {
+				body.Close()
+			}
+			return nil
+		}
+		if !errorsIsNotExist(oerr) {
+			a.svc.log.Warn("video src existence probe failed; rejecting as unregistered",
+				"key", key, "err", oerr)
+		}
+	}
+	return webx.NewError(400, "E_VIDEO_IR_INVALID",
+		fieldMsg(field, "asset not registered (upload via video_upload_asset / POST /api/video/assets first)"))
+}
+
+// errorsIsNotExist is os.ErrNotExist matching without pulling more imports
+// into the call path.
+func errorsIsNotExist(err error) bool {
+	return errors.Is(err, os.ErrNotExist)
+}
+
+// webxPrincipal keeps the split files' principal reference on one alias
+// (defined once; the façade passes the same type through).
+type webxPrincipal = webx.Principal

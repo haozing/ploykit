@@ -93,27 +93,10 @@ func (s *ProjectService) WithTemplateCatalog(templates func() []TemplateCatalogE
 	s.themeCatalog = themes
 }
 
-// TemplateCatalog 返回模板 + 主题目录（读路径：无 DB 依赖；目录是静态
-// 产物，route 层已有 video:read 门）。
+// TemplateCatalog 委托给 CatalogService（Task 17：目录职责集中在
+// catalog_service.go；compose 批次的注入字段与本文件的目录行类型不变）。
 func (s *ProjectService) TemplateCatalog(ctx context.Context) TemplateCatalogResponse {
-	out := TemplateCatalogResponse{Templates: []TemplateInfo{}, Themes: []ThemeInfo{}}
-	if s.templateCatalog != nil {
-		for _, t := range s.templateCatalog() {
-			out.Templates = append(out.Templates, TemplateInfo{
-				Key: t.Key, Name: t.Name, Description: t.Description,
-				CanvasW: t.CanvasW, CanvasH: t.CanvasH, FPS: t.FPS, SafeMargin: t.SafeMargin,
-			})
-		}
-	}
-	if s.themeCatalog != nil {
-		for _, th := range s.themeCatalog() {
-			out.Themes = append(out.Themes, ThemeInfo{
-				Key: th.Key, Name: th.Name, BG: th.BG, FG: th.FG,
-				Accent: th.Accent, Muted: th.Muted, FontScale: th.FontScale,
-			})
-		}
-	}
-	return out
+	return s.catalogOf().TemplateCatalog(ctx)
 }
 
 // ComposeInput 是 ComposeProject 的参数包（REST body / MCP tool input 同构）。
@@ -306,14 +289,7 @@ func (s *ProjectService) WithEffectsCatalog(menu func() []EffectCatalogEntry) {
 	s.effectsCatalog = menu
 }
 
-// EffectsCatalog returns the effects menu.
+// EffectsCatalog 委托给 CatalogService（Task 17：同上，效果选单的读取面）。
 func (s *ProjectService) EffectsCatalog() []EffectInfo {
-	out := []EffectInfo{}
-	if s.effectsCatalog == nil {
-		return out
-	}
-	for _, e := range s.effectsCatalog() {
-		out = append(out, EffectInfo{Name: e.Name, Phase: e.Phase, Summary: e.Summary, AppliesTo: e.AppliesTo, Target: e.Target, Params: e.Params})
-	}
-	return out
+	return s.catalogOf().EffectsCatalog()
 }

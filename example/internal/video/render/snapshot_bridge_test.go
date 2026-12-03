@@ -268,18 +268,15 @@ func TestSnapshotBridge_SingleFrameCapture(t *testing.T) {
 	}
 }
 
-// TestSetSnapshotter_WiresBridge: 组装根注入后 SnapshotterFor 返回非 nil
-// 且惰性运行时的桥接报 ErrSnapshotNotConfigured（装配契约冒烟）。
-func TestSetSnapshotter_WiresBridge(t *testing.T) {
-	prev := snapshotter
-	prevEx := frameExtractor
-	t.Cleanup(func() { snapshotter = prev; frameExtractor = prevEx })
-
+// TestNewWiring_BridgesInjected: 组装根经 NewWiring 拿到桥实例（Task 17：
+// 无包级槽位，构造器直出实例）且惰性运行时的桥接报 ErrSnapshotNotConfigured
+// （装配契约冒烟）。
+func TestNewWiring_BridgesInjected(t *testing.T) {
 	inert, _ := capx.New(capx.Config{})
-	SetSnapshotter(inert)
-	bridge := SnapshotterFor()
+	wiring := NewWiring(RenderRuntimeOf(inert))
+	bridge := wiring.Snapshot
 	if bridge == nil {
-		t.Fatal("SetSnapshotter must install the bridge")
+		t.Fatal("NewWiring must produce the snapshot bridge instance")
 	}
 	_, err := bridge.Snapshot(t.Context(),
 		SnapshotDoc{HTML: []byte("<html></html>"), TimelineID: "main", CacheScope: "1"},
@@ -287,11 +284,11 @@ func TestSetSnapshotter_WiresBridge(t *testing.T) {
 	if !errors.Is(err, ErrSnapshotNotConfigured) {
 		t.Fatalf("inert wired bridge: want ErrSnapshotNotConfigured, got %v", err)
 	}
-	// G-07：SetSnapshotter 同时安装抽帧桥（同一 Runtime，两双眼睛一个槽位
-	// 填充点）；惰性运行时抽帧同样降级。
-	ex := FrameExtractorFor()
+	// G-07：NewWiring 同时产出抽帧桥（同一 Runtime，两双眼睛同一来源）；
+	// 惰性运行时抽帧同样降级。
+	ex := wiring.Extractor
 	if ex == nil {
-		t.Fatal("SetSnapshotter must install the frame extractor bridge")
+		t.Fatal("NewWiring must produce the frame extractor bridge instance")
 	}
 	if _, err := ex.ExtractFrame(t.Context(), "v.mp4", 0); !errors.Is(err, ErrFrameExtractNotConfigured) {
 		t.Fatalf("inert extractor: want ErrFrameExtractNotConfigured, got %v", err)
@@ -390,8 +387,6 @@ func TestFrameExtractor_RealMP4(t *testing.T) {
 		t.Skipf("fixture MP4 missing: %v", err)
 	}
 
-	prev := frameExtractor
-	t.Cleanup(func() { frameExtractor = prev })
 	enabled := true
 	// capx.New 会自动探测默认 Chrome 安装位（ChromePath 空也探），有 Chrome
 	// 的机器上 Available 即真——降级分支（ErrFrameExtractNotConfigured）已由

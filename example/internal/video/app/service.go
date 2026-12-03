@@ -1,17 +1,12 @@
 package videoapp
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"math"
-	"os"
 	"strings"
 	"time"
 
@@ -23,7 +18,6 @@ import (
 	"github.com/haozing/ploykit/platform/ids"
 	"github.com/haozing/ploykit/platform/pg"
 	"github.com/haozing/ploykit/platform/webx"
-	"github.com/haozing/ploykit/quota"
 )
 
 // Domain error codes (§4.6): HTTP maps them via *webx.Error; MCP tools pass
@@ -281,14 +275,29 @@ const (
 	RenderInterrupted = "interrupted"
 )
 
-// ProjectService is the single mutation entry for the video domain (§4.3).
-// HTTP handlers and MCP tools call the same methods; all tenancy checks,
-// optimistic locking, anchor re-resolution, audit and WS push live here.
+// ProjectService is the domain's mutation entry (§4.3) and, since remediation
+// plan Task 17, the COMPAT FAÇADE over the split application services: the
+// asset surface (registry rows, reference gate, key ladder) lives in
+// AssetService (asset_service.go), the word surface (script→words degrade
+// chain, SetScript/SetWords) in WordService (word_service.go), the read-only
+// catalogs in CatalogService (catalog_service.go) and the render lifecycle —
+// including the user-facing cancel — in RenderService (render_service.go).
+// HTTP handlers and MCP tools keep calling the same ProjectService methods;
+// the bodies delegate. Project CRUD + Mutate (the transactional IR write
+// with locking/audit/WS) stay here.
 type ProjectService struct {
 	pool  *pgxpool.Pool
 	ports Ports
 	log   *slog.Logger
 	now   func() time.Time
+
+	// Split application services (Task 17): one backing state, split
+	// responsibility — they share this struct's pool/ports/log and are
+	// assembled in NewProjectService.
+	assets  *AssetService
+	words   *WordService
+	catalog *CatalogService
+	renders *RenderService
 
 	// 剧本→视频生成器（2026-11 批次）：合成器/分卡摘要/目录数据源由
 	// scriptgen/template 包经 WithScriptComposer / WithTemplateCatalog
@@ -304,7 +313,33 @@ func NewProjectService(pool *pgxpool.Pool, ports Ports, log *slog.Logger) *Proje
 	if log == nil {
 		log = slog.Default()
 	}
-	return &ProjectService{pool: pool, ports: ports, log: log, now: time.Now}
+	s := &ProjectService{pool: pool, ports: ports, log: log, now: time.Now}
+	s.assets = NewAssetService(s)
+	s.words = NewWordService(s)
+	s.catalog = NewCatalogService(s)
+	s.renders = NewRenderService(nil)
+	return s
+}
+
+// rendersOf resolves the render surface for a possibly zero-value facade
+// (struct-literal construction in tests skips NewProjectService); nil port
+// answers E_VIDEO_RENDER_NOT_CANCELLABLE (fail-closed).
+func (s *ProjectService) rendersOf() *RenderService {
+	if s.renders == nil {
+		return &RenderService{}
+	}
+	return s.renders
+}
+
+// UseRenderService attaches the production render surface (composition-root
+// wiring, Task 17): render.NewCanceler is built from the same pool/quota/
+// audit/publish the worker uses, so it can only be assembled after those
+// exist. Until attached, Cancel answers E_VIDEO_RENDER_NOT_CANCELLABLE
+// (fail-closed, never a silent no-op).
+func (s *ProjectService) UseRenderService(rs *RenderService) {
+	if rs != nil {
+		s.renders = rs
+	}
 }
 
 // SetClock overrides the time source (tests).
@@ -530,165 +565,6 @@ func fieldMsg(field, msg string) string {
 	return field + ": " + msg
 }
 
-// validateAssetRefs enforces write-time existence for every image element src,
-// every embedded node storage key (node.manifestKey / node.bundleKey /
-// node.assets[].key / node.fonts[].key, 2026-11-23), every brand-font key
-// (fontAssets, 2026-11-17) and every audio track key
-// (§8.5a.2 proposal, option B adopted; audio side is
-// G-01c — the batch-G plan's finding that validateAudio checked key SHAPE only
-// while an unregistered BGM failed a full render cycle later at the worker's
-// tempFile fetch): a reference must trace to a video_asset
-// registry row (the migration-1011 ownership credential — the same query
-// CanAccessKey runs for the serving gate), OR the storagex object itself must
-// exist. The OR branch is the legacy-compatibility window: assets uploaded
-// before round 8 have no registry row, and rejecting them would break every
-// existing project's IR on its next edit. The window is one-directional — new
-// uploads always register (UploadAsset aborts on a failed registration), so
-// the row branch covers everything created after round 8 and the storage
-// probe only serves the stock. Returns E_VIDEO_IR_INVALID with
-// details.field = elements[N].src / audio.voice.key / audio.bgm.key so HTTP
-// and MCP surface the same detail as every other IR validation failure.
-//
-// The storage probe costs one Open on the local backend (stat-like) or one
-// GetObject head on S3; elements are capped at MaxElements (128) and audio
-// adds at most 2 keys, so the worst-case probe count per write is bounded and
-// only reached when NO reference is registered — the legacy window, not the
-// steady state. DB is consulted first and short-circuits per key (one
-// statement per distinct reference; the common case is 0-2 image elements
-// per project).
-func (s *ProjectService) validateAssetRefs(ctx context.Context, wsID string, ir *IR) error {
-	if s.pool == nil && s.ports.Store == nil {
-		// No registry AND no storage: existence is unknowable, so fail open
-		// here (Mutate itself cannot run without a pool anyway — this keeps
-		// direct callers safe). With a store available the storage branch of
-		// assetRefExists decides, which also makes this gate unit-testable
-		// without a database.
-		return nil
-	}
-	for i := range ir.Elements {
-		el := &ir.Elements[i]
-		if el.Type != ElementImage || el.Src == "" {
-			continue
-		}
-		if err := s.assetRefExists(ctx, wsID, el.Src,
-			fmt.Sprintf("elements[%d].src", i)); err != nil {
-			return err
-		}
-	}
-	// Node element keys (delivery audit: node refs bypassed this gate
-	// entirely — PUT /ir and video_upsert_element only check the SHAPE of
-	// ManifestKey/BundleKey/bindings, so a cross-workspace or dangling key
-	// was admitted and failed one full render cycle later at projection).
-	// Every key a node needs is a storage key ridden by the same
-	// registry-or-storage contract as image src; the explicit workspace
-	// prefix check rejects another tenant's key before any probe runs.
-	for i := range ir.Elements {
-		el := &ir.Elements[i]
-		if el.Type != ElementNode || el.Node == nil {
-			continue
-		}
-		refs := []struct{ field, key string }{
-			{fmt.Sprintf("elements[%d].node.manifestKey", i), el.Node.ManifestKey},
-			{fmt.Sprintf("elements[%d].node.bundleKey", i), el.Node.BundleKey},
-		}
-		for j, binding := range el.Node.Assets {
-			refs = append(refs, struct{ field, key string }{
-				fmt.Sprintf("elements[%d].node.assets[%d].key", i, j), binding.Key})
-		}
-		for j, binding := range el.Node.Fonts {
-			refs = append(refs, struct{ field, key string }{
-				fmt.Sprintf("elements[%d].node.fonts[%d].key", i, j), binding.Key})
-		}
-		for _, ref := range refs {
-			if ref.key == "" {
-				continue // shape validation already rejected empty keys
-			}
-			if !strings.HasPrefix(ref.key, "video/"+wsID+"/") {
-				return webx.NewError(400, "E_VIDEO_IR_INVALID", fieldMsg(ref.field,
-					"node storage key must live under video/<this workspace>/ (cross-workspace references are rejected)"))
-			}
-			if err := s.assetRefExists(ctx, wsID, ref.key, ref.field); err != nil {
-				return err
-			}
-		}
-	}
-	// FontAssets（品牌字体进 IR，2026-11-17）：same registry-or-storage
-	// contract as image src — a dangling font key would otherwise fail one
-	// full render cycle later at the projector's data-URI inline step.
-	for i := range ir.FontAssets {
-		if err := s.assetRefExists(ctx, wsID, ir.FontAssets[i].Key,
-			fmt.Sprintf("fontAssets[%d].key", i)); err != nil {
-			return err
-		}
-	}
-	// Audio tracks (G-01c): same registry-or-storage contract as image src.
-	// SetAudio's MCP tool pre-checks CanAccessKey before the mutate, so this
-	// gate is the backstop for the REST/PUT-IR surfaces.
-	if ir.Audio != nil {
-		for _, t := range []struct {
-			field string
-			track *AudioTrack
-		}{
-			{"audio.voice.key", ir.Audio.Voice},
-			{"audio.bgm.key", ir.Audio.BGM},
-		} {
-			if t.track == nil || t.track.Key == "" {
-				continue
-			}
-			if err := s.assetRefExists(ctx, wsID, t.track.Key, t.field); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// assetRefExists enforces the registry-or-storage contract for one reference
-// (image src or audio key). Field feeds the E_VIDEO_IR_INVALID details.field
-// surface (same shape as every pure Validate error).
-func (s *ProjectService) assetRefExists(ctx context.Context, wsID, key, field string) error {
-	// Registry first (the round-8+ path; also the ownership credential). A
-	// nil pool (unit contexts) skips the registry and lets the storage probe
-	// decide — production Mutate cannot reach this function without a pool.
-	if s.pool != nil {
-		var n int
-		if err := s.pool.QueryRow(ctx,
-			`SELECT count(*) FROM video_asset WHERE key=$1 AND workspace_id=$2`,
-			key, wsID).Scan(&n); err != nil {
-			return err
-		}
-		if n > 0 {
-			return nil
-		}
-	}
-	// Legacy window: unregistered but physically present. A storage
-	// failure reads as absence (fail-closed: the write is rejected with
-	// the same "asset not registered" verdict — a flaky backend must not
-	// silently admit a reference that cannot be served).
-	//
-	// TENANT GATE: the storage probe is only meaningful for objects inside
-	// this workspace's key prefix. Without it, an object that physically
-	// exists under another tenant's prefix (whose key a caller learned from
-	// history, logs or a public asset) would be admitted and then inlined
-	// into this tenant's captures/renders — the registry row is the
-	// ownership credential, storage presence is not (delivery audit P1).
-	if s.ports.Store != nil && strings.HasPrefix(key, "video/"+wsID+"/") {
-		body, _, oerr := s.ports.Store.Open(ctx, key)
-		if oerr == nil {
-			if body != nil {
-				body.Close()
-			}
-			return nil
-		}
-		if !errors.Is(oerr, os.ErrNotExist) {
-			s.log.Warn("video src existence probe failed; rejecting as unregistered",
-				"key", key, "err", oerr)
-		}
-	}
-	return webx.NewError(400, "E_VIDEO_IR_INVALID",
-		fieldMsg(field, "asset not registered (upload via video_upload_asset / POST /api/video/assets first)"))
-}
-
 type originKey struct{}
 
 // WithOrigin tags the mutation source for audit + WS frames ("mcp"|"ui").
@@ -862,7 +738,7 @@ func (s *ProjectService) Delete(ctx context.Context, p *webx.Principal, projectI
 	// Collect the asset keys BEFORE the delete: once video_asset rows
 	// cascade, the reference list is unrecoverable (render outputs keep
 	// their rows' trace in the audit trail, so only asset keys are needed).
-	keys, kerr := s.assetKeysForProject(ctx, p.WorkspaceID, projectID)
+	keys, kerr := s.assetsOf().assetKeysForProject(ctx, p.WorkspaceID, projectID)
 	if kerr != nil {
 		s.log.Warn("video delete: asset key collection failed; storage objects may orphan", "project_id", projectID, "err", kerr)
 		keys = nil
@@ -896,291 +772,12 @@ func (s *ProjectService) Delete(ctx context.Context, p *webx.Principal, projectI
 	return nil
 }
 
-// assetKeysForProject lists the storage keys registered for one project
-// (the video_asset reference list, migration 1011). Called before the
-// project delete cascades the rows away.
-func (s *ProjectService) assetKeysForProject(ctx context.Context, wsID, projectID string) ([]string, error) {
-	rows, err := s.pool.Query(ctx,
-		`SELECT key FROM video_asset WHERE project_id=$1 AND workspace_id=$2`, projectID, wsID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var keys []string
-	for rows.Next() {
-		var k string
-		if err := rows.Scan(&k); err != nil {
-			return nil, err
-		}
-		keys = append(keys, k)
-	}
-	return keys, rows.Err()
-}
-
 // --- mutation methods (one per MCP tool / REST route pair, §4.3) ---
 
 // SetScript updates the script and re-derives words: TTS direct when wired,
-// Aligner for an existing voice track, otherwise the char-proportional
-// estimate (§4.3 SetScript internal). Never blocks the caller on a missing
-// capability.
-//
-// Two-phase (v2.0 §6.3; delivery audit P6): the external TTS/Aligner/storage
-// calls run OUTSIDE the row lock — holding SELECT FOR UPDATE across a 60s
-// vendor call pinned the row, queued every concurrent Mutate, and held a
-// pool connection. Phase 1 reads the IR WITHOUT the lock to gather the
-// derivation inputs; phase 2 takes the short lock, re-validates the
-// optimistic version, and applies. If the voice track changed between the
-// phases (concurrent edit), aligner words would be pinned to stale audio —
-// the closure detects the drift and falls back to estimate, which is always
-// safe.
-func (s *ProjectService) SetScript(ctx context.Context, p *webx.Principal, projectID, script string, expectedVersion *int) (int, []AnchorResolution, string, error) {
-	// Phase 0: cheap gate + unlocked read for the derivation inputs
-	// (best-effort snapshot; the locked phase re-validates the version).
-	pr, err := s.Get(ctx, p, projectID)
-	if err != nil {
-		return 0, nil, "", err
-	}
-	if expectedVersion != nil && *expectedVersion != pr.Version {
-		return 0, nil, "", conflict(pr.Version)
-	}
-
-	// Phase 1: external calls with NO row lock held.
-	pre, src, derr := s.deriveWordsUnlocked(ctx, pr.IR, script)
-	if derr != nil {
-		return 0, nil, "", derr
-	}
-
-	// Phase 2: short transaction; apply the pre-derived words.
-	source := src
-	var resolutions []AnchorResolution
-	newVersion, resolutions, err := s.Mutate(ctx, p, projectID, expectedVersion, func(ir *IR) error {
-		ir.Script = script
-		if pre.staleAgainst(ir) {
-			// Voice track changed between the phases: aligner words are
-			// pinned to the old audio — drop to estimate (always safe).
-			s.log.Info("setscript: voice changed during derivation; falling back to estimate", "project_id", projectID)
-			ir.Words = EstimateWords(script, EstimateDurationSec(script))
-			source = WordSourceEstimated
-			return nil
-		}
-		ir.Words = pre.words
-		ir.Audio = pre.audio
-		return nil
-	})
-	if err != nil {
-		return 0, nil, "", err
-	}
-	// Fresh TTS voice key adopted into the IR: the storage object exists, so
-	// its video_asset row must too (F-AUTH-01) — otherwise the preview/render
-	// download of the voice key fails CanAccessKey. Written after the mutate
-	// committed; the scratch object outlives a failed registration (the row
-	// is re-attempted on the next SetScript, which re-derives the voice).
-	if pre.ttsAsset != nil {
-		if rerr := s.registerAsset(ctx, nil, p.WorkspaceID, projectID,
-			pre.ttsAsset.key, AssetKindAudio, pre.ttsAsset.size, pre.ttsAsset.sha,
-			pre.ttsAsset.contentType); rerr != nil {
-			s.log.Warn("setscript: tts voice asset registration failed", "project_id", projectID, "err", rerr)
-		}
-	}
-	return newVersion, resolutions, source, nil
-}
-
-// derivedWords is the phase-1 payload: the words/audio computed outside the
-// lock, plus the observation they were based on (staleAgainst detects
-// concurrent voice-track edits). ttsAsset carries the storage facts of a
-// freshly persisted TTS voice so the locked phase can write its video_asset
-// registry row in the same transaction that adopts the key into the IR.
-type derivedWords struct {
-	words            []Word
-	audio            *Audio
-	observedVoiceKey string
-	ttsAsset         *ttsAssetMeta
-}
-
-// ttsAssetMeta is the video_asset registration payload for one fresh TTS
-// voice object (migration 1011).
-type ttsAssetMeta struct {
-	key         string
-	size        int64
-	sha         string
-	contentType string
-}
-
-// staleAgainst reports whether the locked-phase IR drifted from the state
-// the phase-1 derivation assumed: a different voice key invalidates aligner
-// words (TTS words carry their own fresh audio, so only the aligner path
-// with a pre-existing key can go stale).
-func (d *derivedWords) staleAgainst(ir *IR) bool {
-	cur := ""
-	if ir.Audio != nil && ir.Audio.Voice != nil {
-		cur = ir.Audio.Voice.Key
-	}
-	return d.observedVoiceKey != cur
-}
-
-// deriveWords runs the degrade matrix (§4.10.2): Synth → Aligner(existing
-// voice) → EstimateWords. Returns the chosen word source.
-//
-// Runs OUTSIDE any row lock (two-phase SetScript, audit P6): it mutates a
-// THROWAWAY copy of the IR (the caller's phase-0 snapshot), never the
-// locked row. TTS results (fresh audio + words) are self-consistent; the
-// aligner path reads the observed voice key into the payload so phase 2 can
-// detect drift and fall back.
-func (s *ProjectService) deriveWordsUnlocked(ctx context.Context, ir *IR, script string) (*derivedWords, string, error) {
-	work := &derivedWords{observedVoiceKey: ""}
-	// Work on a detached copy so no phase-1 mutation can leak into the
-	// locked phase's IR (the closure applies pre.audio explicitly).
-	scratch := *ir
-	if ir.Audio != nil && ir.Audio.Voice != nil {
-		work.observedVoiceKey = ir.Audio.Voice.Key
-		vc := *ir.Audio.Voice
-		scratch.Audio = &Audio{Voice: &vc, BGM: ir.Audio.BGM}
-	}
-	if s.ports.Synth != nil {
-		tctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-		defer cancel()
-		vr, serr := s.ports.Synth.Synthesize(tctx, script, scratch.voiceName(), 1.0)
-		if serr != nil {
-			s.log.Warn("tts synthesize failed; falling back", "err", serr)
-		} else {
-			if len(vr.AudioData) > 0 && s.ports.Store != nil {
-				key := fmt.Sprintf("%s/assets/voice/tts-%s.mp3", scratch.voiceKeyPrefix(ctx), ids.NewV7())
-				obj, perr := s.ports.Store.Put(tctx, key, "audio/mpeg", bytesReader(vr.AudioData))
-				if perr == nil {
-					vr.AudioKey = obj.Key
-					// Registry facts for the SetScript locked phase: the TTS
-					// scratch object needs its video_asset row (F-AUTH-01 —
-					// otherwise the fresh voice key fails CanAccessKey and
-					// the preview/render download breaks).
-					work.ttsAsset = &ttsAssetMeta{
-						key:         obj.Key,
-						size:        obj.Size,
-						sha:         sha256Hex(vr.AudioData),
-						contentType: "audio/mpeg",
-					}
-				}
-			}
-			words := vr.Words
-			if len(words) == 0 {
-				// TTS produced no word timings: estimate from the script's own
-				// length — the audio's duration when the synth reported one,
-				// else chars/4.5s. The old fallback fed Meta.DurationSec (the
-				// 10s Create() default) back in, pinning every no-audio
-				// project at 10s (freefilm P1-2).
-				words = EstimateWords(script, vr.durationOr(EstimateDurationSec(script)))
-			} else {
-				words = s.stampSource(words, WordSourceTTS)
-			}
-			// Fresh TTS audio rides with the words (phase 2 applies both).
-			// Volume is left unset on purpose: ResolveAudioVolumes treats a
-			// zero/absent volume as the 1.0 default (the field is omitempty,
-			// so 0 cannot mean "muted" in v1 — see AudioTrack).
-			if vr.AudioKey != "" {
-				if scratch.Audio == nil {
-					scratch.Audio = &Audio{}
-				}
-				scratch.Audio.Voice = &AudioTrack{Key: vr.AudioKey, DurationSec: vr.DurationSec}
-			}
-			work.words = words
-			work.audio = scratch.Audio
-			return work, WordSourceTTS, nil
-		}
-	}
-	if s.ports.Aligner != nil && scratch.Audio != nil && scratch.Audio.Voice != nil && scratch.Audio.Voice.Key != "" {
-		tctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-		defer cancel()
-		words, aerr := s.ports.Aligner.Align(tctx, scratch.Audio.Voice.Key, script)
-		if aerr == nil && len(words) > 0 {
-			words = s.stampSource(words, WordSourceAligner)
-			work.words = words
-			work.audio = scratch.Audio // unchanged voice; audio carried for parity
-			return work, WordSourceAligner, nil
-		}
-		if aerr != nil {
-			s.log.Warn("aligner failed; falling back", "err", aerr)
-		}
-	}
-	// Final fallback (no synth, no aligner): estimate from the script length,
-	// NOT Meta.DurationSec — the self-referential variant kept every
-	// project at the 10s default no matter the script (freefilm P1-2).
-	work.words = EstimateWords(script, EstimateDurationSec(script))
-	work.audio = scratch.Audio // keep any pre-existing voice/bgm as observed
-	return work, WordSourceEstimated, nil
-}
-
-func renumber(words []Word) {
-	for i := range words {
-		words[i].Index = i
-		if words[i].Source == "" {
-			words[i].Source = WordSourceManual
-		}
-	}
-}
-
-// stampSource sets the word source when unset (kept distinct from renumber so
-// vendor-provided words keep their source while manual paths fill the blank).
-func (s *ProjectService) stampSource(words []Word, src string) []Word {
-	for i := range words {
-		words[i].Index = i
-		if words[i].Source == "" {
-			words[i].Source = src
-		}
-	}
-	return words
-}
-
-// voiceName picks the IR-configured voice (audio.voice.key carries it for v1;
-// a dedicated field is deferred).
-func (ir *IR) voiceName() string { return "" }
-
-func (ir *IR) voiceKeyPrefix(ctx context.Context) string {
-	ws := webx.PrincipalFrom(ctx)
-	if ws != nil && ws.WorkspaceID != "" {
-		return "video/" + ws.WorkspaceID
-	}
-	return "video/unknown"
-}
-
-func (vr VoiceResult) durationOr(def float64) float64 {
-	if vr.DurationSec > 0 {
-		return vr.DurationSec
-	}
-	return def
-}
-
-func bytesReader(b []byte) io.Reader { return &byteSliceReader{b: b} }
-
-type byteSliceReader struct {
-	b []byte
-	i int
-}
-
-func (r *byteSliceReader) Read(p []byte) (int, error) {
-	if r.i >= len(r.b) {
-		return 0, io.EOF
-	}
-	n := copy(p, r.b[r.i:])
-	r.i += n
-	return n, nil
-}
-
-func sha256Hex(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
-}
-
-// SetWords replaces the word table wholesale (manual/agent-refined path).
+// SetWords delegates to WordService (manual word-table replacement).
 func (s *ProjectService) SetWords(ctx context.Context, p *webx.Principal, projectID string, words []Word, expectedVersion *int) (int, []AnchorResolution, error) {
-	var resolutions []AnchorResolution
-	newVersion, resolutions, err := s.Mutate(ctx, p, projectID, expectedVersion, func(ir *IR) error {
-		renumber(words)
-		ir.Words = words
-		return nil
-	})
-	if err != nil {
-		return 0, nil, err
-	}
-	return newVersion, resolutions, nil
+	return s.wordsOf().SetWords(ctx, p, projectID, words, expectedVersion)
 }
 
 // AddEffectAtWord appends one effect anchored at anchor{text,occurrence} and
@@ -1397,11 +994,19 @@ func (s *ProjectService) SubmitRender(ctx context.Context, p *webx.Principal, pr
 		return nil, gerr
 	}
 
-	// 2. ONE transaction for the whole submission (audit Â§4 P2): quota
+	// 2. ONE transaction for the whole submission (audit §4 P2): quota
 	// charge (idem-keyed) + render row + river job + audit commit or roll
-	// back together â no window where quota is spent without a row,
+	// back together — no window where quota is spent without a row,
 	// or a row exists without a charge.
-	period := quota.Period(s.now())
+	//
+	// Task 17: the consumption period AND the replay classification come
+	// through QuotaPort (Period / IsIdemReplay) — the domain no longer
+	// imports the quota package. No quota port (pure-port tests) = no
+	// consumption; the row still carries the documented YYYY-MM period shape.
+	period := s.now().UTC().Format("2006-01")
+	if s.ports.Quota != nil {
+		period = s.ports.Quota.Period(s.now())
+	}
 	renderID := ids.NewV7().String()
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
@@ -1410,7 +1015,7 @@ func (s *ProjectService) SubmitRender(ctx context.Context, p *webx.Principal, pr
 	defer tx.Rollback(ctx)
 	if s.ports.Quota != nil {
 		if qerr := s.ports.Quota.ConsumeWithTx(ctx, tx, p.WorkspaceID, QuotaKey, 1, s.now(), submissionKey); qerr != nil {
-			if errors.Is(qerr, quota.ErrIdemReplay) {
+			if s.ports.Quota.IsIdemReplay(qerr) {
 				// Duplicate submission (network retry / agent double-call):
 				// return the row the first submission created instead of an
 				// error â the agent sees its render, no double charge.
@@ -1811,152 +1416,79 @@ func (s *ProjectService) UploadAsset(ctx context.Context, p *webx.Principal, pro
 	return obj.Key, nil
 }
 
-// magicMatches reports whether data's file header carries the magic bytes of
-// the declared content type (e2e agent2 P2-5). Unknown-to-the-whitelist
-// types never reach here (the caller's whitelist switch runs first). An
-// empty/too-short body matches nothing — a 5-byte "hello" cannot pass as a
-// PNG.
-func magicMatches(contentType string, data []byte) bool {
-	switch contentType {
-	case "image/png":
-		// \x89PNG\r\n\x1a\n — the 4-byte \x89PNG prefix pins the family.
-		return len(data) >= 4 && data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G'
-	case "image/jpeg":
-		// SOI + first marker byte: every JPEG starts \xFF\xD8\xFF.
-		return len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF
-	case "image/gif":
-		// GIF87a / GIF89a signature.
-		return len(data) >= 6 && (string(data[:6]) == "GIF87a" || string(data[:6]) == "GIF89a")
-	case "image/webp":
-		// RIFF container, WEBP fourcc at offset 8.
-		return len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP"
-	case "audio/mpeg":
-		// ID3v2 tag, or a bare MPEG audio frame sync (0xFF Ex: 11-bit sync).
-		return (len(data) >= 3 && string(data[:3]) == "ID3") ||
-			(len(data) >= 2 && data[0] == 0xFF && data[1]&0xE0 == 0xE0)
-	case "audio/mp4":
-		// ISO-BMFT: size box then 'ftyp' at offset 4 (m4a/mp4 containers).
-		return len(data) >= 12 && string(data[4:8]) == "ftyp"
-	case "audio/wav", "audio/x-wav":
-		// RIFF container, WAVE form identifier at offset 8.
-		return len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WAVE"
-	case "font/woff2":
-		// WOFF2 signature "wOF2" (the WOFF1 signature is "wOF " — a
-		// mislabeled WOFF1 is a mismatch, the projector only ever emits
-		// format('woff2')).
-		return len(data) >= 4 && string(data[:4]) == "wOF2"
-	case "image/svg+xml":
-		// SVG is text, not a binary container: strip a BOM, leading
-		// whitespace and an optional <?xml ...?> declaration, then require an
-		// <svg root followed by a delimiter (so "<svgz" does not pass).
-		// freefilm P0-3 — the free-scene node packages' scene-svg artifacts
-		// are engine-sanitized static vectors.
-		s := bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
-		s = bytes.TrimLeft(s, " \t\r\n")
-		if bytes.HasPrefix(s, []byte("<?xml")) {
-			if i := bytes.IndexByte(s, '>'); i >= 0 {
-				s = bytes.TrimLeft(s[i+1:], " \t\r\n")
-			}
-		}
-		if !bytes.HasPrefix(s, []byte("<svg")) {
-			return false
-		}
-		rest := s[4:]
-		return len(rest) > 0 && (rest[0] == '>' || rest[0] == '/' || rest[0] == ' ' ||
-			rest[0] == '\t' || rest[0] == '\r' || rest[0] == '\n')
-	}
-	return false
+
+// --- façade delegations (Task 17: bodies live in the split services) ---
+
+// SetScript delegates to WordService (the two-phase script→words write).
+func (s *ProjectService) SetScript(ctx context.Context, p *webx.Principal, projectID, script string, expectedVersion *int) (int, []AnchorResolution, string, error) {
+	return s.wordsOf().SetScript(ctx, p, projectID, script, expectedVersion)
 }
 
-// registerAsset inserts one video_asset row (migration 1011). tx nil = own
-// statement (pool Exec); non-nil = join the caller's transaction (TTS voice
-// registration rides SetScript's locked phase).
+// deriveWordsUnlocked delegates to WordService (the TTS→Aligner→estimated
+// degrade chain; unit tests exercise it through this façade).
+func (s *ProjectService) deriveWordsUnlocked(ctx context.Context, ir *IR, script string) (*derivedWords, string, error) {
+	return s.wordsOf().deriveWordsUnlocked(ctx, ir, script)
+}
+
+// validateAssetRefs delegates to AssetService (write-time reference gate).
+func (s *ProjectService) validateAssetRefs(ctx context.Context, wsID string, ir *IR) error {
+	return s.assetsOf().validateAssetRefs(ctx, wsID, ir)
+}
+
+// registerAsset delegates to AssetService (video_asset row insert).
 func (s *ProjectService) registerAsset(ctx context.Context, tx pgx.Tx, wsID, projectID, key, kind string, size int64, sha, contentType string) error {
-	const q = `INSERT INTO video_asset
-		(id, workspace_id, project_id, key, kind, bytes, sha256, content_type)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		ON CONFLICT (key) DO NOTHING`
-	if tx != nil {
-		_, err := tx.Exec(ctx, q, ids.NewV7().String(), wsID, projectID, key, kind, size, sha, contentType)
-		return err
-	}
-	_, err := s.pool.Exec(ctx, q, ids.NewV7().String(), wsID, projectID, key, kind, size, sha, contentType)
-	return err
+	return s.assetsOf().registerAsset(ctx, tx, wsID, projectID, key, kind, size, sha, contentType)
 }
 
-// ListAssets lists a project's registered assets (migration 1011 reference
-// list), newest first.
+// ListAssets delegates to AssetService.
 func (s *ProjectService) ListAssets(ctx context.Context, p *webx.Principal, projectID string) ([]Asset, error) {
-	if !uuidShape(projectID) {
-		return nil, ErrProjectNotFound
-	}
-	ok, aerr := s.canAccess(ctx, p.WorkspaceID, p.UserID, p.IsPlatformAdmin)
-	if aerr != nil {
-		return nil, aerr
-	}
-	if !ok {
-		return nil, ErrForbidden
-	}
-	rows, err := s.pool.Query(ctx, `
-		SELECT id, workspace_id, project_id, key, kind, bytes, sha256, content_type, created_at
-		FROM video_asset WHERE project_id=$1 AND workspace_id=$2
-		ORDER BY created_at DESC LIMIT 200`, projectID, p.WorkspaceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []Asset{}
-	for rows.Next() {
-		var a Asset
-		if err := rows.Scan(&a.ID, &a.Workspace, &a.ProjectID, &a.Key, &a.Kind, &a.Bytes,
-			&a.SHA256, &a.ContentType, &a.CreatedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, a)
-	}
-	return out, rows.Err()
+	return s.assetsOf().ListAssets(ctx, p, projectID)
 }
 
-// CanAccessKey decides whether the principal may serve one storagex key
-// through /api/video/files (F-AUTH-01/F-TRA-01). Layered authorization:
-// (1) the video/<wsID>/ prefix parse stays the fail-fast first gate (the
-// handler checks it before membership); (2) workspace membership is the
-// handler's second gate (CanAccess); (3) THIS check is the third gate — the
-// key must trace to a registered credential: a video_asset row (uploads and
-// TTS voice scratch), or a video_render row (outputs and thumbnails share
-// the render id namespace — the render row is the render product's
-// ownership credential, per §11.4 "render output + project"). Rows die with
-// their project via CASCADE, so "workspace member" no longer implies "read
-// every object in the workspace prefix".
+// CanAccessKey delegates to AssetService (file-handler ownership ladder).
 func (s *ProjectService) CanAccessKey(ctx context.Context, p *webx.Principal, key string) (bool, error) {
-	// Fail closed without a pool: no registry, no credential, no access.
-	// (Also keeps the nil-pool handler unit tests meaningful — they assert
-	// the 404 on an unregistered key.)
-	if s.pool == nil {
-		return false, nil
-	}
-	// Render outputs / thumbnails: video/<ws>/renders/<renderID>/<file>.
-	if rest, ok := strings.CutPrefix(key, "video/"); ok {
-		wsSeg, tail, _ := strings.Cut(rest, "/")
-		if wsSeg == p.WorkspaceID && strings.HasPrefix(tail, "renders/") {
-			renderID, _, _ := strings.Cut(strings.TrimPrefix(tail, "renders/"), "/")
-			if renderID != "" {
-				var n int
-				if err := s.pool.QueryRow(ctx,
-					`SELECT count(*) FROM video_render WHERE id=$1 AND workspace_id=$2`,
-					renderID, p.WorkspaceID).Scan(&n); err != nil {
-					return false, err
-				}
-				return n > 0, nil
-			}
+	return s.assetsOf().CanAccessKey(ctx, p, key)
+}
+
+// Cancel delegates to RenderService (the user-facing render cancel; Task 17
+// moved the DB CAS + in-flight registry fire behind the RenderCanceler port,
+// and the adapters call it through here instead of importing the render
+// package).
+func (s *ProjectService) Cancel(ctx context.Context, p *webx.Principal, renderID string) (*Render, error) {
+	return s.rendersOf().Cancel(ctx, p, renderID)
+}
+
+// templateCatalogResponse is the CatalogService execution hook: the injected
+// sources live on this struct (scriptgen/template stay out of app by design).
+func (s *ProjectService) templateCatalogResponse(_ context.Context) TemplateCatalogResponse {
+	out := TemplateCatalogResponse{Templates: []TemplateInfo{}, Themes: []ThemeInfo{}}
+	if s.templateCatalog != nil {
+		for _, t := range s.templateCatalog() {
+			out.Templates = append(out.Templates, TemplateInfo{
+				Key: t.Key, Name: t.Name, Description: t.Description,
+				CanvasW: t.CanvasW, CanvasH: t.CanvasH, FPS: t.FPS, SafeMargin: t.SafeMargin,
+			})
 		}
 	}
-	// Assets (uploads + TTS voice scratch): registered video_asset rows.
-	var n int
-	if err := s.pool.QueryRow(ctx,
-		`SELECT count(*) FROM video_asset WHERE key=$1 AND workspace_id=$2`,
-		key, p.WorkspaceID).Scan(&n); err != nil {
-		return false, err
+	if s.themeCatalog != nil {
+		for _, th := range s.themeCatalog() {
+			out.Themes = append(out.Themes, ThemeInfo{
+				Key: th.Key, Name: th.Name, BG: th.BG, FG: th.FG,
+				Accent: th.Accent, Muted: th.Muted, FontScale: th.FontScale,
+			})
+		}
 	}
-	return n > 0, nil
+	return out
+}
+
+// effectsCatalogMenu is the CatalogService execution hook (nil source = empty).
+func (s *ProjectService) effectsCatalogMenu() []EffectInfo {
+	out := []EffectInfo{}
+	if s.effectsCatalog == nil {
+		return out
+	}
+	for _, e := range s.effectsCatalog() {
+		out = append(out, EffectInfo{Name: e.Name, Phase: e.Phase, Summary: e.Summary, AppliesTo: e.AppliesTo, Target: e.Target, Params: e.Params})
+	}
+	return out
 }

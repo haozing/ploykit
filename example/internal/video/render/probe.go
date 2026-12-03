@@ -42,7 +42,7 @@ import (
 // getComputedStyle scan); when capx grows an onFrame DOM-eval hook, fill
 // DOMState here without touching the signature.
 func ProbeFrames(ctx context.Context, ir *videoapp.IR, assets videoapp.AssetResolver,
-	frames []int, opts ProbeOpts) ([]ProbeResult, error) {
+	frames []int, opts ProbeOpts, bridges ...ProbeBridge) ([]ProbeResult, error) {
 	if ir == nil {
 		return nil, errors.New("video probe: ir is required")
 	}
@@ -65,7 +65,13 @@ func ProbeFrames(ctx context.Context, ir *videoapp.IR, assets videoapp.AssetReso
 			return nil, fmt.Errorf("video probe: frame %d outside [0, durationFrames-1=%d]", f, total-1)
 		}
 	}
-	snap := SnapshotterFor()
+	var snap Snapshotter
+	for _, b := range bridges {
+		if b.Snapshot != nil {
+			snap = b.Snapshot
+			break
+		}
+	}
 	if snap == nil {
 		return nil, ErrSnapshotNotConfigured
 	}

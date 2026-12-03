@@ -122,18 +122,46 @@ type Worker struct {
 	river.WorkerDefaults[videoapp.RenderArgs]
 	deps WorkerDeps
 	pipe pipeline
-	now  func() time.Time
+	// cancels is the in-flight render cancel registry (Task 17): the
+	// composition root injects ONE app.CancelRegistry instance shared with
+	// the user-facing Canceler. nil = registry acceleration disabled (the
+	// DB CAS still stops queued renders; pure-fake tests run without it).
+	cancels *videoapp.CancelRegistry
+	now     func() time.Time
 }
 
-func NewWorker(deps WorkerDeps) *Worker {
+// WorkerOption customizes a Worker at construction (Task 17): the capx build
+// passes WithPipeline(NewCapxPipeline(rt)) from main; the default build
+// passes no option and keeps the stub.
+type WorkerOption func(*Worker)
+
+// WithPipeline overrides the compiled-in default pipeline. Signature stays
+// tag-free (the unexported pipeline interface), so main.go can call
+// NewWorker(deps, WithPipeline(NewCapxPipeline(rt))) under the capx build
+// without importing anything extra — NewCapxPipeline itself only exists in
+// the capx-tagged file.
+func WithPipeline(p pipeline) WorkerOption {
+	return func(w *Worker) { w.pipe = p }
+}
+
+func NewWorker(deps WorkerDeps, opts ...WorkerOption) *Worker {
 	if deps.Log == nil {
 		deps.Log = slog.Default()
 	}
 	if deps.TmpDir == "" {
 		deps.TmpDir = os.TempDir()
 	}
-	return &Worker{deps: deps, pipe: pickPipeline(deps), now: time.Now}
+	w := &Worker{deps: deps, pipe: pickPipeline(deps), now: time.Now}
+	for _, opt := range opts {
+		opt(w)
+	}
+	return w
 }
+
+// UseCancelRegistry injects the in-flight cancel registry (composition-root
+// wiring; kept off NewWorker's required surface so pure-fake tests need no
+// registry).
+func (w *Worker) UseCancelRegistry(r *videoapp.CancelRegistry) { w.cancels = r }
 
 // SetClock overrides the time source (tests).
 func (w *Worker) SetClock(now func() time.Time) { w.now = now }
@@ -193,14 +221,19 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[videoapp.RenderArgs]) 
 		return nil
 	}
 
-	// Per-render cancel hook (freefilm P1-12): CancelByUser marks the row
-	// interrupted and fires this cancel, so the capture/encode pipeline
-	// aborts mid-flight instead of finishing into a discarded render. Fired
-	// again by the defer below after a normal finish — a no-op then.
-	ctx, cancelRender := context.WithCancel(ctx)
-	defer cancelRender()
-	videoapp.RegisterRenderCancel(row.ID, cancelRender)
-	defer videoapp.CancelRegisteredRender(row.ID)
+	// Per-render cancel hook (freefilm P1-12): the canceler marks the row
+	// interrupted and fires this cancel through the shared registry, so the
+	// capture/encode pipeline aborts mid-flight instead of finishing into a
+	// discarded render. Fired again by the defer below after a normal
+	// finish — a no-op then. No registry wired = no in-flight acceleration
+	// (the DB CAS still governs; nil-safe branch).
+	if w.cancels != nil {
+		var cancelRender context.CancelFunc
+		ctx, cancelRender = context.WithCancel(ctx)
+		defer cancelRender()
+		w.cancels.Register(row.ID, cancelRender)
+		defer w.cancels.Cancel(row.ID)
+	}
 
 	// 1. mark running + WS push. ErrTerminalSkip from the guarded UPDATE
 	// means another attempt closed the row concurrently — stop quietly.

@@ -36,3 +36,11 @@ type ElementState struct {
 	Transform  string  `json:"transform,omitempty"`
 	Opacity    float64 `json:"opacity"`
 }
+
+// ProbeBridge carries the explicit bridge instances ProbeFrames consumes
+// (Task 17: no package-level snapshotter slot). Snapshot nil = not wired
+// (ErrSnapshotNotConfigured). Optional variadic keeps the historical
+// zero-bridge call sites compiling while degrading identically.
+type ProbeBridge struct {
+	Snapshot Snapshotter
+}

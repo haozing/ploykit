@@ -1,16 +1,12 @@
 package render
 
-// CancelByUser stops a queued/running render on behalf of a workspace member
-// (freefilm P1-12). The row CASes queued|running -> interrupted with the
-// SAME one-shot quota-release claim the fail path uses (released_at), and a
-// registered in-flight context is canceled so the capture/encode pipeline
-// stops instead of finishing into a discarded render. Reports whether a live
-// render was actually stopped (false = already terminal, missing, or not in
-// the caller's workspace).
-//
-// The surface lives package-level (not on WorkerDeps) because the HTTP/MCP
-// adapters import this package, not the reverse — wire it with SetCancelEnv
-// from main.go next to the worker construction.
+// Canceler is the explicit, injected implementation of the user-facing
+// render-cancel surface (freefilm P1-12; remediation plan Task 17 removed
+// the package-level SetCancelEnv slot). The row CAS (queued|running →
+// interrupted with the SAME one-shot quota-release claim the fail path uses,
+// released_at) is the CROSS-INSTANCE truth; the injected app.CancelRegistry
+// accelerates the in-process stop. Wire it once in main.go next to the
+// worker construction and hand the same instance to RenderService.
 
 import (
 	"context"
@@ -21,30 +17,41 @@ import (
 	videoapp "myproduct/internal/video/app"
 )
 
-var cancelEnv struct {
-	pool    *pgxpool.Pool
-	qr      QuotaReleasePort
-	log     *slog.Logger
-	audit   Auditor
-	publish Publisher
+// CancelerDeps carries everything CancelByUser needs (the same wiring the
+// worker uses, so the CAS and the in-flight cancel see the same values).
+// Nil fields degrade: without a pool cancels report ErrNoStore; audit and
+// publish are optional; without cancels the in-flight acceleration is
+// skipped (the DB CAS alone still governs).
+type CancelerDeps struct {
+	Pool    *pgxpool.Pool
+	Quota   QuotaReleasePort
+	Audit   Auditor
+	Publish Publisher
+	Log     *slog.Logger
+	// Cancels is the shared in-flight render registry (Task 17): the same
+	// app.CancelRegistry instance the Worker holds. Optional (nil-safe).
+	Cancels *videoapp.CancelRegistry
 }
 
-// SetCancelEnv wires the user-facing cancel surface. Nil fields degrade:
-// without a pool cancels report ErrNoStore; audit/publish are optional.
-func SetCancelEnv(pool *pgxpool.Pool, qr QuotaReleasePort, audit Auditor, publish Publisher, log *slog.Logger) {
-	cancelEnv.pool = pool
-	cancelEnv.qr = qr
-	cancelEnv.audit = audit
-	cancelEnv.publish = publish
-	cancelEnv.log = log
+// Canceler implements videoapp.RenderCanceler.
+type Canceler struct {
+	deps CancelerDeps
 }
 
-// CancelByUser implements the semantics described above.
-func CancelByUser(ctx context.Context, workspaceID, renderID, userID string) (stopped bool, err error) {
-	if cancelEnv.pool == nil {
+// NewCanceler assembles the cancel surface (composition-root call site).
+func NewCanceler(deps CancelerDeps) *Canceler {
+	return &Canceler{deps: deps}
+}
+
+// CancelByUser stops a queued/running render on behalf of a workspace member.
+// Reports whether a live render was actually stopped (false = already
+// terminal, missing, or not in the caller's workspace — the adapters map
+// that to 409 E_VIDEO_RENDER_NOT_CANCELLABLE via RenderService).
+func (c *Canceler) CancelByUser(ctx context.Context, workspaceID, renderID, userID string) (stopped bool, err error) {
+	if c.deps.Pool == nil {
 		return false, ErrNoStore
 	}
-	rows, err := cancelEnv.pool.Query(ctx, `
+	rows, err := c.deps.Pool.Query(ctx, `
 		WITH target AS (
 			SELECT id, workspace_id, project_id, created_by, quota_period,
 			       to_char(created_at, 'YYYY-MM') AS created_month,
@@ -72,20 +79,20 @@ func CancelByUser(ctx context.Context, workspaceID, renderID, userID string) (st
 		}
 		stopped = true
 		if claim {
-			releaseRenderQuota(ctx, cancelEnv.qr, cancelEnv.log, id, wsID, quotaPeriod, createdMonth)
+			releaseRenderQuota(ctx, c.deps.Quota, c.deps.Log, id, wsID, quotaPeriod, createdMonth)
 		}
-		if cancelEnv.audit != nil {
-			cancelEnv.audit.Record(ctx, &wsID, createdBy, videoapp.AuditRenderInterrupt, "video_render", id,
+		if c.deps.Audit != nil {
+			c.deps.Audit.Record(ctx, &wsID, createdBy, videoapp.AuditRenderInterrupt, "video_render", id,
 				map[string]any{"project_id": projectID, "reason": "canceled by user"})
 		}
-		w := &Worker{deps: WorkerDeps{Publish: cancelEnv.publish, Log: cancelEnv.log}}
+		w := &Worker{deps: WorkerDeps{Publish: c.deps.Publish, Log: c.deps.Log}}
 		w.pushState(ctx, &renderRow{ID: id, ProjectID: projectID, Status: videoapp.RenderInterrupted}, "canceled by user")
 	}
 	if err := rows.Err(); err != nil {
 		return stopped, err
 	}
-	if stopped && videoapp.CancelRegisteredRender(renderID) {
-		cancelEnv.log.Info("video render canceled by user, in-flight capture context fired", "render_id", renderID)
+	if stopped && c.deps.Cancels != nil && c.deps.Cancels.Cancel(renderID) {
+		c.deps.Log.Info("video render canceled by user, in-flight capture context fired", "render_id", renderID)
 	}
 	return stopped, nil
 }
