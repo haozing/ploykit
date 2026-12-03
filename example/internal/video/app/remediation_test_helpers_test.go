@@ -1,0 +1,79 @@
+package videoapp
+
+// Shared fixtures for the video-component architecture remediation plan
+// (docs/superpowers/plans/2026-12-03-video-component-architecture-remediation.md,
+// §22.1). Later remediation tasks EXTEND THIS FILE with the remaining §22.1
+// helpers — validComponentSource, variant, variantFor, validSceneSpec,
+// validSceneSpecWithLayout, validSceneSpecWithBadge, validComponentBundle and
+// midnightStyle. Those depend on types that only exist once tasks T4 (component
+// source), T10 (variants) and T12 (SceneSpec/bundle) land, so they are
+// deliberately NOT referenced here yet; do not start a same-named fixture in
+// another test file (§22.1: one meaning per name, no divergent copies).
+//
+// intp is already defined in ir_test.go and is shared package-wide; this file
+// only adds float64p.
+
+const (
+	// remediationNodeFrames is the node length carried by the IR fixtures
+	// below: a 90-frame window (3s @30fps), the same magnitude the plan's
+	// TimeContract examples use.
+	remediationNodeFrames = 90
+	// remediationWindowMargin leaves slack after the node window so the
+	// fixture stays valid (EndFrameExclusive <= DurationFrames) for every fps
+	// in validFPS without each caller having to size the timeline itself.
+	remediationWindowMargin = 30
+	// remediationNodeHash is a fixed 64-character lowercase sha256 hex
+	// stand-in for validateNodeRef's hash gates (the fixtures are never
+	// loaded through NodePackageLoader; only Validate sees them).
+	remediationNodeHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+)
+
+// remediationNodeFixture builds the one node element IR the remediation tests
+// share: a single Type=node element on a full-canvas native viewport, window
+// [start, start+90) via node.atFrame, plus the non-nil beat grid (BPM 120,
+// 64 bars, no moments) so event/beat-sensitive tests are never disturbed by a
+// nil grid (§22.1). The Meta duration is sized so the window always fits:
+// DurationFrames = snapAndCeil(durationSec × fps) = start+120, giving the
+// same snap-tolerance float handling as DurationFrames.
+func remediationNodeFixture(width, height, fps, start int) *IR {
+	durationSec := float64(start+remediationNodeFrames+remediationWindowMargin) / float64(fps)
+	return &IR{
+		Meta:   Meta{FPS: fps, Width: width, Height: height, DurationSec: durationSec},
+		Script: "整改夹具：单个 node 元素。",
+		Beats:  &BeatGrid{BPM: 120, Bars: 64, Moments: []BeatMoment{}},
+		Elements: []Element{{
+			ID: "node_hero", Type: ElementNode,
+			X: 0, Y: 0, W: float64(width), H: float64(height), Z: 1,
+			Node: &NodeRef{
+				ManifestKey:       "video/ws-remediation/nodes/fixture/manifest.json",
+				BundleKey:         "video/ws-remediation/nodes/fixture/bundle.json",
+				BundleHash:        remediationNodeHash,
+				BundleBytesSHA256: remediationNodeHash,
+				AtFrame:           intp(start),
+				FrameCount:        remediationNodeFrames,
+				FPS:               fps,
+				ViewportW:         float64(width),
+				ViewportH:         float64(height),
+			},
+		}},
+	}
+}
+
+// validIRWithNode returns a valid IR whose only element is a node of
+// remediationNodeFrames frames anchored at frame 0. width/height must be
+// within the Validate bounds (360-2160) and fps must be a validFPS value for
+// the result to pass Validate as-is.
+func validIRWithNode(width, height, fps int) *IR {
+	return remediationNodeFixture(width, height, fps, 0)
+}
+
+// validIRWithNodeAtFrame returns a valid IR with the node window placed at
+// [start, start+remediationNodeFrames) on the standard 1080x1920@30 canvas;
+// the Meta duration grows with start so the fixture stays valid for any
+// start >= 0.
+func validIRWithNodeAtFrame(start int) *IR {
+	return remediationNodeFixture(1080, 1920, 30, start)
+}
+
+// float64p is the float twin of ir_test.go's intp (§22.1 pointer helpers).
+func float64p(v float64) *float64 { return &v }
