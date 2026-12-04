@@ -1,0 +1,124 @@
+{
+  "reviewSchema": "component-library-review@1",
+  "definitionRef": "sparkline@1",
+  "kind": "node",
+  "source": "nodes/sparkline/source.json",
+  "matrix": {
+    "examples": [
+      "default",
+      "long-text"
+    ],
+    "viewports": [
+      "portrait",
+      "landscape"
+    ],
+    "styles": [
+      "ink@1",
+      "midnight@1"
+    ]
+  },
+  "checks": {
+    "capabilitiesWithinNonGoals": true,
+    "examplesDeclared": true,
+    "definitionRegistered": true,
+    "registryVersionMatches": true,
+    "manifestPinMatchesSource": true,
+    "publicEventsDeclared": true
+  },
+  "variants": [
+    {
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "status": "pass",
+      "bundleHash": "3ffc3d313c5b7d1833880c1c1ca5274e1e33bb8077c20467c6a47c2b9b213236",
+      "compileMs": 52,
+      "goldenPath": "reports/component-library/sparkline@1/portrait-midnight@1.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/sparkline@1/portrait-midnight@1.json"
+    },
+    {
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "status": "pass",
+      "bundleHash": "b42c5dacbe68cd14dad5c2026b661962256da752a45aa464311dfbba944d8d48",
+      "compileMs": 53,
+      "goldenPath": "reports/component-library/sparkline@1/portrait-ink@1.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/sparkline@1/portrait-ink@1.json"
+    },
+    {
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "status": "pass",
+      "bundleHash": "d9f8c1f5d2074ba65b2fb6b0b8622b228afeae54dc80b30fa0a79c58edfad418",
+      "compileMs": 56,
+      "goldenPath": "reports/component-library/sparkline@1/landscape-ink@1.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/sparkline@1/landscape-ink@1.json"
+    },
+    {
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "status": "pass",
+      "bundleHash": "e35654120df545684bab29f5208cad6010dff7bd12b1a6b47020878b0d3c8546",
+      "compileMs": 66,
+      "goldenPath": "reports/component-library/sparkline@1/landscape-midnight@1.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/sparkline@1/landscape-midnight@1.json"
+    },
+    {
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "status": "pass",
+      "bundleHash": "ab64c9f501bbf6806c3daa2ae212bbfbfca38c19ca7f991f088901fbb98b19bd",
+      "compileMs": 62,
+      "goldenPath": "reports/component-library/sparkline@1/portrait-ink@1.long.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/sparkline@1/portrait-ink@1.long.json"
+    },
+    {
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "status": "pass",
+      "bundleHash": "52e29367b743758b191765e01ecb93c81ff903874fe9190343fcb78f24a89659",
+      "compileMs": 60,
+      "goldenPath": "reports/component-library/sparkline@1/portrait-midnight@1.long.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/sparkline@1/portrait-midnight@1.long.json"
+    },
+    {
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "status": "pass",
+      "bundleHash": "923b4f10a8dbb4e640607dba8290a976d9886a67d9137e625a19e69cb2256188",
+      "compileMs": 12,
+      "goldenPath": "reports/component-library/sparkline@1/landscape-midnight@1.long.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/sparkline@1/landscape-midnight@1.long.json"
+    },
+    {
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "status": "pass",
+      "bundleHash": "beb6c030edc00b5cf76e9efb467977cbde0db2daac432f18f5e7dff46c05e70b",
+      "compileMs": 12,
+      "goldenPath": "reports/component-library/sparkline@1/landscape-ink@1.long.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/sparkline@1/landscape-ink@1.long.json"
+    }
+  ],
+  "automatedVerdict": "pass",
+  "humanVisualCheck": {
+    "status": "pending",
+    "goldenDir": "reports/component-library/sparkline@1/",
+    "note": "Honest pending, not a pass: the machine matrix is recorded above, the golden keyframes exist locally under reports/ (gitignored), and NO human or agent has judged the pixels yet. Visual acceptance is a separate, unclaimed step."
+  }
+}

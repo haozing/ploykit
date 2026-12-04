@@ -1,0 +1,887 @@
+{
+  "reportSchema": "component-library-final-performance@1",
+  "generatedAt": "2026-12-04T12:36:13.596Z",
+  "concurrency": 6,
+  "wallMs": 366208,
+  "totals": {
+    "variants": 102,
+    "compileMs": 1395713,
+    "goldenKeyframesRendered": 102
+  },
+  "byVariant": [
+    {
+      "definitionRef": "bar-chart@2",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 7984,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 7992,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 8042,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 8075,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 23217,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 23228,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 16642,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 16839,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 3747,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 3801,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 3882,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 3774,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 48778,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 48803,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 47370,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 47381,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "section-title@3",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 3049,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "section-title@3",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 3158,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "section-title@3",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 3154,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "section-title@3",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 3173,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "section-title@3",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 14547,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "section-title@3",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 14577,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "section-title@3",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 12151,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "section-title@3",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 12102,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 3529,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 3542,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 3568,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 3582,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 36565,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 36769,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 34483,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 34999,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 5769,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 5804,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 5834,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 5752,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 37423,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 37512,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 34666,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 35065,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 8890,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 9029,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 9024,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 9103,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 29834,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 29869,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 24866,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 25584,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "comparison@3",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 9031,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "comparison@3",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 9046,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "comparison@3",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 9059,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "comparison@3",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 9071,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "comparison@3",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 29785,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "comparison@3",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 30076,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "comparison@3",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 26169,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "comparison@3",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 26162,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 52,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 53,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 56,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 66,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 62,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 60,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 12,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 12,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "metric-card@7",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 4958,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "metric-card@7",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 4960,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "metric-card@7",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 5025,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "metric-card@7",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 5022,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "metric-card@7",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 7013,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "metric-card@7",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 7007,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "metric-card@7",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 4230,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "metric-card@7",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 4655,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "flow-diagram@3",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 5221,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "flow-diagram@3",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 5473,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "flow-diagram@3",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 5484,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "flow-diagram@3",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 5494,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "flow-diagram@3",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 13647,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "flow-diagram@3",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 13626,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "flow-diagram@3",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 10588,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "flow-diagram@3",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 11224,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "numbered-steps@2",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 5953,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "numbered-steps@2",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 5978,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "numbered-steps@2",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 5981,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "numbered-steps@2",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 5992,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "numbered-steps@2",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 18599,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "numbered-steps@2",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 18682,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "numbered-steps@2",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 18473,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "numbered-steps@2",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 18477,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "key-message@4",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 4781,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "key-message@4",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 4694,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "key-message@4",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 4794,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "key-message@4",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 4805,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "key-message@4",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 40654,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "key-message@4",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 41034,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "key-message@4",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 37873,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "key-message@4",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 39823,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "character@1",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 38,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "character@1",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 47,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "stage@1",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 26,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "stage@1",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 26,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "beat-indicator@1",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 29,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "beat-indicator@1",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 28,
+      "goldenStatus": "rendered"
+    }
+  ],
+  "slowest": [
+    {
+      "definitionRef": "hero-title@3",
+      "name": "long-text portrait midnight@1",
+      "compileMs": 48803
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "name": "long-text portrait ink@1",
+      "compileMs": 48778
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "name": "long-text landscape midnight@1",
+      "compileMs": 47381
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "name": "long-text landscape ink@1",
+      "compileMs": 47370
+    },
+    {
+      "definitionRef": "key-message@4",
+      "name": "long-text portrait midnight@1",
+      "compileMs": 41034
+    },
+    {
+      "definitionRef": "key-message@4",
+      "name": "long-text portrait ink@1",
+      "compileMs": 40654
+    },
+    {
+      "definitionRef": "key-message@4",
+      "name": "long-text landscape ink@1",
+      "compileMs": 39823
+    },
+    {
+      "definitionRef": "key-message@4",
+      "name": "long-text landscape midnight@1",
+      "compileMs": 37873
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "name": "long-text portrait midnight@1",
+      "compileMs": 37512
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "name": "long-text portrait ink@1",
+      "compileMs": 37423
+    }
+  ],
+  "env": {
+    "node": "v22.19.0",
+    "platform": "win32 x64",
+    "concurrency": 6,
+    "fonts": "resvg system fonts — the same default set the measurement provider uses on this machine (docs/fonts.md owns the determinism boundary)"
+  }
+}

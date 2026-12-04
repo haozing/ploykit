@@ -1,0 +1,500 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "section-title@3",
+  "kind": "node",
+  "source": "nodes/section-title/source.json",
+  "example": "long-text",
+  "viewportRef": "landscape",
+  "styleRef": "ink@1",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "fps": 30,
+  "consumerProfile": "reference-svg-v9@1",
+  "sourceHash": "b27672894b5b44700bbe225297a086b0875a3d49eb10273764b8b66bd03a1f55",
+  "styleHash": "ac13919cf555a88893f54097ecbb30713caa2fff98b6dbfbba99954b93cf5734",
+  "variantHash": "26a64878b54883846930b92a59d9fa9d4343b597fbdd502499507c868041010c",
+  "bundleHash": "8e0227419987f6a997f5ba5d875510f1c464914060a840f60373c6a0c0478b9c",
+  "bundleBytesSha256": "1fa6c6e05882a73d6faddfec22ddd91c645801c3ac8a56053b9cf55e10130105",
+  "events": {
+    "complete": {
+      "start": 0,
+      "end": 60
+    },
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  },
+  "compileMs": 12151,
+  "manifest": {
+    "manifestVersion": "1",
+    "consumerProfile": "reference-svg-v9@1",
+    "artifactProtocol": "9",
+    "manifestKey": "video/library/nodes/8e0227419987f6a997f5ba5d875510f1c464914060a840f60373c6a0c0478b9c.manifest.json",
+    "bundleKey": "video/library/nodes/8e0227419987f6a997f5ba5d875510f1c464914060a840f60373c6a0c0478b9c.bundle.json",
+    "bundleHash": "8e0227419987f6a997f5ba5d875510f1c464914060a840f60373c6a0c0478b9c",
+    "bundleBytesSha256": "1fa6c6e05882a73d6faddfec22ddd91c645801c3ac8a56053b9cf55e10130105",
+    "nodeId": "section-title-b2767289",
+    "background": "transparent",
+    "viewport": {
+      "height": 1080,
+      "width": 1920
+    },
+    "frameRate": {
+      "numerator": 30,
+      "denominator": 1
+    },
+    "frameCount": 60,
+    "requirements": [
+      "svg-path",
+      "text",
+      "text-metrics",
+      "affine-transform"
+    ],
+    "assets": [],
+    "fontFamilies": [
+      "Georgia, serif"
+    ],
+    "anchors": [
+      "bottom",
+      "center",
+      "left",
+      "right",
+      "top"
+    ],
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 60
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    }
+  },
+  "bundle": {
+    "artifact": {
+      "assets": [],
+      "boundary": {
+        "anchors": {
+          "bottom": {
+            "x": 960,
+            "y": 1080
+          },
+          "center": {
+            "x": 960,
+            "y": 540
+          },
+          "left": {
+            "x": 0,
+            "y": 540
+          },
+          "right": {
+            "x": 1920,
+            "y": 540
+          },
+          "top": {
+            "x": 960,
+            "y": 0
+          }
+        },
+        "bounds": {
+          "height": 1080,
+          "width": 1920,
+          "x": 0,
+          "y": 0
+        },
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "svg-path",
+            "text",
+            "text-metrics",
+            "affine-transform"
+          ]
+        },
+        "events": {
+          "complete": {
+            "end": 60,
+            "start": 0
+          },
+          "enter": {
+            "end": 12,
+            "start": 0
+          }
+        },
+        "frameDomain": {
+          "frameCount": 60,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          }
+        }
+      },
+      "diagnostics": [],
+      "motion": {
+        "frameCount": 60,
+        "tracks": [
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "tick.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "kicker.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": -48
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "title.translateX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title-underline.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": -48
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "title-underline.translateX"
+          }
+        ]
+      },
+      "nodeId": "section-title-b2767289",
+      "protocolVersion": "9",
+      "provenance": {
+        "algorithmSetVersion": "studio-default@4",
+        "assetSnapshotHash": "sha256:917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+        "contextHash": "ea3c22529a2c093f4f836d7c4c18ad5d553db71d6660bf6f0994483ff8217e75",
+        "intentSpecVersion": "5",
+        "layoutVersion": "flow-overlay@v2",
+        "measurement": {
+          "fontFingerprint": "df770a1317d66893ffd9c21904b54c99ff2ec224095b87088546eed30ef61258",
+          "id": "resvg-measurement",
+          "version": "1"
+        },
+        "nodeDefinitionVersions": {
+          "section-title": "3"
+        },
+        "shapeDefinitionVersions": {},
+        "styleVersion": "editorial-clean@v1"
+      },
+      "requirements": [
+        "svg-path",
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "scene": {
+        "bounds": {
+          "height": 355,
+          "width": 1728,
+          "x": 73,
+          "y": 117
+        },
+        "elements": [
+          {
+            "content": {
+              "closed": false,
+              "length": 253.01778593608788,
+              "points": [
+                {
+                  "x": 76,
+                  "y": 215
+                },
+                {
+                  "x": 73,
+                  "y": 468
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 253,
+              "width": 3,
+              "x": 73,
+              "y": 215
+            },
+            "id": "tick",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#f5f7fa",
+              "stroke": "#3e7bfa",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Georgia, serif",
+              "fontSize": 16,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "SECTION 02 · 长文本压力样例",
+                  "width": 207
+                }
+              ],
+              "text": "SECTION 02 · 长文本压力样例",
+              "type": "text"
+            },
+            "frame": {
+              "height": 86,
+              "width": 1682,
+              "x": 119,
+              "y": 117
+            },
+            "id": "kicker",
+            "kind": "text",
+            "role": "label",
+            "style": {
+              "align": "left",
+              "fill": "#3e7bfa",
+              "fontFamily": "Georgia, serif",
+              "fontSize": 16,
+              "lineHeight": 1.4,
+              "stroke": "#52606d",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Georgia, serif",
+              "fontSize": 32,
+              "lineHeight": 1.3,
+              "lines": [
+                {
+                  "text": "章节标题也会很长：例如把一整段过渡语压缩进一行时，标题组件必须仍然稳住版式",
+                  "width": 1182
+                }
+              ],
+              "text": "章节标题也会很长：例如把一整段过渡语压缩进一行时，标题组件必须仍然稳住版式",
+              "type": "text"
+            },
+            "frame": {
+              "height": 259,
+              "width": 1682,
+              "x": 119,
+              "y": 213
+            },
+            "id": "title",
+            "kind": "text",
+            "role": "title",
+            "style": {
+              "align": "left",
+              "fill": "#1f2933",
+              "fontFamily": "Georgia, serif",
+              "fontSize": 32,
+              "lineHeight": 1.3,
+              "stroke": "#52606d",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 414.0193232205473,
+              "points": [
+                {
+                  "x": 119,
+                  "y": 259
+                },
+                {
+                  "x": 533,
+                  "y": 255
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 4,
+              "width": 414,
+              "x": 119,
+              "y": 255
+            },
+            "id": "title-underline",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#f5f7fa",
+              "stroke": "#3e7bfa",
+              "strokeWidth": 1
+            }
+          }
+        ],
+        "instances": [],
+        "motionEnvelope": {
+          "height": 355,
+          "width": 1730,
+          "x": 71,
+          "y": 117
+        },
+        "obstacles": [],
+        "relations": [],
+        "style": {
+          "background": "#ffffff",
+          "motionTexture": "stable",
+          "seed": 42,
+          "stroke": "clean",
+          "texture": "none"
+        },
+        "viewport": {
+          "height": 1080,
+          "width": 1920
+        }
+      },
+      "temporal": {
+        "frameCount": 60,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        },
+        "instants": {},
+        "windows": {
+          "complete": {
+            "end": 60,
+            "start": 0
+          },
+          "motion.kicker-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.tick-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.title-in": {
+            "end": 12,
+            "start": 0
+          }
+        }
+      }
+    },
+    "children": []
+  },
+  "assets": {
+    "assets": [],
+    "fontFamilies": [
+      "Georgia, serif"
+    ]
+  },
+  "review": {
+    "reviewVersion": "1",
+    "status": "ok",
+    "artifactKind": "node-bundle",
+    "consumerProfile": "reference-svg-v9@1",
+    "sourceHash": "b27672894b5b44700bbe225297a086b0875a3d49eb10273764b8b66bd03a1f55",
+    "variantHash": "26a64878b54883846930b92a59d9fa9d4343b597fbdd502499507c868041010c",
+    "styleHash": "ac13919cf555a88893f54097ecbb30713caa2fff98b6dbfbba99954b93cf5734",
+    "definitionRef": "section-title@3",
+    "nodeId": "section-title-b2767289",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "fps": 30,
+    "degraded": [],
+    "frameCount": 60,
+    "bundleHash": "8e0227419987f6a997f5ba5d875510f1c464914060a840f60373c6a0c0478b9c",
+    "bundleBytesSha256": "1fa6c6e05882a73d6faddfec22ddd91c645801c3ac8a56053b9cf55e10130105",
+    "manifestKey": "video/library/nodes/8e0227419987f6a997f5ba5d875510f1c464914060a840f60373c6a0c0478b9c.manifest.json",
+    "bundleKey": "video/library/nodes/8e0227419987f6a997f5ba5d875510f1c464914060a840f60373c6a0c0478b9c.bundle.json",
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 60
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    },
+    "background": "transparent"
+  },
+  "golden": {
+    "status": "rendered",
+    "path": "reports/component-library/section-title@3/landscape-ink@1.long.png",
+    "frame": 30,
+    "bytes": 36445,
+    "pngSha256": "3b14e923bff74513814a6f9a5fdc1da1de3817b3f2fb33447e64ad82ec90afe7",
+    "renderMs": 553
+  }
+}

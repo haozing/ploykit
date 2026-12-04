@@ -1,6 +1,6 @@
 {
   "workspaceId": "library",
-  "definitionRef": "section-title@",
+  "definitionRef": "section-title@3",
   "kind": "node",
   "inputs": {
     "title": "章节标题",

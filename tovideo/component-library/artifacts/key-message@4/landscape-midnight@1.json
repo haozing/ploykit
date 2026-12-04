@@ -1,0 +1,597 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "key-message@4",
+  "kind": "node",
+  "source": "nodes/key-message/source.json",
+  "example": "default",
+  "viewportRef": "landscape",
+  "styleRef": "midnight@1",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "fps": 30,
+  "consumerProfile": "reference-svg-v9@1",
+  "sourceHash": "bdb295588a1d11c816fb424c0f7c37f95e5077ffa29f5fd732ef509479f1617a",
+  "styleHash": "8fd390bdc74db528cc29dd524b0b98fd2232c24def8a0c1436e4b4b2f2397fe7",
+  "variantHash": "e3a3ab255134f0ca6483f856fa1463c32514cdf5b9ad73ed79de2fa202ff619b",
+  "bundleHash": "f0f7810c82f4c060d48e044f38f74872cc55da5410c9b30490a1a34c4bf60594",
+  "bundleBytesSha256": "a50504e63eefcfb4fd2d68eaf7de366aac551fb689b536febc67f3664d47490d",
+  "events": {
+    "complete": {
+      "start": 0,
+      "end": 75
+    },
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  },
+  "compileMs": 4694,
+  "manifest": {
+    "manifestVersion": "1",
+    "consumerProfile": "reference-svg-v9@1",
+    "artifactProtocol": "9",
+    "manifestKey": "video/library/nodes/f0f7810c82f4c060d48e044f38f74872cc55da5410c9b30490a1a34c4bf60594.manifest.json",
+    "bundleKey": "video/library/nodes/f0f7810c82f4c060d48e044f38f74872cc55da5410c9b30490a1a34c4bf60594.bundle.json",
+    "bundleHash": "f0f7810c82f4c060d48e044f38f74872cc55da5410c9b30490a1a34c4bf60594",
+    "bundleBytesSha256": "a50504e63eefcfb4fd2d68eaf7de366aac551fb689b536febc67f3664d47490d",
+    "nodeId": "key-message-bdb29558",
+    "background": "transparent",
+    "viewport": {
+      "height": 1080,
+      "width": 1920
+    },
+    "frameRate": {
+      "numerator": 30,
+      "denominator": 1
+    },
+    "frameCount": 75,
+    "requirements": [
+      "svg-path",
+      "text",
+      "text-metrics",
+      "affine-transform"
+    ],
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ],
+    "anchors": [
+      "bottom",
+      "center",
+      "left",
+      "right",
+      "top"
+    ],
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 75
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    }
+  },
+  "bundle": {
+    "artifact": {
+      "assets": [],
+      "boundary": {
+        "anchors": {
+          "bottom": {
+            "x": 960,
+            "y": 1080
+          },
+          "center": {
+            "x": 960,
+            "y": 540
+          },
+          "left": {
+            "x": 0,
+            "y": 540
+          },
+          "right": {
+            "x": 1920,
+            "y": 540
+          },
+          "top": {
+            "x": 960,
+            "y": 0
+          }
+        },
+        "bounds": {
+          "height": 1080,
+          "width": 1920,
+          "x": 0,
+          "y": 0
+        },
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "svg-path",
+            "text",
+            "text-metrics",
+            "affine-transform"
+          ]
+        },
+        "events": {
+          "complete": {
+            "end": 75,
+            "start": 0
+          },
+          "enter": {
+            "end": 12,
+            "start": 0
+          }
+        },
+        "frameDomain": {
+          "frameCount": 75,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          }
+        }
+      },
+      "diagnostics": [],
+      "motion": {
+        "frameCount": 75,
+        "tracks": [
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "plate.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "panel.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "panel.scaleX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "panel.scaleY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "bar.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "bar.scaleX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "bar.scaleY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "message.opacity"
+          }
+        ]
+      },
+      "nodeId": "key-message-bdb29558",
+      "protocolVersion": "9",
+      "provenance": {
+        "algorithmSetVersion": "studio-default@4",
+        "assetSnapshotHash": "sha256:917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+        "contextHash": "f084094d759e856c435aa6dfa85417b7a66a836201d52922280c982e224f55fb",
+        "intentSpecVersion": "5",
+        "layoutVersion": "flow-overlay@v2",
+        "measurement": {
+          "fontFingerprint": "df770a1317d66893ffd9c21904b54c99ff2ec224095b87088546eed30ef61258",
+          "id": "resvg-measurement",
+          "version": "1"
+        },
+        "nodeDefinitionVersions": {
+          "key-message": "4"
+        },
+        "shapeDefinitionVersions": {},
+        "styleVersion": "dark-studio@v1"
+      },
+      "requirements": [
+        "svg-path",
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "scene": {
+        "bounds": {
+          "height": 908,
+          "width": 1748,
+          "x": 86,
+          "y": 86
+        },
+        "elements": [
+          {
+            "content": {
+              "closed": true,
+              "length": 4257,
+              "points": [
+                {
+                  "x": 135,
+                  "y": 135
+                },
+                {
+                  "x": 1834,
+                  "y": 135
+                },
+                {
+                  "x": 1834,
+                  "y": 994
+                },
+                {
+                  "x": 135,
+                  "y": 994
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 859,
+              "width": 1699,
+              "x": 135,
+              "y": 135
+            },
+            "id": "plate",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#f8fafc",
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": true,
+              "length": 4257,
+              "points": [
+                {
+                  "x": 86,
+                  "y": 86
+                },
+                {
+                  "x": 1785,
+                  "y": 86
+                },
+                {
+                  "x": 1785,
+                  "y": 945
+                },
+                {
+                  "x": 86,
+                  "y": 945
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 859,
+              "width": 1699,
+              "x": 86,
+              "y": 86
+            },
+            "id": "panel",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 2
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 751.0026631111238,
+              "points": [
+                {
+                  "x": 140,
+                  "y": 140
+                },
+                {
+                  "x": 138,
+                  "y": 891
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 751,
+              "width": 2,
+              "x": 138,
+              "y": 140
+            },
+            "id": "bar",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 32,
+              "lineHeight": 1.3,
+              "lines": [
+                {
+                  "text": "语义优先，像素随后",
+                  "width": 286
+                }
+              ],
+              "text": "语义优先，像素随后",
+              "type": "text"
+            },
+            "frame": {
+              "height": 464,
+              "width": 1564,
+              "x": 167,
+              "y": 155
+            },
+            "id": "message",
+            "kind": "text",
+            "role": "title",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 32,
+              "lineHeight": 1.3,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 24,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "组件化视频管线",
+                  "width": 166
+                }
+              ],
+              "text": "组件化视频管线",
+              "type": "text"
+            },
+            "frame": {
+              "height": 241,
+              "width": 1564,
+              "x": 167,
+              "y": 619
+            },
+            "id": "detail",
+            "kind": "text",
+            "role": "label",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 24,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          }
+        ],
+        "instances": [],
+        "motionEnvelope": {
+          "height": 942.36,
+          "width": 1834.92,
+          "x": 18.039999999999964,
+          "y": 51.639999999999986
+        },
+        "obstacles": [],
+        "relations": [],
+        "style": {
+          "background": "#0f172a",
+          "motionTexture": "stable",
+          "seed": 42,
+          "stroke": "clean",
+          "texture": "none"
+        },
+        "viewport": {
+          "height": 1080,
+          "width": 1920
+        }
+      },
+      "temporal": {
+        "frameCount": 75,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        },
+        "instants": {
+          "event.detail.enter": 0
+        },
+        "windows": {
+          "complete": {
+            "end": 75,
+            "start": 0
+          },
+          "motion.message-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.panel-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.plate-in": {
+            "end": 12,
+            "start": 0
+          }
+        }
+      }
+    },
+    "children": []
+  },
+  "assets": {
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ]
+  },
+  "review": {
+    "reviewVersion": "1",
+    "status": "ok",
+    "artifactKind": "node-bundle",
+    "consumerProfile": "reference-svg-v9@1",
+    "sourceHash": "bdb295588a1d11c816fb424c0f7c37f95e5077ffa29f5fd732ef509479f1617a",
+    "variantHash": "e3a3ab255134f0ca6483f856fa1463c32514cdf5b9ad73ed79de2fa202ff619b",
+    "styleHash": "8fd390bdc74db528cc29dd524b0b98fd2232c24def8a0c1436e4b4b2f2397fe7",
+    "definitionRef": "key-message@4",
+    "nodeId": "key-message-bdb29558",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "fps": 30,
+    "degraded": [],
+    "frameCount": 75,
+    "bundleHash": "f0f7810c82f4c060d48e044f38f74872cc55da5410c9b30490a1a34c4bf60594",
+    "bundleBytesSha256": "a50504e63eefcfb4fd2d68eaf7de366aac551fb689b536febc67f3664d47490d",
+    "manifestKey": "video/library/nodes/f0f7810c82f4c060d48e044f38f74872cc55da5410c9b30490a1a34c4bf60594.manifest.json",
+    "bundleKey": "video/library/nodes/f0f7810c82f4c060d48e044f38f74872cc55da5410c9b30490a1a34c4bf60594.bundle.json",
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 75
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    },
+    "background": "transparent"
+  },
+  "golden": {
+    "status": "rendered",
+    "path": "reports/component-library/key-message@4/landscape-midnight@1.png",
+    "frame": 37,
+    "bytes": 26007,
+    "pngSha256": "96c788484123f6b70b3d8e6a311e1085b3a45de16b70cb6d72f0f050b0b86f9e",
+    "renderMs": 615
+  }
+}

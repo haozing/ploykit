@@ -1,0 +1,51 @@
+{
+  "reviewSchema": "component-library-review@1",
+  "definitionRef": "quote@1",
+  "kind": "native",
+  "source": "native/quote.json",
+  "matrix": {
+    "examples": [
+      "default",
+      "long-text"
+    ],
+    "viewports": [
+      "(go-lane)"
+    ],
+    "styles": [
+      "(go-lane)"
+    ]
+  },
+  "checks": {
+    "capabilitiesWithinNonGoals": true,
+    "examplesDeclared": true,
+    "templateKeyRegisteredInGo": true
+  },
+  "native": {
+    "templateKey": "quote",
+    "goTemplateFound": true,
+    "examplesChecked": [
+      "default",
+      "long-text"
+    ]
+  },
+  "variants": [
+    {
+      "example": "default",
+      "viewportRef": "(go-lane)",
+      "styleRef": "(go-lane)",
+      "status": "pass"
+    },
+    {
+      "example": "long-text",
+      "viewportRef": "(go-lane)",
+      "styleRef": "(go-lane)",
+      "status": "pass"
+    }
+  ],
+  "automatedVerdict": "pass",
+  "humanVisualCheck": {
+    "status": "pending",
+    "goldenDir": null,
+    "note": "Honest pending, not a pass: the machine matrix is recorded above, the golden keyframes exist locally under reports/ (gitignored), and NO human or agent has judged the pixels yet. Visual acceptance is a separate, unclaimed step."
+  }
+}

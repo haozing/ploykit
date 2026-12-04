@@ -1,6 +1,6 @@
 {
   "workspaceId": "library",
-  "definitionRef": "claim-evidence@",
+  "definitionRef": "claim-evidence@2",
   "kind": "node",
   "inputs": {
     "claim": "组件库让出片快 10 倍",

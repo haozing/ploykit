@@ -1,0 +1,124 @@
+{
+  "reviewSchema": "component-library-review@1",
+  "definitionRef": "hero-title@3",
+  "kind": "node",
+  "source": "nodes/hero-title/source.json",
+  "matrix": {
+    "examples": [
+      "default",
+      "long-text"
+    ],
+    "viewports": [
+      "portrait",
+      "landscape"
+    ],
+    "styles": [
+      "ink@1",
+      "midnight@1"
+    ]
+  },
+  "checks": {
+    "capabilitiesWithinNonGoals": true,
+    "examplesDeclared": true,
+    "definitionRegistered": true,
+    "registryVersionMatches": true,
+    "manifestPinMatchesSource": true,
+    "publicEventsDeclared": true
+  },
+  "variants": [
+    {
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "status": "pass",
+      "bundleHash": "b602d0359e28a2154b01202252abcc5e05bf450e9887d446ebc0d30256d61cbb",
+      "compileMs": 3747,
+      "goldenPath": "reports/component-library/hero-title@3/portrait-ink@1.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/hero-title@3/portrait-ink@1.json"
+    },
+    {
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "status": "pass",
+      "bundleHash": "2966ee0c5991178393f1bf984d6330712a85867defc6d7340cd9ef4108ae10c1",
+      "compileMs": 3801,
+      "goldenPath": "reports/component-library/hero-title@3/landscape-ink@1.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/hero-title@3/landscape-ink@1.json"
+    },
+    {
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "status": "pass",
+      "bundleHash": "520c82c4ca780f7e677f47f6e75259c9ffbad6a2a7bdce52152cab6882396e59",
+      "compileMs": 3882,
+      "goldenPath": "reports/component-library/hero-title@3/portrait-midnight@1.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/hero-title@3/portrait-midnight@1.json"
+    },
+    {
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "status": "pass",
+      "bundleHash": "423c073d9c6034d8f4adbba425b8de3d82d96eeb754670a3dbc2f96dcddd97e5",
+      "compileMs": 3774,
+      "goldenPath": "reports/component-library/hero-title@3/landscape-midnight@1.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/hero-title@3/landscape-midnight@1.json"
+    },
+    {
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "status": "pass",
+      "bundleHash": "109d374f48e717f00e5d460123a17fad1d0288e7d3958051735ca95e5385e71b",
+      "compileMs": 48778,
+      "goldenPath": "reports/component-library/hero-title@3/portrait-ink@1.long.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/hero-title@3/portrait-ink@1.long.json"
+    },
+    {
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "status": "pass",
+      "bundleHash": "21c8c6732724668380246d4881a122b09670d62bdf97e8ddf835d238e9e57ddc",
+      "compileMs": 48803,
+      "goldenPath": "reports/component-library/hero-title@3/portrait-midnight@1.long.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/hero-title@3/portrait-midnight@1.long.json"
+    },
+    {
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "status": "pass",
+      "bundleHash": "abd15bb3be086d49d1cdaf0878562c184560d48e2357badf0ea462dbd00cef09",
+      "compileMs": 47370,
+      "goldenPath": "reports/component-library/hero-title@3/landscape-ink@1.long.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/hero-title@3/landscape-ink@1.long.json"
+    },
+    {
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "status": "pass",
+      "bundleHash": "c90434efed10dc6e8a536ad043b46f4c191c995f6892eb61f5ed33bd1bed73d2",
+      "compileMs": 47381,
+      "goldenPath": "reports/component-library/hero-title@3/landscape-midnight@1.long.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/hero-title@3/landscape-midnight@1.long.json"
+    }
+  ],
+  "automatedVerdict": "pass",
+  "humanVisualCheck": {
+    "status": "pending",
+    "goldenDir": "reports/component-library/hero-title@3/",
+    "note": "Honest pending, not a pass: the machine matrix is recorded above, the golden keyframes exist locally under reports/ (gitignored), and NO human or agent has judged the pixels yet. Visual acceptance is a separate, unclaimed step."
+  }
+}

@@ -1,6 +1,6 @@
 {
   "workspaceId": "library",
-  "definitionRef": "hero-title@",
+  "definitionRef": "hero-title@3",
   "kind": "node",
   "inputs": {
     "title": "Agent 创作",

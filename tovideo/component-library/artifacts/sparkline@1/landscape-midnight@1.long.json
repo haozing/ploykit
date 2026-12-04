@@ -1,0 +1,464 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "sparkline@1",
+  "kind": "node",
+  "source": "nodes/sparkline/source.json",
+  "example": "long-text",
+  "viewportRef": "landscape",
+  "styleRef": "midnight@1",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "fps": 30,
+  "consumerProfile": "reference-svg-v9@1",
+  "sourceHash": "3ded7f534a7cb63c22af785ccf486658423f02db6e25c8d28a26c328a015143c",
+  "styleHash": "8fd390bdc74db528cc29dd524b0b98fd2232c24def8a0c1436e4b4b2f2397fe7",
+  "variantHash": "3621f81480ca6e94dfe47a369bc396c288be881a9435939a90f23c27dbcbb88b",
+  "bundleHash": "923b4f10a8dbb4e640607dba8290a976d9886a67d9137e625a19e69cb2256188",
+  "bundleBytesSha256": "cffeafaaf46fd61559615dbc58be83ddf6287fbe54e80f3d6d14071413927899",
+  "events": {
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  },
+  "compileMs": 12,
+  "manifest": {
+    "manifestVersion": "1",
+    "consumerProfile": "reference-svg-v9@1",
+    "artifactProtocol": "9",
+    "manifestKey": "video/library/nodes/923b4f10a8dbb4e640607dba8290a976d9886a67d9137e625a19e69cb2256188.manifest.json",
+    "bundleKey": "video/library/nodes/923b4f10a8dbb4e640607dba8290a976d9886a67d9137e625a19e69cb2256188.bundle.json",
+    "bundleHash": "923b4f10a8dbb4e640607dba8290a976d9886a67d9137e625a19e69cb2256188",
+    "bundleBytesSha256": "cffeafaaf46fd61559615dbc58be83ddf6287fbe54e80f3d6d14071413927899",
+    "nodeId": "sparkline-3ded7f53",
+    "background": "transparent",
+    "viewport": {
+      "height": 1080,
+      "width": 1920
+    },
+    "frameRate": {
+      "numerator": 30,
+      "denominator": 1
+    },
+    "frameCount": 24,
+    "requirements": [
+      "svg-path"
+    ],
+    "assets": [],
+    "fontFamilies": [],
+    "anchors": [
+      "bottom",
+      "center",
+      "left",
+      "right",
+      "top"
+    ],
+    "events": {
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    }
+  },
+  "bundle": {
+    "artifact": {
+      "assets": [],
+      "boundary": {
+        "anchors": {
+          "bottom": {
+            "x": 960,
+            "y": 1080
+          },
+          "center": {
+            "x": 960,
+            "y": 540
+          },
+          "left": {
+            "x": 0,
+            "y": 540
+          },
+          "right": {
+            "x": 1920,
+            "y": 540
+          },
+          "top": {
+            "x": 960,
+            "y": 0
+          }
+        },
+        "bounds": {
+          "height": 1080,
+          "width": 1920,
+          "x": 0,
+          "y": 0
+        },
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "svg-path"
+          ]
+        },
+        "events": {
+          "enter": {
+            "end": 12,
+            "start": 0
+          }
+        },
+        "frameDomain": {
+          "frameCount": 24,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          }
+        }
+      },
+      "diagnostics": [],
+      "motion": {
+        "frameCount": 24,
+        "tracks": [
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "sparkline.opacity"
+          }
+        ]
+      },
+      "nodeId": "sparkline-3ded7f53",
+      "protocolVersion": "9",
+      "provenance": {
+        "algorithmSetVersion": "studio-default@4",
+        "assetSnapshotHash": "sha256:917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+        "contextHash": "f084094d759e856c435aa6dfa85417b7a66a836201d52922280c982e224f55fb",
+        "intentSpecVersion": "5",
+        "layoutVersion": "flow-overlay@v2",
+        "measurement": {
+          "fontFingerprint": "df770a1317d66893ffd9c21904b54c99ff2ec224095b87088546eed30ef61258",
+          "id": "resvg-measurement",
+          "version": "1"
+        },
+        "nodeDefinitionVersions": {
+          "sparkline": "1"
+        },
+        "shapeDefinitionVersions": {},
+        "styleVersion": "dark-studio@v1"
+      },
+      "requirements": [
+        "svg-path"
+      ],
+      "scene": {
+        "bounds": {
+          "height": 1064,
+          "width": 1904,
+          "x": 8,
+          "y": 8
+        },
+        "elements": [
+          {
+            "content": {
+              "closed": false,
+              "length": 6897.8472946142465,
+              "points": [
+                {
+                  "x": 8,
+                  "y": 1072
+                },
+                {
+                  "x": 48.51063829787234,
+                  "y": 1007.9036144578313
+                },
+                {
+                  "x": 89.02127659574468,
+                  "y": 1046.3614457831325
+                },
+                {
+                  "x": 129.53191489361703,
+                  "y": 956.6265060240964
+                },
+                {
+                  "x": 170.04255319148936,
+                  "y": 1020.722891566265
+                },
+                {
+                  "x": 210.5531914893617,
+                  "y": 918.1686746987953
+                },
+                {
+                  "x": 251.06382978723406,
+                  "y": 969.4457831325301
+                },
+                {
+                  "x": 291.5744680851064,
+                  "y": 879.710843373494
+                },
+                {
+                  "x": 332.0851063829787,
+                  "y": 930.9879518072289
+                },
+                {
+                  "x": 372.59574468085106,
+                  "y": 828.433734939759
+                },
+                {
+                  "x": 413.1063829787234,
+                  "y": 892.5301204819277
+                },
+                {
+                  "x": 453.6170212765957,
+                  "y": 777.1566265060242
+                },
+                {
+                  "x": 494.1276595744681,
+                  "y": 841.2530120481928
+                },
+                {
+                  "x": 534.6382978723404,
+                  "y": 725.8795180722891
+                },
+                {
+                  "x": 575.1489361702128,
+                  "y": 802.7951807228916
+                },
+                {
+                  "x": 615.6595744680851,
+                  "y": 687.4216867469879
+                },
+                {
+                  "x": 656.1702127659574,
+                  "y": 764.3373493975904
+                },
+                {
+                  "x": 696.6808510638298,
+                  "y": 648.9638554216867
+                },
+                {
+                  "x": 737.1914893617021,
+                  "y": 738.6987951807229
+                },
+                {
+                  "x": 777.7021276595744,
+                  "y": 597.6867469879519
+                },
+                {
+                  "x": 818.2127659574468,
+                  "y": 700.2409638554217
+                },
+                {
+                  "x": 858.7234042553191,
+                  "y": 546.4096385542169
+                },
+                {
+                  "x": 899.2340425531914,
+                  "y": 661.7831325301204
+                },
+                {
+                  "x": 939.7446808510638,
+                  "y": 495.132530120482
+                },
+                {
+                  "x": 980.2553191489362,
+                  "y": 623.3253012048192
+                },
+                {
+                  "x": 1020.7659574468086,
+                  "y": 456.6746987951808
+                },
+                {
+                  "x": 1061.276595744681,
+                  "y": 584.8674698795181
+                },
+                {
+                  "x": 1101.787234042553,
+                  "y": 405.39759036144574
+                },
+                {
+                  "x": 1142.2978723404256,
+                  "y": 546.4096385542169
+                },
+                {
+                  "x": 1182.8085106382978,
+                  "y": 366.93975903614455
+                },
+                {
+                  "x": 1223.3191489361702,
+                  "y": 507.95180722891564
+                },
+                {
+                  "x": 1263.8297872340424,
+                  "y": 315.6626506024097
+                },
+                {
+                  "x": 1304.340425531915,
+                  "y": 469.49397590361446
+                },
+                {
+                  "x": 1344.8510638297873,
+                  "y": 277.2048192771085
+                },
+                {
+                  "x": 1385.3617021276596,
+                  "y": 431.03614457831316
+                },
+                {
+                  "x": 1425.872340425532,
+                  "y": 238.74698795180723
+                },
+                {
+                  "x": 1466.3829787234042,
+                  "y": 392.5783132530121
+                },
+                {
+                  "x": 1506.8936170212767,
+                  "y": 200.28915662650604
+                },
+                {
+                  "x": 1547.404255319149,
+                  "y": 366.93975903614455
+                },
+                {
+                  "x": 1587.9148936170213,
+                  "y": 161.83132530120486
+                },
+                {
+                  "x": 1628.4255319148936,
+                  "y": 341.30120481927713
+                },
+                {
+                  "x": 1668.936170212766,
+                  "y": 123.37349397590367
+                },
+                {
+                  "x": 1709.4468085106382,
+                  "y": 315.6626506024097
+                },
+                {
+                  "x": 1749.9574468085107,
+                  "y": 84.91566265060237
+                },
+                {
+                  "x": 1790.468085106383,
+                  "y": 290.0240963855422
+                },
+                {
+                  "x": 1830.9787234042553,
+                  "y": 46.457831325301186
+                },
+                {
+                  "x": 1871.4893617021276,
+                  "y": 264.38554216867465
+                },
+                {
+                  "x": 1912,
+                  "y": 8
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 1064,
+              "width": 1904,
+              "x": 8,
+              "y": 8
+            },
+            "id": "sparkline",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 2
+            }
+          }
+        ],
+        "instances": [],
+        "motionEnvelope": {
+          "height": 1064,
+          "width": 1904,
+          "x": 8,
+          "y": 8
+        },
+        "obstacles": [],
+        "relations": [],
+        "style": {
+          "background": "#0f172a",
+          "motionTexture": "stable",
+          "seed": 42,
+          "stroke": "clean",
+          "texture": "none"
+        },
+        "viewport": {
+          "height": 1080,
+          "width": 1920
+        }
+      },
+      "temporal": {
+        "frameCount": 24,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        },
+        "instants": {},
+        "windows": {
+          "motion.in": {
+            "end": 12,
+            "start": 0
+          }
+        }
+      }
+    },
+    "children": []
+  },
+  "assets": {
+    "assets": [],
+    "fontFamilies": []
+  },
+  "review": {
+    "reviewVersion": "1",
+    "status": "ok",
+    "artifactKind": "node-bundle",
+    "consumerProfile": "reference-svg-v9@1",
+    "sourceHash": "3ded7f534a7cb63c22af785ccf486658423f02db6e25c8d28a26c328a015143c",
+    "variantHash": "3621f81480ca6e94dfe47a369bc396c288be881a9435939a90f23c27dbcbb88b",
+    "styleHash": "8fd390bdc74db528cc29dd524b0b98fd2232c24def8a0c1436e4b4b2f2397fe7",
+    "definitionRef": "sparkline@1",
+    "nodeId": "sparkline-3ded7f53",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "fps": 30,
+    "degraded": [],
+    "frameCount": 24,
+    "bundleHash": "923b4f10a8dbb4e640607dba8290a976d9886a67d9137e625a19e69cb2256188",
+    "bundleBytesSha256": "cffeafaaf46fd61559615dbc58be83ddf6287fbe54e80f3d6d14071413927899",
+    "manifestKey": "video/library/nodes/923b4f10a8dbb4e640607dba8290a976d9886a67d9137e625a19e69cb2256188.manifest.json",
+    "bundleKey": "video/library/nodes/923b4f10a8dbb4e640607dba8290a976d9886a67d9137e625a19e69cb2256188.bundle.json",
+    "events": {
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    },
+    "background": "transparent"
+  },
+  "golden": {
+    "status": "rendered",
+    "path": "reports/component-library/sparkline@1/landscape-midnight@1.long.png",
+    "frame": 12,
+    "bytes": 64556,
+    "pngSha256": "64a1f9192bc73ec4032565f15db5f62a75e126ceb29abe5b5efa7881324cc6cf",
+    "renderMs": 296
+  }
+}

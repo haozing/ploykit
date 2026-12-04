@@ -1,0 +1,16 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "hero-title@3",
+  "kind": "node",
+  "inputs": {
+    "eyebrow": "LONG TEXT STRESS · 长文本压力样例",
+    "title": "在真实的解说视频里，主标题经常是一整句带着从句与修饰语的长文案，而不是四个字的口号",
+    "subtitle": "副标题同样要承载完整的说明：本变体把标题与副标题同时放大到接近排版舒适上限，用于检验测量反馈、自动换行与整版缩放是否仍然保持可读、不裁字、不溢出安全区。"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

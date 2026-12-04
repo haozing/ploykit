@@ -1,6 +1,6 @@
 {
   "workspaceId": "library",
-  "definitionRef": "comparison@",
+  "definitionRef": "comparison@3",
   "kind": "node",
   "inputs": {
     "leftTitle": "手写 IR",

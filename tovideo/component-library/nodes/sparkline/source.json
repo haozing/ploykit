@@ -1,6 +1,6 @@
 {
   "workspaceId": "library",
-  "definitionRef": "sparkline@",
+  "definitionRef": "sparkline@1",
   "kind": "node",
   "inputs": {
     "values": [

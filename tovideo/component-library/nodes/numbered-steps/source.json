@@ -1,6 +1,6 @@
 {
   "workspaceId": "library",
-  "definitionRef": "numbered-steps@",
+  "definitionRef": "numbered-steps@2",
   "kind": "node",
   "inputs": {
     "steps": [

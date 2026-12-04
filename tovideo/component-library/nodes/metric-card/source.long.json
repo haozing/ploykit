@@ -1,0 +1,16 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "metric-card@7",
+  "kind": "node",
+  "inputs": {
+    "label": "出片速度（组件库验收矩阵）",
+    "value": "10.6x",
+    "delta": "对比逐帧手写 IR 的同题材制作耗时（内部基准 2026-11，长文本压力样例）"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}
