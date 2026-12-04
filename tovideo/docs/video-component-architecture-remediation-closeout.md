@@ -315,3 +315,11 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 ### 重新声明"整改完成"的门槛
 
 见审计 §9.3：P0/P1 清零、真实 DB published 回读、恶意包不可越权、嵌套动态像素一致、native/node 双车道 Source→Variant→Scene→Render、20 组件真实图像与评审矩阵、UI/MCP 类型对等、全部门禁真实通过、closeout 无不可复跑声明。
+#### P1-09 评审适配器重做（审计修复轮波 2，编排者亲实现）
+
+| 项 | 内容 |
+|---|---|
+| 审计指认 | ① contact sheet 是多张 PNG 字节直接 append（拼接结果不可解码）；② ReviewRender 把 renderID 当文件路径传 ExtractFrame（真实实现要视频文件路径）；③ 快照/写证据失败被静默忽略；④ 证据 key 不含 workspace 前缀；⑤ 0.5s/1.0s 不是首/中/尾帧；⑥ ReviewComponent 不生成图像、VariantLookup 无用途 |
+| 修复 | ① contact sheet = 真图像合成（逐帧 PNG 解码 → image.RGBA 网格 canvas 逐像素 copy → png.Encode），合成后**再解码自检**（不可解码 = VISUAL_EVIDENCE_UNDECODABLE FAIL）；② OutputKeyResolver 注入（生产派生 video/<ws>/renders/<id>/output.mp4），renderID 不再当路径；③ 全部证据失败 = FAIL 检查项（VISUAL_EVIDENCE_FAILED / EVIDENCE_STORE_FAILED），零静默跳过；④ 证据 key 统一 video/<ws>/review/... 租户前缀（文件授权梯适用）；⑤ renderProbeTimes 取首/中/尾三帧；⑥ 组件车道无像素可拍 = VISUAL_EVIDENCE_DEFERRED 显式 WARN（不静默），场景/成片车道带真像素；⑦ 新增 blankFrame 近均匀帧检查（方差 <4 = BLANK_FRAME FAIL——审计 §9.2 的空白帧检查落地） |
+| 测试 | 全部走真 image/png 编解码（审计 P2-04 点名"普通字节冒充 PNG"的反向修正）：场景 contact sheet 真三帧拼图 + 可解码断言；成片首中尾纹理帧 PASS / 抽帧失败 FAIL / 纯色空白帧 BLANK_FRAME FAIL（负例专测）；未接线桥 fail-closed 四路。app+adapters 全回归绿、契约 185/185 |
+| 未决 | P0-04 完整闭环还需：ReviewScene/ReviewRender 接入发布链调用点（ReviewComponent 的视觉证据在嵌入项目场景评审时采集）、人工/Agent 视觉结论的持久化入口 |
