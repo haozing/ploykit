@@ -251,6 +251,98 @@ func (s *PGStore) PutVariant(ctx context.Context, v *videoapp.ComponentVariant) 
 	return nil
 }
 
+// ReviewAndPublish applies the review verdict to one stored variant row
+// (workspace + variantHash addressing) behind a status precondition:
+//
+//   - status published: guarded UPDATE draft → published, writing the report
+//     and (for an accepted WARN) the override reason;
+//   - status rejected: guarded UPDATE draft → rejected, writing the report;
+//   - status draft: a no-op verdict (PutVariant already wrote the row) — the
+//     stored row is returned as-is;
+//   - any other status value is refused (the caller may only move rows to
+//     published/rejected, never re-draft them).
+//
+// Idempotency contract (delivery audit P0-01): a replay of the same compile
+// finds the row ALREADY in the verdict's state — published/rejected with the
+// same report — and is a no-op that returns the row re-read FROM THE
+// DATABASE (VariantByHash), never the caller's in-memory copy. A row in the
+// verdict's state but with a DIFFERENT review payload means the caller is
+// reusing a content hash under a changed verdict (identity forgery or a
+// gate-rule change) and is refused instead of silently overwritten. A
+// missing row is ErrNotFound.
+func (s *PGStore) ReviewAndPublish(ctx context.Context, workspaceID, variantHash string,
+	status string, review json.RawMessage, overrideReason string) (*videoapp.ComponentVariant, error) {
+	switch status {
+	case videoapp.VariantStatusPublished, videoapp.VariantStatusRejected, videoapp.VariantStatusDraft:
+	default:
+		return nil, fmt.Errorf("components: review transition to unknown status %q", status)
+	}
+	if status == videoapp.VariantStatusDraft {
+		// Nothing to transition: the upsert wrote the draft row already.
+		return s.VariantByHash(ctx, workspaceID, variantHash)
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE video_component_variant
+		SET status = $3, review = $4, review_override_reason = $5
+		WHERE workspace_id = $1 AND variant_hash = $2 AND status = 'draft'`,
+		workspaceID, variantHash, status, nullableJSON(review), overrideReason)
+	if err != nil {
+		return nil, fmt.Errorf("components: review+publish: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		// Not a draft anymore: either the verdict already landed (idempotent
+		// replay — verify the stored state matches and return the DB row) or
+		// the row is missing / in a conflicting state (refuse).
+		stored, err := s.VariantByHash(ctx, workspaceID, variantHash)
+		if err != nil {
+			return nil, err
+		}
+		if stored.Status != status {
+			return nil, fmt.Errorf("components: variant %s is %s, cannot apply %s (a verdict is never overwritten)",
+				variantHash, stored.Status, status)
+		}
+		if len(review) > 0 && len(stored.Review) > 0 &&
+			!bytesEqualJSON(review, stored.Review) {
+			return nil, fmt.Errorf("components: variant %s already carries a different review report; the stored verdict is immutable",
+				variantHash)
+		}
+		if status == videoapp.VariantStatusPublished && overrideReason != "" && stored.ReviewOverrideReason == "" {
+			return nil, fmt.Errorf("components: variant %s was published without the override reason this call claims",
+				variantHash)
+		}
+		return stored, nil
+	}
+	return s.VariantByHash(ctx, workspaceID, variantHash)
+}
+
+// bytesEqualJSON compares two JSON payloads semantically (canonical marshal
+// then byte equality) so an idempotent replay whose report re-serialized with
+// different key order still matches the stored verdict.
+func bytesEqualJSON(a, b json.RawMessage) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return len(a) == len(b)
+	}
+	return jsonBytesEqual(a, b)
+}
+
+// jsonBytesEqual does a semantic JSON comparison via encoding/json
+// canonicalization (marshal of the decoded value sorts map keys).
+func jsonBytesEqual(a, b json.RawMessage) bool {
+	var av, bv any
+	if err := json.Unmarshal(a, &av); err != nil {
+		return false
+	}
+	if err := json.Unmarshal(b, &bv); err != nil {
+		return false
+	}
+	ab, errA := json.Marshal(av)
+	bb, errB := json.Marshal(bv)
+	if errA != nil || errB != nil {
+		return false
+	}
+	return string(ab) == string(bb)
+}
+
 // Variant reads one variant by (workspaceID, id). Misses — including a row
 // that only exists in another workspace — return ErrNotFound.
 func (s *PGStore) Variant(ctx context.Context, workspaceID, id string) (*videoapp.ComponentVariant, error) {

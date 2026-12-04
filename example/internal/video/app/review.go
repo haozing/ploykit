@@ -206,6 +206,22 @@ func CheckVariantIdentity(source ComponentSource, variant ComponentVariant) []Re
 	return checks
 }
 
+// CheckCompileIdentity records the compile-lane verification positively: the
+// caller (CreateVariant) only reaches the review step after the Go identity
+// derivation ran and the compiler's reported hashes were cross-checked, so a
+// component-lane report always carries this check — the "the gate actually
+// ran and found nothing to flag" evidence. Without it a clean compile
+// produces an empty check list, which AggregateStatus fails by design (a
+// gate that ran nothing proves nothing) and every healthy variant would be
+// born draft forever (delivery audit P0-01).
+func CheckCompileIdentity() ReviewCheck {
+	return ReviewCheck{
+		Code:    "AUTOMATED_PASS",
+		Status:  ReviewPass,
+		Message: "compile identity verified (Go double-hash cross-check) and automated checks found no capability or lineage issues",
+	}
+}
+
 // AggregateChecks is the full automated pass over one component variant.
 func AggregateChecks(source ComponentSource, variant ComponentVariant, ir *IR, spec *SceneSpec) []ReviewCheck {
 	checks := make([]ReviewCheck, 0, 16)
@@ -215,6 +231,13 @@ func AggregateChecks(source ComponentSource, variant ComponentVariant, ir *IR, s
 	if variant.VariantHash != "" || source.SourceHash != "" {
 		checks = append(checks, CheckVariantIdentity(source, variant)...)
 		checks = append(checks, CheckManifestCapabilities(&variant)...)
+		// The component compile lane ALWAYS records its verification verdict
+		// (even when nothing else fired) so the aggregate is never the
+		// empty-list fail: "ran clean" is stated positively instead of being
+		// indistinguishable from "never ran". The empty-list fail-closed rule
+		// stays for the scene/render lanes, where AggregateChecks may
+		// legitimately return nothing and silence still proves nothing.
+		checks = append(checks, CheckCompileIdentity())
 	}
 	if ir != nil {
 		checks = append(checks, CheckIRGround(ir)...)

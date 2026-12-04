@@ -524,6 +524,9 @@ func (missingRepo) Variant(context.Context, string, string) (*videoapp.Component
 func (missingRepo) VariantByHash(context.Context, string, string) (*videoapp.ComponentVariant, error) {
 	return nil, videoapp.ErrNotFound
 }
+func (missingRepo) ReviewAndPublish(context.Context, string, string, string, json.RawMessage, string) (*videoapp.ComponentVariant, error) {
+	return nil, videoapp.ErrNotFound
+}
 
 // TestReplaceComponent_ValidationErrors: missing variant_id is
 // 400 E_VALIDATION at the handler layer; an unwired Components service is
