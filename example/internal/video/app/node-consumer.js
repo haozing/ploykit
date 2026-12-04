@@ -5,6 +5,13 @@
  * provider, no network, no eval. The host mounts one container per node and
  * calls render(hostFrame) on every seek; state is a pure function of frame.
  *
+ * Public events (remediation Task 7) are HOST-side beat metadata only: the
+ * Go projector resolves beats.moments[].nodeEvent against the NodeRef's
+ * event snapshot (derived from the manifest) and flattens it to frame
+ * numbers before anything reaches this script. The consumer stays a pure
+ * replay of the bundle — it never reads, queries or re-derives events per
+ * frame, and the bundle's boundary.events keep their declarative role.
+ *
  * Semantic surface (verified against node-compiler consumer vectors):
  *   NodeConsumer.sampleArtifact(artifact, frame) -> {elements,instances,relations,tracks}
  *   NodeConsumer.visible(window, hostFrame)

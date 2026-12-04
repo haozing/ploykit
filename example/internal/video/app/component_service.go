@@ -389,6 +389,15 @@ func (s *ComponentService) replaceVariant(ctx context.Context, p *webx.Principal
 		return 0, irInvalid(&ValidationError{Field: "variantId",
 			Msg: fmt.Sprintf("variant %s manifest unreadable: %v", v.ID, err)})
 	}
+	// Events snapshot agreement (Task 7): the events written into the NodeRef
+	// come from the variant row, which is only legitimate when it equals the
+	// manifest's public windows (artifact truth). A row whose snapshot was
+	// hand-edited — claiming windows the compiled artifact does not declare —
+	// fails closed here instead of projecting forged choreography.
+	if !nodeEventsMatchManifest(v.Events, manifest.Events) {
+		return 0, irInvalid(&ValidationError{Field: "variantId",
+			Msg: fmt.Sprintf("variant %s event snapshot disagrees with its manifest; events are an immutable compile snapshot and cannot be hand-edited", v.ID)})
+	}
 	// Viewport/fps agreement gate: the embedded element's placement window
 	// and native viewport were fitted to the incumbent's compile identity.
 	// A variant compiled for a different aspect or fps would either break

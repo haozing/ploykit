@@ -159,8 +159,13 @@ func loadManifestBytes(data []byte) (*nodePackageManifestV9, error) {
 }
 
 // DescriptorFromManifest reads one manifest (strictly) and returns the NodeRef
-// descriptor without timing anchors. Callers add atFrame/atBeat and bindings;
-// Load then verifies the whole package.
+// descriptor without timing anchors. The manifest's PUBLIC event windows ride
+// along as the NodeRef's Events snapshot (Task 7) — Load has verified (and
+// continues to verify, node_package.go compareNodeEvents) that manifest events
+// equal the artifact boundary, so this snapshot is verified truth, and
+// BeatMoment/NodeEventRef resolution reads it without reopening the bundle.
+// Callers add atFrame/atBeat and bindings; Load then verifies the whole
+// package.
 func (l *NodePackageLoader) DescriptorFromManifest(ctx context.Context, manifestKey string) (*NodeRef, error) {
 	data, err := l.readObject(ctx, manifestKey, maxNodeManifestBytes)
 	if err != nil {
@@ -182,6 +187,7 @@ func (l *NodePackageLoader) DescriptorFromManifest(ctx context.Context, manifest
 		FPS:               manifest.FrameRate.Numerator,
 		ViewportW:         manifest.Viewport.Width,
 		ViewportH:         manifest.Viewport.Height,
+		Events:            nodeEventsFromManifest(manifest.Events),
 	}, nil
 }
 
@@ -241,6 +247,14 @@ func (l *NodePackageLoader) Load(ctx context.Context, ref *NodeRef) (*LoadedNode
 	}
 	if manifest.Viewport.Width != ref.ViewportW || manifest.Viewport.Height != ref.ViewportH {
 		return nil, fmt.Errorf("manifest viewport does not match the node ref")
+	}
+	// Events (Task 7) are a whole snapshot derived from artifact truth —
+	// never hand-written. A ref that names windows the artifact does not
+	// declare (or drops ones it does) is rejected here, so beat anchoring
+	// can never resolve against forged choreography. nil (pre-Task-7 refs)
+	// skips the check for backward compatibility.
+	if ref.Events != nil && !nodeEventsMatchManifest(ref.Events, manifest.Events) {
+		return nil, fmt.Errorf("node ref events do not match the manifest's public events (events are an immutable compile snapshot)")
 	}
 
 	bundleBytes, err := l.readObject(ctx, ref.BundleKey, maxNodeBundleBytes)

@@ -307,6 +307,13 @@ func (q *geomQuotaRecorder) Release(context.Context, string, string, int64, time
 	return nil
 }
 
+// IsIdemReplay / Period ride the QuotaPort since Task 17; the recorder never
+// sees a duplicate consume in this suite and mirrors the month period shape.
+func (q *geomQuotaRecorder) IsIdemReplay(error) bool { return false }
+func (q *geomQuotaRecorder) Period(now time.Time) string {
+	return now.Format("2006-01")
+}
+
 type geomEnqueuer struct{ inserts int }
 
 func (e *geomEnqueuer) InsertTx(context.Context, pgx.Tx, any, *river.InsertOpts) error {

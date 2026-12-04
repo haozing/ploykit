@@ -36,8 +36,16 @@ func (s *fakeManifestStore) Open(_ context.Context, key string) (io.ReadCloser, 
 // putManifest writes a minimal valid NodePackage v9 manifest at the given key
 // (the shape loadManifestBytes accepts: versions, background, content-
 // addressed keys, positive frameCount/frameRate/viewport) with the caller's
-// frameCount/fps/viewport pinned.
-func (s *fakeManifestStore) putManifest(key string, wsID string, bundleHash string, frameCount, fps int, vp Viewport) {
+// frameCount/fps/viewport pinned. The events argument is the PUBLIC event
+// window set the compiled artifact declares (Task 7: Replace cross-checks the
+// variant row's event snapshot against this manifest truth, so a fixture
+// manifest must mirror its variant's Events or the swap fails closed —
+// exactly what a hand-forged row deserves).
+func (s *fakeManifestStore) putManifest(key string, wsID string, bundleHash string, frameCount, fps int, vp Viewport, events map[string]NodeEventWindow) {
+	manifestEvents := map[string]any{}
+	for name, w := range events {
+		manifestEvents[name] = map[string]any{"start": w.Start, "end": w.End}
+	}
 	manifest := map[string]any{
 		"manifestVersion":   "1",
 		"consumerProfile":   NodeConsumerProfileV9,
@@ -55,7 +63,7 @@ func (s *fakeManifestStore) putManifest(key string, wsID string, bundleHash stri
 		"assets":            []string{},
 		"fontFamilies":      []string{},
 		"anchors":           []string{},
-		"events":            map[string]any{},
+		"events":            manifestEvents,
 	}
 	b, err := json.Marshal(manifest)
 	if err != nil {
@@ -485,8 +493,8 @@ func TestReplacePreservesPlacementAndAllowsRollback(t *testing.T) {
 	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
 	svc, repo, store, audit := newComponentServiceWithVariants(pr, oldV, newV)
 	storeVariants(repo, oldV, newV)
-	store.putManifest(oldV.ManifestKey, oldV.WorkspaceID, oldV.BundleHash, 120, 30, oldV.Viewport)
-	store.putManifest(newV.ManifestKey, newV.WorkspaceID, newV.BundleHash, 90, 30, newV.Viewport)
+	store.putManifest(oldV.ManifestKey, oldV.WorkspaceID, oldV.BundleHash, 120, 30, oldV.Viewport, oldV.Events)
+	store.putManifest(newV.ManifestKey, newV.WorkspaceID, newV.BundleHash, 90, 30, newV.Viewport, newV.Events)
 	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
 
 	version, err := svc.Replace(ctxBackground(), owner, "project", "hero", newV.ID, intp(4))
@@ -553,7 +561,7 @@ func TestReplaceRejectsForeignVariant(t *testing.T) {
 	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
 	svc, repo, store, _ := newComponentServiceWithVariants(pr, oldV)
 	storeVariants(repo, oldV)
-	store.putManifest(oldV.ManifestKey, oldV.WorkspaceID, oldV.BundleHash, 90, 30, oldV.Viewport)
+	store.putManifest(oldV.ManifestKey, oldV.WorkspaceID, oldV.BundleHash, 90, 30, oldV.Viewport, oldV.Events)
 	foreign := publishedNodeVariant("foreign")
 	foreign.WorkspaceID = "ws-other"
 	storeVariants(repo, foreign)
@@ -582,7 +590,7 @@ func TestReplaceGatesOnPublishedStatus(t *testing.T) {
 	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
 	svc, repo, store, _ := newComponentServiceWithVariants(pr, draft)
 	storeVariants(repo, draft)
-	store.putManifest(draft.ManifestKey, draft.WorkspaceID, draft.BundleHash, 90, 30, draft.Viewport)
+	store.putManifest(draft.ManifestKey, draft.WorkspaceID, draft.BundleHash, 90, 30, draft.Viewport, draft.Events)
 	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
 	_, err := svc.Replace(ctxBackground(), owner, "project", "hero", draft.ID, intp(4))
 	var we *webx.Error
@@ -620,7 +628,7 @@ func TestReplaceVersionConflict(t *testing.T) {
 	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
 	svc, repo, store, _ := newComponentServiceWithVariants(pr, oldV, newV)
 	storeVariants(repo, oldV, newV)
-	store.putManifest(newV.ManifestKey, newV.WorkspaceID, newV.BundleHash, 90, 30, newV.Viewport)
+	store.putManifest(newV.ManifestKey, newV.WorkspaceID, newV.BundleHash, 90, 30, newV.Viewport, newV.Events)
 	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
 	_, err := svc.Replace(ctxBackground(), owner, "project", "hero", newV.ID, intp(2))
 	var we *webx.Error
@@ -641,7 +649,7 @@ func TestReplaceUnknownElementAndMissingVariant(t *testing.T) {
 	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
 	svc, repo, store, _ := newComponentServiceWithVariants(pr, oldV)
 	storeVariants(repo, oldV)
-	store.putManifest(oldV.ManifestKey, oldV.WorkspaceID, oldV.BundleHash, 90, 30, oldV.Viewport)
+	store.putManifest(oldV.ManifestKey, oldV.WorkspaceID, oldV.BundleHash, 90, 30, oldV.Viewport, oldV.Events)
 	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
 
 	_, err := svc.Replace(ctxBackground(), owner, "project", "ghost", oldV.ID, intp(4))
@@ -663,7 +671,7 @@ func TestReplaceIsIdempotentUnderSameVariant(t *testing.T) {
 	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
 	svc, repo, store, _ := newComponentServiceWithVariants(pr, v)
 	storeVariants(repo, v)
-	store.putManifest(v.ManifestKey, v.WorkspaceID, v.BundleHash, 90, 30, v.Viewport)
+	store.putManifest(v.ManifestKey, v.WorkspaceID, v.BundleHash, 90, 30, v.Viewport, v.Events)
 	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
 	if _, err := svc.Replace(ctxBackground(), owner, "project", "hero", v.ID, intp(4)); err != nil {
 		t.Fatal(err)
@@ -677,5 +685,35 @@ func TestReplaceIsIdempotentUnderSameVariant(t *testing.T) {
 	}
 	if projectNodeRef(pr, "hero").VariantID != v.ID {
 		t.Fatal("variant binding lost on re-replace")
+	}
+}
+
+// TestReplaceRejectsForgedEventSnapshot (Task 7): a variant row whose Events
+// disagree with its own manifest (hand-edited choreography — a window the
+// compiled artifact never declared, or a lost one) is refused; the project is
+// not written and the version does not move. Events reach a NodeRef only as a
+// whole snapshot derived from artifact truth.
+func TestReplaceRejectsForgedEventSnapshot(t *testing.T) {
+	v := publishedNodeVariant("forge")
+	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
+	svc, repo, store, _ := newComponentServiceWithVariants(pr, v)
+	tampered := v
+	tampered.Events = map[string]NodeEventWindow{
+		"enter":   {Start: 0, End: 12},
+		"private": {Start: 80, End: 88}, // never declared by the artifact
+	}
+	storeVariants(repo, tampered)
+	store.putManifest(v.ManifestKey, v.WorkspaceID, v.BundleHash, 90, 30, v.Viewport, v.Events)
+	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+
+	_, err := svc.Replace(ctxBackground(), owner, "project", "hero", v.ID, intp(4))
+	if err == nil || !strings.Contains(err.Error(), "event snapshot disagrees with its manifest") {
+		t.Fatalf("forged event snapshot must be refused, got %v", err)
+	}
+	if pr.mutated != 0 || pr.version != 4 {
+		t.Fatalf("project must stay untouched, mutated=%d version=%d", pr.mutated, pr.version)
+	}
+	if got := projectNodeRef(pr, "hero"); got.VariantID != "" || got.Events != nil {
+		t.Fatalf("incumbent NodeRef must keep its pre-replace shape, got %+v", got)
 	}
 }

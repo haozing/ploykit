@@ -160,6 +160,25 @@ func validateNodeRef(ir *IR, field string, el *Element) error {
 	if ref.FrameCount <= 0 {
 		return ve(field+".node.frameCount", "must be a positive integer")
 	}
+	// Events (Task 7) are a host-recorded snapshot of the variant's PUBLIC
+	// event windows; here only the shape is gated (fail closed): valid
+	// half-open windows inside the node's own frame window. The snapshot's
+	// agreement with the artifact manifest is verified by NodePackageLoader.Load
+	// (and by Replace against the variant manifest), so a hand-forged window
+	// can never survive into a projection.
+	for name, w := range ref.Events {
+		ef := fmt.Sprintf("%s.node.events[%s]", field, name)
+		if name == "" {
+			return ve(ef, "event name is required")
+		}
+		if w.Start < 0 || w.End < w.Start {
+			return ve(ef, fmt.Sprintf("window [%d,%d) is not a valid half-open window", w.Start, w.End))
+		}
+		if w.End > ref.FrameCount {
+			return ve(ef, fmt.Sprintf("window [%d,%d) exceeds the node frame window [0,%d)",
+				w.Start, w.End, ref.FrameCount))
+		}
+	}
 	if ref.FPS <= 0 {
 		return ve(field+".node.fps", "must be a positive integer")
 	}

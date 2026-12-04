@@ -78,7 +78,9 @@ func registerEmbedNodeTool(s *mcp.Server, deps Deps) {
 		"Embed one verified semantic node package (exported by node-compiler) onto the timeline. "+
 			"The manifest/bundle and every asset/font binding are hash-checked before the IR write; a mismatch is rejected (no silent fallback). "+
 			"Node elements use native viewport size and a half-open host window [start, start+frameCount); ordinary startFrame/endFrame is forbidden. "+
-			"Placement is x/y in canvas pixels. Embedding consumes no render quota; the audit row records bundle bytes, frameCount, assets/fonts and consumer profile.",
+			"Placement is x/y in canvas pixels. Embedding consumes no render quota; the audit row records bundle bytes, frameCount, assets/fonts and consumer profile. "+
+			"The reply names the package's PUBLIC event windows (frame offsets inside the node window) — choreograph the rest of the film off them with beat moments "+
+			"(beats.moments[].nodeEvent {elementId,name,boundary}); undeclared/private internal events are not addressable.",
 		ScopeWrite, func(ctx context.Context, _ *mcp.CallToolRequest, in embedNodeIn) (any, error) {
 			p, err := resolveWorkspacePrincipal(ctx, deps, webx.PrincipalFrom(ctx), in.WorkspaceID)
 			if err != nil {
@@ -140,6 +142,12 @@ func registerEmbedNodeTool(s *mcp.Server, deps Deps) {
 				"frame_count":      ref.FrameCount,
 				"consumer_profile": pkg.Manifest.ConsumerProfile,
 				"window":           "half-open [start, start+frame_count)",
+				// Public event windows (Task 7), in NODE-frame offsets inside
+				// [0, frame_count): a beat moment resolving
+				// {elementId,name,boundary} lands on nodeStart+window.start/end.
+				// Derived from the verified manifest — internal/private events
+				// are never listed (fail-closed addressability).
+				"events": ref.Events,
 			}, nil
 		})
 }

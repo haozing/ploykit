@@ -190,13 +190,14 @@ func TestProbeFramesEntry(t *testing.T) {
 	require.NoError(t, err)
 	defer rt.Close()
 	require.True(t, rt.Available())
-	videorender.SetSnapshotter(rt)
+	snap := videorender.NewCapxSnapshotter(rt) // T17: instance injection, no global slot
 
 	// The entry: frames given UNORDERED with a duplicate; results must come
 	// back deduped-sorted (SnapshotMulti order) — the contract documents
 	// sorted distinct output, and every entry must be a PNG.
 	probeFrames := []int{15, 0, 29, 15}
-	res, err := videorender.ProbeFrames(ctx, ir, nil, probeFrames, videorender.ProbeOpts{})
+	res, err := videorender.ProbeFrames(ctx, ir, nil, probeFrames, videorender.ProbeOpts{},
+		videorender.ProbeBridge{Snapshot: snap})
 	require.NoError(t, err, "ProbeFrames entry must work over the wired bridge")
 	require.NotEmpty(t, res)
 	for _, r := range res {
@@ -231,6 +232,7 @@ func TestProbeFramesEntry(t *testing.T) {
 	require.Equal(t, full[15], probeF15, "probe F15 byte-identical to full render F15")
 
 	// Bounds gate: a frame past the timeline is an error, not a clamp.
-	_, err = videorender.ProbeFrames(ctx, ir, nil, []int{30}, videorender.ProbeOpts{})
+	_, err = videorender.ProbeFrames(ctx, ir, nil, []int{30}, videorender.ProbeOpts{},
+		videorender.ProbeBridge{Snapshot: snap})
 	require.Error(t, err, "frame 30 of a 30-frame timeline is out of range [0,29]")
 }

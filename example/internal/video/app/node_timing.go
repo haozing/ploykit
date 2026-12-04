@@ -13,7 +13,15 @@ import "fmt"
 //
 // The node's own start frame is therefore visible; ordinary Element windows
 // are `[StartFrame+1, EndFrame]` inclusive and must never be used for nodes.
+// Since remediation Task 7, BeatFrame may resolve a moment through another
+// node's public event (NodeEventRef) — so S itself can be event-anchored;
+// resolveNodeWindowAt threads the chain depth so a cycle fails closed instead
+// of looping (maxNodeEventChainDepth).
 func resolveNodeWindow(ir *IR, el Element) (NodeWindow, error) {
+	return resolveNodeWindowAt(ir, el, 0)
+}
+
+func resolveNodeWindowAt(ir *IR, el Element, depth int) (NodeWindow, error) {
 	if el.Type != ElementNode {
 		return NodeWindow{}, fmt.Errorf("not a node element")
 	}
@@ -35,7 +43,7 @@ func resolveNodeWindow(ir *IR, el Element) (NodeWindow, error) {
 		if ir == nil || ir.Beats == nil {
 			return NodeWindow{}, fmt.Errorf("beat anchor used without a beats grid")
 		}
-		frame, err := BeatFrame(ir, ref.AtBeat)
+		frame, err := beatFrame(ir, ref.AtBeat, depth)
 		if err != nil {
 			return NodeWindow{}, err
 		}

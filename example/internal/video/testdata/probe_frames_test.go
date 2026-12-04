@@ -87,7 +87,7 @@ func TestProbeFramesPilot(t *testing.T) {
 	require.NoError(t, err)
 	t.Logf("projected HTML bytes=%d, full render = %d frames @%dfps", len(html), frames, ir.Meta.FPS)
 
-	// -- 3. runtime + snapshotter bridge（生产装配路径原样：SetSnapshotter）--
+	// -- 3. runtime + snapshotter bridge（T17 装配形态：实例注入，无全局槽）--
 	chrome := chromePath(t)
 	ffmpeg := ffmpegPath(t) // snapshot 路径本身不用 ffmpeg，但与生产装配同构
 	enabled := true
@@ -100,9 +100,8 @@ func TestProbeFramesPilot(t *testing.T) {
 	require.NoError(t, err)
 	defer rt.Close()
 	require.True(t, rt.Available())
-	videorender.SetSnapshotter(rt) // = main.go:1269 的装配调用
-	snap := videorender.SnapshotterFor()
-	require.NotNil(t, snap, "SetSnapshotter must install the bridge")
+	snap := videorender.NewCapxSnapshotter(rt) // = 组合根 NewWiringCapx 的装配调用
+	require.NotNil(t, snap, "NewCapxSnapshotter must build the runtime-backed bridge")
 	multi := videorender.MultiFor(snap) // capx 桥原生实现多帧路径
 	require.NotNil(t, multi)
 
@@ -178,7 +177,7 @@ func TestProbeFramesPilot(t *testing.T) {
 			return io.NopCloser(bytes.NewReader(b)),
 				storagex.Object{Key: key, ContentType: "image/png", Size: int64(len(b))}, nil
 		},
-	}, []int{200}, videorender.ProbeOpts{})
+	}, []int{200}, videorender.ProbeOpts{}, videorender.ProbeBridge{Snapshot: snap})
 	require.NoError(t, err, "ProbeFrames entry must work over the same wired bridge")
 	require.Len(t, entry, 1)
 	require.Equal(t, 200, entry[0].Frame)

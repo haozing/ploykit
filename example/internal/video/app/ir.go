@@ -418,19 +418,30 @@ type BeatGrid struct {
 	Moments    []BeatMoment `json:"moments,omitempty"`
 }
 
-// BeatMoment is one named semantic point on the grid. Two addressing modes
+// BeatMoment is one named semantic point on the grid. Three addressing modes
 // (exactly one):
 //
-//	bar+beat — musical position (fractional beats allowed: 3.5 = the "and" of 3)
-//	word     — a narration word anchor (text + occurrence). This is hypit's
-//	           "anchored to words instead of seconds": the moment follows the
-//	           spoken word, so re-voicing the script moves every layer attached
-//	           to it. Resolution reads ir.Words' start times.
+//	bar+beat  — musical position (fractional beats allowed: 3.5 = the "and" of 3)
+//	word      — a narration word anchor (text + occurrence). This is hypit's
+//	            "anchored to words instead of seconds": the moment follows the
+//	            spoken word, so re-voicing the script moves every layer attached
+//	            to it. Resolution reads ir.Words' start times.
+//	nodeEvent — a public event boundary of an embedded node component
+//	            (remediation Task 7, see NodeEventRef). The moment follows the
+//	            node's own choreography: resolution goes through
+//	            resolveNodeWindow for S, then returns S + window.Start/End —
+//	            so re-compiling the component (new event windows) or moving the
+//	            node moves every layer attached to it, without touching a frame
+//	            number. Undeclared/private events, missing instances and
+//	            invalid boundaries are field-level write errors (fail closed).
 type BeatMoment struct {
 	ID   string  `json:"id"`
 	Bar  int     `json:"bar,omitempty"`
 	Beat float64 `json:"beat,omitempty"`
 	Word *Anchor `json:"word,omitempty"`
+	// NodeEvent (Task 7) is mutually exclusive with Bar/Beat and Word; the
+	// resolution chain through node windows is bounded (maxNodeEventChainDepth).
+	NodeEvent *NodeEventRef `json:"nodeEvent,omitempty"`
 }
 
 // BeatRef anchors an animation/effect on the musical grid instead of a frame
@@ -451,7 +462,15 @@ type BeatRef struct {
 //
 //	bar/beat moment or ref: frame = PhaseFrame + round((bar*4 + beat) * 60/BPM * fps) + OffsetFrames
 //	word moment:            frame = round(word.start * fps) + OffsetFrames
+//	nodeEvent moment:       frame = nodeWindowStart + event.Start/End + OffsetFrames (Task 7)
 func BeatFrame(ir *IR, ref *BeatRef) (int, error) {
+	return beatFrame(ir, ref, 0)
+}
+
+// beatFrame is BeatFrame with the node-event chain depth threaded through
+// (a moment may resolve through a node anchored at another node's event
+// moment; cycles must fail closed — see maxNodeEventChainDepth).
+func beatFrame(ir *IR, ref *BeatRef, depth int) (int, error) {
 	if ir == nil || ir.Beats == nil {
 		return 0, fmt.Errorf("beat anchor used without a beats grid")
 	}
@@ -469,7 +488,7 @@ func BeatFrame(ir *IR, ref *BeatRef) (int, error) {
 		if m == nil {
 			return 0, fmt.Errorf("unknown beat moment %q", ref.Moment)
 		}
-		f, err := momentFrame(ir, m)
+		f, err := momentFrameAt(ir, m, depth)
 		if err != nil {
 			return 0, err
 		}
@@ -490,8 +509,16 @@ func BeatFrame(ir *IR, ref *BeatRef) (int, error) {
 	return frame, nil
 }
 
-// momentFrame resolves one moment (bar/beat or word anchor).
+// momentFrame resolves one moment (bar/beat, word or node-event anchor).
 func momentFrame(ir *IR, m *BeatMoment) (int, error) {
+	return momentFrameAt(ir, m, 0)
+}
+
+// momentFrameAt is momentFrame with the node-event chain depth threaded.
+func momentFrameAt(ir *IR, m *BeatMoment, depth int) (int, error) {
+	if m.NodeEvent != nil {
+		return resolveNodeEvent(ir, *m.NodeEvent, depth)
+	}
 	if m.Word != nil {
 		w := findWord(ir.Words, m.Word)
 		if w == nil {
@@ -1418,7 +1445,19 @@ func validateBeats(ir *IR) error {
 				return ve(bf+".id", "duplicate moment id "+m.ID)
 			}
 			seen[m.ID] = true
-			if m.Word != nil {
+			switch {
+			case m.NodeEvent != nil:
+				// Task 7: the third addressing mode. Mutually exclusive with
+				// the other two; the reference must resolve (same fail-closed
+				// posture as the checkRef agreement below — a moment that
+				// cannot resolve never persists).
+				if m.Word != nil || m.Bar != 0 || m.Beat != 0 {
+					return ve(bf, "bar/beat, word and nodeEvent are addressing modes; exactly one")
+				}
+				if _, err := ResolveNodeEvent(ir, *m.NodeEvent); err != nil {
+					return ve(bf+".nodeEvent", err.Error())
+				}
+			case m.Word != nil:
 				if m.Word.Text == "" {
 					return ve(bf+".word.text", "word anchor text is required")
 				}
@@ -1428,7 +1467,7 @@ func validateBeats(ir *IR) error {
 				if findWord(ir.Words, m.Word) == nil {
 					return ve(bf+".word", fmt.Sprintf("word %q (occurrence %d) not found in words[]", m.Word.Text, m.Word.Occurrence))
 				}
-			} else {
+			default:
 				if m.Bar < 0 || (g.Bars > 0 && m.Bar >= g.Bars) {
 					return ve(bf+".bar", fmt.Sprintf("bar must be within 0-%d", maxInt(g.Bars-1, 0)))
 				}
