@@ -285,31 +285,52 @@
   // (transform-origin center = the component centre); the bundle interior
   // is never touched, and Scale never re-lays-out node text.
 
-  // ---- Static subtree cache (Task 16, F-08) ------------------------------
-  // A bundle whose artifact has NO motion.tracks renders the same SVG at
-  // every frame — only its visibility rides the window. Building that SVG
-  // once per (bundleHash, background, font signature) and flipping display
-  // per frame removes the per-frame rebuild for static bundles; dynamic
-  // bundles keep the full per-frame sample. VIDEO_NODE_STATIC_CACHE=0 (the
-  // builder embeds the flag via window.__nodeStaticCache) restores the old
-  // rebuild path with identical pixels (the cache key IS the output
-  // identity). Stats are an observation-only counter set for tests.
+  // ---- Static subtree cache (Task 16, F-08; P0-03 recursion fix) ---------
+  // A bundle whose artifact — AND EVERY DESCENDANT ARTIFACT — has no
+  // motion.tracks renders the same SVG at every frame: only its visibility
+  // rides the window. The recursion is load-bearing: a static root that
+  // composes dynamic children still animates (the children sample their own
+  // tracks per frame), so caching the whole tree froze frame one's child
+  // state into every later frame (delivery audit P0-03). Only a fully static
+  // tree may be cached; any motion.track anywhere below the root forces the
+  // full per-frame sample path. The cache key also folds in the ASSET
+  // BINDINGS (assetId -> bound key + declared bytes hash): two payloads with
+  // the same bundleHash but different bound storage keys resolve different
+  // data URIs, and a key-less clone would render the first binding's image
+  // into the second node. VIDEO_NODE_STATIC_CACHE=0 (the builder embeds the
+  // flag via window.__nodeStaticCache) restores the old rebuild path with
+  // identical pixels (the cache key IS the output identity). Stats are an
+  // observation-only counter set for tests.
   var __staticCache = {};
   var __staticStats = { builds: 0, hits: 0 };
 
-  function isStaticBundle(artifact) {
+  function isStaticBundle(bundle) {
+    var artifact = bundle && bundle.artifact;
     var tracks = artifact && artifact.motion && artifact.motion.tracks;
-    return !tracks || tracks.length === 0;
+    if (tracks && tracks.length > 0) return false;
+    // P0-03: recurse into composed children — a child's tracks animate the
+    // parent's picture just as much as the root's own would.
+    var children = (bundle && bundle.children) || [];
+    for (var i = 0; i < children.length; i += 1) {
+      if (!isStaticBundle(children[i])) return false;
+    }
+    return true;
   }
 
   function staticCacheKey(payload) {
     var fonts = (payload.fonts || []).map(function (f) {
       return (f && (f.key || f.url || f.family)) || '';
     }).join('|');
+    // P0-03: the bindings decide which bytes the payload's asset ids resolve
+    // to; same bundle + different bindings = different output.
+    var assets = Object.keys(payload.assets || {}).sort().map(function (id) {
+      return id + '=' + ((payload.assets[id] || '') + '');
+    }).join('|');
     var artifact = payload.bundle && payload.bundle.artifact;
     return (payload.manifest && payload.manifest.bundleHash || '')
       + '|' + (payload.background || '')
       + '|' + fonts
+      + '|' + assets
       + '|' + (artifact && artifact.scene && artifact.scene.viewport
         ? artifact.scene.viewport.width + 'x' + artifact.scene.viewport.height : '');
   }
@@ -437,14 +458,15 @@
       if (font && font.artifactFamily) fontMap[font.artifactFamily] = font.family || font.artifactFamily;
     });
 
-    // Static-subtree fast path (Task 16): a bundle with no motion tracks
-    // builds its SVG once per cache key and CLONES it per frame — the clone
-    // is byte-identical by construction (same source SVG, same key), only
-    // the container's visibility flips per frame outside this function.
-    // Dynamic bundles never enter this path (tracks present ⇒ full sample).
+    // Static-subtree fast path (Task 16, P0-03 recursion): a bundle whose
+    // whole tree has no motion tracks builds its SVG once per cache key and
+    // CLONES it per frame — the clone is byte-identical by construction (same
+    // source SVG, same key), only the container's visibility flips per frame
+    // outside this function. A bundle with ANY dynamic descendant never
+    // enters this path (tracks anywhere below ⇒ full per-frame sample).
     var cacheEnabled = window.__nodeStaticCache !== false;
     var cacheKey = null;
-    if (cacheEnabled && rootLayer && isStaticBundle(artifact) && (payload.manifest && payload.manifest.bundleHash)) {
+    if (cacheEnabled && rootLayer && isStaticBundle(payload.bundle) && (payload.manifest && payload.manifest.bundleHash)) {
       cacheKey = staticCacheKey(payload);
       var cached = __staticCache[cacheKey];
       if (cached) {

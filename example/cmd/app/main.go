@@ -1266,6 +1266,23 @@ func main() {
 	if v := os.Getenv("VIDEO_RENDER_ENABLED"); v != "" {
 		videoRenderOn = v == "1" || strings.EqualFold(v, "true")
 	}
+	// Static-subtree cache flag (plan §23.1, P1-08 wiring): the cache is ON
+	// by default; VIDEO_NODE_STATIC_CACHE=0/false restores the full per-frame
+	// redraw for every projected document. The decision flows through
+	// NewWiring → pipeline → Projector.WithStaticCache (per-instance boot
+	// script), so an operator flip reaches actually rendered pixels instead
+	// of setting a window variable no production path reads.
+	videoNodeStaticCache := true
+	if v := os.Getenv("VIDEO_NODE_STATIC_CACHE"); v != "" {
+		videoNodeStaticCache = v == "1" || strings.EqualFold(v, "true")
+	}
+	// Components v2 rollout gate (plan §23.1, P1-08 wiring): the gate is
+	// instance state on ProjectService (WithComponentsV2); reading the env
+	// here is the composition-root production read point the plan required.
+	componentsV2On := false
+	if v := os.Getenv("VIDEO_COMPONENTS_V2"); v != "" {
+		componentsV2On = v == "1" || strings.EqualFold(v, "true")
+	}
 	capxRuntime, capxErr := capx.New(capx.Config{
 		Enabled:    &videoRenderOn,
 		ChromePath: env("CAPX_CHROME_PATH", ""),
@@ -1282,7 +1299,7 @@ func main() {
 	// degradation to the old setter path, minus the globals). The variables
 	// stay typed `any`/interface so this file compiles both tags unchanged.
 	videoRenderRT := videorender.RenderRuntimeOf(capxRuntime)
-	videoWiring := videorender.NewWiring(videoRenderRT)
+	videoWiring := videorender.NewWiring(videoRenderRT, videoNodeStaticCache)
 
 	videoMembership := videomcpMemberAdapter{repo: wsRepo}
 	videoAud := videoAuditAdapter{rec: auditor}
@@ -1302,7 +1319,7 @@ func main() {
 		// PAT (no role), so it resolves the role and asks the same authorizer
 		// the REST face uses (delivery audit P1: REST 403 vs MCP 200).
 		Authz: videoAuthorizeAdapter{a: authorizer},
-	}, log)
+	}, log).WithComponentsV2(func() bool { return componentsV2On })
 
 	// 剧本→视频生成器（2026-11 批次）：scriptgen/template 注入（app 不能
 	// import scriptgen/template——包环，函数注入是官方对接点）。未注入时

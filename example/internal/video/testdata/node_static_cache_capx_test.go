@@ -68,9 +68,11 @@ func renderStaticCache(t *testing.T, ir *videoapp.IR, store *task27Store, loader
 }
 
 // TestNodeStaticCache_PixelParity 缓存开关前后像素一致（plan Step 3 的
-// "VIDEO_NODE_STATIC_CACHE=0 时旧全量重绘与缓存开启结果一致"）。默认构建
-// 两者都开（开关经 boot 脚本注入，测试以同构建对照 = 同一文档渲染两次
-// 确定性；缓存路径与重绘路径的差分由 JS 单测的 stats 断言钉住）。
+// "VIDEO_NODE_STATIC_CACHE=0 时旧全量重绘与缓存开启结果一致"）。2026-12-04
+// 审计后，真开关对照（默认文档 vs WithStaticCache(false) 文档，两条不同
+// boot 脚本、独立会话）已由 node_static_cache_recursion_capx_test.go 的
+// OffLaneParity 用嵌套 bundle 车道承担；本测试保留为同文档确定性对照
+// （同一构建同一文档渲染两次——纯确定性证据），不再冒充开关对照。
 func TestNodeStaticCache_PixelParity(t *testing.T) {
 	ir, store, loader := tempoIRFixfree(t)
 	frames := []int{5, 30, 60, 89}

@@ -79,6 +79,29 @@ func TestNodeConsumer_BackgroundOwnership_IsDeclared(t *testing.T) {
 	assert.Contains(t, string(out), "PASS", "harness reports PASS")
 }
 
+// Delivery audit P0-03 (2026-12-04): the static-subtree cache decision must
+// recurse — a static root composing DYNAMIC children animates through its
+// children, so caching the whole tree froze frame one's child state into
+// every later frame. This harness pins the recursion both ways (root static
+// + child dynamic; root dynamic + child static), the fully-static build=1 /
+// hits>0 contract, the off flag (window.__nodeStaticCache=false restores the
+// rebuild path), and the asset-binding cache-key rule — all direct stats
+// assertions through NodeConsumer.stats(), no browser. The real-render
+// counterpart lives in testdata/node_static_cache_recursion_capx_test.go.
+func TestNodeConsumer_StaticCacheRecursionAndStats(t *testing.T) {
+	nodeBinary, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node binary not available")
+	}
+	runner := filepath.Join("..", "testdata", "node_consumer_static_cache_runner.mjs")
+	require.FileExists(t, runner)
+	cmd := exec.Command(nodeBinary, runner)
+	cmd.Dir = mustGetwd(t)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "consumer static-cache harness failed:\n%s", out)
+	assert.Contains(t, string(out), "PASS", "harness reports PASS")
+}
+
 // The heuristic must stay deleted, not merely unused: no layout measurement
 // and no fullBleed token anywhere in the fixed, hash-pinned consumer.
 func TestNodeConsumer_HasNoLayoutMeasuredBackground(t *testing.T) {

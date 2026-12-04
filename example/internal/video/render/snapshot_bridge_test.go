@@ -273,7 +273,7 @@ func TestSnapshotBridge_SingleFrameCapture(t *testing.T) {
 // （装配契约冒烟）。
 func TestNewWiring_BridgesInjected(t *testing.T) {
 	inert, _ := capx.New(capx.Config{})
-	wiring := NewWiring(RenderRuntimeOf(inert))
+	wiring := NewWiring(RenderRuntimeOf(inert), true)
 	bridge := wiring.Snapshot
 	if bridge == nil {
 		t.Fatal("NewWiring must produce the snapshot bridge instance")

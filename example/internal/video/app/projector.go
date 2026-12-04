@@ -110,13 +110,29 @@ func withDeclaredMime(uri, declared string) string {
 type Projector struct {
 	assets AssetResolver
 	nodes  NodePackageProvider
+	// staticCache is the per-document static-subtree cache flag (Task 16,
+	// P1-08): it rides the boot script the projector emits, so a projector
+	// instance is the unit of configuration — the render pipeline, the probe
+	// lane and the preview face can each be wired (or flipped in tests)
+	// without touching shared state. Default true (plan §23.1).
+	staticCache bool
 }
 
 func NewProjector(resolver AssetResolver) *Projector {
 	if resolver == nil {
 		resolver = PreviewResolver{}
 	}
-	return &Projector{assets: resolver}
+	return &Projector{assets: resolver, staticCache: true}
+}
+
+// WithStaticCache overrides the static-subtree cache flag for THIS projector
+// (plan §23.1: VIDEO_NODE_STATIC_CACHE=0 restores full per-frame redraws).
+// The flag lands in the boot script, so the CSP hash of a cache-off document
+// differs from the default — InlineScriptHash follows the same instance
+// state via the projector-free variant used by the preview face.
+func (p *Projector) WithStaticCache(enabled bool) *Projector {
+	p.staticCache = enabled
+	return p
 }
 
 // WithNodes wires the verified NodePackage loader. Node elements fail closed
@@ -175,21 +191,37 @@ func InlineScriptHash() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(inlineScript(g, b, c))
+	// The preview face never flips the flag (the composition root's env
+	// decision is per-document, see WithStaticCache), so the default boot
+	// script defines the hash — the same bytes HTML() emits for a default
+	// projector.
+	boot, err := renderBoot(true)
+	if err != nil {
+		return "", err
+	}
+	all := append(append(append([]byte{}, g...), b...), c...)
+	sum := sha256.Sum256(append(all, boot...))
 	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'", nil
 }
 
 func inlineScript(gsap, builder, consumer []byte) []byte {
-	boot, err := renderBoot(staticCacheDefault)
+	boot, err := renderBoot(true)
 	if err != nil {
 		panic("boot script render: " + err.Error()) // static template: unreachable
 	}
 	return append(append(append(append([]byte{}, gsap...), builder...), consumer...), boot...)
 }
 
-// staticCacheDefault is the build-time default (plan §23.1: on); the
-// composition root can flip it per document via WithStaticCache.
-var staticCacheDefault = true
+// inlineScriptWithCache is the instance-configured variant: the boot script
+// carries THIS projector's static-cache flag (P1-08). The zero-arg inlineScript
+// above stays the default-boot canonical form shared with InlineScriptHash.
+func (p *Projector) inlineScriptWithCache(gsap, builder, consumer []byte) []byte {
+	boot, err := renderBoot(p.staticCache)
+	if err != nil {
+		panic("boot script render: " + err.Error()) // static template: unreachable
+	}
+	return append(append(append(append([]byte{}, gsap...), builder...), consumer...), boot...)
+}
 
 // renderBoot renders the boot script with the cache flag.
 func renderBoot(staticCache bool) ([]byte, error) {
@@ -265,8 +297,13 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 	}
 
 	// Resolve every element image src through the resolver (preview:
-	// authorized URL; render: data URI).
+	// authorized URL; render: data URI). inlineAssetBytes accumulates the
+	// RAW bytes the document carries inline as data URIs — the projection-
+	// time truth of the MaxInlineAssetBytes axis (P1-07: the submit-time
+	// proxy cannot see these; only the resolver's output can). Preview
+	// resolver URLs contribute nothing (they are references, not bytes).
 	elements := make([]map[string]any, 0, len(ir.Elements))
+	inlineAssetBytes := int64(0)
 	for _, el := range ir.Elements {
 		m := elementMap(el)
 		if el.Type == ElementImage && el.Src != "" {
@@ -274,6 +311,7 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 			if uerr != nil {
 				return nil, uerr
 			}
+			inlineAssetBytes += dataURIPayloadBytes(u)
 			m["src"] = u
 		}
 		if el.Type == ElementNode {
@@ -314,6 +352,7 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 				if uerr != nil {
 					return nil, uerr
 				}
+				inlineAssetBytes += dataURIPayloadBytes(u)
 				assets[binding.AssetID] = withDeclaredMime(u, declaredMime[binding.AssetID])
 			}
 			fonts := make([]map[string]string, 0, len(el.Node.Fonts))
@@ -322,6 +361,7 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 				if uerr != nil {
 					return nil, uerr
 				}
+				inlineAssetBytes += dataURIPayloadBytes(u)
 				fonts = append(fonts, map[string]string{
 					// key is the registration identity: the fixed consumer
 					// dedupes @font-face rules across every mounted node by it
@@ -379,6 +419,9 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
+	// Brand fonts inline as data URIs on the render path — they carry
+	// projection-time bytes like every other inlined asset (P1-07).
+	inlineAssetBytes += brandFontDataURIBytes(brandCSS)
 
 	tpl := template.Must(template.New("player").Parse(playerTemplate))
 	var out bytes.Buffer
@@ -387,14 +430,54 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 		Height:       ir.Meta.Height,
 		FPS:          ir.Meta.FPS,
 		IRJSON:       escapeJSONBlock(irJSON),
-		InlineScript: string(inlineScript(gsap, builder, consumer)),
+		InlineScript: string(p.inlineScriptWithCache(gsap, builder, consumer)),
 		FontFaceCSS:  FontFaceCSS(),
 		BrandFontCSS: brandCSS,
 	})
 	if err != nil {
 		return nil, err
 	}
+	// P1-07 authoritative hard gate: the final document bytes now exist, so
+	// the two axes with projection-time truth are enforced on the EXACT
+	// values instead of the submit-time proxies. Runs after Validate's
+	// CheckNodeBudget (ir.go) — a document that slipped through both proxies
+	// is still rejected here, before the HTML reaches a renderer.
+	if err := EnforceProjectedBudget(out.Len(), inlineAssetBytes, DefaultNodeBudgets); err != nil {
+		return nil, err
+	}
 	return out.Bytes(), nil
+}
+
+// dataURIPayloadBytes reports how many INLINED bytes one resolved URL
+// carries: a data URI's base64 payload decodes to roughly 3/4 of its length,
+// but the budget's honest unit is the bytes the DOCUMENT carries, so the
+// full URI length counts (the document is what ships). A non-data URI
+// (preview resolver: /api/video/files/...) contributes zero — it is a
+// reference, not payload.
+func dataURIPayloadBytes(u string) int64 {
+	if !strings.HasPrefix(u, "data:") {
+		return 0
+	}
+	return int64(len(u))
+}
+
+// brandFontDataURIBytes charges the brand-font block's data URI payloads the
+// same way (the @font-face src:url(data:...) bytes live in the document).
+func brandFontDataURIBytes(css string) int64 {
+	total := int64(0)
+	for {
+		idx := strings.Index(css, "url(data:")
+		if idx < 0 {
+			return total
+		}
+		css = css[idx+len("url("):]
+		end := strings.Index(css, ")")
+		if end < 0 {
+			return total
+		}
+		total += int64(end)
+		css = css[end:]
+	}
 }
 
 // brandFontCSS renders the @font-face rules for ir.FontAssets (2026-11-17,

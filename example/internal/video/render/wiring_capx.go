@@ -14,13 +14,15 @@ type WiringCapx struct {
 }
 
 // NewWiring builds the injections from the narrowed runtime (nil-safe: a nil
-// runtime yields zero values — no pipeline override, no bridges).
-func NewWiring(rt RenderRuntime) WiringCapx {
+// runtime yields zero values — no pipeline override, no bridges). staticCache
+// carries the composition root's VIDEO_NODE_STATIC_CACHE decision (P1-08) —
+// the pipeline's projector embeds it in every rendered document's boot script.
+func NewWiring(rt RenderRuntime, staticCache bool) WiringCapx {
 	if rt == nil {
 		return WiringCapx{}
 	}
 	return WiringCapx{
-		Pipeline:  WithPipeline(NewCapxPipeline(rt)),
+		Pipeline:  WithPipeline(NewCapxPipeline(rt, staticCache)),
 		Snapshot:  NewCapxSnapshotter(rt),
 		Extractor: NewRuntimeFrameExtractor(rt),
 	}

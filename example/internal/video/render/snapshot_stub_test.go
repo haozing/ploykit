@@ -12,7 +12,7 @@ import (
 // 组装根拿到的 Deps 字段恒 nil —— video_snapshot_frame / video_render_frames
 // 依赖这个 nil 报 E_NOT_CONFIGURED（工具层测试在 adapters/mcp）。
 func TestStubBuild_NeverWiresBridges(t *testing.T) {
-	wiring := NewWiring(RenderRuntimeOf(nil)) // 组装根在默认构建下的调用
+	wiring := NewWiring(RenderRuntimeOf(nil), true) // 组装根在默认构建下的调用
 	if wiring.Snapshot != nil || wiring.Extractor != nil || wiring.Pipeline != nil {
 		t.Fatal("stub build must never produce bridge instances or a pipeline option")
 	}

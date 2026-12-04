@@ -50,13 +50,18 @@ type RenderRuntime interface {
 // NewCapxPipeline builds the real capture/encode pipeline around an injected
 // runtime (capx build only). A nil runtime still constructs — renders fail
 // with ErrNotConfigured at Run time, mirroring the CapAvailable gate.
-func NewCapxPipeline(rt RenderRuntime) pipeline {
-	return capxPipeline{rt: rt}
+// staticCache carries the composition root's VIDEO_NODE_STATIC_CACHE
+// decision (P1-08 wiring): the pipeline's projector embeds it in the boot
+// script, so flipping the env actually disables the cache in rendered
+// documents instead of only setting a window variable nobody reads.
+func NewCapxPipeline(rt RenderRuntime, staticCache bool) pipeline {
+	return capxPipeline{rt: rt, staticCache: staticCache}
 }
 
 // capxPipeline drives one render through capx + ffmpeg.
 type capxPipeline struct {
-	rt RenderRuntime
+	rt          RenderRuntime
+	staticCache bool
 }
 
 // pickPipeline remains the no-option default: main wires the runtime via
@@ -86,7 +91,7 @@ func (p capxPipeline) Run(ctx context.Context, w *Worker, row renderRow, ir *vid
 	proj := videoapp.NewProjector(resolver).WithNodes(&videoapp.NodePackageLoader{
 		Store:     w.deps.Store,
 		Workspace: row.WorkspaceID,
-	})
+	}).WithStaticCache(p.staticCache)
 	html, err := proj.HTML(ctx, ir, "")
 	if err != nil {
 		return "", "", fmt.Errorf("project: %w", err)

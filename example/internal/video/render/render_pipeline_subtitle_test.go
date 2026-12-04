@@ -319,7 +319,7 @@ func testWorker(t *testing.T) *Worker {
 func testWorkerWithRuntime(t *testing.T, rt *capx.Runtime) *Worker {
 	t.Helper()
 	return NewWorker(WorkerDeps{Log: slog.New(slog.DiscardHandler)},
-		WithPipeline(NewCapxPipeline(rt)))
+		WithPipeline(NewCapxPipeline(rt, true)))
 }
 
 // finishSubtitlesRowWithRuntime mirrors finishSubtitlesRow but carries the
@@ -556,7 +556,7 @@ func TestEncodeAndUpload_PutsSoftDeliverable(t *testing.T) {
 
 	store := newMemStore()
 	w := NewWorker(WorkerDeps{Log: slog.New(slog.DiscardHandler), Store: store, TmpDir: dir},
-		WithPipeline(NewCapxPipeline(rt)))
+		WithPipeline(NewCapxPipeline(rt, true)))
 
 	// finishSubtitles is the storage-feeding stage; assert what lands in the
 	// store would be the subtitled file by running the stage and putting the

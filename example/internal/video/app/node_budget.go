@@ -104,3 +104,29 @@ func CheckNodeBudget(ir *IR, b NodeBudgets) error {
 	s.addHTML(int64(len(irBytes(ir))))
 	return s.verdict(b)
 }
+
+// EnforceProjectedBudget is the projector's AUTHORITATIVE hard gate (delivery
+// audit P1-07): after Projector.HTML assembles the final document it holds
+// the only two budget axes with real bytes — the projected document size and
+// the inlined data-URI asset bytes. The submit-time CheckNodeBudget above can
+// only proxy them (the IR JSON is not the document; the element axis counts
+// declared frames, not DOM nodes). Where CheckNodeBudget runs BEFORE any
+// browser starts, this gate runs at the moment the exact bytes exist: a
+// document that slipped through the proxies is still rejected before the
+// HTML reaches a renderer. The two axes without projection-time truth (DOM
+// elements, loader-side manifest counts) stay on their proxy lanes by design
+// — see the closeout for the boundary.
+func EnforceProjectedBudget(htmlBytes int, inlineAssetBytes int64, b NodeBudgets) error {
+	var s nodeBudgetStats
+	s.addHTML(int64(htmlBytes))
+	s.addInlineAsset(inlineAssetBytes)
+	if s.htmlBytes > b.MaxProjectedHTML {
+		return errNodeBudgetExceeded("projected_html",
+			fmt.Sprintf("projected document is %d bytes beyond the %d budget", s.htmlBytes, b.MaxProjectedHTML))
+	}
+	if s.inlineBytes > b.MaxInlineAssetBytes {
+		return errNodeBudgetExceeded("inline_assets",
+			fmt.Sprintf("inline assets total %d bytes beyond the %d budget", s.inlineBytes, b.MaxInlineAssetBytes))
+	}
+	return nil
+}

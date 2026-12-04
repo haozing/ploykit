@@ -13,5 +13,7 @@ type WiringCapx struct {
 }
 
 // NewWiring is a no-op assembler on the default build (rt is the typed-nil
-// RenderRuntimeOf produced; there is nothing to wire).
-func NewWiring(_ any) WiringCapx { return WiringCapx{} }
+// RenderRuntimeOf produced; there is nothing to wire). staticCache mirrors
+// the capx build's signature (P1-08) — nothing consumes it here because the
+// stub pipeline never projects a document.
+func NewWiring(_ any, _ bool) WiringCapx { return WiringCapx{} }
