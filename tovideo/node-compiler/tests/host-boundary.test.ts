@@ -82,8 +82,18 @@ describe('core host boundary', () => {
     for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies']) {
       expect(Object.keys((pkg[field] as Record<string, unknown> | undefined) ?? {}), field).toEqual([]);
     }
+    // The host ban scopes to the RUNTIME dependency fields: the core module
+    // graph (src/) must install and run without any host. devDependencies
+    // may carry the author-time tooling layer (scripts/lib/component-source.ts
+    // composes packs + providers into compiled variants — explicitly a
+    // host-wired tool, never a core import; test 1 above keeps src/ clean).
+    const runtimeFields = JSON.stringify({
+      dependencies: pkg.dependencies ?? {},
+      peerDependencies: pkg.peerDependencies ?? {},
+      optionalDependencies: pkg.optionalDependencies ?? {},
+    });
     for (const name of HOST_NAMES) {
-      expect(JSON.stringify(pkg), name).not.toContain(`"${name}"`);
+      expect(runtimeFields, name).not.toContain(`"${name}"`);
     }
   });
 

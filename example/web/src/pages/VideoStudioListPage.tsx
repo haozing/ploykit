@@ -5,7 +5,7 @@ import {
   PageHeader, PageLoading, PageError, PageEmpty, Button, Input, Field, FieldError, Textarea, Label,
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
   Card, CardContent, CardHeader, CardTitle, CardDescription,
-  Spinner, toast, apiErrorMessage, cn, formatDate,
+  Spinner, toast, apiErrorMessage, cn, formatDate, buttonVariants,
 } from '@ploykit/ui'
 import { Clapperboard, Plus, Wand2, ArrowLeft, Palette } from 'lucide-react'
 import { useWorkspace } from '@ploykit/hooks'
@@ -528,9 +528,12 @@ export function VideoStudioListPage() {
         actions={
           canWrite ? (
             <div className="flex items-center gap-2">
-              <Button size="sm" variant="outline" asChild>
-                <Link to="/studio/components">组件工作流</Link>
-              </Button>
+              <Link
+                to="/studio/components"
+                className={buttonVariants({ size: 'sm', variant: 'outline' })}
+              >
+                组件工作流
+              </Link>
               <Button size="sm" onClick={() => setTemplateOpen(true)}>
                 <Wand2 aria-hidden="true" />
                 从模板新建

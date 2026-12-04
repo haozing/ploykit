@@ -39,15 +39,45 @@ export interface VideoEffect {
   resolvedFrom?: { wordIndex: number; reason: 'exact' | 'same_text' | 'nearest' | 'missing' };
 }
 
+/** 嵌入的语义节点包引用（videoapp.NodeRef，component-system Task 23；
+ * 仅 Type=node 元素可携带，普通 startFrame/endFrame 时间窗对 node 禁用）。 */
+export interface VideoNodeRef {
+  manifestKey: string;
+  bundleKey: string;
+  bundleHash: string;
+  bundleBytesSha256: string;
+  sourceId?: string;
+  variantId?: string;
+  events?: Record<string, unknown>;
+  atFrame?: number;
+  atBeat?: unknown;
+  frameCount: number;
+  fps: number;
+  viewportW: number;
+  viewportH: number;
+  assets?: Array<{ assetId: string; key: string; sha256: string }>;
+  fonts?: Array<{ artifactFamily: string; key: string; family: string; weight?: string; sha256: string }>;
+  host?: unknown;
+}
+
 export interface VideoElement {
   id: string;
-  type: 'image' | 'text' | 'shape';
+  type: 'image' | 'text' | 'shape' | 'node';
+  /** 语义角色（title|body|label|data|background|accent|muted|decoration）。 */
+  role?: string;
   src?: string;
+  text?: string;
+  color?: string;
+  fontSize?: number;
   x: number;
   y: number;
   w: number;
   h: number;
   z?: number;
+  /** CSS transform-origin（"top center" / "50% 0"…；空 = 50% 50%）。 */
+  transformOrigin?: string;
+  /** 嵌入的语义节点包（仅 type=node）。 */
+  node?: VideoNodeRef;
   animations?: Array<{
     id: string;
     type: string;
@@ -167,6 +197,8 @@ export interface VideoRenderParams {
   fps?: number;
   width?: number;
   height?: number;
+  /** inherit | scale | reflow（缺省 inherit；reflow 需走 SceneSpec 重组，参数级拒绝）。 */
+  output_mode?: 'inherit' | 'scale' | 'reflow';
   burn_subtitles?: boolean;
   /** burn | soft | none */
   subtitle_mode?: 'burn' | 'soft' | 'none';

@@ -231,5 +231,3 @@ func TestRemoteAnalyzer(t *testing.T) {
 func formatBPM(bpm float64) string {
 	return time.Duration(int(bpm)).String() + "bpm"
 }
-
-

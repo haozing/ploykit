@@ -68,15 +68,15 @@ type FileServer interface {
 	Serve(ctx interface{ Deadline() (time.Time, bool) }, w http.ResponseWriter, r *http.Request, key, contentType string) error
 }
 
-// Mount registers the 11 routes (§4.7). CSRF for the write methods is
-// enforced by the product's global csrf middleware covering /api/ (main.go
-// wiring; nothing to do here).
-// Mount registers the 14 contract routes behind the full authorization
-// chain: wsMW (fills principal.WorkspaceID from the X-Workspace-Id header —
-// without it every non-admin request is a 403 because the session principal
-// carries no workspace) → authz.Require (role gate on the video:* keys the
-// product registered) → webx.P (principal assertion). Service-level
-// membership remains as defense in depth.
+// Mount registers the video HTTP surface (23 routes and growing — count the
+// mux.Handle calls below rather than trusting this comment) behind the full
+// authorization chain: wsMW (fills principal.WorkspaceID from the
+// X-Workspace-Id header — without it every non-admin request is a 403 because
+// the session principal carries no workspace) → authz.Require (role gate on
+// the video:* keys the product registered) → webx.P (principal assertion).
+// CSRF for the write methods is enforced by the product's global csrf
+// middleware covering /api/ (main.go wiring; nothing to do here).
+// Service-level membership remains as defense in depth.
 func Mount(mux webx.Router, d Deps, wsMW func(http.Handler) http.Handler) {
 	if d.Authz == nil {
 		panic("videohttp.Mount: Deps.Authz is required (role checks are not optional)")
