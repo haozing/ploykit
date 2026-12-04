@@ -129,6 +129,12 @@ func (s *ComponentService) WithProjectMutator(m ProjectMutator) *ComponentServic
 	return s
 }
 
+// ErrVariantReviewFailed is the gate outcome when the automated review ends
+// FAIL: the variant persists as rejected (diagnostics-only) with the report
+// recorded on the row — the caller sees the refusal and the why in one place.
+var ErrVariantReviewFailed = webx.NewError(422, "E_VIDEO_VARIANT_REVIEW_FAILED",
+	"component variant review failed; the variant is persisted as rejected (see its review report)")
+
 // CreateVariant runs the author-time compile pipeline for one
 // source × style × viewport × fps (plan Task 5 Step 3):
 //
@@ -140,17 +146,45 @@ func (s *ComponentService) WithProjectMutator(m ProjectMutator) *ComponentServic
 //  3. double-hash verification — the persisted identity is ALWAYS the Go
 //     side's own DeriveVariant result, cross-checked against what the
 //     compiler reported (the compiler never defines identity);
-//  4. idempotent persistence — source first (content-addressed upsert; the
+//  4. review BEFORE persistence — the report (lineage + capability checks +
+//     the explicit compile-verification verdict) and the resulting status are
+//     fully computed before the first DB write, so the row lands ONCE in its
+//     final state: PASS → published, accepted-WARN → published with the
+//     override reason persisted, FAIL → rejected, WARN without override →
+//     draft. The response object and the database can no longer diverge
+//     (delivery audit P0-01: the old order wrote the row first and the
+//     verdict after — the DB never saw the final state);
+//  5. idempotent persistence — source first (content-addressed upsert; the
 //     FIRST row wins and its stored ID is adopted), then the variant row
-//     keyed by (workspace, variantHash); re-runs of the same content reuse
-//     the stored rows (artifacts are immutable, replays never fork them);
-//  5. asset registration — the manifest/bundle pair lands in storagex under
-//     the workspace prefix at the content-derived keys;
-//  6. audit — one video.component.variant.created record.
-//
-// The variant persists as draft: the publication gate is Task 15.
+//     keyed by (workspace, variantHash); replays of the same content reuse
+//     the stored rows and ReviewAndPublish's status precondition decides
+//     whether the verdict still has to be applied or is already recorded
+//     (the returned variant is then re-read from the DB, never reconstructed
+//     from memory);
+//  6. asset registration — the manifest/bundle pair lands in storagex under
+//     the workspace prefix at the content-derived keys (the node-bundle lane
+//     refuses BEFORE any DB write when the storage port is not wired — a
+//     variant whose artifact cannot be stored must not even look created,
+//     delivery audit P1-01);
+//  7. audit — one video.component.variant.created record.
 func (s *ComponentService) CreateVariant(ctx context.Context, p *webx.Principal,
 	source ComponentSource, style StyleProfile, viewport Viewport, fps int) (*ComponentVariant, error) {
+	return s.createVariant(ctx, p, source, style, viewport, fps, "")
+}
+
+// CreateVariantWithOverride is CreateVariant plus the review override lane:
+// a non-empty overrideReason accepts a WARN verdict and publishes with the
+// reason persisted on the row (accepted-risk acknowledgement). FAIL ignores
+// the reason (prose cannot fix a FAIL). The HTTP/MCP faces may expose it
+// behind their own authorization; passing it from a plain compile is an
+// explicit operator decision, never a default.
+func (s *ComponentService) CreateVariantWithOverride(ctx context.Context, p *webx.Principal,
+	source ComponentSource, style StyleProfile, viewport Viewport, fps int, overrideReason string) (*ComponentVariant, error) {
+	return s.createVariant(ctx, p, source, style, viewport, fps, overrideReason)
+}
+
+func (s *ComponentService) createVariant(ctx context.Context, p *webx.Principal,
+	source ComponentSource, style StyleProfile, viewport Viewport, fps int, overrideReason string) (*ComponentVariant, error) {
 	if p == nil || p.WorkspaceID == "" {
 		return nil, ErrForbidden
 	}
@@ -195,12 +229,14 @@ func (s *ComponentService) CreateVariant(ctx context.Context, p *webx.Principal,
 			compiled.ArtifactKind, derived.ArtifactKind)
 	}
 
-	// 4a. source row: content-addressed, idempotent; adopt the stored ID.
-	stored := source
-	if err := s.repo.PutSource(ctx, &stored); err != nil {
-		return nil, fmt.Errorf("create variant: put source: %w", err)
+	// P1-01: a node-bundle variant whose storage port is missing can never
+	// become an embeddable artifact — refuse BEFORE any DB write instead of
+	// creating a plausible-looking row that Replace/Catalog/SceneSpec all
+	// reject downstream ("created but unusable" was the audit's finding).
+	if derived.ArtifactKind == ArtifactKindNodeBundle && s.store == nil {
+		return nil, webx.NewError(503, "E_NOT_CONFIGURED",
+			"component compile: storage port not wired; node-bundle artifacts cannot be persisted")
 	}
-	derived.SourceID = stored.ID
 
 	// Artifact fields from the verified compile (node-bundle lane: the keys
 	// derive from the verified bundle hash; go-ir keys were derived by
@@ -224,32 +260,16 @@ func (s *ComponentService) CreateVariant(ctx context.Context, p *webx.Principal,
 	}
 	derived.Degraded = compiled.Degraded
 
-	// 4b. variant row: identity upsert; replay keeps the first row.
-	if err := s.repo.PutVariant(ctx, &derived); err != nil {
-		return nil, fmt.Errorf("create variant: put variant: %w", err)
+	// 4. review BEFORE persistence: checks run against the STORED source
+	// identity (the row's hash — an omitted caller sourceHash must not read
+	// as broken lineage) and the finalized artifact fields.
+	stored := source
+	if err := stored.ComputeSourceHash(); err != nil {
+		return nil, fmt.Errorf("create variant: stored source hash: %w", err)
 	}
-
-	// 5. asset registration (best-effort idempotent: content-addressed keys
-	// mean a replay writes nothing new). A storage failure after the DB rows
-	// landed surfaces as an error — the variant row exists but is unusable
-	// until the objects are there; the next replay of the same content
-	// repairs it without forking identity.
-	if s.store != nil && derived.ArtifactKind == ArtifactKindNodeBundle {
-		if _, err := s.store.Put(ctx, derived.BundleKey, "application/json", bytes.NewReader(compiled.BundleBytes)); err != nil {
-			return nil, fmt.Errorf("create variant: store bundle: %w", err)
-		}
-		if _, err := s.store.Put(ctx, derived.ManifestKey, "application/json", bytes.NewReader(compiled.ManifestBytes)); err != nil {
-			return nil, fmt.Errorf("create variant: store manifest: %w", err)
-		}
-	}
-
-	// 5.5 review gate (Task 15): the compiled artifact is born draft and the
-	// automated checks decide its fate — FAIL stays/rejects, WARN needs an
-	// override (none exists at compile time ⇒ draft holds), PASS publishes.
-	// The report persists on the variant row (review column, 1012).
-	checks := AggregateChecks(source, derived, nil, nil)
+	checks := AggregateChecks(stored, derived, nil, nil)
 	report := &ReviewReport{
-		SourceHash:  derived.SourceHash,
+		SourceHash:  stored.SourceHash,
 		VariantHash: derived.VariantHash,
 		Status:      AggregateStatus(checks),
 		Checks:      checks,
@@ -257,31 +277,78 @@ func (s *ComponentService) CreateVariant(ctx context.Context, p *webx.Principal,
 		CreatedAt:   time.Now(),
 	}
 	derived.Review = mustMarshalReview(report)
-	if err := RequirePublishable(report, ""); err != nil {
-		// WARN-at-compile (degraded capabilities) and FAIL both stay draft:
-		// the row records WHY (review column), Replace's published gate
-		// (Task 6) keeps diagnostics-only variants out of projects until a
-		// human override lands through the review surface.
-		derived.Status = VariantStatusDraft
-	} else {
+	override := strings.TrimSpace(overrideReason)
+	switch report.Status {
+	case ReviewPass:
 		derived.Status = VariantStatusPublished
+	case ReviewWarn:
+		if override != "" {
+			// Accepted-risk publish: the reason is persisted next to the
+			// report so the audit trail carries WHY a warned variant shipped.
+			derived.Status = VariantStatusPublished
+			derived.ReviewOverrideReason = override
+		} else {
+			// WARN at compile (degraded capabilities) stays draft: the row
+			// records WHY (review column), Replace's published gate keeps
+			// diagnostics-only variants out of projects until an override
+			// lands through this lane.
+			derived.Status = VariantStatusDraft
+		}
+	default: // ReviewFail — prose cannot fix a FAIL; persist as rejected.
+		derived.Status = VariantStatusRejected
 	}
 
-	// 6. audit.
+	// 5. persist: source row first (content-addressed, idempotent; adopt the
+	// stored ID), then the variant row with its FINAL status and report.
+	if err := s.repo.PutSource(ctx, &stored); err != nil {
+		return nil, fmt.Errorf("create variant: put source: %w", err)
+	}
+	derived.SourceID = stored.ID
+
+	// 5b. variant row: identity upsert keeps the first row (PutVariant never
+	// touches status/review on replay); the review verdict moves through the
+	// guarded ReviewAndPublish transition, which returns the row AS STORED —
+	// the response is the database's state, never this call's memory.
+	if err := s.repo.PutVariant(ctx, &derived); err != nil {
+		return nil, fmt.Errorf("create variant: put variant: %w", err)
+	}
+	final, err := s.repo.ReviewAndPublish(ctx, derived.WorkspaceID, derived.VariantHash,
+		derived.Status, derived.Review, derived.ReviewOverrideReason)
+	if err != nil {
+		return nil, fmt.Errorf("create variant: review+publish: %w", err)
+	}
+
+	// 6. asset registration (idempotent: content-addressed keys mean a replay
+	// writes nothing new). A storage failure after the DB rows landed surfaces
+	// as an error — the row exists but is unusable until the objects are
+	// there; the next replay of the same content repairs it without forking
+	// identity (PutVariant keeps the row; the guarded transition re-applies).
+	if s.store != nil && final.ArtifactKind == ArtifactKindNodeBundle {
+		if _, err := s.store.Put(ctx, final.BundleKey, "application/json", bytes.NewReader(compiled.BundleBytes)); err != nil {
+			return nil, fmt.Errorf("create variant: store bundle: %w", err)
+		}
+		if _, err := s.store.Put(ctx, final.ManifestKey, "application/json", bytes.NewReader(compiled.ManifestBytes)); err != nil {
+			return nil, fmt.Errorf("create variant: store manifest: %w", err)
+		}
+	}
+
+	// 7. audit.
 	if s.audit != nil {
 		s.audit.Record(ctx, &p.WorkspaceID, p.UserID, AuditComponentVariantCreated,
-			"video_component_variant", derived.VariantHash, map[string]any{
-				"sourceHash":   derived.SourceHash,
-				"variantHash":  derived.VariantHash,
-				"artifactKind": derived.ArtifactKind,
-				"bundleHash":   derived.BundleHash,
-				"status":       derived.Status,
-				"degraded":     strings.Join(derived.Degraded, ","),
+			"video_component_variant", final.VariantHash, map[string]any{
+				"sourceHash":   final.SourceHash,
+				"variantHash":  final.VariantHash,
+				"artifactKind": final.ArtifactKind,
+				"bundleHash":   final.BundleHash,
+				"status":       final.Status,
+				"degraded":     strings.Join(final.Degraded, ","),
 				"reviewStatus": string(report.Status),
 			})
 	}
-	out := derived
-	return &out, nil
+	if final.Status == VariantStatusRejected {
+		return final, ErrVariantReviewFailed
+	}
+	return final, nil
 }
 
 // errComponentCompilerUnavailable returns a fresh structured degradation

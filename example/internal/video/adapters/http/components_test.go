@@ -2,6 +2,7 @@ package videohttp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -61,5 +62,9 @@ func (httpFakeRepo) Variant(context.Context, string, string) (*videoapp.Componen
 }
 
 func (httpFakeRepo) VariantByHash(context.Context, string, string) (*videoapp.ComponentVariant, error) {
+	return nil, videoapp.ErrNotFound
+}
+
+func (httpFakeRepo) ReviewAndPublish(context.Context, string, string, string, json.RawMessage, string) (*videoapp.ComponentVariant, error) {
 	return nil, videoapp.ErrNotFound
 }

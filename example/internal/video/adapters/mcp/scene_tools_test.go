@@ -2,6 +2,7 @@ package videomcp
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -110,5 +111,9 @@ func (httpFakeRepoT13) Variant(context.Context, string, string) (*videoapp.Compo
 }
 
 func (httpFakeRepoT13) VariantByHash(context.Context, string, string) (*videoapp.ComponentVariant, error) {
+	return nil, videoapp.ErrNotFound
+}
+
+func (httpFakeRepoT13) ReviewAndPublish(context.Context, string, string, string, json.RawMessage, string) (*videoapp.ComponentVariant, error) {
 	return nil, videoapp.ErrNotFound
 }

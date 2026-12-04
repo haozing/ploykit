@@ -151,7 +151,12 @@ func (r *fakeSourceRepo) PutVariant(_ context.Context, v *ComponentVariant) erro
 	}
 	key := stored.WorkspaceID + "|" + stored.VariantHash
 	if existing, ok := r.variants[key]; ok {
+		// Identity replay keeps the first row (artifacts are immutable);
+		// status/review moves only through ReviewAndPublish, mirroring the
+		// real store's DO NOTHING upsert semantics.
 		v.ID = existing.ID
+		v.VariantHash = existing.VariantHash
+		v.Status = existing.Status
 		return nil
 	}
 	if stored.ID == "" {
@@ -160,11 +165,43 @@ func (r *fakeSourceRepo) PutVariant(_ context.Context, v *ComponentVariant) erro
 	if stored.SourceID == "" {
 		return errors.New("fakeSourceRepo: sourceId required")
 	}
-	stored.Status = VariantStatusDraft
+	if stored.Status == "" {
+		stored.Status = VariantStatusDraft
+	}
 	r.variants[key] = &stored
 	v.ID = stored.ID
 	v.VariantHash = stored.VariantHash
+	v.Status = stored.Status
 	return nil
+}
+
+// ReviewAndPublish mirrors the PG store's guarded transition: draft →
+// published/rejected per the verdict; a replay whose row already carries the
+// same status returns the STORED row (the DB truth, not the caller's
+// memory); anything else is an error.
+func (r *fakeSourceRepo) ReviewAndPublish(_ context.Context, wsID, variantHash string,
+	status string, review json.RawMessage, overrideReason string) (*ComponentVariant, error) {
+	stored, ok := r.variants[wsID+"|"+variantHash]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	switch status {
+	case VariantStatusDraft:
+		out := *stored
+		return &out, nil
+	case VariantStatusPublished, VariantStatusRejected:
+	default:
+		return nil, errors.New("fakeSourceRepo: unknown review status " + status)
+	}
+	if stored.Status == VariantStatusDraft {
+		stored.Status = status
+		stored.Review = review
+		stored.ReviewOverrideReason = overrideReason
+	} else if stored.Status != status {
+		return nil, errors.New("fakeSourceRepo: variant already " + stored.Status)
+	}
+	out := *stored
+	return &out, nil
 }
 
 func (r *fakeSourceRepo) Variant(_ context.Context, wsID, id string) (*ComponentVariant, error) {
@@ -248,7 +285,12 @@ func nodeComponentSource() ComponentSource {
 	return src
 }
 
-func TestCreateVariantPersistsSourceAndDraftVariant(t *testing.T) {
+// TestCreateVariantPersistsSourceAndPublishedVariant covers the healthy
+// compile lane end to end: the review gate runs BEFORE persistence, the row
+// lands in its FINAL state (published — the compile-verification check makes
+// the aggregate a PASS), the response is the repository's row, and the
+// audit/storage side effects are all present.
+func TestCreateVariantPersistsSourceAndPublishedVariant(t *testing.T) {
 	repo := newFakeSourceRepo()
 	// The fake compiler returns the identity the Go formulas derive from the
 	// same inputs: the service must trust-but-verify via the double hash.
@@ -283,8 +325,27 @@ func TestCreateVariantPersistsSourceAndDraftVariant(t *testing.T) {
 	if out.ID == "" || out.VariantHash != derived.VariantHash {
 		t.Fatalf("persisted variant identity mismatch: %+v", out)
 	}
-	if out.Status != VariantStatusDraft {
-		t.Fatalf("variant must persist as draft (review gate is Task 15), got %q", out.Status)
+	if out.Status != VariantStatusPublished {
+		t.Fatalf("a clean compile must publish (review ran pre-persistence with the compile-verification check), got %q", out.Status)
+	}
+	if len(out.Review) == 0 {
+		t.Fatal("published variant must carry its review report")
+	}
+	var report ReviewReport
+	if err := json.Unmarshal(out.Review, &report); err != nil {
+		t.Fatalf("review report unmarshal: %v", err)
+	}
+	if report.Status != ReviewPass {
+		t.Fatalf("review status = %q, want pass", report.Status)
+	}
+	// The DB row itself must carry the final state (not just the response).
+	storedRow, err := repo.VariantByHash(ctxBackground(), src.WorkspaceID, derived.VariantHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storedRow.Status != VariantStatusPublished || len(storedRow.Review) == 0 {
+		t.Fatalf("stored row must be published with its report, got status=%q review=%d bytes",
+			storedRow.Status, len(storedRow.Review))
 	}
 	if out.BundleHash != bundleHash || out.BundleKey == "" || out.ManifestKey == "" {
 		t.Fatalf("variant must carry the compiled artifact keys: %+v", out)
@@ -304,6 +365,165 @@ func TestCreateVariantPersistsSourceAndDraftVariant(t *testing.T) {
 	}
 }
 
+// TestCreateVariantReviewReportLineageUsesStoredHash pins the stored-source
+// lineage fix: AggregateChecks must see the source identity the row will
+// carry (the computed hash), so a caller who omits sourceHash is not
+// misreported as broken lineage.
+func TestCreateVariantReviewReportLineageUsesStoredHash(t *testing.T) {
+	repo := newFakeSourceRepo()
+	src := nodeComponentSource()
+	src.SourceHash = "" // callers may omit it — the Go derivation fills it
+	style := midnightStyle()
+	vp := Viewport{Width: 1080, Height: 1920}
+	compiler := &fakeComponentCompiler{compiled: &CompiledVariant{
+		ArtifactKind:  ArtifactKindNodeBundle,
+		BundleHash:    remediationNodeHash,
+		BundleBytes:   []byte(`{"artifact":{}}`),
+		BundleSHA256:  nodeSHA256Hex([]byte(`{"artifact":{}}`)),
+		ManifestBytes: []byte(`{"manifestVersion":"1"}`),
+		Events:        map[string]NodeEventWindow{},
+	}}
+	svc := newComponentService(repo, compiler, &noopStorageStore{}, &recordingAuditor{})
+	p := &webx.Principal{UserID: "u1", WorkspaceID: src.WorkspaceID}
+	out, err := svc.CreateVariant(ctxBackground(), p, src, style, vp, 30)
+	if err != nil {
+		t.Fatalf("CreateVariant: %v", err)
+	}
+	if out.Status != VariantStatusPublished {
+		t.Fatalf("status=%q", out.Status)
+	}
+	var report ReviewReport
+	if err := json.Unmarshal(out.Review, &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.SourceHash == "" {
+		t.Fatal("report must carry the computed source hash")
+	}
+	for _, c := range report.Checks {
+		if c.Status == ReviewFail {
+			t.Fatalf("clean compile must not produce FAIL checks: %+v", report.Checks)
+		}
+	}
+}
+
+// TestCreateVariantFailPersistsRejected: a compile whose Degraded list
+// carries a non-goal capability aggregates to FAIL — the variant persists as
+// REJECTED (not draft), the report explains why, and the caller gets the
+// structured 422.
+func TestCreateVariantFailPersistsRejected(t *testing.T) {
+	repo := newFakeSourceRepo()
+	src := nodeComponentSource()
+	style := midnightStyle()
+	vp := Viewport{Width: 1080, Height: 1920}
+	identity := variantFor(src, style, vp, 30)
+	compiler := &fakeComponentCompiler{compiled: &CompiledVariant{
+		ArtifactKind:  ArtifactKindNodeBundle,
+		SourceHash:    identity.SourceHash,
+		VariantHash:   identity.VariantHash,
+		BundleHash:    remediationNodeHash,
+		BundleBytes:   []byte(`{"artifact":{}}`),
+		BundleSHA256:  nodeSHA256Hex([]byte(`{"artifact":{}}`)),
+		ManifestBytes: []byte(`{"manifestVersion":"1"}`),
+		Events:        map[string]NodeEventWindow{},
+		Degraded:      []string{"video-playback"}, // non-goal → CAPABILITY_NON_GOAL FAIL
+	}}
+	svc := newComponentService(repo, compiler, &noopStorageStore{}, &recordingAuditor{})
+	p := &webx.Principal{UserID: "u1", WorkspaceID: src.WorkspaceID}
+	out, err := svc.CreateVariant(ctxBackground(), p, src, style, vp, 30)
+	if !errors.Is(err, ErrVariantReviewFailed) {
+		t.Fatalf("want ErrVariantReviewFailed, got %v", err)
+	}
+	if out == nil || out.Status != VariantStatusRejected {
+		t.Fatalf("FAIL must persist as rejected, got %+v", out)
+	}
+	var report ReviewReport
+	if err := json.Unmarshal(out.Review, &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != ReviewFail {
+		t.Fatalf("report status=%q, want fail", report.Status)
+	}
+	storedRow, err := repo.VariantByHash(ctxBackground(), src.WorkspaceID, identity.VariantHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storedRow.Status != VariantStatusRejected {
+		t.Fatalf("stored row status=%q, want rejected", storedRow.Status)
+	}
+}
+
+// TestCreateVariantWarnOverrideSemantics: a WARN verdict (benign degradation)
+// stays draft without a reason; with CreateVariantWithOverride the variant
+// publishes AND the reason persists on the row.
+func TestCreateVariantWarnOverrideSemantics(t *testing.T) {
+	style := midnightStyle()
+	vp := Viewport{Width: 1080, Height: 1920}
+	newSvc := func(degraded []string) (*fakeSourceRepo, *ComponentService, ComponentSource) {
+		repo := newFakeSourceRepo()
+		src := nodeComponentSource()
+		identity := variantFor(src, style, vp, 30)
+		compiler := &fakeComponentCompiler{compiled: &CompiledVariant{
+			ArtifactKind:  ArtifactKindNodeBundle,
+			SourceHash:    identity.SourceHash,
+			VariantHash:   identity.VariantHash,
+			BundleHash:    remediationNodeHash,
+			BundleBytes:   []byte(`{"artifact":{}}`),
+			BundleSHA256:  nodeSHA256Hex([]byte(`{"artifact":{}}`)),
+			ManifestBytes: []byte(`{"manifestVersion":"1"}`),
+			Events:        map[string]NodeEventWindow{},
+			Degraded:      degraded, // benign → CAPABILITY_DEGRADED WARN
+		}}
+		svc := newComponentService(repo, compiler, &noopStorageStore{}, &recordingAuditor{})
+		return repo, svc, src
+	}
+	p := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+
+	// WARN without an override: draft, report persisted, no error.
+	repo, svc, src := newSvc([]string{"fonts.subset"})
+	out, err := svc.CreateVariant(ctxBackground(), p, src, style, vp, 30)
+	if err != nil {
+		t.Fatalf("WARN without override must not error (draft holds), got %v", err)
+	}
+	if out.Status != VariantStatusDraft {
+		t.Fatalf("WARN without reason must stay draft, got %q", out.Status)
+	}
+	storedRow, err := repo.VariantByHash(ctxBackground(), p.WorkspaceID, out.VariantHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storedRow.Status != VariantStatusDraft || len(storedRow.Review) == 0 {
+		t.Fatalf("stored draft row must carry its WARN report, status=%q review=%d",
+			storedRow.Status, len(storedRow.Review))
+	}
+
+	// WARN with an override: published + reason persisted.
+	repo2, svc2, src2 := newSvc([]string{"fonts.subset"})
+	out2, err := svc2.CreateVariantWithOverride(ctxBackground(), p, src2, style, vp, 30,
+		"accepting the subset degradation for this campaign")
+	if err != nil {
+		t.Fatalf("WARN override publish: %v", err)
+	}
+	if out2.Status != VariantStatusPublished {
+		t.Fatalf("accepted WARN must publish, got %q", out2.Status)
+	}
+	if out2.ReviewOverrideReason != "accepting the subset degradation for this campaign" {
+		t.Fatalf("override reason lost: %q", out2.ReviewOverrideReason)
+	}
+	storedRow2, err := repo2.VariantByHash(ctxBackground(), p.WorkspaceID, out2.VariantHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storedRow2.Status != VariantStatusPublished ||
+		storedRow2.ReviewOverrideReason != "accepting the subset degradation for this campaign" {
+		t.Fatalf("DB row must carry published+reason, got %q / %q",
+			storedRow2.Status, storedRow2.ReviewOverrideReason)
+	}
+}
+
+// TestCreateVariantIsIdempotent covers the replay lane: the same content
+// compiled twice is one stored identity, the second response re-reads the
+// DATABASE row (the stored verdict, not the second call's memory), and
+// status/review do not fork.
 func TestCreateVariantIsIdempotent(t *testing.T) {
 	repo := newFakeSourceRepo()
 	src := nodeComponentSource()
@@ -332,6 +552,37 @@ func TestCreateVariantIsIdempotent(t *testing.T) {
 	}
 	if first.ID != second.ID || first.VariantHash != second.VariantHash {
 		t.Fatalf("replay must reuse the persisted identity: %s vs %s", first.ID, second.ID)
+	}
+	if first.Status != second.Status || first.Status != VariantStatusPublished {
+		t.Fatalf("replay must report the same persisted verdict: %q vs %q", first.Status, second.Status)
+	}
+}
+
+// TestCreateVariantNodeBundleRequiresStore pins the P1-01 fail-fast: with
+// the storage port missing, a node-bundle compile refuses BEFORE any DB
+// write — no source row, no variant row, no half-created "success".
+func TestCreateVariantNodeBundleRequiresStore(t *testing.T) {
+	repo := newFakeSourceRepo()
+	src := nodeComponentSource()
+	style := midnightStyle()
+	vp := Viewport{Width: 1080, Height: 1920}
+	identity := variantFor(src, style, vp, 30)
+	compiler := &fakeComponentCompiler{compiled: &CompiledVariant{
+		ArtifactKind: ArtifactKindNodeBundle,
+		SourceHash:   identity.SourceHash,
+		VariantHash:  identity.VariantHash,
+		BundleHash:   remediationNodeHash,
+	}}
+	svc := NewComponentService(repo, compiler, nil, &recordingAuditor{})
+	p := &webx.Principal{UserID: "u1", WorkspaceID: src.WorkspaceID}
+	_, err := svc.CreateVariant(ctxBackground(), p, src, style, vp, 30)
+	var we *webx.Error
+	if !errors.As(err, &we) || we.Code != "E_NOT_CONFIGURED" {
+		t.Fatalf("want E_NOT_CONFIGURED before any DB write, got %v", err)
+	}
+	if len(repo.sources) != 0 || len(repo.variants) != 0 {
+		t.Fatalf("no DB row may exist after the storage refusal: %d sources, %d variants",
+			len(repo.sources), len(repo.variants))
 	}
 }
 

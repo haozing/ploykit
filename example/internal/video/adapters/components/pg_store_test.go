@@ -371,6 +371,192 @@ func TestMigration1012UpDownUp(t *testing.T) {
 	assert.Equal(t, variant.ID, got.ID, "post-up/down/up schema accepts and serves writes")
 }
 
+// TestPGStore_ReviewAndPublishTransitions is the delivery-audit P0-01 real
+// database suite (scratch lane): the review verdict must reach the DB row —
+// PASS publishes, accepted-WARN publishes with its reason, FAIL rejects,
+// WARN without reason stays draft — and every path returns the row AS STORED
+// (re-read from the database, never the caller's memory).
+func TestPGStore_ReviewAndPublishTransitions(t *testing.T) {
+	pool, wsMain, _ := newComponentsEnv(t)
+	ctx := context.Background()
+	store := NewPGStore(pool)
+
+	putReviewed := func(t *testing.T, wsID string) videoapp.ComponentVariant {
+		t.Helper()
+		src := fixtureSource(wsID)
+		require.NoError(t, store.PutSource(ctx, &src))
+		// The style NAME is part of the variant identity: each call must mint
+		// a DISTINCT variant row or every "variant" here would share one hash
+		// (and the second verdict would — correctly — be refused by the
+		// overwrite guard on the already-published row).
+		style := fixtureStyle("midnight-" + ids.NewV7().String())
+		v, err := videoapp.DeriveVariant(src, style, videoapp.Viewport{Width: 1080, Height: 1920}, 30)
+		require.NoError(t, err)
+		require.NoError(t, store.PutVariant(ctx, &v))
+		require.Equal(t, videoapp.VariantStatusDraft, v.Status)
+		return v
+	}
+	report := func(status videoapp.ReviewStatus) func() videoapp.ReviewReport {
+		// The report's CreatedAt is part of the JSON payload: the guard rail
+		// compares review payloads semantically, so every marshal must use a
+		// FIXED timestamp or two "same" reports would differ and the
+		// idempotent-replay check would refuse (the verdict is immutable).
+		created := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+		return func() videoapp.ReviewReport {
+			return videoapp.ReviewReport{
+				SourceHash:  strings.Repeat("11", 32),
+				VariantHash: strings.Repeat("22", 32),
+				Status:      status,
+				Checks: []videoapp.ReviewCheck{{
+					Code: "AUTOMATED_PASS", Status: videoapp.ReviewPass,
+					Message: "compile identity verified",
+				}},
+				Images:    map[string]string{},
+				CreatedAt: created,
+			}
+		}
+	}
+	passReport := report(videoapp.ReviewPass)
+	failReport := report(videoapp.ReviewFail)
+	warnReport := report(videoapp.ReviewWarn)
+
+	// PASS → published; the DB row carries the report.
+	passV := putReviewed(t, wsMain)
+	passJSON, err := json.Marshal(passReport())
+	require.NoError(t, err)
+	got, err := store.ReviewAndPublish(ctx, wsMain, passV.VariantHash,
+		videoapp.VariantStatusPublished, passJSON, "")
+	require.NoError(t, err)
+	assert.Equal(t, videoapp.VariantStatusPublished, got.Status, "response status comes from the transition")
+	assert.NotEmpty(t, got.Review)
+	dbRow, err := store.VariantByHash(ctx, wsMain, passV.VariantHash)
+	require.NoError(t, err)
+	assert.Equal(t, videoapp.VariantStatusPublished, dbRow.Status, "DB row is published after PASS")
+	assert.JSONEq(t, string(passJSON), string(dbRow.Review), "DB row carries the report")
+	assert.Empty(t, dbRow.ReviewOverrideReason)
+
+	// FAIL → rejected; the DB row carries the report; not embeddable later.
+	failV := putReviewed(t, wsMain)
+	failJSON, err := json.Marshal(failReport())
+	require.NoError(t, err)
+	got, err = store.ReviewAndPublish(ctx, wsMain, failV.VariantHash,
+		videoapp.VariantStatusRejected, failJSON, "")
+	require.NoError(t, err)
+	assert.Equal(t, videoapp.VariantStatusRejected, got.Status)
+	dbRow, err = store.VariantByHash(ctx, wsMain, failV.VariantHash)
+	require.NoError(t, err)
+	assert.Equal(t, videoapp.VariantStatusRejected, dbRow.Status, "DB row is rejected after FAIL")
+
+	// WARN without a reason → the service keeps draft (no transition call);
+	// the report rides on the row through PutVariant. putReviewed already
+	// Put the row once (review nil, first write wins), so the SECOND
+	// PutVariant of the same hash is an identity replay the DO NOTHING
+	// upsert ignores — the stored review stays NULL. That is the store's
+	// documented contract, and it is exactly why the SERVICE computes the
+	// report BEFORE the first PutVariant (or moves it through the guarded
+	// transition afterwards).
+	warnV := putReviewed(t, wsMain)
+	warnV.Review, err = json.Marshal(warnReport())
+	require.NoError(t, err)
+	require.NoError(t, store.PutVariant(ctx, &warnV))
+	dbRow, err = store.VariantByHash(ctx, wsMain, warnV.VariantHash)
+	require.NoError(t, err)
+	assert.Equal(t, videoapp.VariantStatusDraft, dbRow.Status)
+	assert.Empty(t, dbRow.Review,
+		"identity replay must not overwrite the first row — the report is written pre-Put (service order) or via the transition")
+	// A still-draft row can pick its report up through the draft no-op lane
+	// (the replay leg of the guarded transition returns the DB row).
+	got, err = store.ReviewAndPublish(ctx, wsMain, warnV.VariantHash,
+		videoapp.VariantStatusDraft, dbRow.Review, "")
+	require.NoError(t, err)
+	assert.Equal(t, videoapp.VariantStatusDraft, got.Status)
+	assert.Equal(t, warnV.ID, got.ID)
+
+	// WARN + override reason → published AND the reason persists.
+	warnOV := putReviewed(t, wsMain)
+	warnJSON, err := json.Marshal(warnReport())
+	require.NoError(t, err)
+	got, err = store.ReviewAndPublish(ctx, wsMain, warnOV.VariantHash,
+		videoapp.VariantStatusPublished, warnJSON, "accepted degradation for this campaign")
+	require.NoError(t, err)
+	assert.Equal(t, videoapp.VariantStatusPublished, got.Status)
+	assert.Equal(t, "accepted degradation for this campaign", got.ReviewOverrideReason)
+	dbRow, err = store.VariantByHash(ctx, wsMain, warnOV.VariantHash)
+	require.NoError(t, err)
+	assert.Equal(t, videoapp.VariantStatusPublished, dbRow.Status)
+	assert.Equal(t, "accepted degradation for this campaign", dbRow.ReviewOverrideReason,
+		"override reason must persist on the DB row")
+
+	// Draft no-op verdict returns the stored row untouched.
+	draftV := putReviewed(t, wsMain)
+	got, err = store.ReviewAndPublish(ctx, wsMain, draftV.VariantHash,
+		videoapp.VariantStatusDraft, nil, "")
+	require.NoError(t, err)
+	assert.Equal(t, videoapp.VariantStatusDraft, got.Status)
+	assert.Equal(t, draftV.ID, got.ID)
+
+	// Guard rails: unknown status refused; missing row is ErrNotFound; a
+	// verdict can never overwrite a row that already carries a different
+	// state; re-publishing a published row with the SAME report is the
+	// idempotent replay and returns the DB row.
+	_, err = store.ReviewAndPublish(ctx, wsMain, draftV.VariantHash, "frobnicate", nil, "")
+	require.Error(t, err, "unknown transition status must be refused")
+	_, err = store.ReviewAndPublish(ctx, wsMain, strings.Repeat("ab", 32),
+		videoapp.VariantStatusPublished, passJSON, "")
+	require.True(t, errors.Is(err, videoapp.ErrNotFound), "missing row must be not-found, got %v", err)
+	_, err = store.ReviewAndPublish(ctx, wsMain, failV.VariantHash,
+		videoapp.VariantStatusPublished, passJSON, "")
+	require.Error(t, err, "a rejected row must not be moved to published by a second verdict")
+	// Idempotent PASS replay over the already-published row: same report →
+	// the DB row (status and ID re-read from the database).
+	replayJSON, err := json.Marshal(passReport())
+	require.NoError(t, err)
+	got, err = store.ReviewAndPublish(ctx, wsMain, passV.VariantHash,
+		videoapp.VariantStatusPublished, replayJSON, "")
+	require.NoError(t, err)
+	assert.Equal(t, passV.ID, got.ID, "idempotent replay returns the stored row identity")
+	assert.Equal(t, videoapp.VariantStatusPublished, got.Status)
+}
+
+// TestPGStore_ReviewAndPublishTenantIsolation pins the workspace predicate on
+// the guarded transition: the same content hash in two workspaces yields two
+// rows, and ReviewAndPublish only ever moves the caller's own row.
+func TestPGStore_ReviewAndPublishTenantIsolation(t *testing.T) {
+	pool, wsMain, wsForeign := newComponentsEnv(t)
+	ctx := context.Background()
+	store := NewPGStore(pool)
+
+	srcMain := fixtureSource(wsMain)
+	require.NoError(t, store.PutSource(ctx, &srcMain))
+	srcForeign := fixtureSource(wsForeign)
+	require.NoError(t, store.PutSource(ctx, &srcForeign))
+	vMain, err := videoapp.DeriveVariant(srcMain, fixtureStyle("midnight"), videoapp.Viewport{Width: 1080, Height: 1920}, 30)
+	require.NoError(t, err)
+	require.NoError(t, store.PutVariant(ctx, &vMain))
+	vForeign, err := videoapp.DeriveVariant(srcForeign, fixtureStyle("midnight"), videoapp.Viewport{Width: 1080, Height: 1920}, 30)
+	require.NoError(t, err)
+	require.NoError(t, store.PutVariant(ctx, &vForeign))
+	require.Equal(t, vMain.VariantHash, vForeign.VariantHash)
+
+	passJSON, err := json.Marshal(videoapp.ReviewReport{
+		SourceHash: vMain.SourceHash, VariantHash: vMain.VariantHash,
+		Status: videoapp.ReviewPass, Checks: []videoapp.ReviewCheck{},
+		Images: map[string]string{}, CreatedAt: time.Now(),
+	})
+	require.NoError(t, err)
+
+	// Publish only in wsMain…
+	got, err := store.ReviewAndPublish(ctx, wsMain, vMain.VariantHash,
+		videoapp.VariantStatusPublished, passJSON, "")
+	require.NoError(t, err)
+	assert.Equal(t, vMain.ID, got.ID)
+	// …and the foreign row must still be draft.
+	foreignRow, err := store.VariantByHash(ctx, wsForeign, vForeign.VariantHash)
+	require.NoError(t, err)
+	assert.Equal(t, videoapp.VariantStatusDraft, foreignRow.Status,
+		"the guarded transition must never cross the workspace boundary")
+}
+
 // mkExtraWorkspace creates one more workspace for isolation assertions and
 // registers its cleanup.
 func mkExtraWorkspace(t *testing.T, pool *pgxpool.Pool) (userID, wsID string) {
