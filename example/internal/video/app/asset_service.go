@@ -17,14 +17,15 @@ import (
 	"github.com/haozing/ploykit/platform/webx"
 )
 
-// AssetService owns the material surface (remediation plan Task 17): the
-// video_asset registry rows, the write-time reference existence gate, the
-// reference list and the key authorization ladder the file handler uses.
-// It shares ProjectService's pool/ports/log (one backing state, split
-// responsibility) — constructed via NewAssetService and reached either
-// directly or through the ProjectService compat façade (same method names,
-// delegated bodies). Upload's channel caps and the content-type whitelist
-// stay on the façade's UploadAsset (single call site for both channels).
+// AssetService owns the material surface (remediation plan Task 17, uploads
+// moved in by delivery audit P1-13): the upload lane (channel size caps,
+// content-type whitelist, magic-byte gate, content-addressed Put, registry
+// row, audit), the video_asset registry rows, the write-time reference
+// existence gate, the reference list and the key authorization ladder the
+// file handler uses. It shares ProjectService's pool/ports/log (one backing
+// state, split responsibility) — constructed via NewAssetService and reached
+// either directly or through the ProjectService compat façade (same method
+// names, delegated bodies).
 type AssetService struct {
 	svc *ProjectService
 }
@@ -206,6 +207,127 @@ func (a *AssetService) CanAccessKey(ctx context.Context, p *webxPrincipal, key s
 		return false, err
 	}
 	return n > 0, nil
+}
+
+// UploadAsset persists one asset under the content-addressed layout
+// (§4.9.4): video/<wsID>/assets/<projectID>/<sha256>.<ext>. Idempotent per
+// content. Returns the storage key. The upload also writes one video_asset
+// registry row (migration 1011, F-AUTH-01): the row is the ownership
+// credential the file handler checks — workspace membership alone no longer
+// grants read on any key. MCP video_upload_asset and REST /api/video/assets
+// share this method (through the façade), so both surfaces register.
+//
+// limit is the CHANNEL cap (e2e agent2 P2-3): the MCP base64 tool passes
+// UploadLimit (~700KB — /mcp body limit), the REST multipart handler passes
+// UploadLimitLarge (50MB — matched to main.go's BodyLimitExcept). The size
+// gate runs before any storage/registry write.
+//
+// Magic-byte sniffing (e2e agent2 P2-5): the declared content type must
+// match the file header — a 5-byte "hello" posing as image/png is rejected
+// instead of being registered as an image asset. Both channels share the
+// gate (the MCP tool sniffs content-type from the filename when omitted;
+// the REST handler takes the multipart part's declared type).
+func (a *AssetService) UploadAsset(ctx context.Context, p *webx.Principal, projectID, filename, contentType string, data []byte, limit int64) (string, error) {
+	s := a.svc
+	ok, aerr := s.canAccess(ctx, p.WorkspaceID, p.UserID, p.IsPlatformAdmin)
+	if aerr != nil {
+		return "", aerr
+	}
+	if !ok {
+		return "", ErrForbidden
+	}
+	if int64(len(data)) > limit {
+		return "", ErrAssetTooLarge
+	}
+	switch contentType {
+	case "image/png", "image/jpeg", "image/gif", "image/webp",
+		"image/svg+xml", // freefilm P0-3：节点包 scene-svg 资产的合法入口（引擎侧
+		// 已 sanitize 过的静态矢量）；存储栈对 svg 一律 attachment（dispositionFor），
+		// 直接导航只下载不执行，<img> 消费不受影响。
+		"audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav",
+		"font/woff2": // 品牌字体（2026-11-17）：与图片同一条上传/登记车道
+	default:
+		return "", ErrAssetUnsupported
+	}
+	if !uuidShape(projectID) {
+		// Malformed id → 404 semantics before any content/storage work
+		// (uuidShape; the EXISTS probe below would otherwise surface the
+		// bad id as a 500). Consistent with Get: identity first, body
+		// validation after.
+		return "", ErrProjectNotFound
+	}
+	// Magic mismatch = the declared type is a lie (agent2 P2-5): reject with
+	// the same 400 family, message distinguishes the cause.
+	if !magicMatches(contentType, data) {
+		return "", ErrAssetMismatch
+	}
+	if s.ports.Store == nil {
+		return "", fmt.Errorf("video: storage port not wired")
+	}
+	if s.pool == nil {
+		// No DB = no registry = no upload: the registry row is the
+		// ownership credential (F-AUTH-01), so an upload that cannot
+		// register must not store either.
+		return "", fmt.Errorf("video: asset registration unavailable (no database)")
+	}
+	// The project must exist and belong to the caller's workspace before any
+	// storage/registry write (the FK alone would surface a bad id as a 500).
+	var projExists bool
+	if err := s.pool.QueryRow(ctx,
+		`SELECT EXISTS(SELECT 1 FROM video_project WHERE id=$1 AND workspace_id=$2)`,
+		projectID, p.WorkspaceID).Scan(&projExists); err != nil {
+		return "", err
+	}
+	if !projExists {
+		return "", ErrProjectNotFound
+	}
+	ext := "bin"
+	switch contentType {
+	case "image/png":
+		ext = "png"
+	case "image/jpeg":
+		ext = "jpg"
+	case "image/gif":
+		ext = "gif"
+	case "image/webp":
+		ext = "webp"
+	case "image/svg+xml":
+		ext = "svg"
+	case "audio/mpeg":
+		ext = "mp3"
+	case "audio/mp4":
+		ext = "m4a"
+	case "audio/wav", "audio/x-wav":
+		ext = "wav"
+	case "font/woff2":
+		ext = "woff2"
+	}
+	sha := sha256Hex(data)
+	key := fmt.Sprintf("video/%s/assets/%s/%s.%s", p.WorkspaceID, projectID, sha, ext)
+	obj, err := s.ports.Store.Put(ctx, key, contentType, bytesReader(data))
+	if err != nil {
+		return "", err
+	}
+	kind := AssetKindImage
+	if strings.HasPrefix(contentType, "audio/") {
+		kind = AssetKindAudio
+	}
+	if contentType == "font/woff2" {
+		kind = AssetKindFont
+	}
+	// Registry row (ON CONFLICT no-op = content-addressed idempotency: the
+	// same bytes re-uploaded keep the first registration). Failure here
+	// aborts the upload — an object served without its ownership credential
+	// is exactly the F-AUTH-01 hole this table closes.
+	if rerr := a.registerAsset(ctx, nil, p.WorkspaceID, projectID, obj.Key, kind,
+		obj.Size, sha, contentType); rerr != nil {
+		return "", fmt.Errorf("video: asset registration failed: %w", rerr)
+	}
+	if s.ports.Audit != nil {
+		s.ports.Audit.Record(ctx, &p.WorkspaceID, p.UserID, AuditAssetUploaded, "video_asset", obj.Key,
+			map[string]any{"size": obj.Size, "origin": originOf(ctx)})
+	}
+	return obj.Key, nil
 }
 
 // assetKeysForProject lists the storage keys registered for one project
