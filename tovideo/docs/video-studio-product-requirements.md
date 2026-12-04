@@ -1678,3 +1678,19 @@ Header：`Idempotency-Key: launch-product-video-v1`
 3. 新适配器只有在 main 接线并完成真实场景后，才能从“未接线”改为“基线”或“条件可用”。
 4. 每次发布前复核第 15 章，确保文档中的“已实现”均有当前代码和验证证据。
 5. 产品文档只定义 WHAT 和验收规则；模块依赖、协议细节和部署内部结构由 C4 文档承接。
+
+
+### UC-11 组件化创作闭环（remediation Task 19 批验收用例）
+
+| # | 场景 | 验收 |
+|---|---|---|
+| UC-11a | Agent 用 video_plan_scene 提交 SceneSpec | 降低为 IR 且 spec+IR 同事务落库；手动语义修改（placement X=333）在换肤 Recompose 后存活 |
+| UC-11b | 同一 Source 双风格/双视口编译 | variantHash 随 style/viewport/fps 变化；sourceHash 恒定；字节级确定性（同输入两次编译一致） |
+| UC-11c | raw IR 修改后 Recompose | 409 E_SCENE_SOURCE_CONFLICT；Adopt 后可重编译且不丢稿 |
+| UC-11d | 节点公开事件驱动原生元素 | `hero.enter.start +2` 帧级精确（实渲）；未公开事件/越界/错误 boundary 全部字段级拒绝 |
+| UC-11e | HostTransform 运镜 | translate/opacity/uniform scale 任意 seek 顺序像素一致；scale 中心不漂移；profile 未声明能力拒绝 |
+| UC-11f | 多段 TempoMap 变拍 | 单 IR 双段（120→150 BPM）转场帧精确；不再分 IR/MP4 concat |
+| UC-11g | 评审门 | 编译产物 born draft；FAIL 不可发布且不可被文本理由覆盖；WARN 需显式理由并持久化 |
+| UC-11h | 单包导入导出 | 解码复算每个内联字节；重派生 tenant key/新 ID；bundleHash 跨工作区不变；导入回 draft |
+| UC-11i | 节点预算 | 33 实例写入即拒（E_VIDEO_NODE_BUDGET_EXCEEDED），Chrome 启动前 |
+| UC-11j | 组件库 20/20 | verify 脚本全绿（源/样式/真实编译车道/bundleHash/能力无非目标/events 与 boundary 一致） |

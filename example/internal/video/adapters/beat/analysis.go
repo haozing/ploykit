@@ -22,6 +22,7 @@ import (
 	"time"
 
 	videoapp "myproduct/internal/video/app"
+	"github.com/haozing/ploykit/platform/webx"
 )
 
 // AnalysisProvider is the pluggable analysis port (videoapp-side contract
@@ -361,7 +362,12 @@ func (r *RemoteAnalyzer) Analyze(ctx context.Context, audioKey string) (*videoap
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("beat: remote analyzer unreachable: %w", err)
+		// Task 20 error contract: an unavailable OPTIONAL provider is a
+		// structured degradation (E_BEAT_ANALYSIS_UNAVAILABLE) — the manual
+		// TempoMap path keeps working and the caller must not pretend the
+		// remote result existed.
+		return nil, webx.NewError(503, "E_BEAT_ANALYSIS_UNAVAILABLE",
+			"beat analysis service unreachable: "+err.Error())
 	}
 	defer resp.Body.Close()
 	limited := io.LimitReader(resp.Body, maxResponse+1)
@@ -373,7 +379,8 @@ func (r *RemoteAnalyzer) Analyze(ctx context.Context, audioKey string) (*videoap
 		return nil, fmt.Errorf("beat: remote response exceeds 1 MiB")
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("beat: remote analyzer returned %d", resp.StatusCode)
+		return nil, webx.NewError(503, "E_BEAT_ANALYSIS_UNAVAILABLE",
+			fmt.Sprintf("beat analysis service returned %d", resp.StatusCode))
 	}
 	var tm videoapp.TempoMap
 	if err := json.Unmarshal(payload, &tm); err != nil {

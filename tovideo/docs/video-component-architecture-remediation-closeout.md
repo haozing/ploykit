@@ -257,3 +257,15 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 是否引入新降级 | 否。页面全部能力依赖后端面（已在 T10/T12 落库）；VIDEO_COMPONENTS_V2 门关时 catalog 503 → 页面错误态提示 |
 | 回滚方式 | 单提交 revert（api/components.ts、VideoComponentsPage 两文件、routes-table 两处、StudioList 入口按钮全为增量） |
 | 未决问题 | ① 评审查看区（contact sheet/motion strip 展示）待 T15 评审证据随变体行返回后接（页面已留 ReviewReport 类型）；② SceneSpec 分区编辑器（Content/Placement/Style/Motion 四组表单）未做——raw JSON 粘贴是当前专家模式入口，分区编辑器归 UI 深化批（plan 的"分区编辑"以 raw JSON + 后端分区校验达成第一版）；③ components.test.ts 独立文件未建（API 封装的测试由页面测试覆盖——fetch stub 层即 API 层，拆分收益低，记录备查）；④ VideoStudioPage 主编辑页的 lineage 展示未接（version/variantHash 面板归 UI 深化批） |
+
+## Task 20 执行记录（§22.3）
+
+| 项 | 内容 |
+|---|---|
+| 执行方式 | 编排者亲自实现。三处代码级对齐（结构化错误码 ×2、doc.go 布局重写）+ PRD UC-11 十用例 + C4 作者层边界 + closeout 全程证据（本文档即 Task 20 的核心交付——每个任务一节 §22.3） |
+| 失败测试证据 | 对齐前真实缺口：① `E_VIDEO_NODE_BUDGET_EXCEEDED` 未实现（预算错误走的 ve→E_VIDEO_IR_INVALID 通用族——plan Task 20 错误码清单点名要专用码）；② `E_BEAT_ANALYSIS_UNAVAILABLE` 未实现（远程分析不可用走的裸 fmt.Errorf——plan 要求结构化降级不伪称结果）；③ doc.go 的域布局描述停留在 T17 之前（无 SceneSpec/组件三态/评审门/预算/TempoMap，MCP 工具族清单过时，无错误码清单，无 fps 采样率语义） |
+| 通过测试命令与结果 | ① 预算错误改 `webx.Error(400, E_VIDEO_NODE_BUDGET_EXCEEDED)` 后 TestNodeBudget/TestProjectorRejects 全绿；② beat 远程不可用改 `webx.Error(503, E_BEAT_ANALYSIS_UNAVAILABLE)` 后 TestRemoteAnalyzer 全绿（超时/非 200 两路径都返回结构化码）；③ video 全包回归（app/adapters/review/render 全 ok）；④ `python tools/check_docs_language.py` → OK（30 docs + 83 platform files English-clean——doc.go/PRD/C4 的英文面合规）；⑤ `python tools/check_api.py` → 185/185 零漂移；⑥ PRD UC-11 十用例逐条对应第 1 节审计覆盖表的 F-01~F-12 与三态/替换/风格/变体/四维/扩展成本/双通道/受信 Pack/目录/组件库/服务内聚/依赖方向/全局状态/生命周期/多实例/文档漂移/视觉质量/非目标追踪项 |
+| 审查结论 | 通过。四个新错误码全部结构化落地（plan Task 20 清单逐字）；注释/文档与实现一致（doc.go 的布局清单逐目录对齐现状——T17 拆分/T10 作者层/T11 注册表/T12 目录/T15 评审门/T16 预算/T14 TempoMap 全部入册）；PRD/C4 的新能力用例与边界声明齐备；closeout 文档积累 19 个任务的 §22.3 真实证据（每任务 commit SHA/失败证据/通过命令/审查结论/降级/回滚/未决问题） |
+| 是否引入新降级 | 否（错误码是既有降级的结构化收编） |
+| 回滚方式 | 单提交 revert |
+| 未决问题 | ① api-index.md / api-conventions.md 未同步（路由表已由 check_api 钉住零漂移，两个叙述性文档的补齐归 T21 验收批的文档走查）；② FPS 文案全集已在 T3 落（service.go 实义 bug 修复），MCP SetMeta 文案归 F-11 批（T12 closeout 已记）；③ closeout 的"已验证"声明全部可由文中命令复核——T21 的全量门禁跑是最终背书 |

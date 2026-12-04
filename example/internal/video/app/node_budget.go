@@ -2,6 +2,8 @@ package videoapp
 
 import (
 	"fmt"
+
+	"github.com/haozing/ploykit/platform/webx"
 )
 
 // Node resource budgets (remediation plan Task 16, F-08): aggregate caps on
@@ -62,22 +64,28 @@ func (s *nodeBudgetStats) addInlineAsset(n int64) {
 	s.inlineBytes += int64(n)
 }
 
+// errNodeBudgetExceeded is the plan Task 20 error code (E_VIDEO_NODE_BUDGET_
+// EXCEEDED) with the offending axis in details.field.
+func errNodeBudgetExceeded(field, msg string) error {
+	return webx.NewError(400, "E_VIDEO_NODE_BUDGET_EXCEEDED", msg+": "+field)
+}
+
 // verdict returns the budget-exceeded error or nil.
 func (s *nodeBudgetStats) verdict(b NodeBudgets) error {
 	if s.instances > b.MaxInstances {
-		return ve("node_budget.instances",
+		return errNodeBudgetExceeded("instances",
 			fmt.Sprintf("ir embeds %d node instances beyond the %d budget", s.instances, b.MaxInstances))
 	}
 	if s.elements > b.MaxElements {
-		return ve("node_budget.elements",
+		return errNodeBudgetExceeded("elements",
 			fmt.Sprintf("node bundles declare ~%d scene elements beyond the %d budget", s.elements, b.MaxElements))
 	}
 	if s.htmlBytes > b.MaxProjectedHTML {
-		return ve("node_budget.projectedHTML",
+		return errNodeBudgetExceeded("projected_html",
 			fmt.Sprintf("projected document is %d bytes beyond the %d budget", s.htmlBytes, b.MaxProjectedHTML))
 	}
 	if s.inlineBytes > b.MaxInlineAssetBytes {
-		return ve("node_budget.inlineAssets",
+		return errNodeBudgetExceeded("inline_assets",
 			fmt.Sprintf("inline assets total %d bytes beyond the %d budget", s.inlineBytes, b.MaxInlineAssetBytes))
 	}
 	return nil

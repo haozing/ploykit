@@ -1336,3 +1336,11 @@ cd tovideo && npm run verify:boundaries
 3. 新增能力时，分别回答“编译器能生成什么”“每个宿主能消费什么”“Go 是否接线”，不要把三者合并成一句“已支持”。
 4. 文档中的“当前已接线”只能由 `main.go` 或可运行入口证明；仅有 interface、adapter、README 或测试 fixture 不等于生产装配。
 5. 对降级必须记录触发条件、返回给调用方的事实和画面/行为差异；禁止把静态 fallback、估算词表或软字幕写成原生能力。
+
+
+## 组件化作者层（remediation Task 4–19 落地后的边界）
+
+- **作者层（authoring time）**：SceneSpec → 元素/版式注册表降低 → IR。编译（Node CLI / native lowering）只发生在变体创建；渲染只消费不可变 Artifact。ComponentSource（可重编译源）× StyleProfile × Viewport × FPS → Variant（variantHash 身份，born draft，评审门发布）。
+- **SourceRepository**：Go 宿主的组件三对象持久化（1012 迁移）；目录可用性 = 变体行真值（Catalog 声明不是证据）。
+- **compile boundary**：`TOVIDEO_COMPILER_*` 未配置时动态变体创建返回 `E_COMPONENT_COMPILER_UNAVAILABLE`；预编译包导入与原生模板不受影响。编译仅经 `exec.CommandContext` 调固定 CLI，无 shell 拼接。
+- **参考宿主**：VideoComposer/resvg/WAAPI/HyperFrames 保留为参考实现，不与 Go 产品宿主强行合并；任意 JS 在生产渲染环境没有执行入口（受信 Pack 工作流见 docs/trusted-pack-development.md）。
