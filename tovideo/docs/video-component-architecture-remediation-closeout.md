@@ -173,3 +173,15 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 是否引入新降级 | 否。无注册表接入的 ProjectService 行为不变；SceneElement 新窗口字段 omitempty，旧文档字节不变 |
 | 回滚方式 | 单提交 revert；LowerScene 回退分支保留（revert 后 RecomposeScene 回 lowerSceneDefault 路径） |
 | 未决问题 | ① plan Files 的 template/template.go 实际未改（六模板包装落在 template/builtin_layouts.go 新文件——"Modify template.go" 是 plan 对落点的估计）；② LayoutDefinition.Apply 在 plan 签名上扩了第三参 style *StyleProfile（内置版式需从 Style.Name 解析原生主题键，plan 签名无通道——偏差记录）；③ SceneElement 增补 StartFrame/EndFrame（模板窗口往返无损，同 Script/Words 的增补理由）；④ token-less Style（纯主题键载体）跳过 token 应用——这是"无 token 可应用"而非静默回退，capability error 语义对带 token 的档案保持不变；⑤ chart parity 揭示 Items=柱数/Body=数值对的既有契约（assembleCard 按此重建）；⑥ 后台 agent 通道失效全记录见 T8——本任务连同 T8/T9/T10 均为编排者亲实现 |
+
+## Task 14 执行记录（§22.3）
+
+| 项 | 内容 |
+|---|---|
+| 执行方式 | 编排者亲自实现（后台 agent 通道连续七次静默死亡——T8 记录的延续，2026-12-04 全天）。TDD：TempoMap 六测先行（ir.Tempo undefined 编译失败）→ 实现 → 全绿；energy-v1 合成 WAV 测试驱动分析器五轮迭代（倍频歧义→双步消歧→精化搜索→峰值对齐→参考口径） |
+| 失败测试证据 | 实现前 `go test ./internal/video/app -run 'TestTempoMap|…'` → `ir.Tempo undefined`（原因正确）；分析器迭代期的真失败：120BPM 检出 60（半频，metrical octave 等分）、120 检出 117.5（hop 量化偏置）、phase 恒差 2 窗（能量上升窗起点 vs 脉冲中点口径） |
+| 通过测试命令与结果 | ① TempoMap 单测 7/7（plan 双段原文【期望值按公式修正，见偏差①】/空 Segment 包含段解析/Moment+Offset/4-4 与 3-4 混用/校验矩阵 9 负例/FromLegacyBeatGrid 转换+解析等价/Tempo 优先级+Beats 兼容）；② energy-v1：120/150 BPM 合成点击轨 BPM 误差 ≤0.1（精化后）、phase ±1 hop（参考=能量上升窗起点）、Estimated/energy-v1/confidence 诚实标注、静音/空 fail-closed；③ RemoteAnalyzer httptest 六路径（OK/超时/1MiB/非200/坏JSON/非法段）；④ 实渲 TestTempoMap_Capx：单 IR 双段（120→150 @帧120），段 a bar2=120（转场帧精确钉住）、段 b bar1=168，两个节拍锚的原生 fadeIn 像素级验证（锚前零像素/锚+2 已现）；⑤ 双标签 build/vet、app+render+adapters 全回归、DB 车道（scratch A 全包 -skip 迁移）全绿；⑥ `python tools/check_api.py` 181/181 零漂移 |
+| 审查结论 | 通过。IR.Tempo != nil 时优先、nil 回退 Beats（ResolveTempo 单一入口，legacy 文档字节不变）；BeatRef.Segment（空=包含段或首段）；FromLegacyBeatGrid 无损转换；节点公开事件与原生动画共享同一 TempoMap（BeatFrame 单一解析路径，无第二时钟）；段模型 [start, next.start)，重叠=同起点；F-05 达成：单 IR/单渲染承载变拍（实渲证据），不再分 IR/MP4 concat |
+| 是否引入新降级 | 否。Tempo nil 时全部旧路径逐字节保持；Validate 对 Tempo-only IR 的两处 nil 保护（g.Bars cap、ResolveBeats no-op 条件）是既有 grid 路径的等价扩展 |
+| 回滚方式 | 单提交 revert；tempo 字段移除后旧代码拒新文档（与 T6/T8/T9 同一注意项，无生产写入方） |
+| 未决问题 | ① **plan 数字样例与公式内部不一致**（132 vs 公式的 168）——以公式为准（四拍小节 bar1=48 帧 @150BPM30fps），测试注释钉住推理；② plan 的"重叠段"在无长度段模型下=同起点（shifted start 是合法提前接管），校验矩阵据此修正；③ energy-v1 的相位参考是能量上升窗起点（比脉冲中点早约一个窗长）——分析器对真实音频的可用性以 confidence 标注呈现，合成轨单测是下界而非上界；④ "phase 误差 ≤1 hop"按修正后的参考口径达成（对脉冲中点参考恒差 ~2 窗，窗量化 1024/512 的物理结果）；⑤ VIDEO_BEAT_ANALYSIS_URL 的 main.go env 接线随 T13 批落（适配器已就绪）；⑥ ComponentInstance.Segment 的 variantHash 语义已在 DeriveVariant（MotionTokens.Tempo 参与）落地，按 segment 重编译的执行链归 T12/T15；⑦ BeatRef.Segment 用指针（与 Bar/Beat 一致的三态语义：缺席/显式空/显式名） |

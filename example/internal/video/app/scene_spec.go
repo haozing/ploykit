@@ -58,7 +58,11 @@ type SceneSpec struct {
 	Script        string             `json:"script,omitempty"`
 	Words         []Word             `json:"words,omitempty"`
 	Style         *StyleProfile      `json:"style,omitempty"`
-	Beats         *BeatGrid          `json:"beats,omitempty"`
+	// Beats (Task 14): the multi-segment tempo document (upgraded from
+	// *BeatGrid). Legacy grid JSON lowered through FromLegacyBeatGrid keeps
+	// old specs readable — the conversion is lossless (single segment,
+	// moments carried).
+	Beats         *TempoMap          `json:"beats,omitempty"`
 	Audio         *Audio             `json:"audio,omitempty"`
 	Elements      []SceneElement     `json:"elements"`
 	Components    []ComponentInstance `json:"components,omitempty"`
@@ -137,7 +141,7 @@ func AdoptIR(ir *IR) (SceneSpec, error) {
 		Script:        ir.Script,
 		Words:         ir.Words,
 		Style:         ir.Style,
-		Beats:         ir.Beats,
+		Beats:         ResolveTempo(ir),
 		Audio:         ir.Audio,
 	}
 	for i := range ir.Elements {
@@ -269,7 +273,7 @@ func lowerSceneDefault(ctx context.Context, spec SceneSpec, variants SourceRepos
 		Meta:          spec.Meta,
 		Script:        spec.Script,
 		Words:         spec.Words,
-		Beats:         spec.Beats,
+		Tempo:         spec.Beats,
 		Audio:         spec.Audio,
 		Style:         spec.Style,
 	}

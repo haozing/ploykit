@@ -457,6 +457,10 @@ type BeatMoment struct {
 // stays a flat frame timeline (the builder needs no beat awareness).
 type BeatRef struct {
 	Moment       string   `json:"moment,omitempty"`
+	// Segment (remediation Task 14) names the tempo-map segment the (bar,
+	// beat) resolves in; empty = the containing segment or the first. It is
+	// meaningless without IR.Tempo (the legacy single-grid path ignores it).
+	Segment      *string  `json:"segment,omitempty"`
 	Bar          *int     `json:"bar,omitempty"`
 	Beat         *float64 `json:"beat,omitempty"`
 	OffsetFrames int      `json:"offsetFrames,omitempty"`
@@ -477,7 +481,13 @@ func BeatFrame(ir *IR, ref *BeatRef) (int, error) {
 // (a moment may resolve through a node anchored at another node's event
 // moment; cycles must fail closed — see maxNodeEventChainDepth).
 func beatFrame(ir *IR, ref *BeatRef, depth int) (int, error) {
-	if ir == nil || ir.Beats == nil {
+	if ir == nil {
+		return 0, fmt.Errorf("beat anchor used without a beats grid")
+	}
+	if ir.Tempo != nil {
+		return ir.Tempo.Frame(*ref, ir.Meta.FPS)
+	}
+	if ir.Beats == nil {
 		return 0, fmt.Errorf("beat anchor used without a beats grid")
 	}
 	if ref == nil {
@@ -589,7 +599,9 @@ func (g *BeatGrid) Moment(id string) *BeatMoment {
 // entirely on the authoring side. Idempotent; Validate enforces that a
 // pre-existing AtFrame agrees with the grid (double-validate stays clean).
 func ResolveBeats(ir *IR) error {
-	if ir == nil || ir.Beats == nil {
+	// Task 14: a Tempo map also carries resolvable anchors (the resolution
+	// path prefers it); only a document with NEITHER beat document is a no-op.
+	if ir == nil || (ir.Beats == nil && ir.Tempo == nil) {
 		return nil
 	}
 	for i := range ir.Elements {
@@ -695,6 +707,10 @@ type IR struct {
 	// IR 里存语义、不存绝对帧：换 BPM / 改段落长度只改这一处，画面与音轨
 	// （读同一份 IR）天然不漂移。与 hypit 的 TemporalInstant 同构：ref + offset。
 	Beats   *BeatGrid           `json:"beats,omitempty"`
+	// Tempo (remediation Task 14): the multi-segment beat document. When set
+	// it takes precedence over Beats; nil keeps the legacy single-grid path
+	// byte-identical (ResolveTempo is the single resolution entry).
+	Tempo   *TempoMap           `json:"tempo,omitempty"`
 	Audio   *Audio              `json:"audio,omitempty"`
 	// Style (remediation plan Task 9): the optional author-layer style truth
 	// attached to the document. Nil on legacy IRs (byte-identical round-trip);
@@ -922,6 +938,11 @@ func Validate(ir *IR) error {
 	}
 	if err := validateBeats(ir); err != nil {
 		return err
+	}
+	if ir.Tempo != nil {
+		if err := ir.Tempo.validate(DurationFrames(ir, ir.Meta.FPS)); err != nil {
+			return err
+		}
 	}
 	if err := validateAudio(ir.Audio); err != nil {
 		return err
@@ -1501,8 +1522,14 @@ func validateBeats(ir *IR) error {
 		if ref == nil {
 			return nil
 		}
-		if g == nil {
-			return ve(field, "atBeat requires a beats grid on the IR")
+		// Task 14: a Tempo map satisfies the grid requirement too (the
+		// resolution path already prefers it); Segment refs are only legal
+		// when a Tempo map is present (the legacy grid ignores them).
+		if g == nil && ir.Tempo == nil {
+			return ve(field, "atBeat requires a beats grid or tempo map on the IR")
+		}
+		if ref.Segment != nil && ir.Tempo == nil {
+			return ve(field+".segment", "segment refs require a tempo map (IR.Tempo)")
 		}
 		if anchorSet {
 			return ve(field, "atBeat and startAnchor/anchor are mutually exclusive")
@@ -1517,7 +1544,9 @@ func validateBeats(ir *IR) error {
 			return ve(field, "moment and bar/beat are mutually exclusive")
 		}
 		if ref.Bar != nil {
-			if g.Bars > 0 && (*ref.Bar < 0 || *ref.Bar >= g.Bars) {
+			// g may be nil under a Tempo-only IR (Task 14) — the legacy
+			// bars-cap check is grid-scoped only.
+			if g != nil && g.Bars > 0 && (*ref.Bar < 0 || *ref.Bar >= g.Bars) {
 				return ve(field+".bar", fmt.Sprintf("bar must be within 0-%d", maxInt(g.Bars-1, 0)))
 			}
 			if *ref.Bar < 0 {
