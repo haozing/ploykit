@@ -944,6 +944,11 @@ func Validate(ir *IR) error {
 			return err
 		}
 	}
+	// Node budgets (Task 16): the aggregate node-graph caps run at write
+	// time — a 33-node document never persists, let alone reaches a browser.
+	if err := CheckNodeBudget(ir, DefaultNodeBudgets); err != nil {
+		return err
+	}
 	if err := validateAudio(ir.Audio); err != nil {
 		return err
 	}

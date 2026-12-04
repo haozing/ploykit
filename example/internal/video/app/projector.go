@@ -180,7 +180,24 @@ func InlineScriptHash() (string, error) {
 }
 
 func inlineScript(gsap, builder, consumer []byte) []byte {
-	return append(append(append(append([]byte{}, gsap...), builder...), consumer...), bootJS...)
+	boot, err := renderBoot(staticCacheDefault)
+	if err != nil {
+		panic("boot script render: " + err.Error()) // static template: unreachable
+	}
+	return append(append(append(append([]byte{}, gsap...), builder...), consumer...), boot...)
+}
+
+// staticCacheDefault is the build-time default (plan §23.1: on); the
+// composition root can flip it per document via WithStaticCache.
+var staticCacheDefault = true
+
+// renderBoot renders the boot script with the cache flag.
+func renderBoot(staticCache bool) ([]byte, error) {
+	var b bytes.Buffer
+	if err := bootTmpl.Execute(&b, map[string]any{"StaticCache": staticCache}); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
 }
 
 type projection struct {
@@ -217,9 +234,12 @@ type projection struct {
 }
 
 // bootJS starts the builder; the builder installs window.__player itself.
-var bootJS = []byte(`
+// Task 16: the static-cache flag rides the boot script (text/template —
+// the value is a bool, no injection surface).
+var bootTmpl = template.Must(template.New("boot").Parse(
+	`window.__nodeStaticCache = {{.StaticCache}};
 if (window.__player && window.__player.seek) { window.__player.seek(0); }
-`)
+`))
 
 // HTML renders the full document (§4.4.1). The IR rides in a
 // script[type="application/json"] data block (not executable; outside

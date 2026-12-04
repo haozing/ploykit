@@ -285,6 +285,44 @@
   // (transform-origin center = the component centre); the bundle interior
   // is never touched, and Scale never re-lays-out node text.
 
+  // ---- Static subtree cache (Task 16, F-08) ------------------------------
+  // A bundle whose artifact has NO motion.tracks renders the same SVG at
+  // every frame — only its visibility rides the window. Building that SVG
+  // once per (bundleHash, background, font signature) and flipping display
+  // per frame removes the per-frame rebuild for static bundles; dynamic
+  // bundles keep the full per-frame sample. VIDEO_NODE_STATIC_CACHE=0 (the
+  // builder embeds the flag via window.__nodeStaticCache) restores the old
+  // rebuild path with identical pixels (the cache key IS the output
+  // identity). Stats are an observation-only counter set for tests.
+  var __staticCache = {};
+  var __staticStats = { builds: 0, hits: 0 };
+
+  function isStaticBundle(artifact) {
+    var tracks = artifact && artifact.motion && artifact.motion.tracks;
+    return !tracks || tracks.length === 0;
+  }
+
+  function staticCacheKey(payload) {
+    var fonts = (payload.fonts || []).map(function (f) {
+      return (f && (f.key || f.url || f.family)) || '';
+    }).join('|');
+    var artifact = payload.bundle && payload.bundle.artifact;
+    return (payload.manifest && payload.manifest.bundleHash || '')
+      + '|' + (payload.background || '')
+      + '|' + fonts
+      + '|' + (artifact && artifact.scene && artifact.scene.viewport
+        ? artifact.scene.viewport.width + 'x' + artifact.scene.viewport.height : '');
+  }
+
+  function nodeConsumerStats() {
+    return { builds: __staticStats.builds, hits: __staticStats.hits };
+  }
+
+  function resetNodeConsumerStats() {
+    __staticStats.builds = 0;
+    __staticStats.hits = 0;
+  }
+
   function hostEasing(name, t) {
     if (t <= 0) return 0;
     if (t >= 1) return 1;
@@ -399,6 +437,24 @@
       if (font && font.artifactFamily) fontMap[font.artifactFamily] = font.family || font.artifactFamily;
     });
 
+    // Static-subtree fast path (Task 16): a bundle with no motion tracks
+    // builds its SVG once per cache key and CLONES it per frame — the clone
+    // is byte-identical by construction (same source SVG, same key), only
+    // the container's visibility flips per frame outside this function.
+    // Dynamic bundles never enter this path (tracks present ⇒ full sample).
+    var cacheEnabled = window.__nodeStaticCache !== false;
+    var cacheKey = null;
+    if (cacheEnabled && rootLayer && isStaticBundle(artifact) && (payload.manifest && payload.manifest.bundleHash)) {
+      cacheKey = staticCacheKey(payload);
+      var cached = __staticCache[cacheKey];
+      if (cached) {
+        __staticStats.hits++;
+        container.innerHTML = '';
+        container.appendChild(cached.cloneNode(true));
+        return;
+      }
+    }
+
     (artifact.scene.elements || []).forEach(function (element) {
       var elementState = stateOf(element.id, values);
       var group = svgEl('g', { transform: transformAttr(elementState, element.frame) });
@@ -440,6 +496,10 @@
 
     container.innerHTML = '';
     container.appendChild(svg);
+    if (cacheKey) {
+      __staticCache[cacheKey] = svg;
+      __staticStats.builds++;
+    }
     // Child groups call renderArtifact recursively; they own their own
     // containers only in the top-level mount, so child rendering appends SVG
     // into the parent group without clearing it.
@@ -528,6 +588,9 @@
     sampleTrack: sampleTrack,
     sampleArtifact: sampleArtifact,
     visible: visible,
-    mount: mount
+    mount: mount,
+    // Task 16 observation surface (tests only — reads, never writes state).
+    stats: nodeConsumerStats,
+    resetStats: resetNodeConsumerStats
   };
 })();

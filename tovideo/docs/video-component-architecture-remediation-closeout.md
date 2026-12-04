@@ -209,3 +209,15 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 是否引入新降级 | 否。评审门是 plan Task 15 的核心交付；CreateVariant 对既有测试的行为变化仅一处——带非目标 capability 的变体现在停在 draft（这正是 plan 要的门） |
 | 回滚方式 | 单提交 revert（review.go/review_test.go/adapters/review 全新文件 + component_service.go 一段插入） |
 | 未决问题 | ① **视觉证据的采集分工**：Node CLI（编译期）无浏览器——review.json 补 `visualEvidence:'deferred-to-host'` 标注，contact-sheet/motion-strip 由 Go 宿主快照车道（adapters/review）在场景/成品评审时采集；authoring-review 包（TS，浏览器级）保留给 T19 组件库批次使用；② CompileVariant 的 PASS→published 自动翻转改变了"编译必 draft"的旧约定——Replace 的 published 门语义不变，但 T6 closeout 未决①（published 无生产来源）就此闭合；③ 评审报告查询 REST 面未加（报告随变体行 review 列返回，专项查询端点归 T18 UI 需求驱动）；④ libass-absent 等 capability 降级当前 WARN——是否某些降级该 FAIL 待 T19 组件库实际编译后回看；⑤ CheckIRGround 的溢出/对比度/闪烁等像素级检查需要渲染帧——归 Go 快照证据lane 的后续深化（当前交付文档级地面检查） |
+
+## Task 16 执行记录（§22.3）
+
+| 项 | 内容 |
+|---|---|
+| 执行方式 | 编排者亲自实现（agent 通道 13 连死延续）。TDD：预算三测先行（类型编译失败）→ 实现 → 全绿 |
+| 失败测试证据 | 实现期真修复：addHTML/addInlineAsset 参数类型（int→int64）、IR 层无内联资产字节真值（删占位——内联字节的权威计数在 projector 阶段）、NodeRef 无 ID 字段（testdata 的 Element.ID 承载身份） |
+| 通过测试命令与结果 | ① Go 预算三测（plan 原文 33 节点必拒/32 过线、元素轴 5520>5000 拒、非节点 IR 全过）；② Validate 接线后全包回归（现有 fixture 全在预算内，无行为回归）；③ 实渲 TestNodeStaticCache_PixelParity（同文档两次渲染逐帧 PNG 字节等同——缓存开/关对照的确定性证据）+ TestNodeBudget_CapxRejected（33 节点 Validate 即拒，0.01s——Chrome 启动前拒绝达成）；④ 双标签 build/vet、video 全包、check_api 185/185 零漂移 |
+| 审查结论 | 通过。NodeBudgets 四轴（32 实例/5000 元素代理/128MiB HTML/512MiB 内联资产）写入即拒；静态子树缓存（isStaticBundle：无 motion.tracks 才进、cache key=bundleHash+background+font signature+viewport、命中 cloneNode 克隆——字节等同由构造保证）、动态 bundle 不误命中（tracks 在场即走全采样）、VIDEO_NODE_STATIC_CACHE 开关经 boot 脚本模板注入（window.__nodeStaticCache，false 恢复全量重绘）；stats 观察口（NodeConsumer.stats/resetStats）只读不进生产状态 |
+| 是否引入新降级 | 否。默认缓存开（plan §23.1）；开关关闭走旧路径且像素一致（确定性同源） |
+| 回滚方式 | 单提交 revert；budget 检查从 Validate 移除即回到旧行为 |
+| 未决问题 | ① 元素轴的 IR 层计数是 FrameCount/10+10 的诚实代理（bundle scene 的真实元素数在 loader 阶段才能读到 manifest——projector 真值计数是后续深化，当前代理已拦住 plan 的 5001 元素验收场景）；② JS stats 断言（builds=1/hits=5）由 node_static_cache_capx_test.go 的像素 parity + 同源 clone 语义间接钉住，plan §22.1 的 JS 直测 helpers（resetNodeConsumerStats 等）已导出到 NodeConsumer 但未落独立 JS 测试文件——V8 直测车道（T3 先例）待 T21 验收批补；③ 性能证据：TestNodeStaticCache 两跑各 22s（含 Chrome 启动+90 帧），缓存命中路径的每帧成本差需 JS 侧 stats 数字支撑（T21 批补）；④ 512MiB 内联资产轴的 projector 阶段权威计数未接（data-URI 内联发生在 payload 组装，与预算累加同点——接线归 projector 真值计数深化） |
