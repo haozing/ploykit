@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"testing"
 
@@ -92,26 +93,42 @@ func TestCatalogTenantIsolation(t *testing.T) {
 // ---- bundle ----
 
 // validComponentBundle（§22.1）造一个最小合法包：node-bundle 变体 +
-// manifest 文档 + 一个内联资产（字节/哈希一致）。
+// 逐变体 artifact 文档（P1-04 v2 信封）+ 一个内联资产（字节/哈希一致）。
+// bundle/manifest 的哈希按真实字节复算（P0-02/P1-04 修复后导入会拒绝
+// 假哈希——sender 字段不再被信任）。
 func validComponentBundle(sourceWS string) *ComponentBundle {
-	assetBytes := []byte("asset-bytes-0123456789")
+	assetBytes := []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)
 	sum := sha256.Sum256(assetBytes)
+	bundleDoc := []byte(`{"artifact":{}}`)
+	manifestDoc := []byte(`{"manifestVersion":"1"}`)
+	bundleSum := sha256.Sum256(bundleDoc)
+	semantic, err := SemanticBundleHash(bundleDoc)
+	if err != nil {
+		panic("validComponentBundle: " + err.Error())
+	}
 	src := validComponentSource()
 	src.WorkspaceID = sourceWS
-	v := variant("var-bundle")
+	src.Context.Assets = json.RawMessage(`{"a-1":"video/` + sourceWS + `/assets/a-1.svg"}`)
+	if err := src.ComputeSourceHash(); err != nil {
+		panic("validComponentBundle: " + err.Error())
+	}
+	v := variantFor(src, midnightStyle(), Viewport{Width: 960, Height: 540}, 30)
+	v.ID = "var-bundle"
 	v.Status = VariantStatusPublished
 	v.WorkspaceID = sourceWS
 	v.ArtifactKind = ArtifactKindNodeBundle
-	v.BundleHash = "ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34"
-	v.BundleBytesSHA256 = remediationNodeHash
-	v.Viewport = Viewport{Width: 960, Height: 540}
-	v.FPS = 30
+	v.BundleHash = semantic
+	v.BundleBytesSHA256 = fmt.Sprintf("%x", bundleSum)
+	v.ManifestKey, v.BundleKey = NodeBundleKeys(sourceWS, semantic)
 	return &ComponentBundle{
 		BundleVersion: BundleVersion,
 		Source:        src,
 		Variants:      []ComponentVariant{v},
-		Manifest:      []byte(`{"manifestVersion":"1"}`),
-		Bundle:        []byte(`{"artifact":{}}`),
+		Artifacts: []VariantArtifact{{
+			VariantHash: v.VariantHash,
+			Manifest:    manifestDoc,
+			Bundle:      bundleDoc,
+		}},
 		Assets: []BundledAsset{{
 			AssetID: "a-1", Key: "video/" + sourceWS + "/assets/a-1.svg",
 			MIMEType: "image/svg+xml", SHA256: fmt.Sprintf("%x", sum),
