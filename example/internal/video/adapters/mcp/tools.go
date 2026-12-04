@@ -124,6 +124,10 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 	// Remediation Task 12: unified catalog + author-time compile.
 	registerComponentCatalogTool(s, deps)
 	registerCompileComponentTool(s, deps)
+	// Remediation Task 13: the semantic authoring channel + controlled
+	// free-visual freeze.
+	registerPlanSceneTool(s, deps)
+	registerFreezeSceneTool(s, deps)
 	// ==================== Hands: deterministic execution ====================
 
 	// ---- video_compose (video:write) ----

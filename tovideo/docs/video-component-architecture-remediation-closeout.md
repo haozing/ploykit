@@ -221,3 +221,15 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 是否引入新降级 | 否。默认缓存开（plan §23.1）；开关关闭走旧路径且像素一致（确定性同源） |
 | 回滚方式 | 单提交 revert；budget 检查从 Validate 移除即回到旧行为 |
 | 未决问题 | ① 元素轴的 IR 层计数是 FrameCount/10+10 的诚实代理（bundle scene 的真实元素数在 loader 阶段才能读到 manifest——projector 真值计数是后续深化，当前代理已拦住 plan 的 5001 元素验收场景）；② JS stats 断言（builds=1/hits=5）由 node_static_cache_capx_test.go 的像素 parity + 同源 clone 语义间接钉住，plan §22.1 的 JS 直测 helpers（resetNodeConsumerStats 等）已导出到 NodeConsumer 但未落独立 JS 测试文件——V8 直测车道（T3 先例）待 T21 验收批补；③ 性能证据：TestNodeStaticCache 两跑各 22s（含 Chrome 启动+90 帧），缓存命中路径的每帧成本差需 JS 侧 stats 数字支撑（T21 批补）；④ 512MiB 内联资产轴的 projector 阶段权威计数未接（data-URI 内联发生在 payload 组装，与预算累加同点——接线归 projector 真值计数深化） |
+
+## Task 13 执行记录（§22.3）
+
+| 项 | 内容 |
+|---|---|
+| 执行方式 | 编排者亲自实现（agent 通道 13 连死延续）。TDD：四测先行 → 实现 → 全绿；实现期两轮修复（Scene 输入的 MCP schema 类型——RawMessage 被推成 array、改 string 载体；webx.Error 的 resultText 只含 message 不含错误码——断言改 message 关键词） |
+| 失败测试证据 | 实现期真失败：`validating /properties/scene: type: map has type "object", want one of "null, array"`（RawMessage 的 MCP 输入 schema 推断错位）；`"component service not wired" does not contain "E_NOT_CONFIGURED"`（错误码在结构化字段，文本断言要对 message）；SDK 测试 `provides` 是对象数组非字符串 |
+| 通过测试命令与结果 | ① MCP 四测：plan 通道传输层接线（门开+解码成功、失败来自 DB 层而非门/解码——语义降层单元语义由 T10 全测钉）、门关 VIDEO_COMPONENTS_V2 结构化降级、freeze 拒脚本（未接线服务在 SVG 被解析 anywhere 之前拒绝——脚本无执行路径）、freeze 入参校验 400；② MCP 全包回归（T6/T12 工具无回归）；③ node-pack-sdk trusted-pack-workflow 4/4（显式注册顺序+provenance、跨 Pack 重复 ref 拒绝、无环境外 Definition 泄漏、provides 对象形状）；④ 双标签 build/vet、video 全包、check_api 185/185 零漂移 |
+| 审查结论 | 通过。双通道语义：video_plan_scene 是 Agent 主入口（SceneSpec→RecomposeScene，返回 ir/sourceStatus/source_hash；raw IR 保留为专家逃生门且三态机拒绝静默覆盖）；video_freeze_scene 走受控 free-scene 车道（sanitize 拒脚本/外部引用，产物进同一 Source/Variant 管线，明确"自由视觉不可换肤、长期维护走 Definition"）；video_compile_component 已由 T12 落（核对满足 plan 语义，零改动）；生产无任意 JS 执行入口（受信 Pack 文档验收声明一节） |
+| 是否引入新降级 | VIDEO_COMPONENTS_V2 门罩 plan_scene（与 HTTP face 同语义）；freeze 的编译依赖 TOVIDEO_COMPILER_*（未配置 E_COMPONENT_COMPILER_UNAVAILABLE，T5 既定降级） |
+| 回滚方式 | 单提交 revert（scene_tools.go/scene_tools_test.go/trusted-pack 文档/SDK 测试全为新增 + tools.go 三行注册） |
+| 未决问题 | ① plan 的 freezeSceneIn 契约字段（Motion/Beat 可选）未实现——free-scene 冻结的动效/节拍参数属编译期 inputs 扩展，当前 MVP 只带几何+时长（记录为 T19 组件库批次的输入扩展点）；② 受信 Pack 文档的"双宿主验证"一节是流程契约，自动化双宿主对拍归 T19 verify 脚本落地；③ video_plan_scene 的 video:write scope 复用现有权限键（未加新权限键——plan 未要求拆分）；④ SVG sanitize 的字段级错误码列表归 T19 free-scene 组件编译实测补全 |
