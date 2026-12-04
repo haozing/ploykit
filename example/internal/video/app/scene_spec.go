@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/haozing/ploykit/platform/ids"
@@ -349,11 +350,11 @@ func lowerSceneDefault(ctx context.Context, spec SceneSpec, variants SourceRepos
 			return nil, &ValidationError{Field: fmt.Sprintf("components[%d].id", i), Msg: "duplicate element id "+ci.ID}
 		}
 		seen[ci.ID] = true
-		el, err := lowerComponentInstance(ctx, ci, variants, ws, store, i, &spec)
+		els, err := lowerComponentInstance(ctx, ci, variants, ws, store, i, &spec)
 		if err != nil {
 			return nil, err
 		}
-		ir.Elements = append(ir.Elements, *el)
+		ir.Elements = append(ir.Elements, els...)
 	}
 	if err := Validate(ir); err != nil {
 		return nil, err
@@ -361,10 +362,15 @@ func lowerSceneDefault(ctx context.Context, spec SceneSpec, variants SourceRepos
 	return ir, nil
 }
 
-// lowerComponentInstance turns one ComponentInstance into a node element.
+// lowerComponentInstance turns one ComponentInstance into IR elements.
 // Variant path: identity/keys/events from the verified variant row,
 // frameCount/fps from the artifact manifest (storage truth). Raw path
 // (legacy embeds): the stored NodeRef replays verbatim.
+//
+// Artifact lanes (delivery audit P1-02): a node-bundle variant embeds as a
+// NodeRef (the browser consumer's contract); a go-ir variant restores its
+// NATIVE elements straight from the IR snapshot — never a NodeRef, never the
+// NodePackage manifest read (see restoreGoIRVariant).
 //
 // Variant selection (delivery audit P1-05 #3 / P1-06):
 //   - Segment identity — when the spec carries a TempoMap and the instance
@@ -378,14 +384,14 @@ func lowerSceneDefault(ctx context.Context, spec SceneSpec, variants SourceRepos
 //     variants are searched for one matching the spec's Style/Viewport/FPS
 //     (and the segment rule above); the first match by variantHash wins
 //     (deterministic: hash-sorted). No match is the same structured error.
-func lowerComponentInstance(ctx context.Context, ci *ComponentInstance, variants SourceRepository, ws string, store storagex.Store, idx int, spec *SceneSpec) (*Element, error) {
+func lowerComponentInstance(ctx context.Context, ci *ComponentInstance, variants SourceRepository, ws string, store storagex.Store, idx int, spec *SceneSpec) ([]Element, error) {
 	field := fmt.Sprintf("components[%d]", idx)
 	if ci.Raw != nil {
 		raw := *ci.Raw
 		// The mount box is the node's NATIVE viewport (validateNodeRef's
 		// rule): the host element never re-fits a node.
-		return &Element{ID: ci.ID, Type: ElementNode, X: ci.X, Y: ci.Y,
-			W: raw.ViewportW, H: raw.ViewportH, Z: ci.Z, Node: &raw}, nil
+		return []Element{{ID: ci.ID, Type: ElementNode, X: ci.X, Y: ci.Y,
+			W: raw.ViewportW, H: raw.ViewportH, Z: ci.Z, Node: &raw}}, nil
 	}
 	if variants == nil {
 		return nil, webx.NewError(503, "E_NOT_CONFIGURED", "scene components: variant repository not wired")
@@ -427,6 +433,14 @@ func lowerComponentInstance(ctx context.Context, ci *ComponentInstance, variants
 			return nil, err
 		}
 	}
+	// go-ir lane (delivery audit P1-02 #3): the variant's artifact is a
+	// native IR snapshot — restore its elements directly. No NodeRef, and no
+	// NodePackage manifest read: a go-ir variant's keys are the
+	// GoIRVariantKeys shapes (.ir.json snapshot + .variant.json sidecar),
+	// which loadManifestKey's strict v9 decode refuses by design.
+	if v.ArtifactKind == ArtifactKindGoIR {
+		return restoreGoIRVariant(ctx, ci, v, field, store)
+	}
 	manifest, err := loadManifestKey(ctx, store, v.ManifestKey)
 	if err != nil {
 		return nil, &ValidationError{Field: field + ".variantId", Msg: fmt.Sprintf("variant %s manifest unreadable: %v", v.ID, err)}
@@ -448,8 +462,122 @@ func lowerComponentInstance(ctx context.Context, ci *ComponentInstance, variants
 		ViewportH:         v.Viewport.Height,
 		Host:              ci.Host,
 	}
-	return &Element{ID: ci.ID, Type: ElementNode, X: ci.X, Y: ci.Y,
-		W: ref.ViewportW, H: ref.ViewportH, Z: ci.Z, Node: ref}, nil
+	return []Element{{ID: ci.ID, Type: ElementNode, X: ci.X, Y: ci.Y,
+		W: ref.ViewportW, H: ref.ViewportH, Z: ci.Z, Node: ref}}, nil
+}
+
+// goIRSnapshotCap mirrors the import lane's per-document cap for artifact
+// documents (16MiB): a snapshot past it is unreadable, not restorable.
+const goIRSnapshotCap = 16 << 20
+
+// restoreGoIRVariant lowers one published go-ir variant back into NATIVE
+// scene elements (delivery audit P1-02 #3/#4: the
+// native ComponentSource → go-ir Variant → SceneElement loop closes here).
+//
+// Artifact truth: the snapshot is read from storage (the .ir.json key the
+// compile lane wrote), with the row's inline IRSnapshot as fallback (a row
+// whose storage objects are missing until the next replay — the same
+// repairability posture the create path documents). BOTH the semantic
+// canonical-JSON hash and the raw-byte sha256 are re-verified against the
+// row before anything restores — a tampered snapshot fails closed, the same
+// twin verifyVariantArtifact enforces on import.
+//
+// Placement mapping: the snapshot's element geometry is template truth in
+// the variant's own canvas; the instance placement re-anchors it — X/Y
+// translate by (ci.X, ci.Y), Z offsets by ci.Z (relative template layers
+// 0/10/20 ride above the instance's base), AtFrame shifts every element
+// window by that many frames (AtBeat is refused: beat anchoring needs the
+// tempo map's frame resolution and silently dropping author intent is not
+// an option). Element IDs gain the instance-id prefix so two embeds of the
+// same template never collide on IR-unique ids.
+func restoreGoIRVariant(ctx context.Context, ci *ComponentInstance, v *ComponentVariant, field string, store storagex.Store) ([]Element, error) {
+	if ci.AtBeat != nil {
+		return nil, &ValidationError{Field: field + ".atBeat",
+			Msg: fmt.Sprintf("variant %s is a go-ir native restore; beat anchoring is not resolvable here — anchor with atFrame", v.ID)}
+	}
+	snapshot, err := loadGoIRSnapshot(ctx, store, v)
+	if err != nil {
+		return nil, &ValidationError{Field: field + ".variantId",
+			Msg: fmt.Sprintf("variant %s IR snapshot unreadable: %v", v.ID, err)}
+	}
+	// Integrity twin first: never restore bytes the row does not vouch for.
+	if !isHexSHA256(v.BundleHash) || !isHexSHA256(v.BundleBytesSHA256) {
+		return nil, &ValidationError{Field: field + ".variantId",
+			Msg: fmt.Sprintf("variant %s carries no snapshot hash twin (bundleHash/bundleBytesSha256); recompile it", v.ID)}
+	}
+	semantic, herr := SemanticBundleHash(snapshot)
+	if herr != nil || semantic != v.BundleHash {
+		return nil, &ValidationError{Field: field + ".variantId",
+			Msg: fmt.Sprintf("variant %s IR snapshot semantic hash disagrees with the row (%v); the artifact is not the one this variant compiled", v.ID, herr)}
+	}
+	if got := sha256Hex(snapshot); got != v.BundleBytesSHA256 {
+		return nil, &ValidationError{Field: field + ".variantId",
+			Msg: fmt.Sprintf("variant %s IR snapshot raw sha256 disagrees with the row; the stored bytes were replaced", v.ID)}
+	}
+	var doc struct {
+		Elements []Element `json:"elements"`
+	}
+	if err := json.Unmarshal(snapshot, &doc); err != nil {
+		return nil, &ValidationError{Field: field + ".variantId",
+			Msg: fmt.Sprintf("variant %s IR snapshot is not a restorable IR document: %v", v.ID, err)}
+	}
+	if len(doc.Elements) == 0 {
+		return nil, &ValidationError{Field: field + ".variantId",
+			Msg: fmt.Sprintf("variant %s IR snapshot carries no elements", v.ID)}
+	}
+	at := 0
+	if ci.AtFrame != nil {
+		at = *ci.AtFrame
+	}
+	out := make([]Element, 0, len(doc.Elements))
+	for i := range doc.Elements {
+		el := doc.Elements[i]
+		if el.Type == ElementNode || el.Node != nil {
+			return nil, &ValidationError{Field: field + ".variantId",
+				Msg: fmt.Sprintf("variant %s snapshot element %d is a node embed — go-ir snapshots are native-only (node variants take the node-bundle lane)", v.ID, i)}
+		}
+		// Placement re-anchor (the audit's "geometry from ComponentInstance
+		// placement"): translate, offset the layer base, namespace the id.
+		el.ID = ci.ID + "_" + el.ID
+		el.X += ci.X
+		el.Y += ci.Y
+		el.Z += ci.Z
+		if at > 0 {
+			if el.StartFrame != nil {
+				*el.StartFrame += at
+			}
+			if el.EndFrame != nil {
+				*el.EndFrame += at
+			}
+		}
+		out = append(out, el)
+	}
+	return out, nil
+}
+
+// loadGoIRSnapshot reads one variant's IR snapshot: storage truth first
+// (the .ir.json key), the row's inline copy as the replay-repair fallback.
+func loadGoIRSnapshot(ctx context.Context, store storagex.Store, v *ComponentVariant) ([]byte, error) {
+	if v.BundleKey != "" {
+		reader, obj, err := store.Open(ctx, v.BundleKey)
+		if err == nil {
+			data, rerr := io.ReadAll(io.LimitReader(reader, int64(goIRSnapshotCap)+1))
+			cerr := reader.Close()
+			if rerr == nil && cerr == nil && len(data) > 0 && len(data) <= goIRSnapshotCap && obj.Size <= goIRSnapshotCap {
+				return data, nil
+			}
+		}
+	}
+	// Fallback: the row's inline snapshot (compile wrote both; a replay of
+	// the same content repairs a missing storage object without forking
+	// identity).
+	if len(v.IRSnapshot) > 0 {
+		return v.IRSnapshot, nil
+	}
+	if v.BundleKey != "" {
+		return nil, fmt.Errorf("storage object %s missing and the row carries no inline snapshot", v.BundleKey)
+	}
+	return nil, fmt.Errorf("variant carries no IR snapshot")
 }
 
 // resolveComponentSegment resolves the instance's bound tempo segment from

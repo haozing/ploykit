@@ -17,11 +17,12 @@
 // persist. Degradations:
 //
 //   - TOVIDEO_COMPILER_* unset → ErrUnavailable (503
-//     E_COMPONENT_COMPILER_UNAVAILABLE): dynamic variant creation is
-//     unavailable; prebuilt NodePackage import stays untouched.
-//   - kind=native (go-ir lane) → the same error family with a message naming
-//     the Task 10 dependency: native lowering (SceneSpec/lowSceneDefault)
-//     ships with Task 10, and this adapter does not fabricate IR.
+//     E_COMPONENT_COMPILER_UNAVAILABLE): dynamic node/free-scene variant
+//     creation is unavailable; prebuilt NodePackage import stays untouched.
+//   - kind=native (go-ir lane) → NEVER a CLI and never unavailable: the
+//     adapter lowers the template card itself (native.go, template.Apply —
+//     the real IR generator) and returns the canonical snapshot + variant
+//     manifest. Delivery audit P1-02 closed the former pending-lane refusal.
 //
 // Lifecycle: 5-minute compile budget; on cancellation the child process is
 // killed (CommandContext) and the temp dir is always removed (best effort, so
@@ -146,21 +147,23 @@ type cliFailure struct {
 	Message string `json:"message"`
 }
 
-// Compile runs the CLI protocol end to end for one variant identity.
+// Compile runs the CLI protocol end to end for one variant identity. The
+// go-ir lane (kind=native) never reaches the CLI: compileNative lowers the
+// template card INSIDE this process (native.go) and returns the snapshot +
+// variant manifest directly.
 func (c *Compiler) Compile(ctx context.Context, source videoapp.ComponentSource,
 	style videoapp.StyleProfile, viewport videoapp.Viewport, fps int) (*videoapp.CompiledVariant, error) {
+	// The go-ir lane NEVER calls the Node CLI: native templates lower to a
+	// canonical IR snapshot inside the Go host (delivery audit P1-02:
+	// template.Apply is the real IR generator — the adapter imports the
+	// template package, which app itself cannot). Zero env dependency, zero
+	// processes.
+	if source.Kind == videoapp.ComponentNative {
+		return c.compileNativeVariant(ctx, source, style, viewport, fps)
+	}
 	// Structured degradation 1: nothing configured.
 	if c.cfg.Path == "" || c.cfg.Script == "" {
 		return nil, fmt.Errorf("%w (TOVIDEO_COMPILER_PATH / TOVIDEO_COMPILER_SCRIPT unset)", ErrUnavailable)
-	}
-	// The go-ir lane NEVER calls the Node CLI: native templates lower to a
-	// canonical IR snapshot inside the Go host. That lowering lands with the
-	// SceneSpec task — until then the lane refuses structurally instead of
-	// fabricating an artifact (plan deviation, recorded in the closeout).
-	if source.Kind == videoapp.ComponentNative {
-		return nil, fmt.Errorf(
-			"%w: go-ir lane pending Task 10 (native lowering ships with remediation Task 10 — SceneSpec/lowSceneDefault; no Node CLI is invoked for native components)",
-			ErrUnavailable)
 	}
 
 	// Identity is computed HERE, on the Go side, before the CLI runs: the CLI
@@ -213,6 +216,44 @@ func (c *Compiler) Compile(ctx context.Context, source videoapp.ComponentSource,
 	}
 
 	return c.collectOutputs(outDir, derived)
+}
+
+// compileNativeVariant is the go-ir lane's Compile body (native.go holds the
+// lowering itself): derive the identity on the Go side, lower the template
+// card to a canonical IR snapshot, hash it (bundleHash = semantic canonical
+// JSON hash, BundleSHA256 = raw bytes) and return the pair the service
+// persists at the GoIRVariantKeys shapes.
+func (c *Compiler) compileNativeVariant(ctx context.Context, source videoapp.ComponentSource,
+	style videoapp.StyleProfile, viewport videoapp.Viewport, fps int) (*videoapp.CompiledVariant, error) {
+	derived, err := videoapp.DeriveVariant(source, style, viewport, fps)
+	if err != nil {
+		return nil, fmt.Errorf("tovideo adapter: derive variant identity: %w", err)
+	}
+	snapshot, themeKey, err := compileNative(ctx, source, style, viewport, fps)
+	if err != nil {
+		return nil, err
+	}
+	semantic, err := videoapp.SemanticBundleHash(snapshot)
+	if err != nil {
+		return nil, fmt.Errorf("tovideo adapter: IR snapshot is not valid JSON: %w", err)
+	}
+	manifestBytes, err := nativeVariantManifest(derived, semantic, themeKey)
+	if err != nil {
+		return nil, err
+	}
+	return &videoapp.CompiledVariant{
+		SourceHash:    derived.SourceHash,
+		VariantHash:   derived.VariantHash,
+		ArtifactKind:  derived.ArtifactKind,
+		BundleHash:    semantic,
+		BundleSHA256:  nodeSHA256Adapter(snapshot),
+		BundleBytes:   snapshot,   // go-ir: the "bundle" IS the snapshot (import lane parity)
+		ManifestBytes: manifestBytes,
+		IRSnapshot:    snapshot,
+		Events:        map[string]videoapp.NodeEventWindow{},
+		Degraded:      []string{},
+		Review:        nil, // Task 15's review lane fills the verdict at persist time
+	}, nil
 }
 
 // prepareAssets materializes the assets named by the source's context into

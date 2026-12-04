@@ -3,6 +3,8 @@ package videoapp
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +34,17 @@ func (s *fakeManifestStore) Open(_ context.Context, key string) (io.ReadCloser, 
 		return nil, storagexObject{}, errors.New("fakeManifestStore: object missing: " + key)
 	}
 	return io.NopCloser(bytes.NewReader(data)), storagexObject{Key: key}, nil
+}
+
+// Put lands the bytes in the object map (the go-ir persist lane's snapshot +
+// manifest writes are read back verbatim by the round-trip tests).
+func (s *fakeManifestStore) Put(_ context.Context, key, _ string, r io.Reader) (storagexObject, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return storagexObject{}, err
+	}
+	s.objects[key] = data
+	return storagexObject{Key: key, Size: int64(len(data))}, nil
 }
 
 // putManifest writes a minimal valid NodePackage v9 manifest at the given key
@@ -601,20 +614,116 @@ func TestCreateVariantRefusesForeignWorkspace(t *testing.T) {
 	}
 }
 
-func TestCreateVariantGoIRLaneRefusesUntilTask10(t *testing.T) {
-	// Native sources take the go-ir lane: with a compiler that reports the
-	// structured pending error, CreateVariant must surface it unchanged.
-	svc := newComponentService(newFakeSourceRepo(), &fakeComponentCompiler{
-		err: webx.NewError(503, "E_COMPONENT_COMPILER_UNAVAILABLE",
-			"native lowering lands with remediation Task 10 (SceneSpec)"),
-	}, &noopStorageStore{}, &recordingAuditor{})
-	src := validComponentSource() // kind = native (the go-ir lane)
+func TestCreateVariantGoIRPersistsSnapshotAndManifest(t *testing.T) {
+	// P1-02: the go-ir lane now persists. A compiler that returns the full
+	// snapshot + hash twin must produce a row carrying the snapshot AND two
+	// storage objects at the GoIRVariantKeys shapes (.ir.json + .variant.json).
+	repo := newFakeSourceRepo()
+	store := &fakeManifestStore{objects: map[string][]byte{}}
+	snapshot := json.RawMessage(`{"schemaVersion":1,"meta":{"fps":30,"width":1080,"height":1920,"durationSec":3},"elements":[{"id":"tpl_cover_01_bg","type":"shape","color":"#000","x":0,"y":0,"w":1080,"h":1920,"z":0}]}`)
+	semantic, err := SemanticBundleHash(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(snapshot)
+	src := validComponentSource()
+	compiler := &fakeComponentCompiler{compiled: func() *CompiledVariant {
+		derived := variantFor(src, midnightStyle(), Viewport{Width: 1080, Height: 1920}, 30)
+		return &CompiledVariant{
+			ArtifactKind:  ArtifactKindGoIR,
+			SourceHash:    derived.SourceHash,
+			VariantHash:   derived.VariantHash,
+			BundleHash:    semantic,
+			BundleSHA256:  hex.EncodeToString(sum[:]),
+			BundleBytes:   snapshot,
+			ManifestBytes: []byte(`{"manifestVersion":"1","artifactKind":"go-ir","theme":"midnight"}`),
+			IRSnapshot:    snapshot,
+			Events:        map[string]NodeEventWindow{},
+			Degraded:      []string{},
+		}
+	}()}
+	svc := NewComponentService(repo, compiler, store, &recordingAuditor{})
 	p := &webx.Principal{UserID: "u1", WorkspaceID: src.WorkspaceID}
-	_, err := svc.CreateVariant(ctxBackground(), p, src, midnightStyle(),
+	v, err := svc.CreateVariant(ctxBackground(), p, src, midnightStyle(),
+		Viewport{Width: 1080, Height: 1920}, 30)
+	if err != nil {
+		t.Fatalf("go-ir CreateVariant: %v", err)
+	}
+	if v.ArtifactKind != ArtifactKindGoIR || v.BundleHash != semantic || v.BundleBytesSHA256 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("row identity = kind %q hashes %s/%s", v.ArtifactKind, v.BundleHash, v.BundleBytesSHA256)
+	}
+	irKey, manifestKey := GoIRVariantKeys(src.WorkspaceID, v.VariantHash)
+	if v.BundleKey != irKey || v.ManifestKey != manifestKey {
+		t.Fatalf("row keys %s/%s are not the go-ir shapes %s/%s", v.BundleKey, v.ManifestKey, irKey, manifestKey)
+	}
+	if stored, ok := store.objects[irKey]; !ok || string(stored) != string(snapshot) {
+		t.Fatalf("IR snapshot not stored verbatim at %s", irKey)
+	}
+	if _, ok := store.objects[manifestKey]; !ok {
+		t.Fatalf(".variant.json manifest not stored at %s", manifestKey)
+	}
+	if len(repo.variants) == 0 {
+		t.Fatal("the variant row must persist")
+	}
+}
+
+func TestCreateVariantGoIRRefusesHashlessCompile(t *testing.T) {
+	// P1-02 fail-closed: a go-ir compile that arrives without the snapshot
+	// hash twin (or with a snapshot whose semantic hash disagrees) is
+	// refused BEFORE any DB write — a hash-less go-ir row can never be
+	// verified by the lowering path, so it must never exist.
+	for name, compiled := range map[string]*CompiledVariant{
+		"no hash twin": {ArtifactKind: ArtifactKindGoIR, IRSnapshot: json.RawMessage(`{"elements":[]}`)},
+		"no snapshot": func() *CompiledVariant {
+			identity := variantFor(validComponentSource(), midnightStyle(), Viewport{Width: 1080, Height: 1920}, 30)
+			return &CompiledVariant{ArtifactKind: ArtifactKindGoIR,
+				SourceHash: identity.SourceHash, VariantHash: identity.VariantHash,
+				BundleHash: remediationNodeHash, BundleSHA256: remediationNodeHash}
+		}(),
+		"hash disagrees": func() *CompiledVariant {
+			identity := variantFor(validComponentSource(), midnightStyle(), Viewport{Width: 1080, Height: 1920}, 30)
+			return &CompiledVariant{ArtifactKind: ArtifactKindGoIR,
+				SourceHash: identity.SourceHash, VariantHash: identity.VariantHash,
+				BundleHash: remediationNodeHash, BundleSHA256: remediationNodeHash,
+				IRSnapshot: json.RawMessage(`{"elements":[]}`)}
+		}(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := newFakeSourceRepo()
+			svc := newComponentService(repo, &fakeComponentCompiler{compiled: compiled},
+				&noopStorageStore{}, &recordingAuditor{})
+			p := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+			_, err := svc.CreateVariant(ctxBackground(), p, validComponentSource(), midnightStyle(),
+				Viewport{Width: 1080, Height: 1920}, 30)
+			if err == nil {
+				t.Fatalf("%s: want a refusal", name)
+			}
+			if len(repo.variants) != 0 || len(repo.sources) != 0 {
+				t.Fatalf("%s: no row may exist after the refusal", name)
+			}
+		})
+	}
+}
+
+func TestCreateVariantGoIRRequiresStore(t *testing.T) {
+	// P1-02 extends P1-01 to the go-ir lane: without the storage port the
+	// snapshot could never land — refuse BEFORE any DB write.
+	identity := variantFor(validComponentSource(), midnightStyle(), Viewport{Width: 1080, Height: 1920}, 30)
+	compiler := &fakeComponentCompiler{compiled: &CompiledVariant{
+		ArtifactKind: ArtifactKindGoIR,
+		SourceHash:   identity.SourceHash,
+		VariantHash:  identity.VariantHash,
+		BundleHash:   remediationNodeHash,
+		BundleSHA256: remediationNodeHash,
+		IRSnapshot:   json.RawMessage(`{"elements":[]}`),
+	}}
+	svc := NewComponentService(newFakeSourceRepo(), compiler, nil, &recordingAuditor{})
+	p := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+	_, err := svc.CreateVariant(ctxBackground(), p, validComponentSource(), midnightStyle(),
 		Viewport{Width: 1080, Height: 1920}, 30)
 	var we *webx.Error
-	if !errors.As(err, &we) || we.Code != "E_COMPONENT_COMPILER_UNAVAILABLE" {
-		t.Fatalf("want the structured pending error, got %v", err)
+	if !errors.As(err, &we) || we.Code != "E_NOT_CONFIGURED" {
+		t.Fatalf("want E_NOT_CONFIGURED before any DB write, got %v", err)
 	}
 }
 
@@ -984,14 +1093,29 @@ func (f *fakeEvidenceReviewer) ReviewComponent(context.Context, ComponentSource,
 
 // newReviewerTestService 组一个带 fake compiler/repo 的服务（对齐既有
 // fixture 的 workspace：ws-components），并挂调用方指定的评审员。
+// P1-02：go-ir 车道现在要求 snapshot 哈希孪生自洽——fixture 给出真实
+// 一致的 `{}` 快照（canonical hash == bytes sha），让编译门通过、评审链
+// 被真正走到（这些测试钉的是评审链，不是编译门）。
 func newReviewerTestService(reviewer ComponentReviewer) (*ComponentService, *webx.Principal) {
 	svc := newComponentService(newFakeSourceRepo(), &fakeComponentCompiler{
-		compiled: &CompiledVariant{
-			// hash 字段留空：createVariant 的交叉验证只在非空时比对，
-			// Go 侧 DeriveVariant 的真值身份照常落库。
-			ArtifactKind: ArtifactKindGoIR, IRSnapshot: []byte("{}"),
-			Degraded: []string{},
-		},
+		compiled: func() *CompiledVariant {
+			snapshot := json.RawMessage(`{}`)
+			semantic, herr := SemanticBundleHash(snapshot)
+			if herr != nil {
+				panic(herr)
+			}
+			sum := sha256.Sum256(snapshot)
+			return &CompiledVariant{
+				// source/variant hash 留空：createVariant 的交叉验证只在
+				// 非空时比对，Go 侧 DeriveVariant 的真值身份照常落库。
+				ArtifactKind: ArtifactKindGoIR,
+				BundleHash:   semantic,
+				BundleSHA256: hex.EncodeToString(sum[:]),
+				BundleBytes:  snapshot,
+				IRSnapshot:   snapshot,
+				Degraded:     []string{},
+			}
+		}(),
 	}, &noopStorageStore{}, &recordingAuditor{}).WithReviewer(reviewer)
 	return svc, &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
 }

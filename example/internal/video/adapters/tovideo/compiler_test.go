@@ -131,6 +131,15 @@ func (s *fakeCompilerStore) Presign(_ context.Context, _ string, _ time.Duration
 	return "", nil
 }
 
+// keys lists the store's object keys (loop-test diagnostics).
+func (s *fakeCompilerStore) keys() []string {
+	out := make([]string, 0, len(s.objects))
+	for k := range s.objects {
+		out = append(out, k)
+	}
+	return out
+}
+
 // fakeLauncher is a script-only compiler: it ignores the passed CLI script and
 // runs the given Go function as if it were the Node process. It writes the
 // protocol outputs the real CLI emits, so the adapter's parsing/validation
@@ -199,32 +208,32 @@ func TestCompilerUnavailableWithoutConfig(t *testing.T) {
 	}
 }
 
-func TestCompilerGoIRLaneIsStructuredPending(t *testing.T) {
-	// Native components take the go-ir lane: no Node CLI is ever launched.
-	// The lowering ships with Task 10 (SceneSpec/lowSceneDefault), so the
-	// lane refuses structurally with the same family as the unconfigured
-	// degradation — never a fabricated artifact.
-	c := NewCompiler(nil, Config{Path: "node", Script: "compile.mts"})
+func TestCompilerGoIRLaneNeedsNoConfigAndNoProcess(t *testing.T) {
+	// Native components take the go-ir lane (delivery audit P1-02): the
+	// adapter lowers the template card itself (template.Apply in-process).
+	// The lane works with ZERO config — no TOVIDEO_COMPILER_* env, no store
+	// — and must never launch any process.
+	c := NewCompiler(nil, Config{})
 	launch := &fakeLauncher{}
 	c.launcher = launch
-	src := fixedVectorSource()
-	src.Kind = videoapp.ComponentNative
-	_, err := c.Compile(context.Background(), src, fixedVectorStyle(),
+	compiled, err := c.Compile(context.Background(), nativeSource("cover"), nativeStyle(),
 		videoapp.Viewport{Width: 1080, Height: 1920}, 30)
-	if err == nil {
-		t.Fatal("want an error from the go-ir lane")
-	}
-	var we *webx.Error
-	if !errors.As(err, &we) || we.Code != "E_COMPONENT_COMPILER_UNAVAILABLE" {
-		t.Fatalf("want E_COMPONENT_COMPILER_UNAVAILABLE family, got %#v", we)
-	}
-	// The lane's detail lives in the wrap text (webx.Error keeps its generic
-	// message); the structured chain must name the Task 10 dependency.
-	if !strings.Contains(err.Error(), "Task 10") {
-		t.Fatalf("error should name the Task 10 dependency, got %q", err.Error())
+	if err != nil {
+		t.Fatalf("the go-ir lane compiles in-process, got %v", err)
 	}
 	if launch.called {
 		t.Fatal("the go-ir lane must not launch the Node CLI")
+	}
+	if compiled.ArtifactKind != videoapp.ArtifactKindGoIR || len(compiled.IRSnapshot) == 0 {
+		t.Fatalf("want a go-ir snapshot, got kind %q snapshot %d bytes",
+			compiled.ArtifactKind, len(compiled.IRSnapshot))
+	}
+	// The explicit-theme rule: a style with no name is refused (the native
+	// theme key must travel in style.name), never silently defaulted.
+	if _, err := c.Compile(context.Background(), nativeSource("cover"),
+		videoapp.StyleProfile{}, videoapp.Viewport{Width: 1080, Height: 1920}, 30); err == nil ||
+		!strings.Contains(err.Error(), "style.name") {
+		t.Fatalf("a nameless style must be refused naming the style.name channel, got %v", err)
 	}
 }
 

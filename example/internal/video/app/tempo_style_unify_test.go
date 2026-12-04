@@ -265,13 +265,17 @@ func segmentSpec(segment string) SceneSpec {
 	return spec
 }
 
-// seedVariant stores a published variant with a working manifest under ws.
+// seedVariant stores a published node-bundle variant with a working manifest
+// under ws (P1-02: the artifact lane is declared explicitly — these fixtures
+// exercise the NodeRef path, so they must not fall into the go-ir fork).
 func seedVariant(t *testing.T, repo *listingRepo, store *fakeManifestStore, ws, id string, style StyleProfile, viewport Viewport, fps int) ComponentVariant {
 	t.Helper()
 	v := variantFor(validComponentSource(), style, viewport, fps)
 	v.ID = id
 	v.Status = VariantStatusPublished
 	v.WorkspaceID = ws
+	v.ArtifactKind = ArtifactKindNodeBundle
+	v.IRSnapshot = nil
 	manifestKey, bundleKey := NodeBundleKeys(ws, remediationNodeHash)
 	v.ManifestKey = manifestKey
 	v.BundleHash = remediationNodeHash
@@ -304,9 +308,10 @@ func TestDifferentBPMLoopDoesNotReuseVariant(t *testing.T) {
 
 	// The same variant under its own segment: embeds.
 	ci.Segment = "slow"
-	el, err := lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+	els, err := lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
 	require.NoError(t, err)
-	require.Equal(t, v.ID, el.Node.VariantID)
+	require.Len(t, els, 1, "node-bundle variants lower to exactly one NodeRef element")
+	require.Equal(t, v.ID, els[0].Node.VariantID)
 
 	// A tempo-less variant is equally rejected under a bound segment.
 	plain := seedVariant(t, repo, store, "ws", "v-plain", midnightProfile(),
@@ -340,9 +345,10 @@ func TestDifferentBPMLoopDoesNotReuseVariant(t *testing.T) {
 	noTempo := validSceneSpec()
 	noTempo.Components = nil
 	ci.Segment = "fast"
-	el, err = lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &noTempo)
+	els, err = lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &noTempo)
 	require.NoError(t, err, "segment is meaningless without a tempo document")
-	require.Equal(t, fast.ID, el.Node.VariantID)
+	require.Len(t, els, 1)
+	require.Equal(t, fast.ID, els[0].Node.VariantID)
 }
 
 // TestVariantAutoLookupHitAndMiss is audit P1-06's auto-lookup requirement:
@@ -360,9 +366,10 @@ func TestVariantAutoLookupHitAndMiss(t *testing.T) {
 		Viewport{Width: 1080, Height: 1920}, 30)
 
 	ci := ComponentInstance{ID: "hero", X: 0, Y: 0, Z: 2, AtFrame: intp(0)}
-	el, err := lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+	els, err := lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
 	require.NoError(t, err, "auto-lookup must find the matching published variant")
-	require.Equal(t, v.ID, el.Node.VariantID)
+	require.Len(t, els, 1)
+	require.Equal(t, v.ID, els[0].Node.VariantID)
 
 	// Draft variants are not candidates: seed only drafts → miss.
 	repo2 := &listingRepo{fakeSourceRepo: *newFakeSourceRepo()}

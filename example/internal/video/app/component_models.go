@@ -432,4 +432,33 @@ type ComponentVariantManifest struct {
 	Viewport          Viewport                   `json:"viewport"`
 	FPS               int                        `json:"fps"`
 	Events            map[string]NodeEventWindow `json:"events,omitempty"`
+	// Theme (delivery audit P1-02, go-ir lane): the native theme key the
+	// snapshot was rendered under — the explicit StyleProfile.Name mapping
+	// (Task 9: style names travel, never guessed). Lowering reads it from the
+	// manifest (storage truth) when it must re-derive template geometry;
+	// empty for node-bundle variants (their styles live in the bundle).
+	Theme string `json:"theme,omitempty"`
+}
+
+// mustMarshalVariantManifest serializes one variant row into its
+// .variant.json sidecar (the shape the go-ir persist lane stores when a
+// compiler lane did not supply its own manifest document). Marshal of this
+// struct cannot fail (no channels/funcs); a failure would be a
+// struct-contract bug and panics loudly instead of persisting silence.
+func mustMarshalVariantManifest(v ComponentVariant) []byte {
+	b, err := json.Marshal(ComponentVariantManifest{
+		ManifestVersion:   ManifestVersionV1,
+		ArtifactKind:      v.ArtifactKind,
+		SourceHash:        v.SourceHash,
+		VariantHash:       v.VariantHash,
+		BundleHash:        v.BundleHash,
+		BundleBytesSHA256: v.BundleBytesSHA256,
+		Viewport:          v.Viewport,
+		FPS:               v.FPS,
+		Events:            v.Events,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("variant manifest marshal: %v", err))
+	}
+	return b
 }

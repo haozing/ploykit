@@ -254,14 +254,20 @@ func (s *ComponentService) createVariant(ctx context.Context, p *webx.Principal,
 	// become an embeddable artifact — refuse BEFORE any DB write instead of
 	// creating a plausible-looking row that Replace/Catalog/SceneSpec all
 	// reject downstream ("created but unusable" was the audit's finding).
-	if derived.ArtifactKind == ArtifactKindNodeBundle && s.store == nil {
+	// P1-02 extends the gate to go-ir: its snapshot + manifest land in
+	// storagex too, so a missing storage port is the same refusal.
+	if s.store == nil && (derived.ArtifactKind == ArtifactKindNodeBundle || derived.ArtifactKind == ArtifactKindGoIR) {
 		return nil, webx.NewError(503, "E_NOT_CONFIGURED",
-			"component compile: storage port not wired; node-bundle artifacts cannot be persisted")
+			"component compile: storage port not wired; artifacts cannot be persisted")
 	}
 
 	// Artifact fields from the verified compile (node-bundle lane: the keys
 	// derive from the verified bundle hash; go-ir keys were derived by
-	// DeriveVariant itself).
+	// DeriveVariant itself). P1-02: the go-ir lane's hash twin is REQUIRED —
+	// bundleHash = the snapshot's semantic canonical-JSON hash,
+	// bundleBytesSha256 = its raw-byte sha256 (the same pair
+	// verifyVariantArtifact re-checks on import); a compile that arrives
+	// without it is refused, never persisted hash-less.
 	if derived.ArtifactKind == ArtifactKindNodeBundle {
 		manifestKey, bundleKey := NodeBundleKeys(derived.WorkspaceID, compiled.BundleHash)
 		derived.BundleHash = compiled.BundleHash
@@ -269,11 +275,22 @@ func (s *ComponentService) createVariant(ctx context.Context, p *webx.Principal,
 		derived.ManifestKey = manifestKey
 		derived.BundleKey = bundleKey
 	} else {
-		derived.IRSnapshot = compiled.IRSnapshot
-		if compiled.BundleHash != "" {
-			derived.BundleHash = compiled.BundleHash
-			derived.BundleBytesSHA256 = compiled.BundleSHA256
+		if len(compiled.IRSnapshot) == 0 {
+			return nil, fmt.Errorf("create variant: the go-ir compile carried no IR snapshot")
 		}
+		if !isHexSHA256(compiled.BundleHash) || !isHexSHA256(compiled.BundleSHA256) {
+			return nil, fmt.Errorf("create variant: go-ir compile carried no snapshot hash twin (bundleHash/bundleBytesSha256)")
+		}
+		semantic, herr := SemanticBundleHash(compiled.IRSnapshot)
+		if herr != nil {
+			return nil, fmt.Errorf("create variant: IR snapshot is not valid JSON: %w", herr)
+		}
+		if semantic != compiled.BundleHash {
+			return nil, fmt.Errorf("create variant: IR snapshot semantic hash %s disagrees with the compile's %s", semantic, compiled.BundleHash)
+		}
+		derived.IRSnapshot = compiled.IRSnapshot
+		derived.BundleHash = compiled.BundleHash
+		derived.BundleBytesSHA256 = compiled.BundleSHA256
 	}
 	derived.Events = compiled.Events
 	if derived.Events == nil {
@@ -354,12 +371,33 @@ func (s *ComponentService) createVariant(ctx context.Context, p *webx.Principal,
 	// as an error — the row exists but is unusable until the objects are
 	// there; the next replay of the same content repairs it without forking
 	// identity (PutVariant keeps the row; the guarded transition re-applies).
-	if s.store != nil && final.ArtifactKind == ArtifactKindNodeBundle {
-		if _, err := s.store.Put(ctx, final.BundleKey, "application/json", bytes.NewReader(compiled.BundleBytes)); err != nil {
-			return nil, fmt.Errorf("create variant: store bundle: %w", err)
-		}
-		if _, err := s.store.Put(ctx, final.ManifestKey, "application/json", bytes.NewReader(compiled.ManifestBytes)); err != nil {
-			return nil, fmt.Errorf("create variant: store manifest: %w", err)
+	// P1-02: the go-ir lane persists its pair too — the .ir.json snapshot at
+	// BundleKey and the .variant.json manifest at ManifestKey (the
+	// GoIRVariantKeys shapes DeriveVariant derived), so export/lowering read
+	// storage truth instead of trusting the row's inline copy alone.
+	if s.store != nil {
+		switch final.ArtifactKind {
+		case ArtifactKindNodeBundle:
+			if _, err := s.store.Put(ctx, final.BundleKey, "application/json", bytes.NewReader(compiled.BundleBytes)); err != nil {
+				return nil, fmt.Errorf("create variant: store bundle: %w", err)
+			}
+			if _, err := s.store.Put(ctx, final.ManifestKey, "application/json", bytes.NewReader(compiled.ManifestBytes)); err != nil {
+				return nil, fmt.Errorf("create variant: store manifest: %w", err)
+			}
+		case ArtifactKindGoIR:
+			if _, err := s.store.Put(ctx, final.BundleKey, "application/json", bytes.NewReader(compiled.IRSnapshot)); err != nil {
+				return nil, fmt.Errorf("create variant: store IR snapshot: %w", err)
+			}
+			manifestBytes := compiled.ManifestBytes
+			if len(manifestBytes) == 0 {
+				// A compiler lane that skipped the sidecar still gets a
+				// coherent manifest from the verified row (never a missing
+				// document at the manifest key — export and lowering open it).
+				manifestBytes = mustMarshalVariantManifest(*final)
+			}
+			if _, err := s.store.Put(ctx, final.ManifestKey, "application/json", bytes.NewReader(manifestBytes)); err != nil {
+				return nil, fmt.Errorf("create variant: store variant manifest: %w", err)
+			}
 		}
 	}
 

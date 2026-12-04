@@ -110,6 +110,11 @@ func TestLowerComponentUsesManifestTruth(t *testing.T) {
 	v := variant("pub-v")
 	v.Status = VariantStatusPublished
 	v.WorkspaceID = "ws"
+	// P1-02: this fixture exercises the NodeRef/manifest lane, so the
+	// artifact kind must say node-bundle explicitly (DeriveVariant stamped
+	// go-ir from the native source; a kind-less row would fork wrongly).
+	v.ArtifactKind = ArtifactKindNodeBundle
+	v.IRSnapshot = nil
 	v.ManifestKey = manifestKey
 	v.BundleHash = remediationNodeHash
 	v.BundleKey = bundleKey
