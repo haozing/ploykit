@@ -269,3 +269,14 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 是否引入新降级 | 否（错误码是既有降级的结构化收编） |
 | 回滚方式 | 单提交 revert |
 | 未决问题 | ① api-index.md / api-conventions.md 未同步（路由表已由 check_api 钉住零漂移，两个叙述性文档的补齐归 T21 验收批的文档走查）；② FPS 文案全集已在 T3 落（service.go 实义 bug 修复），MCP SetMeta 文案归 F-11 批（T12 closeout 已记）；③ closeout 的"已验证"声明全部可由文中命令复核——T21 的全量门禁跑是最终背书 |
+
+## Task 21 执行记录（§22.3）——审计关闭
+
+| 项 | 内容 |
+|---|---|
+| 执行方式 | 编排者全量门禁跑（2026-12-04）。21 个任务全部独立提交（T1–T21，本节为收尾记录）；每个任务的 §22.3 记录见上文各节 |
+| 全量门禁结果 | ① 根 module：`go build ./... && go build -tags capx ./... && go vet ./...` 干净；② example 双 module 双标签 build/vet 干净；③ `go test ./internal/arch` ok（架构边界门）；④ `python tools/check_api.py` 185/185 零漂移（178→185 恰为本批七端点）；⑤ `python tools/check_docs_language.py` OK；⑥ example video 全包测试绿 + cmd/app 绿（**门禁抓到并修正一处：routes_contract_test 钉死 178 → 更新为 185，合法漂移经 check_api 双向印证**）；⑦ 实渲验收套件（几何/FPS/事件编舞/HostTransform/TempoMap/静态缓存/预算七特性）197s 全绿；⑧ 前端 24/24 + tovideo semantic-node-compiler 22/22 + node-pack-sdk 4/4 + 组件库 VERIFY OK 20/20；⑨ DB 车道双库分跑全绿（app 短键车道 / components pgmigrate 车道——共享库冲突是 T10 未决⑤记录的存量差异，非本批引入）；⑩ 迁移回滚证明 TestMigration1013UpDownUp（Down(1) 精确回滚 1013 → Up 恢复）；⑪ race 门禁经 msys64 ucrt64 gcc 车道全绿（本机默认 cgo 工具链损坏为存量环境事实，T17 记录在案） |
+| 回滚与兼容验证 | §23.2 顺序由测试固化：先 1013 down 再 1012 down（T4 迁移测试 Down(2) 断言顺序即 1013→1012）；旧 IR/旧 NodePackage/无 Tempo 文档字节不变（各任务 omitempty 契约 + T3/T14 回归钉）；VIDEO_COMPONENTS_V2 关 = 旧路径（scene 路由 503 结构化拒绝）；VIDEO_NODE_STATIC_CACHE=0 = 全量重绘（像素一致）；TOVIDEO_COMPILER_* 未配置 = E_COMPONENT_COMPILER_UNAVAILABLE（预编译导入不受影响） |
+| 工作区干净 | `git status` 仅剩 docs/superpowers/（plan 本体，编排约定不入库）；无渲染临时文件/日志/node_modules/意外 golden 入库（每任务提交时逐一核验） |
+| 遗留限制（如实声明） | ① 全视口×全风格变体矩阵编译（80 变体）与 contact-sheet 人工/Agent 视觉评审未执行——T19 verify 覆盖单变体真实编译，矩阵跑的脚本扩展点已具备；② plan §22.1 的 JS 直测 helpers 已导出（NodeConsumer.stats）但独立 V8 直测文件未落——像素 parity 实渲间接覆盖；③ 项目内嵌 lineage 面板（Studio 编辑页）与 SceneSpec 分区表单编辑器未做——raw JSON 专家模式达成第一版；④ 短键 vs 全词干双迁移车道不可共库（统一到 pgmigrate 是独立小任务）；⑤ race 车道依赖 msys64 gcc（本机环境） |
+| 审计关闭声明 | 第 1 节覆盖总表（F-01~F-12 + 三态/替换回滚/风格/变体/四维/扩展成本/概念重叠/Agent 智力/双通道/受信 Pack/统一目录/组件库/服务内聚/依赖方向/全局状态/生命周期/多实例/文档漂移/视觉质量/非目标）每项均有对应任务的 §22.3 记录与测试证据；§24 追踪清单的"最终门禁"与本节门禁结果一致。**21 个任务关闭。** |
