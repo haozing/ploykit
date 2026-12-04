@@ -1,0 +1,15 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "question-hook@",
+  "kind": "node",
+  "inputs": {
+    "question": "为什么组件化？",
+    "kicker": "Q&A"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

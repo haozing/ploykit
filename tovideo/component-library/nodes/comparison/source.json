@@ -1,0 +1,23 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "comparison@",
+  "kind": "node",
+  "inputs": {
+    "leftTitle": "手写 IR",
+    "rightTitle": "组件化",
+    "leftPoints": [
+      "逐帧像素",
+      "难维护"
+    ],
+    "rightPoints": [
+      "语义编排",
+      "可换肤"
+    ]
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "kind": "native",
+  "templateKey": "listicle",
+  "card": {
+    "role": "listicle",
+    "title": "清单标题",
+    "items": [
+      "第一条内容要点",
+      "第二条内容要点",
+      "第三条内容要点"
+    ]
+  },
+  "fps": 30
+}

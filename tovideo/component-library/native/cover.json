@@ -1,0 +1,10 @@
+{
+  "kind": "native",
+  "templateKey": "cover",
+  "card": {
+    "role": "cover",
+    "title": "大标题文案",
+    "body": "副标题说明文字"
+  },
+  "fps": 30
+}

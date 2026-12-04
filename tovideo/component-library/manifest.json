@@ -1,0 +1,528 @@
+{
+  "libraryVersion": "1.0.0",
+  "description": "首批 20 个有源码、变体和视觉证据的精品组件（remediation plan Task 19）。每个条目的 definitionRef 是已注册 Definition（explainer-pack / free-scene 车道）；plan 清单与现有 Definition 名的差异在 mapping 注明——组件库不虚构不存在的 Definition。",
+  "strictTotality": true,
+  "styles": [
+    {
+      "ref": "ink@1",
+      "file": "styles/ink@1.json"
+    },
+    {
+      "ref": "midnight@1",
+      "file": "styles/midnight@1.json"
+    }
+  ],
+  "viewports": [
+    {
+      "ref": "portrait",
+      "width": 1080,
+      "height": 1920
+    },
+    {
+      "ref": "landscape",
+      "width": 1920,
+      "height": 1080
+    }
+  ],
+  "components": [
+    {
+      "definitionRef": "cover@1",
+      "kind": "native",
+      "source": "native/cover.json",
+      "templateKey": "cover",
+      "mapping": "plan 1 cover → Go 原生模板 cover（template.BuiltinLayoutDefinitions 包装）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "listicle@1",
+      "kind": "native",
+      "source": "native/listicle.json",
+      "templateKey": "listicle",
+      "mapping": "plan 2 listicle → 原生模板 listicle",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "feature@1",
+      "kind": "native",
+      "source": "native/feature.json",
+      "templateKey": "feature",
+      "mapping": "plan 3 feature → 原生模板 feature",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "kind": "native",
+      "source": "nodes/bar-chart/source.json",
+      "templateKey": "chart",
+      "mapping": "plan 5 chart → 编译器默认集 bar-chart@2（真身，默认 registry 自带）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "quote@1",
+      "kind": "native",
+      "source": "native/quote.json",
+      "templateKey": "quote",
+      "mapping": "plan 4 quote → 原生模板 quote",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "endcard@1",
+      "kind": "native",
+      "source": "native/endcard.json",
+      "templateKey": "endcard",
+      "mapping": "plan 6 endcard → 原生模板 endcard",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default"
+      ]
+    },
+    {
+      "definitionRef": "hero-title@1",
+      "kind": "node",
+      "source": "nodes/hero-title/source.json",
+      "mapping": "plan 7 hero-title → explainer-pack hero-title@1",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter",
+        "complete"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "section-title@1",
+      "kind": "node",
+      "source": "nodes/section-title/source.json",
+      "mapping": "plan 8 section-title → explainer-pack section-title@1",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "question-hook@1",
+      "kind": "node",
+      "source": "nodes/question-hook/source.json",
+      "mapping": "plan 9 question-hook → explainer-pack question-hook@1",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter",
+        "complete"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "concept-card@1",
+      "kind": "node",
+      "source": "nodes/concept-card/source.json",
+      "mapping": "plan 10 concept-card → explainer-pack concept-card@1",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "claim-evidence@1",
+      "kind": "node",
+      "source": "nodes/claim-evidence/source.json",
+      "mapping": "plan 11 claim-evidence → explainer-pack claim-evidence@1",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "comparison@1",
+      "kind": "node",
+      "source": "nodes/comparison/source.json",
+      "mapping": "plan 12 comparison-split → explainer-pack comparison@1（最近邻：分栏对比）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "kind": "node",
+      "source": "nodes/sparkline/source.json",
+      "mapping": "plan 14 sparkline → 编译器默认集 sparkline（真身，默认 registry 自带）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "metric-card@1",
+      "kind": "node",
+      "source": "nodes/metric-card/source.json",
+      "mapping": "plan 14 sparkline → explainer-pack metric-card@1（最近邻：数字/迷你图卡片）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "flow-diagram@1",
+      "kind": "node",
+      "source": "nodes/flow-diagram/source.json",
+      "mapping": "plan 15 flow-node → explainer-pack flow-diagram@1（最近邻：流程节点图）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "numbered-steps@1",
+      "kind": "node",
+      "source": "nodes/numbered-steps/source.json",
+      "mapping": "plan 16 protocol-node → explainer-pack numbered-steps@1（最近邻：步骤/协议序列）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "key-message@1",
+      "kind": "node",
+      "source": "nodes/key-message/source.json",
+      "mapping": "plan 17 capability-card → explainer-pack key-message@1（最近邻：能力/要点卡片）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "character@1",
+      "kind": "free-scene",
+      "source": "free-scene/character/source.json",
+      "mapping": "plan 18 character → free-scene 角色素材冻结",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1"
+      ],
+      "capabilities": [
+        "text",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default"
+      ]
+    },
+    {
+      "definitionRef": "stage@1",
+      "kind": "free-scene",
+      "source": "free-scene/stage/source.json",
+      "mapping": "plan 19 stage → free-scene 舞台素材冻结",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1"
+      ],
+      "capabilities": [
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default"
+      ]
+    },
+    {
+      "definitionRef": "beat-indicator@1",
+      "kind": "free-scene",
+      "source": "free-scene/beat-indicator/source.json",
+      "mapping": "plan 20 beat-indicator → free-scene 拍点素材冻结",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1"
+      ],
+      "capabilities": [
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default"
+      ]
+    }
+  ],
+  "styleMappingNote": "库内风格 ink@1/midnight@1 是宿主侧 StyleProfile；tovideo 编译期映射 StyleProfile.Node：ink→editorial-clean@v1、midnight→dark-studio@v1（编译器注册表真名）"
+}

@@ -1,0 +1,16 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "concept-card@",
+  "kind": "node",
+  "inputs": {
+    "term": "组件",
+    "definition": "可复用的语义视觉单元",
+    "example": "hero-title"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

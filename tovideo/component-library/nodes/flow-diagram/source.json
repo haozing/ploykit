@@ -1,0 +1,19 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "flow-diagram@",
+  "kind": "node",
+  "inputs": {
+    "steps": [
+      "写剧本",
+      "选组件",
+      "编译",
+      "出片"
+    ]
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

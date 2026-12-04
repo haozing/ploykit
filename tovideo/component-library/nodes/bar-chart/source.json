@@ -1,0 +1,28 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "bar-chart@",
+  "kind": "node",
+  "inputs": {
+    "title": "季度数据",
+    "bars": [
+      {
+        "label": "Q1",
+        "value": 12
+      },
+      {
+        "label": "Q2",
+        "value": 24
+      },
+      {
+        "label": "Q3",
+        "value": 18
+      }
+    ]
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

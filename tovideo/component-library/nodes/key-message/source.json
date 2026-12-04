@@ -1,0 +1,15 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "key-message@",
+  "kind": "node",
+  "inputs": {
+    "message": "语义优先，像素随后",
+    "detail": "组件化视频管线"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "beat-indicator@1",
+  "kind": "free-scene",
+  "inputs": {
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1920\"><circle cx=\"540\" cy=\"960\" r=\"220\" fill=\"#C2410C\"/><circle cx=\"540\" cy=\"960\" r=\"300\" fill=\"none\" stroke=\"#C2410C\" stroke-width=\"12\"/></svg>",
+    "frameCount": 90,
+    "name": "beat-indicator"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

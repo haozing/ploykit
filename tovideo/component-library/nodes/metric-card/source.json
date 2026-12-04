@@ -1,0 +1,16 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "metric-card@",
+  "kind": "node",
+  "inputs": {
+    "label": "出片速度",
+    "value": "10x",
+    "delta": "较手写 IR"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

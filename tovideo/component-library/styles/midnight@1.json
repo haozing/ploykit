@@ -1,0 +1,37 @@
+{
+  "name": "midnight",
+  "version": "1",
+  "node": {
+    "name": "dark-studio",
+    "version": "v1"
+  },
+  "visual": {
+    "background": "#0B1020",
+    "text": "#F5F7FF",
+    "accent": "#5B8CFF",
+    "muted": "#6B7280",
+    "surface": "#141B33",
+    "stroke": "#27314F"
+  },
+  "typography": {
+    "family": "Noto Sans SC Sub",
+    "weight": "600",
+    "scale": 1.0,
+    "lineHeight": 1.2
+  },
+  "layout": {
+    "safeMargin": 64,
+    "gap": 24,
+    "blockHeight": 0,
+    "small": 0,
+    "medium": 0,
+    "large": 0
+  },
+  "motion": {
+    "mood": "calm",
+    "enter": "",
+    "exit": "",
+    "easing": "power2.out",
+    "durationFrames": 0
+  }
+}

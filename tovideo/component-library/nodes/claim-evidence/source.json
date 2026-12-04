@@ -1,0 +1,19 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "claim-evidence@",
+  "kind": "node",
+  "inputs": {
+    "claim": "组件库让出片快 10 倍",
+    "evidence": [
+      "20 个现成组件",
+      "双比例双风格",
+      "评审门把关"
+    ]
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

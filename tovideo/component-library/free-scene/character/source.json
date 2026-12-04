@@ -1,0 +1,16 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "character@1",
+  "kind": "free-scene",
+  "inputs": {
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1920\"><circle cx=\"540\" cy=\"700\" r=\"240\" fill=\"#5B8CFF\"/><rect x=\"380\" y=\"1000\" width=\"320\" height=\"380\" rx=\"60\" fill=\"#141B33\"/></svg>",
+    "frameCount": 90,
+    "name": "character"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

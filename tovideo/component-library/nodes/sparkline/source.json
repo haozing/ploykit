@@ -1,0 +1,20 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "sparkline@",
+  "kind": "node",
+  "inputs": {
+    "values": [
+      3,
+      8,
+      5,
+      12
+    ],
+    "color": "accent"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

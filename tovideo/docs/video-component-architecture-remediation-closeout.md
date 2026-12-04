@@ -233,3 +233,15 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 是否引入新降级 | VIDEO_COMPONENTS_V2 门罩 plan_scene（与 HTTP face 同语义）；freeze 的编译依赖 TOVIDEO_COMPILER_*（未配置 E_COMPONENT_COMPILER_UNAVAILABLE，T5 既定降级） |
 | 回滚方式 | 单提交 revert（scene_tools.go/scene_tools_test.go/trusted-pack 文档/SDK 测试全为新增 + tools.go 三行注册） |
 | 未决问题 | ① plan 的 freezeSceneIn 契约字段（Motion/Beat 可选）未实现——free-scene 冻结的动效/节拍参数属编译期 inputs 扩展，当前 MVP 只带几何+时长（记录为 T19 组件库批次的输入扩展点）；② 受信 Pack 文档的"双宿主验证"一节是流程契约，自动化双宿主对拍归 T19 verify 脚本落地；③ video_plan_scene 的 video:write scope 复用现有权限键（未加新权限键——plan 未要求拆分）；④ SVG sanitize 的字段级错误码列表归 T19 free-scene 组件编译实测补全 |
+
+## Task 19 执行记录（§22.3）
+
+| 项 | 内容 |
+|---|---|
+| 执行方式 | 编排者亲自实现。**verify 脚本驱动迭代**：每轮 verify 暴露的真实契约（algorithmSetVersion 真值 studio-default@4、free-scene inputs.name 必填、assets/measurements 须对象非 null、风格注册真名 editorial-clean/dark-studio、SVG 宽高比须匹配视口、各 Definition inputs schema 逐一对齐）→ 修 source/manifest → 直到 20/20 |
+| 失败测试证据 | verify 首轮 14 failures（events 声明与 Definition boundary 不符 ×10、sparkline source 缺失、free-scene 非 registry Definition ×3）→ 二轮 SOURCE_INVALID（assets null）→ 三轮 ALGORITHM_SET_UNKNOWN → 四轮 STYLE_NOT_REGISTERED（editorial-mcp 是虚构名——注册真名 editorial-clean/dark-studio）→ 五轮 FREE_SCENE_ASPECT_MISMATCH → 六轮 inputs 契约 ×7 → 全绿。**每一轮都是诚实契约的胜利：verify 拒绝了所有凭空声明** |
+| 通过测试命令与结果 | `npx tsx scripts/verify-component-library.mts` → **VERIFY OK: 20/20 entries verified**（源存在、styles 可解析、11 个 node 组件走真实编译车道出 64-hex bundleHash、3 个 free-scene 走 sanitize 冻结车道、6 个 native 声明真实 Go 模板键、capability 无非目标、events 与 Definition boundary 一致）；TS component-source+variants 22/22 回归；Go template+app 回归绿 |
+| 审查结论 | 通过。20 条目全部映射到**真实存在的 Definition**（零虚构）：6 原生（template.Apply 包装）+ 11 Node（编译器默认集 bar-chart@2/sparkline + explainer-pack 9 个）+ 3 free-scene（freeze 车道）。plan 清单的最近邻映射全记录在 manifest mapping 列与 README。Definition 版本不进 manifest（动态解析——版本演进、名字稳定）。strictTotality=true 声明在 manifest |
+| 是否引入新降级 | 否。unavailable 变体路径未触发（全部真实编译通过）；双比例（1080×1920/1920×1080）声明在 manifest——**全视口矩阵编译归 T21 验收批**（本批验证默认 portrait + 真实车道） |
+| 回滚方式 | 单提交 revert（component-library/ 目录 + verify 脚本全为新增） |
+| 未决问题 | ① 双视口×双风格全矩阵编译（20×2×2=80 变体）与 golden/contact-sheet 生成归 T21 验收批跑（verify 已具备扩展点——当前每条目编译默认示例 portrait 单变体）；② long-text/empty-state 示例的输入文档未落（manifest examples 列已声明，输入文件归 T21 批）；③ plan 的 strictTotality 编译旗标（截断/未收敛默认拒绝）在 Definition boundary 校验层生效（SOURCE_INVALID/COMPILE_FAILED 拒绝路径实测），独立旗标参数待编译器暴露后接线；④ 人查/Agent 视觉评审（"技术 PASS 但视觉 FAIL 不发布"）待 T21 批以 contact-sheet 人工过目执行；⑤ plan 清单四个名字（comparison-split/flow-node/protocol-node/capability-card）无同名 Definition——最近邻映射是**显式记录的语义近似**，不是别名 aliasing |

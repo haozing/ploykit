@@ -1,0 +1,15 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "section-title@",
+  "kind": "node",
+  "inputs": {
+    "title": "章节标题",
+    "kicker": "SECTION"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

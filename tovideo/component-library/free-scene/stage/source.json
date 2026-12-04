@@ -1,0 +1,16 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "stage@1",
+  "kind": "free-scene",
+  "inputs": {
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1920\"><rect width=\"1080\" height=\"1920\" fill=\"#0B1020\"/><rect x=\"100\" y=\"1500\" width=\"880\" height=\"16\" fill=\"#27314F\"/></svg>",
+    "frameCount": 90,
+    "name": "stage"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

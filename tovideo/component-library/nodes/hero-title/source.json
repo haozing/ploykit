@@ -1,0 +1,15 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "hero-title@",
+  "kind": "node",
+  "inputs": {
+    "title": "Agent 创作",
+    "subtitle": "组件化视频管线"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}
