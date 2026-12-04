@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
+	"github.com/stretchr/testify/require"
 )
 
 // fakeManifestStore extends noopStorageStore with a readable in-memory object
@@ -967,4 +968,81 @@ func TestReplaceRejectsForgedEventSnapshot(t *testing.T) {
 	if got := projectNodeRef(pr, "hero"); got.VariantID != "" || got.Events != nil {
 		t.Fatalf("incumbent NodeRef must keep its pre-replace shape, got %+v", got)
 	}
+}
+
+// ---- P0-04: evidence reviewer in the publish chain -------------------------
+
+// fakeEvidenceReviewer 返回调用方预置的报告（评审接线的行为钉）。
+type fakeEvidenceReviewer struct {
+	report *ReviewReport
+	err    error
+}
+
+func (f *fakeEvidenceReviewer) ReviewComponent(context.Context, ComponentSource, ComponentVariant) (*ReviewReport, error) {
+	return f.report, f.err
+}
+
+// newReviewerTestService 组一个带 fake compiler/repo 的服务（对齐既有
+// fixture 的 workspace：ws-components），并挂调用方指定的评审员。
+func newReviewerTestService(reviewer ComponentReviewer) (*ComponentService, *webx.Principal) {
+	svc := newComponentService(newFakeSourceRepo(), &fakeComponentCompiler{
+		compiled: &CompiledVariant{
+			// hash 字段留空：createVariant 的交叉验证只在非空时比对，
+			// Go 侧 DeriveVariant 的真值身份照常落库。
+			ArtifactKind: ArtifactKindGoIR, IRSnapshot: []byte("{}"),
+			Degraded: []string{},
+		},
+	}, &noopStorageStore{}, &recordingAuditor{}).WithReviewer(reviewer)
+	return svc, &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+}
+
+// 真 Reviewer 覆盖纯函数聚合：evidence FAIL 压过编译 AUTOMATED_PASS，
+// 变体 rejected 且持久化的报告是 EVIDENCE 报告（非纯聚合）。
+func TestEvidenceReviewerReplacesAggregateVerdict(t *testing.T) {
+	svc, p := newReviewerTestService(&fakeEvidenceReviewer{report: &ReviewReport{
+		Status: ReviewFail,
+		Checks: []ReviewCheck{{Code: "TEXT_OVERFLOW", Status: ReviewFail, Message: "visual"}},
+	}})
+	src := validComponentSource()
+	src.WorkspaceID = p.WorkspaceID
+	v, err := svc.CreateVariant(ctxBackground(), p, src, midnightStyle(),
+		Viewport{Width: 960, Height: 540}, 30)
+	// a-pub 语义：FAIL→rejected 落库 + 422 E_VIDEO_VARIANT_REVIEW_FAILED
+	// 返回——行存在且状态 rejected，err 只是指向报告的哨兵。
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "review failed")
+	require.NotNil(t, v, "the rejected row must still be returned for inspection")
+	require.Equal(t, VariantStatusRejected, v.Status, "visual FAIL must reject the variant")
+	var report ReviewReport
+	require.NoError(t, json.Unmarshal(v.Review, &report))
+	require.Equal(t, "TEXT_OVERFLOW", report.Checks[len(report.Checks)-1].Code,
+		"the persisted report must be the EVIDENCE report, not the pure aggregate")
+
+	// WARN 路径：无理由 draft、有理由 published + 理由持久化。
+	svc2, p2 := newReviewerTestService(&fakeEvidenceReviewer{report: &ReviewReport{
+		Status: ReviewWarn,
+		Checks: []ReviewCheck{{Code: "VISUAL_EVIDENCE_DEFERRED", Status: ReviewWarn}},
+	}})
+	src2 := validComponentSource()
+	src2.WorkspaceID = p2.WorkspaceID
+	v2, err := svc2.CreateVariant(ctxBackground(), p2, src2, midnightStyle(), Viewport{Width: 960, Height: 540}, 30)
+	require.NoError(t, err)
+	require.Equal(t, VariantStatusDraft, v2.Status)
+	src3 := validComponentSource()
+	src3.WorkspaceID = p2.WorkspaceID
+	src3.Inputs = json.RawMessage(`{"title":"不同输入避免同 hash 重放"}`)
+	v3, err := svc2.CreateVariantWithOverride(ctxBackground(), p2, src3, midnightStyle(), Viewport{Width: 960, Height: 540}, 30, "confirmed visually")
+	require.NoError(t, err)
+	require.Equal(t, VariantStatusPublished, v3.Status)
+	require.Equal(t, "confirmed visually", v3.ReviewOverrideReason)
+}
+
+// reviewer 失败 = 编译失败（fail-closed，绝不静默薄化 verdict）。
+func TestEvidenceReviewerFailureFailsCompile(t *testing.T) {
+	svc, p := newReviewerTestService(&fakeEvidenceReviewer{err: context.DeadlineExceeded})
+	src := validComponentSource()
+	src.WorkspaceID = p.WorkspaceID
+	_, err := svc.CreateVariant(ctxBackground(), p, src, midnightStyle(), Viewport{Width: 960, Height: 540}, 30)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "evidence review")
 }

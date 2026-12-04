@@ -323,3 +323,12 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 修复 | ① contact sheet = 真图像合成（逐帧 PNG 解码 → image.RGBA 网格 canvas 逐像素 copy → png.Encode），合成后**再解码自检**（不可解码 = VISUAL_EVIDENCE_UNDECODABLE FAIL）；② OutputKeyResolver 注入（生产派生 video/<ws>/renders/<id>/output.mp4），renderID 不再当路径；③ 全部证据失败 = FAIL 检查项（VISUAL_EVIDENCE_FAILED / EVIDENCE_STORE_FAILED），零静默跳过；④ 证据 key 统一 video/<ws>/review/... 租户前缀（文件授权梯适用）；⑤ renderProbeTimes 取首/中/尾三帧；⑥ 组件车道无像素可拍 = VISUAL_EVIDENCE_DEFERRED 显式 WARN（不静默），场景/成片车道带真像素；⑦ 新增 blankFrame 近均匀帧检查（方差 <4 = BLANK_FRAME FAIL——审计 §9.2 的空白帧检查落地） |
 | 测试 | 全部走真 image/png 编解码（审计 P2-04 点名"普通字节冒充 PNG"的反向修正）：场景 contact sheet 真三帧拼图 + 可解码断言；成片首中尾纹理帧 PASS / 抽帧失败 FAIL / 纯色空白帧 BLANK_FRAME FAIL（负例专测）；未接线桥 fail-closed 四路。app+adapters 全回归绿、契约 185/185 |
 | 未决 | P0-04 完整闭环还需：ReviewScene/ReviewRender 接入发布链调用点（ReviewComponent 的视觉证据在嵌入项目场景评审时采集）、人工/Agent 视觉结论的持久化入口 |
+
+#### P0-04 视觉证据链接线（审计修复轮波 2，编排者亲实现）
+
+| 项 | 内容 |
+|---|---|
+| 修复 | `ComponentReviewer` 端口（ReviewComponent 单方法）+ `WithReviewer` 组合根注入 + createVariant 判定块：**真 Reviewer 的报告替换纯函数聚合**（真证据高于 schema 检查）；reviewer 失败 = 编译失败（fail-closed 绝不薄化）；接线后 P0-01 的 ReviewAndPublish 链自动携带证据报告落库 |
+| 测试 | 三个接线测试：evidence FAIL→rejected（持久化报告 = EVIDENCE 报告非纯聚合，a-pub 的 422 语义）；evidence WARN 无理由 draft / 有理由 published+理由持久化；reviewer 失败 = 编译错误含 "evidence review"。全部走真 fake compiler/repo（hash 字段留空走 Go 身份真值） |
+| 调试要点 | createVariant 的 identity 交叉验证（a-pub 加）只在 compiled hash 非空时比对——fake 留空即可走 Go 真值；同 source 重复编译触发 identity replay（回读首行）——WARN+override 测试需不同 inputs 避免同 hash |
+| 未决 | GoReviewer 的场景/成片证据调用点（场景 Recompose 时拍 contact sheet、成品评审按 render 行触发）是下一段接线；组件视觉证据在嵌入项目场景评审时采集（组件车道 = DEFERRED WARN 显式声明） |

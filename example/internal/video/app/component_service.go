@@ -97,6 +97,27 @@ type ComponentService struct {
 	store    storagex.Store
 	audit    Auditor
 	projects ProjectMutator
+	// reviewer (delivery-audit P0-04): the REAL evidence reviewer — when
+	// wired, its report REPLACES the pure-function aggregate in the verdict
+	// (real pixels rank above schema checks; a reviewer failure fails the
+	// compile). Nil = pure-function gate only (tests / not-yet-wired faces).
+	reviewer ComponentReviewer
+}
+
+// ComponentReviewer is the evidence-review port the compile lane consults
+// (satisfied by *adapters/review.GoReviewer). Kept narrow: the compile lane
+// only needs the component verdict.
+type ComponentReviewer interface {
+	ReviewComponent(ctx context.Context, source ComponentSource, variant ComponentVariant) (*ReviewReport, error)
+}
+
+// WithReviewer wires the evidence reviewer (composition root). Nil is
+// rejected — wiring an absent reviewer is a bug, not an option.
+func (s *ComponentService) WithReviewer(r ComponentReviewer) *ComponentService {
+	if r != nil {
+		s.reviewer = r
+	}
+	return s
 }
 
 // ProjectMutator is the transactional IR-write port Replace/RestoreVariant
@@ -275,6 +296,16 @@ func (s *ComponentService) createVariant(ctx context.Context, p *webx.Principal,
 		Checks:      checks,
 		Images:      map[string]string{},
 		CreatedAt:   time.Now(),
+	}
+	// P0-04: the evidence reviewer's verdict REPLACES the pure aggregate
+	// when wired — real evidence ranks above schema checks. A reviewer
+	// failure fails the compile (fail-closed, never a silent thinning).
+	if s.reviewer != nil {
+		evidence, rerr := s.reviewer.ReviewComponent(ctx, stored, derived)
+		if rerr != nil {
+			return nil, fmt.Errorf("create variant: evidence review: %w", rerr)
+		}
+		report = evidence
 	}
 	derived.Review = mustMarshalReview(report)
 	override := strings.TrimSpace(overrideReason)
