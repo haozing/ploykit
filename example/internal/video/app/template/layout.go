@@ -113,9 +113,41 @@ type renderer struct {
 
 // add 追加元素并按「tpl_<role>_<idx 二位>_<name>」赋全局唯一 ID。
 // 多张卡片拼进同一份 IR 时不撞 ID（effect.targetElementId / DOM id 按 ID 寻址）。
+// 同时写入语义角色（Task 9）：roleFor(name) 查 elementRoles 表，显式颜色
+// 照旧输出——Role 只是元数据，投影端不读它，风格降层与 SceneSpec 作者层读。
 func (r *renderer) add(name string, el videoapp.Element) {
 	el.ID = fmt.Sprintf("tpl_%s_%02d_%s", r.card.Role, r.idx, name)
+	el.Role = roleFor(name)
 	r.elems = append(r.elems, el)
+}
+
+// elementRoles（Task 9 语义角色表）：键 = 元素 name 段（精确或 `_` 前缀，
+// 如 dot_3 → dot）。语义对齐现主题用色：bg 铺底 → background；标题族 →
+// title；正文/条目/引言/副标题 → body；大号强调数字与图表数据（num/bar_/
+// value_）→ data；小注（idx/label_）→ label；署名 → muted；accent 色
+// 装饰（underline/dash_/mark/cta 系）→ accent；分隔与进度 chrome
+// （divider/dot_）→ decoration。
+var elementRoles = map[string]string{
+	"bg": "background", "title": "title", "subtitle": "body", "body": "body",
+	"num": "data", "idx": "label", "label": "label", "value": "data",
+	"bar": "data", "underline": "accent", "divider": "decoration",
+	"dash": "accent", "mark": "accent", "quote": "body", "signature": "muted",
+	"cta_box": "accent", "cta_text": "accent", "dot": "decoration",
+	"item": "body",
+}
+
+// roleFor 把元素 name 段映射成语义角色：先精确匹配，再取 `_` 前缀；
+// 未登记的 name 返回 ""（元素不带 Role，行为与旧 IR 相同）。
+func roleFor(name string) string {
+	if role, ok := elementRoles[name]; ok {
+		return role
+	}
+	if i := strings.Index(name, "_"); i > 0 {
+		if role, ok := elementRoles[name[:i]]; ok {
+			return role
+		}
+	}
+	return ""
 }
 
 // fs 基准字号 × 主题 FontScale，保留一位小数。

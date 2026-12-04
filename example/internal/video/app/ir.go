@@ -234,6 +234,12 @@ var transformOriginRe = regexp.MustCompile(
 type Element struct {
 	ID       string  `json:"id"`
 	Type     string  `json:"type"` // image|text|shape
+	// Role (remediation plan Task 9) is the author-layer semantic role
+	// (title|body|label|data|background|accent|muted|decoration — closed set,
+	// see validRoles). The projector ignores it; style lowering
+	// (ApplyNativeStyle) and the SceneSpec author layer (Task 10/11) read it.
+	// omitempty keeps legacy IR documents byte-identical.
+	Role     string  `json:"role,omitempty"`
 	Src      string  `json:"src,omitempty"`
 	Text     string  `json:"text,omitempty"`
 	Color    string  `json:"color,omitempty"`
@@ -690,6 +696,12 @@ type IR struct {
 	// （读同一份 IR）天然不漂移。与 hypit 的 TemporalInstant 同构：ref + offset。
 	Beats   *BeatGrid           `json:"beats,omitempty"`
 	Audio   *Audio              `json:"audio,omitempty"`
+	// Style (remediation plan Task 9): the optional author-layer style truth
+	// attached to the document. Nil on legacy IRs (byte-identical round-trip);
+	// when set it is closed-validated (ValidateStyleProfile) and its tokens
+	// lower onto Role-tagged elements through ApplyNativeStyle — explicit
+	// element fields always win.
+	Style   *StyleProfile       `json:"style,omitempty"`
 	unknown map[string]struct{} // reserved: read-time tolerance marker
 }
 
@@ -903,6 +915,11 @@ func Validate(ir *IR) error {
 			return err
 		}
 	}
+	if ir.Style != nil {
+		if err := ValidateStyleProfile(ir.Style); err != nil {
+			return err
+		}
+	}
 	if err := validateBeats(ir); err != nil {
 		return err
 	}
@@ -1034,6 +1051,9 @@ func validateElement(i int, el *Element, meta *Meta, ir *IR) error {
 	}
 	if !validElementTypes[el.Type] {
 		return ve(field+".type", "type must be image|text|shape|node")
+	}
+	if el.Role != "" && !validRoles[el.Role] {
+		return ve(field+".role", fmt.Sprintf("role %q must be title|body|label|data|background|accent|muted|decoration", el.Role))
 	}
 	if el.Type == ElementNode {
 		// Node-specific payload gate FIRST (it owns the precise node field

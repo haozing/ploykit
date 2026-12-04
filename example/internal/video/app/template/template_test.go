@@ -587,3 +587,47 @@ func TestChart_LabelBoxesStayInSafeArea(t *testing.T) {
 		}
 	}
 }
+
+// Task 9（语义角色）：六个版式产出的元素带 Role（封闭枚举），显式颜色照旧
+// 输出。抽查 cover 的关键角色 + 全版式无未知角色。
+func TestApply_WritesSemanticRoles(t *testing.T) {
+	ink, _ := GetTheme("ink")
+	tpl, _ := Get("cover")
+	card := Card{Role: "cover", Title: "标题在这里", Body: "副标题文案"}
+	elems, err := Apply(tpl, ink, card, 1, 3, [2]int{0, 90})
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := map[string]bool{
+		"title": true, "body": true, "label": true, "data": true,
+		"background": true, "accent": true, "muted": true, "decoration": true,
+	}
+	roles := map[string]string{}
+	for i := range elems {
+		el := &elems[i]
+		if el.Role != "" && !valid[el.Role] {
+			t.Fatalf("%s: unknown role %q", el.ID, el.Role)
+		}
+		name := el.ID[strings.LastIndex(el.ID, "_")+1:]
+		roles[name] = el.Role
+	}
+	if roles["bg"] != "background" {
+		t.Errorf("bg role = %q, want background", roles["bg"])
+	}
+	if roles["title"] != "title" {
+		t.Errorf("title role = %q, want title", roles["title"])
+	}
+	if roles["underline"] != "accent" {
+		t.Errorf("underline role = %q, want accent", roles["underline"])
+	}
+	if roles["subtitle"] != "body" {
+		t.Errorf("subtitle role = %q, want body", roles["subtitle"])
+	}
+	// 显式颜色不受 Role 影响：title 仍是主题 FG。
+	for i := range elems {
+		el := &elems[i]
+		if el.Role == "title" && !strings.EqualFold(el.Color, ink.FG) {
+			t.Fatalf("role emission must not change colors: title color=%s want %s", el.Color, ink.FG)
+		}
+	}
+}
