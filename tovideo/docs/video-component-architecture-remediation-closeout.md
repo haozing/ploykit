@@ -279,4 +279,39 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 回滚与兼容验证 | §23.2 顺序由测试固化：先 1013 down 再 1012 down（T4 迁移测试 Down(2) 断言顺序即 1013→1012）；旧 IR/旧 NodePackage/无 Tempo 文档字节不变（各任务 omitempty 契约 + T3/T14 回归钉）；VIDEO_COMPONENTS_V2 关 = 旧路径（scene 路由 503 结构化拒绝）；VIDEO_NODE_STATIC_CACHE=0 = 全量重绘（像素一致）；TOVIDEO_COMPILER_* 未配置 = E_COMPONENT_COMPILER_UNAVAILABLE（预编译导入不受影响） |
 | 工作区干净 | `git status` 仅剩 docs/superpowers/（plan 本体，编排约定不入库）；无渲染临时文件/日志/node_modules/意外 golden 入库（每任务提交时逐一核验） |
 | 遗留限制（如实声明） | ① 全视口×全风格变体矩阵编译（80 变体）与 contact-sheet 人工/Agent 视觉评审未执行——T19 verify 覆盖单变体真实编译，矩阵跑的脚本扩展点已具备；② plan §22.1 的 JS 直测 helpers 已导出（NodeConsumer.stats）但独立 V8 直测文件未落——像素 parity 实渲间接覆盖；③ 项目内嵌 lineage 面板（Studio 编辑页）与 SceneSpec 分区表单编辑器未做——raw JSON 专家模式达成第一版；④ 短键 vs 全词干双迁移车道不可共库（统一到 pgmigrate 是独立小任务）；⑤ race 车道依赖 msys64 gcc（本机环境） |
-| 审计关闭声明 | 第 1 节覆盖总表（F-01~F-12 + 三态/替换回滚/风格/变体/四维/扩展成本/概念重叠/Agent 智力/双通道/受信 Pack/统一目录/组件库/服务内聚/依赖方向/全局状态/生命周期/多实例/文档漂移/视觉质量/非目标）每项均有对应任务的 §22.3 记录与测试证据；§24 追踪清单的"最终门禁"与本节门禁结果一致。**21 个任务关闭。** |
+| ~~审计关闭声明~~ | **已被 2026-12-04 交付审计撤销。** 独立审计（video-component-delivery-audit-2026-12-04.md）判定：发布主链路不可达（P0-01）、单包导入可跨租户写入（P0-02）、静态缓存冻结动态子组件（P0-03）、视觉证据缺失（P0-04）等 4 P0 / 13 P1 / 5 P2；"21 个任务关闭"的声明不成立。下文 §审计修复轮 记录修复进展与仍然开放的问题。本节原始内容保留作历史记录，其中门禁命令与结果真实，但"关闭"语义作废 |
+
+---
+
+## 审计修复轮（2026-12-04，响应 video-component-delivery-audit-2026-12-04.md）
+
+**状态：修复进行中。本文件不声明"整改完成"——修复进度以本节实时记录为准。**
+
+### 波 1（已落库，主分支 5 批全合并）
+
+| 批次 | 审计项 | Commit | 关键证据 |
+|---|---|---|---|
+| fix/c-render | P0-03 静态缓存冻结动态子组件 + P1-07 部分 + P1-08 | a26a681 | 递归 isStaticBundle（stash 反证：修复前判别器 FAIL diff=0 → 修复后 diff=21.3963）；真开关对照（两份 boot 脚本文档独立会话逐帧对拍）；VIDEO_NODE_STATIC_CACHE / VIDEO_COMPONENTS_V2 经构造链实例注入（包级 staticCacheDefault 删除）；投影出口 EnforceProjectedBudget 真值硬门（HTML + 四处 data-URI 字节） |
+| fix/d-tempo | P1-05 三断链 + P1-06 | 4c54669 | Tempo moment 委托 momentFrameAt（NodeEvent/word 解析统一）；validateBeats 补 tempo moments 完整校验；Host/node atBeat 双文档门统一；ComponentInstance.Segment 身份三元组强制（不匹配指向重编译）；Motion tokens 降为 ElementAnimation（fadeIn/fadeOut 原子 + 窗口契约锚定）；变体自动查找（无 variantID 时按 Style/Viewport/FPS/Segment 过滤 published）；SafeMargin 进放置约束 |
+| fix/e-gates | P1-12 两门禁失败 + P2-05 + P2-03 四项 | 57e1e3f | npm run check 先失败（asChild TS2322）后通过（Link+buttonVariants 仓库既有写法）；verify:host-isolation 先失败（node-pack-sdk 不可解析）后通过（作者期工具层显式 devDependencies + 隔离脚本复刻仓库布局 + lockfile 同步——顺带修复基线 lockfile npm ci 即失败的存量）；两处 EOF 空行；routes.go 双旧注释、capx Scale 注释、openapi 补 irSnapshot/review/ReviewReport/StyleProfile schema/output_mode/SceneElement.type 放开、video.ts 补 node/role/output_mode |
+| fix/a-pub | P0-01 发布链不可达 + P1-01 | a135ca0 | 评审前置到任何 DB 写前；一次写入终态；新 ReviewAndPublish 守卫式转移（WHERE status='draft'，verdict 不可覆盖，幂等重放回读 DB 行）；FAIL→rejected 落库；WARN+override→published+理由；**真实 PG 测试 6/6**（scratch 库真实 pgmigrate 双链，含发布回读/租户隔离/重放）；node-bundle 缺 store 在 DB 写前 503（P1-01） |
+| fix/b-import | P0-02 导入越权 + P1-04 | 2085ec0 | 全 key 重派生（imports/assets/<sha>.<ext>，包内 key 一律不读）；source context 重绑后重算 sourceHash、variant re-anchor；穿越/URL/绝对路径/冲突 ID/同 ID 异字节拒绝（外国合法 key 按审计裁决忽略重派生）；信封 v2 逐变体独立 artifact（variantHash 寻址）；累计字节上限真生效（manifest 1MiB/bundle 16MiB/总包 128MiB）；semantic+raw hash 双复算；nil principal 防护；import 路由 BodyLimitExcept 128MiB 单层 + Timeouts 180s 档；**真实 PG+存储导入集成用例 2 个** |
+
+波 1 后门禁：双 module 双标签 build/vet、check_api 185/185、check_docs_language、npm run check、verify:host-isolation、git diff --check 全部真实通过；两个审计点名的门禁失败（TS2322、宿主隔离）已修复并有先失败后通过记录。
+
+### 仍然开放（波 2 待办，按审计 §9.1 顺序）
+
+- **P0-04 视觉证据链**（最重）：组件/场景/成片的真实图像证据、人工/Agent 视觉结论、证据租户授权——依赖 P1-09 评审适配器重做（有效 contact sheet、render output key 解析、失败关闭）
+- P1-02 go-ir 原生编译与 lowering 闭环（六原生组件进统一变体体系）
+- P1-03 资产/字体随变体生成→导入→替换→场景降低全流转
+- P1-10 UI 工作流补齐（导入/编译/恢复/评审/分区编辑/lineage 面板；VideoElement/RenderParams 类型已由 e-gates 修）
+- P1-11 组件库验收矩阵（双比例×双风格×long-text 全编译、golden/reviews/e2e/perf 报告）
+- P1-13 RenderService 提交/查询/取消职责迁移收尾
+- P2-01 复合元素窗口继承、组件参与布局、Replace 同步 spec
+- P2-02 目录声明源接入、availability 全真值
+- P2-04 closeout 自我确认清理（本节即为开始——完成语义已撤销）
+- §24 追踪清单的相关条目保持未勾选状态直至波 2 关闭
+
+### 重新声明"整改完成"的门槛
+
+见审计 §9.3：P0/P1 清零、真实 DB published 回读、恶意包不可越权、嵌套动态像素一致、native/node 双车道 Source→Variant→Scene→Render、20 组件真实图像与评审矩阵、UI/MCP 类型对等、全部门禁真实通过、closeout 无不可复跑声明。
