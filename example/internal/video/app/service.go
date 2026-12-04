@@ -7,16 +7,13 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/riverqueue/river"
 
 	"github.com/haozing/ploykit/platform/ids"
-	"github.com/haozing/ploykit/platform/pg"
 	"github.com/haozing/ploykit/platform/webx"
 )
 
@@ -277,14 +274,15 @@ const (
 
 // ProjectService is the domain's mutation entry (§4.3) and, since remediation
 // plan Task 17, the COMPAT FAÇADE over the split application services: the
-// asset surface (registry rows, reference gate, key ladder) lives in
-// AssetService (asset_service.go), the word surface (script→words degrade
+// asset surface — uploads, registry rows, reference gate, key ladder — lives
+// in AssetService (asset_service.go), the word surface (script→words degrade
 // chain, SetScript/SetWords) in WordService (word_service.go), the read-only
 // catalogs in CatalogService (catalog_service.go) and the render lifecycle —
-// including the user-facing cancel — in RenderService (render_service.go).
-// HTTP handlers and MCP tools keep calling the same ProjectService methods;
-// the bodies delegate. Project CRUD + Mutate (the transactional IR write
-// with locking/audit/WS) stay here.
+// submission (quota/audit/river-job order), status reads and the user-facing
+// cancel — in RenderService (render_service.go). HTTP handlers and MCP tools
+// keep calling the same ProjectService methods; every split-surface body is
+// a one-line delegate (delivery audit P1-13). Project CRUD + Mutate (the
+// transactional IR write with locking/audit/WS) stay here.
 type ProjectService struct {
 	pool  *pgxpool.Pool
 	ports Ports
@@ -336,7 +334,7 @@ func NewProjectService(pool *pgxpool.Pool, ports Ports, log *slog.Logger) *Proje
 	s.assets = NewAssetService(s)
 	s.words = NewWordService(s)
 	s.catalog = NewCatalogService(s)
-	s.renders = NewRenderService(nil)
+	s.renders = NewRenderService(s, nil)
 	return s
 }
 
@@ -345,7 +343,7 @@ func NewProjectService(pool *pgxpool.Pool, ports Ports, log *slog.Logger) *Proje
 // answers E_VIDEO_RENDER_NOT_CANCELLABLE (fail-closed).
 func (s *ProjectService) rendersOf() *RenderService {
 	if s.renders == nil {
-		return &RenderService{}
+		return &RenderService{svc: s}
 	}
 	return s.renders
 }
@@ -1022,134 +1020,6 @@ func (s *ProjectService) SetAudio(ctx context.Context, p *webx.Principal, projec
 	return newVersion, nil
 }
 
-// SubmitRender is the render gate (§4.6 order, fixed): CapAvailable check →
-// quota ConsumeWith(idempotency=renderID) → INSERT video_render(queued,
-// ir_snapshot) → Enqueue → audit. Reversing any two steps breaks the
-// fail-closed property (a queued row with no quota, or spent quota with no
-// row).
-func (s *ProjectService) SubmitRender(ctx context.Context, p *webx.Principal, projectID string, params RenderParams, expectedVersion *int, submissionKey string) (*Render, error) {
-	ok, aerr := s.canAccess(ctx, p.WorkspaceID, p.UserID, p.IsPlatformAdmin)
-	if aerr != nil {
-		return nil, aerr
-	}
-	if !ok {
-		return nil, ErrForbidden
-	}
-	// 1. capability gate BEFORE any side effect
-	if s.ports.Cap == nil || !s.ports.Cap.CapAvailable() {
-		return nil, ErrNotConfigured
-	}
-	// 1b. render-parameter range gate (e2e agent3 Bug-3): pure check, no pool
-	// touch — a bad submission must fail closed before the quota transaction.
-	if perr := params.validate(); perr != nil {
-		return nil, perr
-	}
-	// snapshot the project (also validates ownership)
-	pr, err := s.Get(ctx, p, projectID)
-	if err != nil {
-		return nil, err
-	}
-	if expectedVersion != nil && *expectedVersion != pr.Version {
-		return nil, conflict(pr.Version)
-	}
-	params.normalize(pr.IR)
-
-	// 1c. geometry gate (remediation plan Task 2 / F-02): resolve the output
-	// geometry against the snapshot IR BEFORE the quota transaction — a
-	// rejected geometry (inherit with an overriding size, aspect change,
-	// odd target) costs no quota, creates no render row and no river job.
-	// The decision itself is recomputed by the worker pipeline, so params +
-	// snapshot stay the joint reproduction key.
-	if _, gerr := ResolveGeometry(pr.IR, params); gerr != nil {
-		return nil, gerr
-	}
-
-	// 2. ONE transaction for the whole submission (audit §4 P2): quota
-	// charge (idem-keyed) + render row + river job + audit commit or roll
-	// back together — no window where quota is spent without a row,
-	// or a row exists without a charge.
-	//
-	// Task 17: the consumption period AND the replay classification come
-	// through QuotaPort (Period / IsIdemReplay) — the domain no longer
-	// imports the quota package. No quota port (pure-port tests) = no
-	// consumption; the row still carries the documented YYYY-MM period shape.
-	period := s.now().UTC().Format("2006-01")
-	if s.ports.Quota != nil {
-		period = s.ports.Quota.Period(s.now())
-	}
-	renderID := ids.NewV7().String()
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-	if s.ports.Quota != nil {
-		if qerr := s.ports.Quota.ConsumeWithTx(ctx, tx, p.WorkspaceID, QuotaKey, 1, s.now(), submissionKey); qerr != nil {
-			if s.ports.Quota.IsIdemReplay(qerr) {
-				// Duplicate submission (network retry / agent double-call):
-				// return the row the first submission created instead of an
-				// error â the agent sees its render, no double charge.
-				tx.Rollback(ctx)
-				return s.renderBySubmissionKey(ctx, p.WorkspaceID, submissionKey)
-			}
-			return nil, qerr
-		}
-	}
-	var r Render
-	err = tx.QueryRow(ctx, `
-		INSERT INTO video_render (id, project_id, workspace_id, status, params, ir_snapshot, frames_total, created_by, submission_key, quota_period)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-		RETURNING id, project_id, workspace_id, status, params, frames_done, frames_total, output_key, error,
-		          created_by, created_at, updated_at, finished_at`,
-		renderID, projectID, p.WorkspaceID, RenderQueued, mustJSON(params), irBytes(pr.IR),
-		DurationFrames(pr.IR, params.FPS), p.UserID, submissionKey, period).
-		Scan(&r.ID, &r.ProjectID, &r.Workspace, &r.Status, &paramsDest{&r.Params}, &r.FramesDone, &r.FramesTotal,
-			&r.OutputKey, &r.Error, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt, &r.FinishedAt)
-	if err != nil {
-		// The (workspace_id, submission_key) unique index rejects a duplicate
-		// when quota is not wired (or key set but quota nil): same replay
-		// contract as the idem table.
-		if submissionKey != "" && pg.IsUniqueViolation(err, "uq_video_render_submission") {
-			tx.Rollback(ctx)
-			return s.renderBySubmissionKey(ctx, p.WorkspaceID, submissionKey)
-		}
-		return nil, err
-	}
-	if s.ports.Enqueue != nil {
-		if eerr := s.ports.Enqueue.InsertTx(ctx, tx, RenderArgs{RenderID: renderID},
-			&river.InsertOpts{Queue: RenderQueue}); eerr != nil {
-			return nil, eerr
-		}
-	}
-	if s.ports.Audit != nil {
-		if aerr := s.ports.Audit.RecordTx(ctx, tx, &p.WorkspaceID, p.UserID,
-			AuditRenderCreated, "video_render", renderID,
-			map[string]any{"project_id": projectID, "origin": originOf(ctx), "idempotent": submissionKey != ""}); aerr != nil {
-			return nil, aerr
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, err
-	}
-	return &r, nil
-}
-
-// renderBySubmissionKey loads the render a previous submission with the
-// same idempotency key created (replay path).
-func (s *ProjectService) renderBySubmissionKey(ctx context.Context, wsID, key string) (*Render, error) {
-	var r Render
-	err := s.pool.QueryRow(ctx, `
-		SELECT id, project_id, workspace_id, status, params, frames_done, frames_total, output_key, error,
-		       created_by, created_at, updated_at, finished_at
-		FROM video_render WHERE workspace_id=$1 AND submission_key=$2`, wsID, key).
-		Scan(&r.ID, &r.ProjectID, &r.Workspace, &r.Status, &paramsDest{&r.Params}, &r.FramesDone, &r.FramesTotal,
-			&r.OutputKey, &r.Error, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt, &r.FinishedAt)
-	if err != nil {
-		return nil, err
-	}
-	return &r, nil
-}
-
 // DurationFrames is the SINGLE source of the frame-count formula (audit
 // Â§4 P8: Go truncated on meta-only, Go truncated on voice-extended, and JS
 // rounded on voice-extended â three diverging calendars for one number):
@@ -1197,104 +1067,9 @@ func snapAndCeil(value float64) float64 {
 	return math.Ceil(value)
 }
 
-// paramsDest adapts *RenderParams for row scanning.
-type paramsDest struct{ dst *RenderParams }
-
-func (d paramsDest) Scan(src any) error {
-	b, ok := src.([]byte)
-	if !ok && src != nil {
-		return fmt.Errorf("params column not []byte")
-	}
-	if len(b) > 0 {
-		if err := json.Unmarshal(b, d.dst); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func mustJSON(v any) []byte {
 	b, _ := json.Marshal(v)
 	return b
-}
-
-// GetRender loads one render (membership enforced through the workspace).
-func (s *ProjectService) GetRender(ctx context.Context, p *webx.Principal, renderID string) (*Render, error) {
-	if !uuidShape(renderID) {
-		return nil, ErrRenderNotFound
-	}
-	ok, aerr := s.canAccess(ctx, p.WorkspaceID, p.UserID, p.IsPlatformAdmin)
-	if aerr != nil {
-		return nil, aerr
-	}
-	if !ok {
-		return nil, ErrForbidden
-	}
-	var r Render
-	err := s.pool.QueryRow(ctx, `
-		SELECT id, project_id, workspace_id, status, params, frames_done, frames_total,
-		       output_key, error, created_by, created_at, updated_at, finished_at
-		FROM video_render WHERE id=$1 AND workspace_id=$2`, renderID, p.WorkspaceID).
-		Scan(&r.ID, &r.ProjectID, &r.Workspace, &r.Status, &paramsDest{&r.Params}, &r.FramesDone, &r.FramesTotal,
-			&r.OutputKey, &r.Error, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt, &r.FinishedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrRenderNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	r.deriveURLs()
-	return &r, nil
-}
-
-// deriveURLs fills the REST convenience fields from OutputKey (openapi
-// VideoRender schema). Thumb: the pipeline writes <render>/thumb.png next to
-// output.mp4 (§4.9.6 — first frame of the encoded deliverable via
-// capx.ExtractFrameAt); absent when the render never succeeded or the
-// best-effort extraction failed.
-func (r *Render) deriveURLs() {
-	if r.OutputKey != "" {
-		r.OutputURL = "/api/video/files/" + r.OutputKey
-		if thumb := strings.Replace(r.OutputKey, "output.mp4", "thumb.png", 1); thumb != r.OutputKey {
-			r.ThumbURL = "/api/video/files/" + thumb
-		}
-	}
-}
-
-// ListRenders lists a project's render history, newest first.
-func (s *ProjectService) ListRenders(ctx context.Context, p *webx.Principal, projectID string) ([]Render, error) {
-	if !uuidShape(projectID) {
-		return nil, ErrProjectNotFound
-	}
-	ok, aerr := s.canAccess(ctx, p.WorkspaceID, p.UserID, p.IsPlatformAdmin)
-	if aerr != nil {
-		return nil, aerr
-	}
-	if !ok {
-		return nil, ErrForbidden
-	}
-	rows, err := s.pool.Query(ctx, `
-		SELECT id, project_id, workspace_id, status, params, frames_done, frames_total,
-		       output_key, error, created_by, created_at, updated_at, finished_at
-		FROM video_render WHERE project_id=$1 AND workspace_id=$2
-		ORDER BY created_at DESC LIMIT 100`, projectID, p.WorkspaceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []Render{}
-	for rows.Next() {
-		var r Render
-		var pd RenderParams
-		r.Params = pd
-		if err := rows.Scan(&r.ID, &r.ProjectID, &r.Workspace, &r.Status, &paramsDest{&r.Params}, &r.FramesDone, &r.FramesTotal,
-			&r.OutputKey, &r.Error, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt, &r.FinishedAt); err != nil {
-			return nil, err
-		}
-		r.deriveURLs()
-		out = append(out, r)
-	}
-	return out, rows.Err()
 }
 
 // CanAccess exposes the membership check for the file handler (key-derived
@@ -1366,127 +1141,6 @@ func (s *ProjectService) ProjectHTML(ctx context.Context, ir *IR) ([]byte, error
 	return projector.HTML(ctx, ir, "")
 }
 
-// UploadAsset persists one asset under the content-addressed layout
-// (§4.9.4): video/<wsID>/assets/<projectID>/<sha256>.<ext>. Idempotent per
-// content. Returns the storage key. The upload also writes one video_asset
-// registry row (migration 1011, F-AUTH-01): the row is the ownership
-// credential the file handler checks — workspace membership alone no longer
-// grants read on any key. MCP video_upload_asset and REST /api/video/assets
-// share this method, so both surfaces register.
-//
-// limit is the CHANNEL cap (e2e agent2 P2-3): the MCP base64 tool passes
-// UploadLimit (~700KB — /mcp body limit), the REST multipart handler passes
-// UploadLimitLarge (50MB — matched to main.go's BodyLimitExcept). The size
-// gate runs before any storage/registry write.
-//
-// Magic-byte sniffing (e2e agent2 P2-5): the declared content type must
-// match the file header — a 5-byte "hello" posing as image/png is rejected
-// instead of being registered as an image asset. Both channels share the
-// gate (the MCP tool sniffs content-type from the filename when omitted;
-// the REST handler takes the multipart part's declared type).
-func (s *ProjectService) UploadAsset(ctx context.Context, p *webx.Principal, projectID, filename, contentType string, data []byte, limit int64) (string, error) {
-	ok, aerr := s.canAccess(ctx, p.WorkspaceID, p.UserID, p.IsPlatformAdmin)
-	if aerr != nil {
-		return "", aerr
-	}
-	if !ok {
-		return "", ErrForbidden
-	}
-	if int64(len(data)) > limit {
-		return "", ErrAssetTooLarge
-	}
-	switch contentType {
-	case "image/png", "image/jpeg", "image/gif", "image/webp",
-		"image/svg+xml", // freefilm P0-3：节点包 scene-svg 资产的合法入口（引擎侧
-		// 已 sanitize 过的静态矢量）；存储栈对 svg 一律 attachment（dispositionFor），
-		// 直接导航只下载不执行，<img> 消费不受影响。
-		"audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav",
-		"font/woff2": // 品牌字体（2026-11-17）：与图片同一条上传/登记车道
-	default:
-		return "", ErrAssetUnsupported
-	}
-	if !uuidShape(projectID) {
-		// Malformed id → 404 semantics before any content/storage work
-		// (uuidShape; the EXISTS probe below would otherwise surface the
-		// bad id as a 500). Consistent with Get: identity first, body
-		// validation after.
-		return "", ErrProjectNotFound
-	}
-	// Magic mismatch = the declared type is a lie (agent2 P2-5): reject with
-	// the same 400 family, message distinguishes the cause.
-	if !magicMatches(contentType, data) {
-		return "", ErrAssetMismatch
-	}
-	if s.ports.Store == nil {
-		return "", fmt.Errorf("video: storage port not wired")
-	}
-	if s.pool == nil {
-		// No DB = no registry = no upload: the registry row is the
-		// ownership credential (F-AUTH-01), so an upload that cannot
-		// register must not store either.
-		return "", fmt.Errorf("video: asset registration unavailable (no database)")
-	}
-	// The project must exist and belong to the caller's workspace before any
-	// storage/registry write (the FK alone would surface a bad id as a 500).
-	var projExists bool
-	if err := s.pool.QueryRow(ctx,
-		`SELECT EXISTS(SELECT 1 FROM video_project WHERE id=$1 AND workspace_id=$2)`,
-		projectID, p.WorkspaceID).Scan(&projExists); err != nil {
-		return "", err
-	}
-	if !projExists {
-		return "", ErrProjectNotFound
-	}
-	ext := "bin"
-	switch contentType {
-	case "image/png":
-		ext = "png"
-	case "image/jpeg":
-		ext = "jpg"
-	case "image/gif":
-		ext = "gif"
-	case "image/webp":
-		ext = "webp"
-	case "image/svg+xml":
-		ext = "svg"
-	case "audio/mpeg":
-		ext = "mp3"
-	case "audio/mp4":
-		ext = "m4a"
-	case "audio/wav", "audio/x-wav":
-		ext = "wav"
-	case "font/woff2":
-		ext = "woff2"
-	}
-	sha := sha256Hex(data)
-	key := fmt.Sprintf("video/%s/assets/%s/%s.%s", p.WorkspaceID, projectID, sha, ext)
-	obj, err := s.ports.Store.Put(ctx, key, contentType, bytesReader(data))
-	if err != nil {
-		return "", err
-	}
-	kind := AssetKindImage
-	if strings.HasPrefix(contentType, "audio/") {
-		kind = AssetKindAudio
-	}
-	if contentType == "font/woff2" {
-		kind = AssetKindFont
-	}
-	// Registry row (ON CONFLICT no-op = content-addressed idempotency: the
-	// same bytes re-uploaded keep the first registration). Failure here
-	// aborts the upload — an object served without its ownership credential
-	// is exactly the F-AUTH-01 hole this table closes.
-	if rerr := s.registerAsset(ctx, nil, p.WorkspaceID, projectID, obj.Key, kind,
-		obj.Size, sha, contentType); rerr != nil {
-		return "", fmt.Errorf("video: asset registration failed: %w", rerr)
-	}
-	if s.ports.Audit != nil {
-		s.ports.Audit.Record(ctx, &p.WorkspaceID, p.UserID, AuditAssetUploaded, "video_asset", obj.Key,
-			map[string]any{"size": obj.Size, "origin": originOf(ctx)})
-	}
-	return obj.Key, nil
-}
-
-
 // --- façade delegations (Task 17: bodies live in the split services) ---
 
 // SetScript delegates to WordService (the two-phase script→words write).
@@ -1528,37 +1182,28 @@ func (s *ProjectService) Cancel(ctx context.Context, p *webx.Principal, renderID
 	return s.rendersOf().Cancel(ctx, p, renderID)
 }
 
-// templateCatalogResponse is the CatalogService execution hook: the injected
-// sources live on this struct (scriptgen/template stay out of app by design).
-func (s *ProjectService) templateCatalogResponse(_ context.Context) TemplateCatalogResponse {
-	out := TemplateCatalogResponse{Templates: []TemplateInfo{}, Themes: []ThemeInfo{}}
-	if s.templateCatalog != nil {
-		for _, t := range s.templateCatalog() {
-			out.Templates = append(out.Templates, TemplateInfo{
-				Key: t.Key, Name: t.Name, Description: t.Description,
-				CanvasW: t.CanvasW, CanvasH: t.CanvasH, FPS: t.FPS, SafeMargin: t.SafeMargin,
-			})
-		}
-	}
-	if s.themeCatalog != nil {
-		for _, th := range s.themeCatalog() {
-			out.Themes = append(out.Themes, ThemeInfo{
-				Key: th.Key, Name: th.Name, BG: th.BG, FG: th.FG,
-				Accent: th.Accent, Muted: th.Muted, FontScale: th.FontScale,
-			})
-		}
-	}
-	return out
+// SubmitRender delegates to RenderService (P1-13): the §4.6 gate order —
+// capability → param ranges → snapshot → geometry → quota charge + render row
+// + river job + audit in ONE transaction, with the idempotency replay path —
+// lives there; the façade keeps the MCP/REST call surface stable.
+func (s *ProjectService) SubmitRender(ctx context.Context, p *webx.Principal, projectID string, params RenderParams, expectedVersion *int, submissionKey string) (*Render, error) {
+	return s.rendersOf().SubmitRender(ctx, p, projectID, params, expectedVersion, submissionKey)
 }
 
-// effectsCatalogMenu is the CatalogService execution hook (nil source = empty).
-func (s *ProjectService) effectsCatalogMenu() []EffectInfo {
-	out := []EffectInfo{}
-	if s.effectsCatalog == nil {
-		return out
-	}
-	for _, e := range s.effectsCatalog() {
-		out = append(out, EffectInfo{Name: e.Name, Phase: e.Phase, Summary: e.Summary, AppliesTo: e.AppliesTo, Target: e.Target, Params: e.Params})
-	}
-	return out
+// GetRender delegates to RenderService (status read + REST URL derivation).
+func (s *ProjectService) GetRender(ctx context.Context, p *webx.Principal, renderID string) (*Render, error) {
+	return s.rendersOf().GetRender(ctx, p, renderID)
+}
+
+// ListRenders delegates to RenderService (project render history).
+func (s *ProjectService) ListRenders(ctx context.Context, p *webx.Principal, projectID string) ([]Render, error) {
+	return s.rendersOf().ListRenders(ctx, p, projectID)
+}
+
+// UploadAsset delegates to AssetService (P1-13): the storage+registry upload
+// lane — size gate, content-type whitelist, magic-byte check, content-
+// addressed Put, registry row, audit — lives in asset_service.go next to the
+// registry and reference gate it feeds.
+func (s *ProjectService) UploadAsset(ctx context.Context, p *webx.Principal, projectID, filename, contentType string, data []byte, limit int64) (string, error) {
+	return s.assetsOf().UploadAsset(ctx, p, projectID, filename, contentType, data, limit)
 }

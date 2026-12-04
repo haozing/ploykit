@@ -31,11 +31,41 @@ func (s *ProjectService) catalogOf() *CatalogService {
 
 // TemplateCatalog returns the template + theme catalog (read path: no DB;
 // the route layer already gates video:read). Unwired sources = empty catalog.
-func (c *CatalogService) TemplateCatalog(ctx context.Context) TemplateCatalogResponse {
-	return c.svc.templateCatalogResponse(ctx)
+// The injected func() sources live on the parent struct (scriptgen/template
+// stay out of app by design — package cycle); the source-walking logic lives
+// HERE since delivery audit P1-13 (it used to sit on a parent execution hook,
+// leaving CatalogService a pass-through).
+func (c *CatalogService) TemplateCatalog(_ context.Context) TemplateCatalogResponse {
+	out := TemplateCatalogResponse{Templates: []TemplateInfo{}, Themes: []ThemeInfo{}}
+	if c.svc.templateCatalog != nil {
+		for _, t := range c.svc.templateCatalog() {
+			out.Templates = append(out.Templates, TemplateInfo{
+				Key: t.Key, Name: t.Name, Description: t.Description,
+				CanvasW: t.CanvasW, CanvasH: t.CanvasH, FPS: t.FPS, SafeMargin: t.SafeMargin,
+			})
+		}
+	}
+	if c.svc.themeCatalog != nil {
+		for _, th := range c.svc.themeCatalog() {
+			out.Themes = append(out.Themes, ThemeInfo{
+				Key: th.Key, Name: th.Name, BG: th.BG, FG: th.FG,
+				Accent: th.Accent, Muted: th.Muted, FontScale: th.FontScale,
+			})
+		}
+	}
+	return out
 }
 
 // EffectsCatalog returns the effects menu (unwired source = empty menu).
+// Parent-injected source, service-owned mapping — same shape as
+// TemplateCatalog above.
 func (c *CatalogService) EffectsCatalog() []EffectInfo {
-	return c.svc.effectsCatalogMenu()
+	out := []EffectInfo{}
+	if c.svc.effectsCatalog == nil {
+		return out
+	}
+	for _, e := range c.svc.effectsCatalog() {
+		out = append(out, EffectInfo{Name: e.Name, Phase: e.Phase, Summary: e.Summary, AppliesTo: e.AppliesTo, Target: e.Target, Params: e.Params})
+	}
+	return out
 }

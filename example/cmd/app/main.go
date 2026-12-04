@@ -1456,7 +1456,7 @@ func main() {
 		Log:     log,
 		Cancels: videoCancels,
 	})
-	videoSvc.UseRenderService(videoapp.NewRenderService(videoCanceler))
+	videoSvc.UseRenderService(videoapp.NewRenderService(videoSvc, videoCanceler))
 	// Lifecycle knobs (delivery-audit-video-studio §4 P1 — all three were
 	// left at river defaults before: JobTimeout 1min killed every >60s
 	// render into a retry-discard loop, MaxAttempts defaulted to 25, and an
