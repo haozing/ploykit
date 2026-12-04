@@ -99,10 +99,9 @@
     },
     {
       "definitionRef": "bar-chart@2",
-      "kind": "native",
+      "kind": "node",
       "source": "nodes/bar-chart/source.json",
-      "templateKey": "chart",
-      "mapping": "plan 5 chart → 编译器默认集 bar-chart@2（真身，默认 registry 自带）",
+      "mapping": "plan 5 chart → 编译器默认集 bar-chart@2（真身，默认 registry 自带；P1-11 修复：原声明 kind=native 却指向 nodes/bar-chart/source.json，被 native 契约分支跳过真实编译——现回归 node 车道，全矩阵真实编译）",
       "viewports": [
         "portrait",
         "landscape"
@@ -112,10 +111,14 @@
         "midnight@1"
       ],
       "capabilities": [
+        "rect",
         "text",
-        "text-metrics"
+        "text-metrics",
+        "affine-transform"
       ],
-      "publicEvents": [],
+      "publicEvents": [
+        "enter"
+      ],
       "examples": [
         "default",
         "long-text"
@@ -169,10 +172,10 @@
       ]
     },
     {
-      "definitionRef": "hero-title@1",
+      "definitionRef": "hero-title@3",
       "kind": "node",
       "source": "nodes/hero-title/source.json",
-      "mapping": "plan 7 hero-title → explainer-pack hero-title@1",
+      "mapping": "plan 7 hero-title → explainer-pack hero-title@3（注册表现版本；source 与 manifest 同步钉住）",
       "viewports": [
         "portrait",
         "landscape"
@@ -196,10 +199,10 @@
       ]
     },
     {
-      "definitionRef": "section-title@1",
+      "definitionRef": "section-title@3",
       "kind": "node",
       "source": "nodes/section-title/source.json",
-      "mapping": "plan 8 section-title → explainer-pack section-title@1",
+      "mapping": "plan 8 section-title → explainer-pack section-title@3（注册表现版本；source 与 manifest 同步钉住）",
       "viewports": [
         "portrait",
         "landscape"
@@ -222,10 +225,10 @@
       ]
     },
     {
-      "definitionRef": "question-hook@1",
+      "definitionRef": "question-hook@2",
       "kind": "node",
       "source": "nodes/question-hook/source.json",
-      "mapping": "plan 9 question-hook → explainer-pack question-hook@1",
+      "mapping": "plan 9 question-hook → explainer-pack question-hook@2（注册表现版本；source 与 manifest 同步钉住）",
       "viewports": [
         "portrait",
         "landscape"
@@ -249,10 +252,10 @@
       ]
     },
     {
-      "definitionRef": "concept-card@1",
+      "definitionRef": "concept-card@2",
       "kind": "node",
       "source": "nodes/concept-card/source.json",
-      "mapping": "plan 10 concept-card → explainer-pack concept-card@1",
+      "mapping": "plan 10 concept-card → explainer-pack concept-card@2（注册表现版本；source 与 manifest 同步钉住）",
       "viewports": [
         "portrait",
         "landscape"
@@ -275,10 +278,10 @@
       ]
     },
     {
-      "definitionRef": "claim-evidence@1",
+      "definitionRef": "claim-evidence@2",
       "kind": "node",
       "source": "nodes/claim-evidence/source.json",
-      "mapping": "plan 11 claim-evidence → explainer-pack claim-evidence@1",
+      "mapping": "plan 11 claim-evidence → explainer-pack claim-evidence@2（注册表现版本；source 与 manifest 同步钉住）",
       "viewports": [
         "portrait",
         "landscape"
@@ -301,10 +304,10 @@
       ]
     },
     {
-      "definitionRef": "comparison@1",
+      "definitionRef": "comparison@3",
       "kind": "node",
       "source": "nodes/comparison/source.json",
-      "mapping": "plan 12 comparison-split → explainer-pack comparison@1（最近邻：分栏对比）",
+      "mapping": "plan 12 comparison-split → explainer-pack comparison@3（注册表现版本；source 与 manifest 同步钉住）（最近邻：分栏对比）",
       "viewports": [
         "portrait",
         "landscape"
@@ -330,7 +333,7 @@
       "definitionRef": "sparkline@1",
       "kind": "node",
       "source": "nodes/sparkline/source.json",
-      "mapping": "plan 14 sparkline → 编译器默认集 sparkline（真身，默认 registry 自带）",
+      "mapping": "plan 14 sparkline → 编译器默认集 sparkline@1（真身，默认 registry 自带；source 与 manifest 同步钉住）",
       "viewports": [
         "portrait",
         "landscape"
@@ -353,10 +356,10 @@
       ]
     },
     {
-      "definitionRef": "metric-card@1",
+      "definitionRef": "metric-card@7",
       "kind": "node",
       "source": "nodes/metric-card/source.json",
-      "mapping": "plan 14 sparkline → explainer-pack metric-card@1（最近邻：数字/迷你图卡片）",
+      "mapping": "plan 14 sparkline → explainer-pack metric-card@7（注册表现版本；source 与 manifest 同步钉住）（最近邻：数字/迷你图卡片）",
       "viewports": [
         "portrait",
         "landscape"
@@ -379,10 +382,10 @@
       ]
     },
     {
-      "definitionRef": "flow-diagram@1",
+      "definitionRef": "flow-diagram@3",
       "kind": "node",
       "source": "nodes/flow-diagram/source.json",
-      "mapping": "plan 15 flow-node → explainer-pack flow-diagram@1（最近邻：流程节点图）",
+      "mapping": "plan 15 flow-node → explainer-pack flow-diagram@3（注册表现版本；source 与 manifest 同步钉住）（最近邻：流程节点图）",
       "viewports": [
         "portrait",
         "landscape"
@@ -405,10 +408,10 @@
       ]
     },
     {
-      "definitionRef": "numbered-steps@1",
+      "definitionRef": "numbered-steps@2",
       "kind": "node",
       "source": "nodes/numbered-steps/source.json",
-      "mapping": "plan 16 protocol-node → explainer-pack numbered-steps@1（最近邻：步骤/协议序列）",
+      "mapping": "plan 16 protocol-node → explainer-pack numbered-steps@2（注册表现版本；source 与 manifest 同步钉住）（最近邻：步骤/协议序列）",
       "viewports": [
         "portrait",
         "landscape"
@@ -431,10 +434,10 @@
       ]
     },
     {
-      "definitionRef": "key-message@1",
+      "definitionRef": "key-message@4",
       "kind": "node",
       "source": "nodes/key-message/source.json",
-      "mapping": "plan 17 capability-card → explainer-pack key-message@1（最近邻：能力/要点卡片）",
+      "mapping": "plan 17 capability-card → explainer-pack key-message@4（注册表现版本；source 与 manifest 同步钉住）（最近邻：能力/要点卡片）",
       "viewports": [
         "portrait",
         "landscape"
@@ -460,7 +463,7 @@
       "definitionRef": "character@1",
       "kind": "free-scene",
       "source": "free-scene/character/source.json",
-      "mapping": "plan 18 character → free-scene 角色素材冻结",
+      "mapping": "plan 18 character → free-scene 角色素材冻结（冻结车道按 viewBox 宽容比 fail-closed，逐比例供源：source.json=portrait、source.landscape.json=landscape）",
       "viewports": [
         "portrait",
         "landscape"
@@ -483,7 +486,7 @@
       "definitionRef": "stage@1",
       "kind": "free-scene",
       "source": "free-scene/stage/source.json",
-      "mapping": "plan 19 stage → free-scene 舞台素材冻结",
+      "mapping": "plan 19 stage → free-scene 舞台素材冻结（逐比例供源：source.json=portrait、source.landscape.json=landscape）",
       "viewports": [
         "portrait",
         "landscape"
@@ -505,7 +508,7 @@
       "definitionRef": "beat-indicator@1",
       "kind": "free-scene",
       "source": "free-scene/beat-indicator/source.json",
-      "mapping": "plan 20 beat-indicator → free-scene 拍点素材冻结",
+      "mapping": "plan 20 beat-indicator → free-scene 拍点素材冻结（逐比例供源：source.json=portrait、source.landscape.json=landscape）",
       "viewports": [
         "portrait",
         "landscape"

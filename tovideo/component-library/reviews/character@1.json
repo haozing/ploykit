@@ -1,0 +1,53 @@
+{
+  "reviewSchema": "component-library-review@1",
+  "definitionRef": "character@1",
+  "kind": "free-scene",
+  "source": "free-scene/character/source.json",
+  "matrix": {
+    "examples": [
+      "default"
+    ],
+    "viewports": [
+      "portrait",
+      "landscape"
+    ],
+    "styles": [
+      "ink@1"
+    ]
+  },
+  "checks": {
+    "capabilitiesWithinNonGoals": true,
+    "examplesDeclared": true,
+    "freeSceneRefComplete": true
+  },
+  "variants": [
+    {
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "status": "pass",
+      "bundleHash": "3c654d3a27521ce81caedeeeede95a30e8f8a73592974a3b918715b6e2035beb",
+      "compileMs": 38,
+      "goldenPath": "reports/component-library/character@1/portrait-ink@1.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/character@1/portrait-ink@1.json"
+    },
+    {
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "status": "pass",
+      "bundleHash": "b0f246c9438de7959b322494c6f7fd05eff074a3f10f491754b65ce734dd7c16",
+      "compileMs": 47,
+      "goldenPath": "reports/component-library/character@1/landscape-ink@1.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/character@1/landscape-ink@1.json"
+    }
+  ],
+  "automatedVerdict": "pass",
+  "humanVisualCheck": {
+    "status": "pending",
+    "goldenDir": "reports/component-library/character@1/",
+    "note": "Honest pending, not a pass: the machine matrix is recorded above, the golden keyframes exist locally under reports/ (gitignored), and NO human or agent has judged the pixels yet. Visual acceptance is a separate, unclaimed step."
+  }
+}

@@ -1,6 +1,6 @@
 {
   "workspaceId": "library",
-  "definitionRef": "question-hook@",
+  "definitionRef": "question-hook@2",
   "kind": "node",
   "inputs": {
     "question": "为什么组件化？",

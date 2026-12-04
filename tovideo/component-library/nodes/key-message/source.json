@@ -1,6 +1,6 @@
 {
   "workspaceId": "library",
-  "definitionRef": "key-message@",
+  "definitionRef": "key-message@4",
   "kind": "node",
   "inputs": {
     "message": "语义优先，像素随后",

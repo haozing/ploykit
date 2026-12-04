@@ -1,6 +1,6 @@
 {
   "workspaceId": "library",
-  "definitionRef": "flow-diagram@",
+  "definitionRef": "flow-diagram@3",
   "kind": "node",
   "inputs": {
     "steps": [

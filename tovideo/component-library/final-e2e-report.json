@@ -1,0 +1,206 @@
+{
+  "reportSchema": "component-library-final-e2e@1",
+  "generatedAt": "2026-12-04T12:36:13.596Z",
+  "libraryVersion": "1.0.0",
+  "command": "npx tsx scripts/verify-component-library.mts",
+  "scope": "component-library acceptance matrix (delivery audit P1-11): declared examples x viewports x styles, compiled AS-IS through the real lane; native entries contract-checked against the Go template directory",
+  "entries": [
+    {
+      "definitionRef": "cover@1",
+      "kind": "native",
+      "variants": 2,
+      "passed": 2,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "listicle@1",
+      "kind": "native",
+      "variants": 2,
+      "passed": 2,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "feature@1",
+      "kind": "native",
+      "variants": 2,
+      "passed": 2,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "kind": "node",
+      "variants": 8,
+      "passed": 8,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "quote@1",
+      "kind": "native",
+      "variants": 2,
+      "passed": 2,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "endcard@1",
+      "kind": "native",
+      "variants": 1,
+      "passed": 1,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "kind": "node",
+      "variants": 8,
+      "passed": 8,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "section-title@3",
+      "kind": "node",
+      "variants": 8,
+      "passed": 8,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "kind": "node",
+      "variants": 8,
+      "passed": 8,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "kind": "node",
+      "variants": 8,
+      "passed": 8,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "kind": "node",
+      "variants": 8,
+      "passed": 8,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "comparison@3",
+      "kind": "node",
+      "variants": 8,
+      "passed": 8,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "kind": "node",
+      "variants": 8,
+      "passed": 8,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "metric-card@7",
+      "kind": "node",
+      "variants": 8,
+      "passed": 8,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "flow-diagram@3",
+      "kind": "node",
+      "variants": 8,
+      "passed": 8,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "numbered-steps@2",
+      "kind": "node",
+      "variants": 8,
+      "passed": 8,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "key-message@4",
+      "kind": "node",
+      "variants": 8,
+      "passed": 8,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "character@1",
+      "kind": "free-scene",
+      "variants": 2,
+      "passed": 2,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "stage@1",
+      "kind": "free-scene",
+      "variants": 2,
+      "passed": 2,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "beat-indicator@1",
+      "kind": "free-scene",
+      "variants": 2,
+      "passed": 2,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    }
+  ],
+  "matrix": {
+    "compiledVariants": 102,
+    "passedCompiledVariants": 102,
+    "failedCompiledVariants": 0,
+    "nativeContractChecks": 9,
+    "goldenKeyframesRendered": 102,
+    "goldenPolicy": "one keyframe per compiled variant, rendered locally to reports/component-library/ (gitignored, NOT committed)"
+  },
+  "passRate": {
+    "compiled": "102/102",
+    "percent": 100
+  },
+  "visualColumn": {
+    "status": "pending",
+    "note": "Every entry is honestly pending: no human/agent has reviewed the golden keyframes. This column does NOT inherit the machine pass rate."
+  },
+  "failures": []
+}

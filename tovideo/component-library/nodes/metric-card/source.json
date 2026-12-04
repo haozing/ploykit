@@ -1,6 +1,6 @@
 {
   "workspaceId": "library",
-  "definitionRef": "metric-card@",
+  "definitionRef": "metric-card@7",
   "kind": "node",
   "inputs": {
     "label": "出片速度",
