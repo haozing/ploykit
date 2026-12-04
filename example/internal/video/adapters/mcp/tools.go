@@ -74,6 +74,9 @@ type Deps struct {
 	// video_replace_component drives its Replace/RestoreVariant. Nil = the
 	// tool degrades to E_NOT_CONFIGURED (capability offline, structured).
 	Components *videoapp.ComponentService
+	// ComponentCatalog is the unified catalog surface (Task 12). Nil =
+	// video_list_components degrades to E_NOT_CONFIGURED.
+	ComponentCatalog *videoapp.ComponentCataloger
 	// Store serves the snapshot projection's asset inlining (data URIs, the
 	// same zero-network document shape as the render pipeline). Optional: nil
 	// only degrades video_snapshot_frame when the IR carries image elements.
@@ -118,6 +121,9 @@ type Deps struct {
 func RegisterTools(s *mcp.Server, deps Deps) {
 	registerEmbedNodeTool(s, deps)
 	registerReplaceComponentTool(s, deps)
+	// Remediation Task 12: unified catalog + author-time compile.
+	registerComponentCatalogTool(s, deps)
+	registerCompileComponentTool(s, deps)
 	// ==================== Hands: deterministic execution ====================
 
 	// ---- video_compose (video:write) ----

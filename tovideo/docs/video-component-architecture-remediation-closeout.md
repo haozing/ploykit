@@ -185,3 +185,15 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 是否引入新降级 | 否。Tempo nil 时全部旧路径逐字节保持；Validate 对 Tempo-only IR 的两处 nil 保护（g.Bars cap、ResolveBeats no-op 条件）是既有 grid 路径的等价扩展 |
 | 回滚方式 | 单提交 revert；tempo 字段移除后旧代码拒新文档（与 T6/T8/T9 同一注意项，无生产写入方） |
 | 未决问题 | ① **plan 数字样例与公式内部不一致**（132 vs 公式的 168）——以公式为准（四拍小节 bar1=48 帧 @150BPM30fps），测试注释钉住推理；② plan 的"重叠段"在无长度段模型下=同起点（shifted start 是合法提前接管），校验矩阵据此修正；③ energy-v1 的相位参考是能量上升窗起点（比脉冲中点早约一个窗长）——分析器对真实音频的可用性以 confidence 标注呈现，合成轨单测是下界而非上界；④ "phase 误差 ≤1 hop"按修正后的参考口径达成（对脉冲中点参考恒差 ~2 窗，窗量化 1024/512 的物理结果）；⑤ VIDEO_BEAT_ANALYSIS_URL 的 main.go env 接线随 T13 批落（适配器已就绪）；⑥ ComponentInstance.Segment 的 variantHash 语义已在 DeriveVariant（MotionTokens.Tempo 参与）落地，按 segment 重编译的执行链归 T12/T15；⑦ BeatRef.Segment 用指针（与 Bar/Beat 一致的三态语义：缺席/显式空/显式名） |
+
+## Task 12 执行记录（§22.3）
+
+| 项 | 内容 |
+|---|---|
+| 执行方式 | 编排者亲自实现（后台 agent 通道全天八次静默死亡——T8 记录延续）。TDD：plan 两测先行（undefined 编译失败）→ 实现 → 全绿 |
+| 失败测试证据 | 实现前 `go test ./internal/video/app -run 'TestCatalog|TestComponentBundle'` → `undefined: NewComponentCataloger/ComponentBundle` 等（原因正确）；实现期真发现：Variant 行无 DefinitionRef/Kind（在 Source 行上——目录列表改为 CatalogVariantRow join 形态）；T4 迁移测试钉"最新迁移=1012"被 T10 的 1013 打破（Down(2) 期望更新为 1013→1012 顺序，正是 plan §23.2 的回滚顺序） |
+| 通过测试命令与结果 | ① Catalog 单测：plan 原文 unavailable 变体测试（draft → available=false + 原因）+ 可用性真值（published 可用 / 非目标 capability 永不可用带原因）+ 租户隔离（外工作区行不可见）；② Bundle 单测：plan 原文 round-trip（重绑工作区/bundleHash 不变/tenant key 重派生/导入回 draft）+ 哈希漂移拒绝 + 版本不符拒绝；③ HTTP 门禁：四路由 nil 表面 503 E_NOT_CONFIGURED + compile 入参 400；路由计数 19→23；④ MCP 面：video_list_components（同源可用性）+ video_compile_component（HTTP 共享 CreateVariantParsed）双工具注册；⑤ DB 车道：ListVariants 新 SQL（scratch A 全包）+ T4 迁移期望修正后全绿；⑥ 双标签 build/vet、app+adapters 全回归；⑦ `python tools/check_api.py` 185/185（181→185 恰四端点） |
+| 审查结论 | 通过。可用性=变体行真值（Catalog 声明不是证据——审计规则逐字落地）；单包导入解码+复算每个内联字节（不信任发送方哈希）、重派生 tenant key/新 ID、语义 bundleHash 保持、导入回 draft（T15 评审门重新把关）；导出对存储字节复算（漂移即 500）；总包上限 128MiB |
+| 是否引入新降级 | 否。四路由 nil 表面 503 E_NOT_CONFIGURED（结构化降级，标准 face 模式） |
+| 回滚方式 | 单提交 revert；无 schema 变更 |
+| 未决问题 | ① plan 的 BundledAsset/Fonts dataBase64 内联保留为包格式（envelope 层留空是当前模型的真实形态——T5 编译器的资产已内联在 bundle 文档内，envelope 复制会造成双携带）；② PreviewKey 留空（contact sheet/motion strip 归 T15 评审证据）；③ catalog 的 definitions() provider 未接（当前目录由变体行驱动，声明面在 T19 组件库批次接 tovideo describeCapabilities）；④ MCP compile 与 HTTP compile 共享 ParseCompileInput+CreateVariantParsed（F-11 对等已建立编译面，embed/replace 面 T6 已对等）；⑤ VIDEO_COMPONENTS_V2 门未罩 catalog 面（目录只读无状态风险，门控需求弱——记录备查） |

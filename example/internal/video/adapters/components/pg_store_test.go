@@ -344,17 +344,19 @@ func TestMigration1012UpDownUp(t *testing.T) {
 
 	migrator := pgmigrate.New(pool, os.DirFS(productMigrationsDir), ".")
 
-	// DOWN one step: the most recently applied product migration is 1012.
-	rolled, err := migrator.Down(ctx, 1)
+	// DOWN: roll back everything after 1012 (the chain now continues to
+	// 1013 scene-spec — Task 10's migration — so the package tables need
+	// TWO steps down; this is also plan §23.2's 1013→1012 order).
+	rolled, err := migrator.Down(ctx, 2)
 	require.NoError(t, err)
-	require.Equal(t, []string{"1012_video_component_source"}, rolled, "Down(1) rolls back exactly 1012")
+	require.Equal(t, []string{"1013_video_scene_spec", "1012_video_component_source"}, rolled, "Down(2) rolls back 1013 then 1012")
 	assert.False(t, tableExists(t, "video_component_variant"), "down drops the variant table")
 	assert.False(t, tableExists(t, "video_component_source"), "down drops the source table")
 
-	// UP again: the chain re-applies 1012 and the schema is functional.
+	// UP again: the chain re-applies 1012+1013 and the schema is functional.
 	applied, err := migrator.Up(ctx, 0)
 	require.NoError(t, err)
-	require.Equal(t, []string{"1012_video_component_source"}, applied)
+	require.Equal(t, []string{"1012_video_component_source", "1013_video_scene_spec"}, applied)
 	require.True(t, tableExists(t, "video_component_source"))
 	require.True(t, tableExists(t, "video_component_variant"))
 

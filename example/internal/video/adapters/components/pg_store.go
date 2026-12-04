@@ -293,39 +293,70 @@ func scanVariant(row pgx.Row, workspaceID, what string) (*videoapp.ComponentVari
 		}
 		return nil, fmt.Errorf("components: get variant: %w", err)
 	}
+	return hydrateVariant(hydrateVariantRow{
+		id: id, sourceID: sourceID, sourceHash: sourceHash, wsID: wsID,
+		styleJSON: styleJSON, viewportJSON: viewportJSON, fps: fps,
+		consumerProfile: consumerProfile, artifactKind: artifactKind,
+		irSnapshot: irSnapshot, variantHash: variantHash,
+		manifestKey: manifestKey, bundleKey: bundleKey, bundleHash: bundleHash,
+		bundleBytesSha256: bundleBytesSha256, eventsJSON: eventsJSON,
+		degradedJSON: degradedJSON, status: status, review: review,
+		reviewOverrideReason: reviewOverrideReason,
+	})
+}
+
+// hydrateVariantRow carries one scanned variant row's raw columns into the
+// shared decoder (scanVariant and ListVariants use the same JSON shapes).
+type hydrateVariantRow struct {
+	id, sourceID, sourceHash, wsID          string
+	styleJSON, viewportJSON                 []byte
+	fps                                     int
+	consumerProfile, artifactKind           string
+	irSnapshot                              []byte
+	variantHash                             string
+	manifestKey, bundleKey                  string
+	bundleHash, bundleBytesSha256           string
+	eventsJSON, degradedJSON                []byte
+	status                                  string
+	review                                  []byte
+	reviewOverrideReason                    string
+}
+
+func hydrateVariant(r hydrateVariantRow) (*videoapp.ComponentVariant, error) {
+	id := r.id
 	v := &videoapp.ComponentVariant{
-		ID:                   id,
-		SourceID:             sourceID,
-		SourceHash:           sourceHash,
-		WorkspaceID:          wsID,
-		FPS:                  fps,
-		ConsumerProfile:      consumerProfile,
-		ArtifactKind:         artifactKind,
-		IRSnapshot:           cloneRaw(json.RawMessage(irSnapshot)),
-		VariantHash:          variantHash,
-		ManifestKey:          manifestKey,
-		BundleKey:            bundleKey,
-		BundleHash:           bundleHash,
-		BundleBytesSHA256:    bundleBytesSha256,
+		ID:                   r.id,
+		SourceID:             r.sourceID,
+		SourceHash:           r.sourceHash,
+		WorkspaceID:          r.wsID,
+		FPS:                  r.fps,
+		ConsumerProfile:      r.consumerProfile,
+		ArtifactKind:         r.artifactKind,
+		IRSnapshot:           cloneRaw(json.RawMessage(r.irSnapshot)),
+		VariantHash:          r.variantHash,
+		ManifestKey:          r.manifestKey,
+		BundleKey:            r.bundleKey,
+		BundleHash:           r.bundleHash,
+		BundleBytesSHA256:    r.bundleBytesSha256,
 		Degraded:             []string{},
-		Status:               status,
-		Review:               cloneRaw(json.RawMessage(review)),
-		ReviewOverrideReason: reviewOverrideReason,
+		Status:               r.status,
+		Review:               cloneRaw(json.RawMessage(r.review)),
+		ReviewOverrideReason: r.reviewOverrideReason,
 	}
-	if err := json.Unmarshal(styleJSON, &v.Style); err != nil {
+	if err := json.Unmarshal(r.styleJSON, &v.Style); err != nil {
 		return nil, fmt.Errorf("components: variant %s style: %w", id, err)
 	}
-	if err := json.Unmarshal(viewportJSON, &v.Viewport); err != nil {
+	if err := json.Unmarshal(r.viewportJSON, &v.Viewport); err != nil {
 		return nil, fmt.Errorf("components: variant %s viewport: %w", id, err)
 	}
 	v.Events = map[string]videoapp.NodeEventWindow{}
-	if len(eventsJSON) > 0 {
-		if err := json.Unmarshal(eventsJSON, &v.Events); err != nil {
+	if len(r.eventsJSON) > 0 {
+		if err := json.Unmarshal(r.eventsJSON, &v.Events); err != nil {
 			return nil, fmt.Errorf("components: variant %s events: %w", id, err)
 		}
 	}
-	if len(degradedJSON) > 0 {
-		if err := json.Unmarshal(degradedJSON, &v.Degraded); err != nil {
+	if len(r.degradedJSON) > 0 {
+		if err := json.Unmarshal(r.degradedJSON, &v.Degraded); err != nil {
 			return nil, fmt.Errorf("components: variant %s degraded: %w", id, err)
 		}
 	}
@@ -397,4 +428,63 @@ func degradedOrEmpty(degraded []string) []string {
 		return []string{}
 	}
 	return degraded
+}
+
+// ListVariants joins variant rows with their source's definition identity
+// (Task 12 catalog surface). Sorted by definition_ref then variant_hash for
+// deterministic catalog output.
+func (s *PGStore) ListVariants(ctx context.Context, workspaceID string) ([]videoapp.CatalogVariantRow, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT v.id, v.source_id, v.source_hash, v.workspace_id, v.style, v.viewport, v.fps,
+		       v.consumer_profile, v.artifact_kind, v.ir_snapshot, v.variant_hash,
+		       v.manifest_key, v.bundle_key, v.bundle_hash, v.bundle_bytes_sha256,
+		       v.events, v.degraded, v.status, v.review, v.review_override_reason,
+		       src.definition_ref, src.kind
+		FROM video_component_variant v
+		JOIN video_component_source src ON src.id = v.source_id
+		WHERE v.workspace_id = $1
+		ORDER BY src.definition_ref, v.variant_hash`, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []videoapp.CatalogVariantRow
+	for rows.Next() {
+		var id, sourceID, sourceHash, wsID string
+		var styleJSON, viewportJSON []byte
+		var fps int
+		var consumerProfile, artifactKind, variantHash string
+		var irSnapshot []byte
+		var manifestKey, bundleKey, bundleHash, bundleBytesSha256 string
+		var eventsJSON, degradedJSON []byte
+		var status string
+		var review []byte
+		var reviewOverrideReason string
+		var definitionRef string
+		var kind string
+		if err := rows.Scan(&id, &sourceID, &sourceHash, &wsID, &styleJSON, &viewportJSON, &fps,
+			&consumerProfile, &artifactKind, &irSnapshot, &variantHash,
+			&manifestKey, &bundleKey, &bundleHash, &bundleBytesSha256,
+			&eventsJSON, &degradedJSON, &status, &review, &reviewOverrideReason,
+			&definitionRef, &kind); err != nil {
+			return nil, err
+		}
+		v, err := hydrateVariant(hydrateVariantRow{
+			id: id, sourceID: sourceID, sourceHash: sourceHash, wsID: wsID,
+			styleJSON: styleJSON, viewportJSON: viewportJSON, fps: fps,
+			consumerProfile: consumerProfile, artifactKind: artifactKind,
+			irSnapshot: irSnapshot, variantHash: variantHash,
+			manifestKey: manifestKey, bundleKey: bundleKey, bundleHash: bundleHash,
+			bundleBytesSha256: bundleBytesSha256, eventsJSON: eventsJSON,
+			degradedJSON: degradedJSON, status: status, review: review,
+			reviewOverrideReason: reviewOverrideReason,
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, videoapp.CatalogVariantRow{
+			Variant: *v, DefinitionRef: definitionRef, Kind: videoapp.ComponentKind(kind),
+		})
+	}
+	return out, rows.Err()
 }

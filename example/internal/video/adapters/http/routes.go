@@ -44,6 +44,12 @@ type Deps struct {
 	// routes use. Nil = the route degrades to 503 E_NOT_CONFIGURED.
 	Components *videoapp.ComponentService
 
+	// Component catalog / bundle surfaces (remediation Task 12). Nil routes
+	// degrade to 503 E_NOT_CONFIGURED the same way.
+	ComponentCatalog *videoapp.ComponentCataloger
+	ComponentExport  *videoapp.ComponentExporter
+	ComponentImport  *videoapp.ComponentImporter
+
 	// Authz is the workspace authorizer (authz.New product wiring). Mount
 	// panics without it — running the video surface without role checks is a
 	// wiring bug (delivery-audit-video-studio §3 N2: the registered
@@ -102,6 +108,12 @@ func Mount(mux webx.Router, d Deps, wsMW func(http.Handler) http.Handler) {
 	// Same video:write gate as the other IR mutations; the service method is
 	// shared with the MCP tool video_replace_component.
 	mux.Handle("PUT /api/video/projects/{id}/components/{elementID}/variant", wsMW(write(webx.P(d.handleReplaceComponentVariant))))
+	// Remediation Task 12: unified catalog + single-package distribution.
+	// Same video:write chain; catalog is read-only.
+	mux.Handle("GET /api/video/components", wsMW(read(webx.P(d.handleListComponents))))
+	mux.Handle("POST /api/video/components/compile", wsMW(write(webx.P(d.handleCompileComponent))))
+	mux.Handle("GET /api/video/components/{variantID}/export", wsMW(read(webx.P(d.handleExportComponent))))
+	mux.Handle("POST /api/video/components/import", wsMW(write(webx.P(d.handleImportComponent))))
 	// Remediation Task 10: the SceneSpec authoring surface. Both routes ride
 	// the VIDEO_COMPONENTS_V2 gate (plan §23.1: default off until the
 	// acceptance run flips it — the handlers answer 503 E_FEATURE_DISABLED)

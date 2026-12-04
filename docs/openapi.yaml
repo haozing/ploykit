@@ -4970,6 +4970,124 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         default:
           $ref: '#/components/responses/DefaultError'
+  /api/video/components:
+    get:
+      operationId: listVideoComponents
+      tags: [video]
+      summary: 统一组件目录（video:read；声明 × 已验证变体的真实可用性）
+      description: |
+        native/node/free-scene 三车道同一 CatalogEntry 形态。可用性是变体行
+        真值：只有已发布、且不要求宿主非目标能力（video-frame-sampling /
+        video-playback）的变体 available=true；其余条目带原因。
+      responses:
+        '200':
+          description: 组件目录
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VideoComponentCatalogEntry'
+        '503':
+          description: E_NOT_CONFIGURED（目录面未接线）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/video/components/compile:
+    post:
+      operationId: compileVideoComponent
+      tags: [video]
+      summary: 编译组件源为不可变变体（video:write；作者期编译）
+      description: |
+        Source × Style × Viewport × FPS → 编译 → 幂等落库（draft）。编译只
+        发生在此入口；渲染只消费已存 artifact。TOVIDEO_COMPILER_* 未配置时
+        503 E_COMPONENT_COMPILER_UNAVAILABLE。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, style, viewport, fps]
+              properties:
+                source:
+                  $ref: '#/components/schemas/VideoComponentSource'
+                style:
+                  type: object
+                viewport:
+                  type: object
+                  properties:
+                    width: { type: number }
+                    height: { type: number }
+                fps: { type: integer }
+      responses:
+        '201':
+          description: 编译后的 draft 变体
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoComponentVariant'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/video/components/{variantID}/export:
+    get:
+      operationId: exportVideoComponent
+      tags: [video]
+      summary: 导出单包（video:read；source+variants+manifest+bundle 一次打包）
+      description: |
+        单包携带全部绑定所需内容；导出时对存储字节复算 SHA-256（漂移即 500）。
+        跨环境导入在目标工作区重新派生 tenant key 与新行 ID，bundleHash 不变。
+      parameters:
+        - name: variantID
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 组件包
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoComponentBundle'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/video/components/import:
+    post:
+      operationId: importVideoComponent
+      tags: [video]
+      summary: 导入单包（video:write；一次导入完成所有绑定）
+      description: |
+        解码每个内联字节并复算 SHA-256（不信任发送方哈希）；重派生 tenant
+        key 与新行 ID；导入变体回到 draft（重新进入评审门）。总包上限 128MiB。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoComponentBundle'
+      responses:
+        '201':
+          description: 导入结果（新 source/variant ID）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  source:
+                    $ref: '#/components/schemas/VideoComponentSource'
+                  variants:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VideoComponentVariant'
+        default:
+          $ref: '#/components/responses/DefaultError'
   /api/video/projects/{id}/scene:
     post:
       operationId: recomposeVideoProjectScene
@@ -6713,6 +6831,115 @@ components:
     # ---- video 业务域（Agent 视频工作室）：IR 契约（design doc §4.2） ----
     # 写时全量校验（非法即 400 E_VIDEO_IR_INVALID + details.field）；读时投影层对未知
     # effect/element type 跳过并 warn（前向兼容：新客户端写、旧 worker 渲）。
+    VideoComponentCatalogEntry:
+      type: object
+      description: 统一组件目录条目（Task 12）——声明 × 已验证变体的真实可用性
+      required: [definition, available, variants]
+      properties:
+        definition:
+          type: object
+          description: ComponentDefinition（ref/kind/inputSchema/variants/capabilities/events/anchors）
+        available: { type: boolean }
+        reason: { type: string }
+        variants:
+          type: array
+          items:
+            type: object
+            properties:
+              variantHash: { type: string }
+              style: { type: string }
+              viewport:
+                type: object
+                properties:
+                  width: { type: number }
+                  height: { type: number }
+              fps: { type: integer }
+              available: { type: boolean }
+              reason: { type: string }
+        previewKey: { type: string }
+    VideoComponentSource:
+      type: object
+      description: 组件源（Task 4/12）——作者期可重编译的实例配方
+      required: [workspaceId, definitionRef, kind, inputs, context]
+      properties:
+        id: { type: string, readOnly: true }
+        workspaceId: { type: string }
+        definitionRef: { type: string, description: 形如 hero-title@3 }
+        kind: { type: string, enum: [native, node, free-scene] }
+        inputs: { type: object }
+        context: { type: object }
+        sourceHash: { type: string, readOnly: true }
+    VideoComponentVariant:
+      type: object
+      description: 组件变体（Task 4/12）——source × style × viewport × fps 的不可变编译产物
+      required: [variantHash, artifactKind, status]
+      properties:
+        id: { type: string, readOnly: true }
+        sourceId: { type: string, readOnly: true }
+        sourceHash: { type: string, readOnly: true }
+        workspaceId: { type: string, readOnly: true }
+        style: { type: object }
+        viewport:
+          type: object
+          properties:
+            width: { type: number }
+            height: { type: number }
+        fps: { type: integer }
+        consumerProfile: { type: string }
+        artifactKind: { type: string, enum: [node-bundle, go-ir] }
+        variantHash: { type: string }
+        manifestKey: { type: string, readOnly: true }
+        bundleKey: { type: string, readOnly: true }
+        bundleHash: { type: string, readOnly: true }
+        bundleBytesSha256: { type: string, readOnly: true }
+        events: { type: object }
+        degraded:
+          type: array
+          items: { type: string }
+        status: { type: string, enum: [draft, published, rejected] }
+    VideoComponentBundle:
+      type: object
+      description: 组件单包（Task 12）——一次导入完成全部绑定
+      required: [bundleVersion, source, variants]
+      properties:
+        bundleVersion: { type: integer }
+        source:
+          $ref: '#/components/schemas/VideoComponentSource'
+        variants:
+          type: array
+          items:
+            $ref: '#/components/schemas/VideoComponentVariant'
+        manifest: { type: object }
+        bundle: { type: object }
+        assets:
+          type: array
+          items:
+            type: object
+            properties:
+              assetId: { type: string }
+              key: { type: string }
+              mimeType: { type: string }
+              sha256: { type: string }
+              dataBase64: { type: string }
+        fonts:
+          type: array
+          items:
+            type: object
+            properties:
+              artifactFamily: { type: string }
+              family: { type: string }
+              weight: { type: string }
+              key: { type: string }
+              sha256: { type: string }
+              dataBase64: { type: string }
+        preview:
+          type: array
+          items:
+            type: object
+            properties:
+              kind: { type: string }
+              key: { type: string }
+
     VideoSceneSpec:
       type: object
       description: 语义场景作者真值（Task 10）——Recompose 的输入与 Adopt 的输出

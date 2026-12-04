@@ -491,3 +491,40 @@ func (s *ComponentService) replaceVariant(ctx context.Context, p *webx.Principal
 	}
 	return newVersion, nil
 }
+
+// ---- Task 12 surfaces ------------------------------------------------------
+
+// ParseCompileInput decodes the HTTP/MCP compile body pieces (shared entry;
+// the JSON shapes mirror ComponentSource / StyleProfile exactly).
+func ParseCompileInput(sourceRaw, styleRaw []byte, width, height float64) (ComponentSource, StyleProfile, Viewport, error) {
+	var source ComponentSource
+	if err := json.Unmarshal(sourceRaw, &source); err != nil {
+		return ComponentSource{}, StyleProfile{}, Viewport{}, irInvalid(&ValidationError{Field: "source", Msg: err.Error()})
+	}
+	var style StyleProfile
+	if err := json.Unmarshal(styleRaw, &style); err != nil {
+		return ComponentSource{}, StyleProfile{}, Viewport{}, irInvalid(&ValidationError{Field: "style", Msg: err.Error()})
+	}
+	return source, style, Viewport{Width: width, Height: height}, nil
+}
+
+// CreateVariantParsed is CreateVariant with pre-decoded inputs (the HTTP
+// face's entry; the MCP tool shares it).
+func (s *ComponentService) CreateVariantParsed(ctx context.Context, p *webx.Principal,
+	source ComponentSource, style StyleProfile, viewport Viewport, fps int) (*ComponentVariant, error) {
+	return s.CreateVariant(ctx, p, source, style, viewport, fps)
+}
+
+// NewCataloger is the listing surface wired from the HTTP/MCP faces.
+func (s *ComponentService) NewCataloger() *ComponentCataloger {
+	return NewComponentCataloger(s.repo, nil)
+}
+
+// NewExporter / NewImporter are the bundle surfaces (same repo+store).
+func (s *ComponentService) NewExporter() *ComponentExporter {
+	return NewComponentExporter(s.repo, s.store)
+}
+
+func (s *ComponentService) NewImporter() *ComponentImporter {
+	return NewComponentImporter(s.repo, s.store)
+}
