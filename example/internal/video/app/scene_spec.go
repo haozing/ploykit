@@ -75,7 +75,13 @@ type SceneElement struct {
 	Role      string             `json:"role,omitempty"`
 	Content   json.RawMessage    `json:"content"`
 	Placement PlacementSpec      `json:"placement"`
-	Motion    []ElementAnimation `json:"motion,omitempty"`
+	// StartFrame/EndFrame (extension, same lossless-adopt justification as
+	// Script/Words): builtin template layouts emit the card window so the
+	// lowered elements keep the template's visibility semantics. Nil =
+	// whole-duration (v1 behavior).
+	StartFrame *int               `json:"startFrame,omitempty"`
+	EndFrame   *int               `json:"endFrame,omitempty"`
+	Motion     []ElementAnimation `json:"motion,omitempty"`
 }
 
 // ComponentInstance is one embedded component. VariantID names the
@@ -160,15 +166,33 @@ func AdoptIR(ir *IR) (SceneSpec, error) {
 			return SceneSpec{}, &ValidationError{Field: fmt.Sprintf("elements[%d]", i), Msg: err.Error()}
 		}
 		spec.Elements = append(spec.Elements, SceneElement{
-			ID:    el.ID,
-			Type:  el.Type,
-			Role:  el.Role,
-			Content: bag,
-			Placement: PlacementSpec{Mode: "absolute", X: el.X, Y: el.Y, W: el.W, H: el.H, Z: el.Z},
-			Motion:    el.Animations,
+			ID:         el.ID,
+			Type:       el.Type,
+			Role:       el.Role,
+			Content:    bag,
+			Placement:  PlacementSpec{Mode: "absolute", X: el.X, Y: el.Y, W: el.W, H: el.H, Z: el.Z},
+			StartFrame: el.StartFrame,
+			EndFrame:   el.EndFrame,
+			Motion:     el.Animations,
 		})
 	}
 	return spec, nil
+}
+
+// ElementContentBag is the exported form of elementContentBag (the template
+// package's builtin layout wrappers and the registry expansion need it; app
+// cannot import template, so the helper lives here).
+func ElementContentBag(el *Element) (json.RawMessage, error) { return elementContentBag(el) }
+
+// DurationFramesOf is the meta-only duration formula (same snap semantics as
+// DurationFrames) for callers that hold no IR — the template package's
+// builtin layouts derive the card window from it.
+func DurationFramesOf(meta Meta) int {
+	n := int(snapAndCeil(meta.DurationSec * float64(meta.FPS)))
+	if n < 1 {
+		n = 1
+	}
+	return n
 }
 
 // elementContentBag marshals the element and strips the keys owned by
@@ -274,10 +298,14 @@ func lowerSceneDefault(ctx context.Context, spec SceneSpec, variants SourceRepos
 		el.Type = se.Type
 		el.Role = se.Role
 		el.X, el.Y, el.W, el.H, el.Z = se.Placement.X, se.Placement.Y, se.Placement.W, se.Placement.H, se.Placement.Z
+		el.StartFrame, el.EndFrame = se.StartFrame, se.EndFrame
 		el.Animations = se.Motion
 		// Style lowering (Task 9): tokens fill UNSET fields; explicit fields
-		// in the content bag always win.
-		if spec.Style != nil {
+		// in the content bag always win. A token-less profile (e.g. the
+		// builtin layouts' native-theme-key carrier, Style.Name only) has
+		// nothing to apply — skipping it is not a fallback, the capability
+		// error still fires for profiles that DO carry tokens.
+		if spec.Style != nil && spec.Style.profileHasTokens() {
 			if err := ApplyNativeStyle(*spec.Style, &el); err != nil {
 				return nil, &ValidationError{Field: fmt.Sprintf("elements[%d]", i), Msg: err.Error()}
 			}
@@ -459,7 +487,15 @@ func (s *ProjectService) RecomposeScene(ctx context.Context, p *webx.Principal,
 		return nil, irInvalid(&ValidationError{Field: "scene", Msg: err.Error()})
 	}
 	clone.SourceHash = sourceHash
-	ir, err := lowerSceneDefault(ctx, clone, s.sceneVariantRepo(), p.WorkspaceID, s.sceneStore())
+	var ir *IR
+	if s.sceneElements != nil || s.sceneLayouts != nil {
+		// Registry-driven lowering (Task 11): composite element kinds +
+		// layout modes lower through the sealed definitions; absolute/
+		// native-only specs take the same path with identical output.
+		ir, err = LowerScene(ctx, clone, s.sceneElements, s.sceneLayouts, s.sceneVariantRepo(), p.WorkspaceID, s.sceneStore())
+	} else {
+		ir, err = lowerSceneDefault(ctx, clone, s.sceneVariantRepo(), p.WorkspaceID, s.sceneStore())
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -182,3 +182,19 @@ func validSceneSpecWithLayout(elementSlot, layoutRef string) SceneSpec {
 	}
 	return spec
 }
+
+// validSceneSpecWithBadge（§22.1，Task 11）：一个 two-line-badge 复合元素
+// （ElementRegistry 注册后降低）+ 指定版式模式。
+func validSceneSpecWithBadge(elementRef, layoutRef string) SceneSpec {
+	spec := SceneSpec{
+		SchemaVersion: SceneSpecSchemaVersion,
+		Meta:          Meta{FPS: 30, Width: 1080, Height: 1920, DurationSec: 3},
+		Elements: []SceneElement{{
+			ID:        "badge",
+			Type:      elementRef,
+			Content:   json.RawMessage(`{"line1":"主行","line2":"副行"}`),
+			Placement: PlacementSpec{Mode: layoutRef, X: 60, Y: 300, W: 480, H: 160, Z: 5},
+		}},
+	}
+	return spec
+}

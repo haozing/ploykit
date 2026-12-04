@@ -161,3 +161,15 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 是否引入新降级 | VIDEO_COMPONENTS_V2 门（plan §23.1 预案）：默认关，两个 scene 路由 503 E_FEATURE_DISABLED——这是计划内的发布门，不是缺陷降级；服务方法可测（WithComponentsV2 注入） |
 | 回滚方式 | 先 1013 down 再 revert 提交（§23.2 顺序）；scene_spec 列独立于 IR，旧代码不受影响 |
 | 未决问题 | ① plan Files 的 compose.go 实际无需改动（lowerSceneDefault 落在 scene_spec.go，T11 再以注册表 LowerScene 替换调用）；② SceneSpec 增补 Script/Words 字段（plan 结构草图没有——adopt 往返无损的硬约束：换肤不能丢字幕词表）；③ ComponentInstance 增补 Z 与 Raw（legacy 嵌入无 lineage，Raw 回放保无损）；④ adopt 端点 POST /scene/adopt 是计划文本之外的新增路由（状态机的 API 可达性必需）；⑤ 双迁移车道（短键 applier vs pgmigrate 全词干）不可共库——测试需 -skip 分跑（T4 已知存量差异，统一到 pgmigrate 是后续小任务）；⑥ midnightStyle fixture 统一到 midnightProfile（T4 原体 ease-out 不在白名单 + 把定义名 hero-title@3 误放风格位——T4 哈希断言同步更新）；⑦ PROJECT GET 尚未回读 sourceStatus/sceneSpec（T18 UI 需要，届时加）；⑧ VIDEO_COMPONENTS_V2 的 main.go 环境接线随 T13/T18 落（路由已可注入开关） |
+
+## Task 11 执行记录（§22.3）
+
+| 项 | 内容 |
+|---|---|
+| 执行方式 | 编排者亲自实现（后台 agent 通道全天失效，见 T8 记录）。TDD：注册治理/顺序/badge 三测先行（undefined 编译失败）→ 实现 → 全绿 |
+| 失败测试证据 | 实现前 `go test ./internal/video/app -run 'TestLayoutAndElementRegistration|…'` → `[build failed]`：`undefined: LowerScene/TwoLineBadgeDefinition/TwoColumnLayoutDefinition`（原因正确） |
+| 通过测试命令与结果 | ① `TestLayoutAndElementRegistrationAvoidCoreSwitchChanges`（plan 原文：badge+two-column 注册即用，2 元素、首元素 Role=title、列位计算正确）；② `TestRegistryGovernance`（seal 拒注册/重复 ref 拒/未注册 kind 与布局 fail-closed）；③ `TestLowerSceneOrder`（layout 几何先跑、badge 显式色压过 token、非法 easing 走到 IR Validate 兜底拒绝）；④ `TestBuiltinLayoutParity` 12/12 子测（六版式 × ink/midnight：经注册定义的输出与 template.Apply 逐元素一致——ID/类型/Role/文本/颜色/字号/几何/Z 全字段）；⑤ 全包回归（app 32s + template + adapters + render 全 ok）；⑥ 双标签 build/vet 无告警；⑦ `python tools/check_api.py` 181/181 零漂移 |
+| 审查结论 | 通过。LowerScene 顺序钉死（content validation → layout → style → motion → component variants → IR Validate）；注册表构造后 seal（main 组合根唯一装配点）；六模板经注册包装输出不变（parity 是硬证据）；badge/two-column 扩展示例零核心 switch 改动；RecomposeScene 切换 LowerScene 且无注册表时回退 lowerSceneDefault（T10 行为逐字节保持） |
+| 是否引入新降级 | 否。无注册表接入的 ProjectService 行为不变；SceneElement 新窗口字段 omitempty，旧文档字节不变 |
+| 回滚方式 | 单提交 revert；LowerScene 回退分支保留（revert 后 RecomposeScene 回 lowerSceneDefault 路径） |
+| 未决问题 | ① plan Files 的 template/template.go 实际未改（六模板包装落在 template/builtin_layouts.go 新文件——"Modify template.go" 是 plan 对落点的估计）；② LayoutDefinition.Apply 在 plan 签名上扩了第三参 style *StyleProfile（内置版式需从 Style.Name 解析原生主题键，plan 签名无通道——偏差记录）；③ SceneElement 增补 StartFrame/EndFrame（模板窗口往返无损，同 Script/Words 的增补理由）；④ token-less Style（纯主题键载体）跳过 token 应用——这是"无 token 可应用"而非静默回退，capability error 语义对带 token 的档案保持不变；⑤ chart parity 揭示 Items=柱数/Body=数值对的既有契约（assembleCard 按此重建）；⑥ 后台 agent 通道失效全记录见 T8——本任务连同 T8/T9/T10 均为编排者亲实现 |

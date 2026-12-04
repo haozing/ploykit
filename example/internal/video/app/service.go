@@ -313,6 +313,19 @@ type ProjectService struct {
 	// rollout gate (plan §23.1) the HTTP/MCP faces check. nil = off.
 	components   *ComponentService
 	componentsV2 func() bool
+
+	// Scene registries (Task 11): the sealed element/layout definitions the
+	// registry-driven lowering consumes. nil = lowerSceneDefault fallback
+	// (absolute-only, builtin kinds) — behaviorally identical for T10 specs.
+	sceneElements *ElementRegistry
+	sceneLayouts  *LayoutRegistry
+}
+
+// WithSceneRegistries installs the sealed registries (composition-root
+// wiring; both are sealed by the caller after registration).
+func (s *ProjectService) WithSceneRegistries(elements *ElementRegistry, layouts *LayoutRegistry) *ProjectService {
+	s.sceneElements, s.sceneLayouts = elements, layouts
+	return s
 }
 
 func NewProjectService(pool *pgxpool.Pool, ports Ports, log *slog.Logger) *ProjectService {

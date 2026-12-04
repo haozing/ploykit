@@ -1362,6 +1362,27 @@ func main() {
 		// through the same ProjectService.Mutate the other write paths use.
 		WithProjectMutator(videoSvc)
 
+	// Remediation Task 11: the sealed scene registries — builtin card
+	// layouts (template package; app cannot import it) + the extension
+	// examples. Registration happens ONLY here; both registries seal right
+	// after, so runtime code cannot grow the sets implicitly.
+	sceneElements := videoapp.NewElementRegistry()
+	sceneLayouts := videoapp.NewLayoutRegistry()
+	for _, def := range template.BuiltinLayoutDefinitions() {
+		if err := sceneLayouts.Register(def); err != nil {
+			panic(fmt.Errorf("register builtin layout %q: %w", def.Ref(), err))
+		}
+	}
+	if err := sceneLayouts.Register(videoapp.TwoColumnLayoutDefinition{}); err != nil {
+		panic(fmt.Errorf("register two-column layout: %w", err))
+	}
+	if err := sceneElements.Register(videoapp.TwoLineBadgeDefinition{}); err != nil {
+		panic(fmt.Errorf("register two-line-badge element: %w", err))
+	}
+	sceneLayouts.Seal()
+	sceneElements.Seal()
+	videoSvc.WithSceneRegistries(sceneElements, sceneLayouts)
+
 	// wsMW fills principal.WorkspaceID from the X-Workspace-Id header
 	// (delivery-audit-video-studio §3 N2: without it every session/PAT
 	// request carries an empty workspace and dies at membership); authz
