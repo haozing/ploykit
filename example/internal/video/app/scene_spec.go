@@ -448,6 +448,17 @@ func lowerComponentInstance(ctx context.Context, ci *ComponentInstance, variants
 		ViewportH:         v.Viewport.Height,
 		Host:              ci.Host,
 	}
+	// P1-03: the variant row's tenant bindings ride the lowered NodeRef —
+	// the same lists Replace rebinds, so a spec embed and a swap carry the
+	// identical asset/font surface. The row was validated at the store
+	// boundary (shape + tenant prefix); Mutate's full Validate re-checks the
+	// NodeRef shape and the asset-reference existence gate probes the keys.
+	if len(v.Assets) > 0 {
+		ref.Assets = append([]NodeAssetBinding(nil), v.Assets...)
+	}
+	if len(v.Fonts) > 0 {
+		ref.Fonts = append([]NodeFontBinding(nil), v.Fonts...)
+	}
 	return &Element{ID: ci.ID, Type: ElementNode, X: ci.X, Y: ci.Y,
 		W: ref.ViewportW, H: ref.ViewportH, Z: ci.Z, Node: ref}, nil
 }

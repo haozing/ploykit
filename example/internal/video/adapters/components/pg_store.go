@@ -217,22 +217,32 @@ func (s *PGStore) PutVariant(ctx context.Context, v *videoapp.ComponentVariant) 
 	if err != nil {
 		return fmt.Errorf("components: degraded: %w", err)
 	}
+	// P1-03: the tenant binding lists persist as the 1014 jsonb columns (same
+	// shape discipline as events/degraded: nil → '[]', never SQL null).
+	assetsJSON, err := json.Marshal(bindingsOrEmpty(stored.Assets))
+	if err != nil {
+		return fmt.Errorf("components: assets: %w", err)
+	}
+	fontsJSON, err := json.Marshal(fontBindingsOrEmpty(stored.Fonts))
+	if err != nil {
+		return fmt.Errorf("components: fonts: %w", err)
+	}
 	tag, err := s.pool.Exec(ctx, `
 		INSERT INTO video_component_variant
 			(id, source_id, source_hash, workspace_id, style, viewport, fps,
 			 consumer_profile, artifact_kind, ir_snapshot, variant_hash,
 			 manifest_key, bundle_key, bundle_hash, bundle_bytes_sha256,
-			 events, degraded, status, review, review_override_reason)
+			 events, degraded, assets, fonts, status, review, review_override_reason)
 		VALUES ($1, $2, $3, $4, $5, $6, $7,
 			 $8, $9, $10, $11,
 			 $12, $13, $14, $15,
-			 $16, $17, $18, $19, $20)
+			 $16, $17, $18, $19, $20, $21, $22)
 		ON CONFLICT (workspace_id, variant_hash) DO NOTHING`,
 		id, stored.SourceID, stored.SourceHash, stored.WorkspaceID,
 		styleJSON, viewportJSON, stored.FPS,
 		stored.ConsumerProfile, stored.ArtifactKind, nullableJSON(stored.IRSnapshot), stored.VariantHash,
 		stored.ManifestKey, stored.BundleKey, stored.BundleHash, stored.BundleBytesSHA256,
-		eventsJSON, degradedJSON, stored.Status, nullableJSON(stored.Review), stored.ReviewOverrideReason)
+		eventsJSON, degradedJSON, assetsJSON, fontsJSON, stored.Status, nullableJSON(stored.Review), stored.ReviewOverrideReason)
 	if err != nil {
 		return fmt.Errorf("components: put variant: %w", err)
 	}
@@ -362,7 +372,7 @@ const selectVariantSQL = `
 	SELECT id, source_id, source_hash, workspace_id, style, viewport, fps,
 	       consumer_profile, artifact_kind, ir_snapshot, variant_hash,
 	       manifest_key, bundle_key, bundle_hash, bundle_bytes_sha256,
-	       events, degraded, status, review, review_override_reason
+	       events, degraded, assets, fonts, status, review, review_override_reason
 	FROM video_component_variant`
 
 func scanVariant(row pgx.Row, workspaceID, what string) (*videoapp.ComponentVariant, error) {
@@ -372,14 +382,14 @@ func scanVariant(row pgx.Row, workspaceID, what string) (*videoapp.ComponentVari
 	var consumerProfile, artifactKind, variantHash string
 	var irSnapshot []byte
 	var manifestKey, bundleKey, bundleHash, bundleBytesSha256 string
-	var eventsJSON, degradedJSON []byte
+	var eventsJSON, degradedJSON, assetsJSON, fontsJSON []byte
 	var status string
 	var review []byte
 	var reviewOverrideReason string
 	if err := row.Scan(&id, &sourceID, &sourceHash, &wsID, &styleJSON, &viewportJSON, &fps,
 		&consumerProfile, &artifactKind, &irSnapshot, &variantHash,
 		&manifestKey, &bundleKey, &bundleHash, &bundleBytesSha256,
-		&eventsJSON, &degradedJSON, &status, &review, &reviewOverrideReason); err != nil {
+		&eventsJSON, &degradedJSON, &assetsJSON, &fontsJSON, &status, &review, &reviewOverrideReason); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, notFound(fmt.Sprintf("component variant %s in workspace %s", what, workspaceID))
 		}
@@ -392,7 +402,8 @@ func scanVariant(row pgx.Row, workspaceID, what string) (*videoapp.ComponentVari
 		irSnapshot: irSnapshot, variantHash: variantHash,
 		manifestKey: manifestKey, bundleKey: bundleKey, bundleHash: bundleHash,
 		bundleBytesSha256: bundleBytesSha256, eventsJSON: eventsJSON,
-		degradedJSON: degradedJSON, status: status, review: review,
+		degradedJSON: degradedJSON, assetsJSON: assetsJSON, fontsJSON: fontsJSON,
+		status: status, review: review,
 		reviewOverrideReason: reviewOverrideReason,
 	})
 }
@@ -409,6 +420,7 @@ type hydrateVariantRow struct {
 	manifestKey, bundleKey                  string
 	bundleHash, bundleBytesSha256           string
 	eventsJSON, degradedJSON                []byte
+	assetsJSON, fontsJSON                   []byte
 	status                                  string
 	review                                  []byte
 	reviewOverrideReason                    string
@@ -452,11 +464,29 @@ func hydrateVariant(r hydrateVariantRow) (*videoapp.ComponentVariant, error) {
 			return nil, fmt.Errorf("components: variant %s degraded: %w", id, err)
 		}
 	}
+	// P1-03: the binding lists decode from the 1014 jsonb columns. Legacy rows
+	// (pre-1014 or zero bindings) carry '[]' and decode as empty slices.
+	if len(r.assetsJSON) > 0 {
+		if err := json.Unmarshal(r.assetsJSON, &v.Assets); err != nil {
+			return nil, fmt.Errorf("components: variant %s assets: %w", id, err)
+		}
+	}
+	if len(r.fontsJSON) > 0 {
+		if err := json.Unmarshal(r.fontsJSON, &v.Fonts); err != nil {
+			return nil, fmt.Errorf("components: variant %s fonts: %w", id, err)
+		}
+	}
 	if v.Events == nil {
 		v.Events = map[string]videoapp.NodeEventWindow{}
 	}
 	if v.Degraded == nil {
 		v.Degraded = []string{}
+	}
+	if v.Assets == nil {
+		v.Assets = []videoapp.NodeAssetBinding{}
+	}
+	if v.Fonts == nil {
+		v.Fonts = []videoapp.NodeFontBinding{}
 	}
 	return v, nil
 }
@@ -475,6 +505,14 @@ func cloneVariant(v *videoapp.ComponentVariant) videoapp.ComponentVariant {
 	}
 	if v.Degraded != nil {
 		out.Degraded = append([]string(nil), v.Degraded...)
+	}
+	// P1-03: the binding lists deep-copy too (the store never persists or
+	// serves memory the caller can mutate).
+	if v.Assets != nil {
+		out.Assets = append([]videoapp.NodeAssetBinding(nil), v.Assets...)
+	}
+	if v.Fonts != nil {
+		out.Fonts = append([]videoapp.NodeFontBinding(nil), v.Fonts...)
 	}
 	return out
 }
@@ -522,6 +560,23 @@ func degradedOrEmpty(degraded []string) []string {
 	return degraded
 }
 
+// bindingsOrEmpty keeps a nil asset-binding list from persisting as SQL null
+// (the 1014 columns are NOT NULL DEFAULT '[]').
+func bindingsOrEmpty(assets []videoapp.NodeAssetBinding) []videoapp.NodeAssetBinding {
+	if assets == nil {
+		return []videoapp.NodeAssetBinding{}
+	}
+	return assets
+}
+
+// fontBindingsOrEmpty is fontsOrEmpty's twin for the font-binding list.
+func fontBindingsOrEmpty(fonts []videoapp.NodeFontBinding) []videoapp.NodeFontBinding {
+	if fonts == nil {
+		return []videoapp.NodeFontBinding{}
+	}
+	return fonts
+}
+
 // ListVariants joins variant rows with their source's definition identity
 // (Task 12 catalog surface). Sorted by definition_ref then variant_hash for
 // deterministic catalog output.
@@ -530,7 +585,7 @@ func (s *PGStore) ListVariants(ctx context.Context, workspaceID string) ([]video
 		SELECT v.id, v.source_id, v.source_hash, v.workspace_id, v.style, v.viewport, v.fps,
 		       v.consumer_profile, v.artifact_kind, v.ir_snapshot, v.variant_hash,
 		       v.manifest_key, v.bundle_key, v.bundle_hash, v.bundle_bytes_sha256,
-		       v.events, v.degraded, v.status, v.review, v.review_override_reason,
+		       v.events, v.degraded, v.assets, v.fonts, v.status, v.review, v.review_override_reason,
 		       src.definition_ref, src.kind
 		FROM video_component_variant v
 		JOIN video_component_source src ON src.id = v.source_id
@@ -548,7 +603,7 @@ func (s *PGStore) ListVariants(ctx context.Context, workspaceID string) ([]video
 		var consumerProfile, artifactKind, variantHash string
 		var irSnapshot []byte
 		var manifestKey, bundleKey, bundleHash, bundleBytesSha256 string
-		var eventsJSON, degradedJSON []byte
+		var eventsJSON, degradedJSON, assetsJSON, fontsJSON []byte
 		var status string
 		var review []byte
 		var reviewOverrideReason string
@@ -557,7 +612,7 @@ func (s *PGStore) ListVariants(ctx context.Context, workspaceID string) ([]video
 		if err := rows.Scan(&id, &sourceID, &sourceHash, &wsID, &styleJSON, &viewportJSON, &fps,
 			&consumerProfile, &artifactKind, &irSnapshot, &variantHash,
 			&manifestKey, &bundleKey, &bundleHash, &bundleBytesSha256,
-			&eventsJSON, &degradedJSON, &status, &review, &reviewOverrideReason,
+			&eventsJSON, &degradedJSON, &assetsJSON, &fontsJSON, &status, &review, &reviewOverrideReason,
 			&definitionRef, &kind); err != nil {
 			return nil, err
 		}
@@ -568,7 +623,8 @@ func (s *PGStore) ListVariants(ctx context.Context, workspaceID string) ([]video
 			irSnapshot: irSnapshot, variantHash: variantHash,
 			manifestKey: manifestKey, bundleKey: bundleKey, bundleHash: bundleHash,
 			bundleBytesSha256: bundleBytesSha256, eventsJSON: eventsJSON,
-			degradedJSON: degradedJSON, status: status, review: review,
+			degradedJSON: degradedJSON, assetsJSON: assetsJSON, fontsJSON: fontsJSON,
+			status: status, review: review,
 			reviewOverrideReason: reviewOverrideReason,
 		})
 		if err != nil {

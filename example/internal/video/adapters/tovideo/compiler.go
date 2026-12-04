@@ -29,6 +29,7 @@
 package tovideo
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -185,7 +186,8 @@ func (c *Compiler) Compile(ctx context.Context, source videoapp.ComponentSource,
 		return nil, fmt.Errorf("tovideo adapter: out dir: %w", err)
 	}
 
-	if err := c.prepareAssets(ctx, source, assetDir); err != nil {
+	receipt, err := c.prepareAssets(ctx, source, assetDir)
+	if err != nil {
 		return nil, err
 	}
 	sourcePath, stylePath, err := writeIdentityInputs(tmpRoot, source, style)
@@ -212,68 +214,71 @@ func (c *Compiler) Compile(ctx context.Context, source videoapp.ComponentSource,
 		return nil, fmt.Errorf("%w: compile-component exited %d without a review verdict", ErrUnavailable, code)
 	}
 
-	return c.collectOutputs(outDir, derived)
+	return c.collectOutputs(ctx, outDir, assetDir, receipt, derived)
 }
 
 // prepareAssets materializes the assets named by the source's context into
 // dir and writes the receipt the CLI reads (assets.json: id → file name).
 // Every asset must live under the source's own workspace prefix (tenant
 // boundary) and within MaxAssetBytes (one oversize asset refuses the compile
-// before anything reaches disk).
-func (c *Compiler) prepareAssets(ctx context.Context, source videoapp.ComponentSource, dir string) error {
+// before anything reaches disk). Returns the receipt so collectOutputs can
+// trace the artifact's asset inventory back to the materialized bytes
+// (delivery audit P1-03: the compiled variant carries tenant bindings, and
+// those bytes come from this temp dir).
+func (c *Compiler) prepareAssets(ctx context.Context, source videoapp.ComponentSource, dir string) (map[string]string, error) {
 	var named map[string]any
 	if len(source.Context.Assets) > 0 {
 		if err := json.Unmarshal(source.Context.Assets, &named); err != nil {
-			return fmt.Errorf("tovideo adapter: context.assets: %w", err)
+			return nil, fmt.Errorf("tovideo adapter: context.assets: %w", err)
 		}
 	}
 	receipt := map[string]string{}
 	for assetID, ref := range named {
 		key, ok := ref.(string)
 		if !ok || key == "" {
-			return fmt.Errorf("tovideo adapter: asset %q must map to a storage key string", assetID)
+			return nil, fmt.Errorf("tovideo adapter: asset %q must map to a storage key string", assetID)
 		}
 		if !strings.HasPrefix(key, "video/"+source.WorkspaceID+"/") {
-			return fmt.Errorf("tovideo adapter: asset %q key %s escapes workspace %s (tenant boundary)", assetID, key, source.WorkspaceID)
+			return nil, fmt.Errorf("tovideo adapter: asset %q key %s escapes workspace %s (tenant boundary)", assetID, key, source.WorkspaceID)
 		}
 		if c.store == nil {
-			return fmt.Errorf("tovideo adapter: source names asset %q but no storage is wired", assetID)
+			return nil, fmt.Errorf("tovideo adapter: source names asset %q but no storage is wired", assetID)
 		}
 		rc, obj, err := c.store.Open(ctx, key)
 		if err != nil {
-			return fmt.Errorf("tovideo adapter: asset %q (%s): %w", assetID, key, err)
+			return nil, fmt.Errorf("tovideo adapter: asset %q (%s): %w", assetID, key, err)
 		}
 		data, err := io.ReadAll(io.LimitReader(rc, MaxAssetBytes+1))
 		closeErr := rc.Close()
 		if err != nil {
-			return fmt.Errorf("tovideo adapter: asset %q: %w", assetID, err)
+			return nil, fmt.Errorf("tovideo adapter: asset %q: %w", assetID, err)
 		}
 		if closeErr != nil {
-			return fmt.Errorf("tovideo adapter: asset %q close: %w", assetID, closeErr)
+			return nil, fmt.Errorf("tovideo adapter: asset %q close: %w", assetID, closeErr)
 		}
 		if len(data) > MaxAssetBytes {
-			return fmt.Errorf("tovideo adapter: asset %q (%d bytes) exceeds the %d-byte per-asset cap", assetID, len(data), MaxAssetBytes)
+			return nil, fmt.Errorf("tovideo adapter: asset %q (%d bytes) exceeds the %d-byte per-asset cap", assetID, len(data), MaxAssetBytes)
 		}
 		if obj.Size > MaxAssetBytes {
-			return fmt.Errorf("tovideo adapter: asset %q (%d bytes) exceeds the %d-byte per-asset cap", assetID, obj.Size, MaxAssetBytes)
+			return nil, fmt.Errorf("tovideo adapter: asset %q (%d bytes) exceeds the %d-byte per-asset cap", assetID, obj.Size, MaxAssetBytes)
 		}
 		// The materialized file name keeps the asset key's own base name plus
 		// a short key-hash suffix: deterministic, traceable back to the key,
 		// and collision-free across tenants whose assets share a base name.
 		name := fmt.Sprintf("%s.%s.bin", assetBaseName(key), sha256Short([]byte(key)))
 		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
-			return fmt.Errorf("tovideo adapter: asset %q write: %w", assetID, err)
+			return nil, fmt.Errorf("tovideo adapter: asset %q write: %w", assetID, err)
 		}
 		receipt[assetID] = name
 	}
 	receiptBytes, err := json.Marshal(receipt)
 	if err != nil {
-		return fmt.Errorf("tovideo adapter: asset receipt: %w", err)
+		return nil, fmt.Errorf("tovideo adapter: asset receipt: %w", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "assets.json"), receiptBytes, 0o600); err != nil {
-		return fmt.Errorf("tovideo adapter: asset receipt write: %w", err)
+		return nil, fmt.Errorf("tovideo adapter: asset receipt write: %w", err)
 	}
-	return nil
+	return receipt, nil
 }
 
 func writeIdentityInputs(dir string, source videoapp.ComponentSource, style videoapp.StyleProfile) (string, string, error) {
@@ -307,11 +312,31 @@ func writeIdentityInputs(dir string, source videoapp.ComponentSource, style vide
 	return sourcePath, stylePath, nil
 }
 
+// cliAssetInventory is the subset of the CLI's assets.json the adapter reads
+// (compile-component.mts writes {assets: [{assetId, mimeType, hash}],
+// fontFamilies: [...]} from the manifest's compiled inventory). hash is the
+// provider's content hash in "sha256:<hex>" form (assets-local-svg), not the
+// bare hex the bindings carry.
+type cliAssetInventory struct {
+	Assets []struct {
+		AssetID  string `json:"assetId"`
+		MIMEType string `json:"mimeType"`
+		Hash     string `json:"hash"`
+	} `json:"assets"`
+	FontFamilies []string `json:"fontFamilies"`
+}
+
 // collectOutputs validates the CLI's five-file output against the Go-derived
 // identity and builds the CompiledVariant. The double hash (sourceHash AND
 // variantHash recomputed here) is the trust boundary: a CLI that disagrees
 // with the identity formulas is refused, never persisted.
-func (c *Compiler) collectOutputs(outDir string, derived videoapp.ComponentVariant) (*videoapp.CompiledVariant, error) {
+//
+// P1-03: collectOutputs also parses assets.json and materializes the
+// artifact's asset copies into tenant storage under
+// video/<ws>/nodes/<bundleHash>/assets/<assetId>.<ext> (bytes from the
+// receipt-traced temp dir), then generates the CompiledVariant's binding
+// lists — the tenant truth Replace/SceneSpec lowering copy into NodeRefs.
+func (c *Compiler) collectOutputs(ctx context.Context, outDir, assetDir string, receipt map[string]string, derived videoapp.ComponentVariant) (*videoapp.CompiledVariant, error) {
 	reviewBytes, err := os.ReadFile(filepath.Join(outDir, "review.json"))
 	if err != nil {
 		return nil, fmt.Errorf("tovideo adapter: CLI produced no review.json: %w", err)
@@ -381,6 +406,16 @@ func (c *Compiler) collectOutputs(outDir string, derived videoapp.ComponentVaria
 	if events == nil {
 		events = map[string]videoapp.NodeEventWindow{}
 	}
+
+	// P1-03: the compiled asset inventory becomes tenant bindings. The
+	// inventory names what the ARTIFACT references; the receipt names what
+	// was materialized for the compile. An artifact asset without a
+	// materialized copy is a compile inconsistency (the provider could not
+	// have produced a ready record without the file) — refuse, fail closed.
+	assets, fonts, err := c.materializeBindings(ctx, outDir, assetDir, receipt, semantic, derived)
+	if err != nil {
+		return nil, err
+	}
 	return &videoapp.CompiledVariant{
 		SourceHash:    derived.SourceHash,
 		VariantHash:   derived.VariantHash,
@@ -391,8 +426,135 @@ func (c *Compiler) collectOutputs(outDir string, derived videoapp.ComponentVaria
 		ManifestBytes: manifestBytes,
 		Events:        events,
 		Degraded:      review.Degraded,
+		Assets:        assets,
+		Fonts:         fonts,
 		Review:        reviewBytes,
 	}, nil
+}
+
+// materializeBindings turns the CLI's assets.json inventory into the
+// variant's tenant binding lists (delivery audit P1-03):
+//
+//   - every inventory asset is traced through the prepareAssets receipt to
+//     its materialized bytes, re-hashed locally (the recorded "sha256:<hex>"
+//     must agree — a provider that substituted content cannot sneak bytes
+//     into the tenant binding), then copied into tenant storage at
+//     video/<ws>/nodes/<bundleHash>/assets/<assetId>.<ext> (content-stable,
+//     replay-idempotent: the same compile writes the same keys);
+//   - every inventory font family is matched against a materialized FONT
+//     asset (font/woff2) the source named; a font whose bytes the compile
+//     never received cannot be bound, so it is refused (fail closed — a
+//     binding to bytes that do not exist would break every later render).
+//
+// The generated bindings satisfy the full NodeRef contract: video/-prefixed
+// tenant keys, bare lowercase sha256 hex, unique ids/families.
+func (c *Compiler) materializeBindings(ctx context.Context, outDir, assetDir string, receipt map[string]string,
+	bundleHash string, derived videoapp.ComponentVariant) ([]videoapp.NodeAssetBinding, []videoapp.NodeFontBinding, error) {
+	invBytes, err := os.ReadFile(filepath.Join(outDir, "assets.json"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("tovideo adapter: CLI produced no assets.json: %w", err)
+	}
+	var inv cliAssetInventory
+	if err := json.Unmarshal(invBytes, &inv); err != nil {
+		return nil, nil, fmt.Errorf("tovideo adapter: assets.json: %w", err)
+	}
+	if c.store == nil && (len(inv.Assets) > 0 || len(inv.FontFamilies) > 0) {
+		return nil, nil, fmt.Errorf("tovideo adapter: the artifact names %d asset(s) and %d font(s) but no storage is wired",
+			len(inv.Assets), len(inv.FontFamilies))
+	}
+
+	assets := make([]videoapp.NodeAssetBinding, 0, len(inv.Assets))
+	boundFamilies := map[string]bool{}
+	for _, entry := range inv.Assets {
+		fileName, ok := receipt[entry.AssetID]
+		if !ok {
+			return nil, nil, fmt.Errorf("tovideo adapter: artifact references asset %q but the compile received no bytes for it (receipt misses the id; fail closed)",
+				entry.AssetID)
+		}
+		data, err := os.ReadFile(filepath.Join(assetDir, fileName))
+		if err != nil {
+			return nil, nil, fmt.Errorf("tovideo adapter: asset %q materialized copy: %w", entry.AssetID, err)
+		}
+		// Re-hash the bytes we hold, never the sender's field. The provider's
+		// hash is "sha256:<hex>" over the same bytes (SVG: over the UTF-8
+		// text; raster: over the raw bytes — identical to hashing the file
+		// content this adapter wrote into the receipt).
+		if got := nodeSHA256Adapter(data); "sha256:"+got != entry.Hash {
+			return nil, nil, fmt.Errorf("tovideo adapter: asset %q bytes hash %s disagrees with the compile inventory %s",
+				entry.AssetID, got, entry.Hash)
+		}
+		key := videoapp.VariantAssetKey(derived.WorkspaceID, bundleHash, entry.AssetID, extForMIME(entry.MIMEType))
+		if _, err := c.store.Put(ctx, key, entry.MIMEType, bytes.NewReader(data)); err != nil {
+			return nil, nil, fmt.Errorf("tovideo adapter: store asset %q: %w", entry.AssetID, err)
+		}
+		assets = append(assets, videoapp.NodeAssetBinding{
+			AssetID: entry.AssetID, Key: key, SHA256: nodeSHA256Adapter(data),
+		})
+	}
+
+	fonts := make([]videoapp.NodeFontBinding, 0, len(inv.FontFamilies))
+	// The materialized FONT candidates: receipt ids whose source storage
+	// object carries font/woff2. The id→family mapping is the convention the
+	// authoring layer uses (asset id == artifact family). Families bound more
+	// than once fail below (unique-binding contract).
+	for _, family := range inv.FontFamilies {
+		fileName, ok := receipt[family]
+		if !ok {
+			return nil, nil, fmt.Errorf("tovideo adapter: artifact references font family %q but the compile received no font bytes under that id (fail closed)",
+				family)
+		}
+		data, err := os.ReadFile(filepath.Join(assetDir, fileName))
+		if err != nil {
+			return nil, nil, fmt.Errorf("tovideo adapter: font %q materialized copy: %w", family, err)
+		}
+		if len(data) < 4 || string(data[:4]) != "wOF2" {
+			return nil, nil, fmt.Errorf("tovideo adapter: font %q materialized bytes are not font/woff2 (the consumer only emits woff2 @font-face)",
+				family)
+		}
+		if boundFamilies[family] {
+			return nil, nil, fmt.Errorf("tovideo adapter: font family %q is bound more than once", family)
+		}
+		boundFamilies[family] = true
+		key := videoapp.VariantFontKey(derived.WorkspaceID, bundleHash, family)
+		if _, err := c.store.Put(ctx, key, "font/woff2", bytes.NewReader(data)); err != nil {
+			return nil, nil, fmt.Errorf("tovideo adapter: store font %q: %w", family, err)
+		}
+		fonts = append(fonts, videoapp.NodeFontBinding{
+			ArtifactFamily: family,
+			Key:            key,
+			Family:         family,
+			SHA256:         nodeSHA256Adapter(data),
+		})
+	}
+	return assets, fonts, nil
+}
+
+// extForMIME maps a compiled asset's declared MIME type to its storage
+// extension (unknown types fall back to .bin — same ladder as the import
+// lane's assetExtFor, without the byte-sniffing: the CLI already validated
+// the format from magic bytes).
+func extForMIME(contentType string) string {
+	switch contentType {
+	case "image/png":
+		return "png"
+	case "image/jpeg":
+		return "jpg"
+	case "image/gif":
+		return "gif"
+	case "image/webp":
+		return "webp"
+	case "image/svg+xml":
+		return "svg"
+	case "audio/mpeg":
+		return "mp3"
+	case "audio/mp4":
+		return "m4a"
+	case "audio/wav", "audio/x-wav":
+		return "wav"
+	case "font/woff2":
+		return "woff2"
+	}
+	return "bin"
 }
 
 // readVerdict extracts the CLI's failure verdict for the error message.

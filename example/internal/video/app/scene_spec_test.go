@@ -326,16 +326,18 @@ func TestMigration1013UpDownUp(t *testing.T) {
 		`SELECT source_status FROM video_project WHERE id=$1`, projectID).Scan(&status))
 	require.Equal(t, "legacy", status)
 
-	// Down 一档（1013）→ 三列消失；Up → 回来（与 T4 同款真实引擎路径）。
+	// Down 两档（1014 → 1013）→ 三列消失；Up → 回来（与 T4 同款真实引擎
+	// 路径；链顶现在是 P1-03 的 1014 变体绑定列，§23.2 顺序 1014→1013）。
 	migrator := pgmigrate.New(pool, os.DirFS(productMigrationsDir), ".")
-	rolled, err := migrator.Down(ctx, 1)
+	rolled, err := migrator.Down(ctx, 2)
 	require.NoError(t, err)
-	require.Equal(t, []string{"1013_video_scene_spec"}, rolled, "Down(1) rolls back exactly 1013")
+	require.Equal(t, []string{"1014_video_variant_bindings", "1013_video_scene_spec"}, rolled,
+		"Down(2) rolls back 1014 then exactly 1013")
 	require.False(t, columnExists("scene_spec"))
 	require.False(t, columnExists("source_status"))
 	applied, err := migrator.Up(ctx, 0)
 	require.NoError(t, err)
-	require.Equal(t, []string{"1013_video_scene_spec"}, applied)
+	require.Equal(t, []string{"1013_video_scene_spec", "1014_video_variant_bindings"}, applied)
 	require.True(t, columnExists("scene_spec"))
 	require.True(t, columnExists("source_status"))
 }
