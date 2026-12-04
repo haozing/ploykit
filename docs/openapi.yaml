@@ -6990,7 +6990,11 @@ components:
               description: 可选分段节奏表（与 TempoSegment 同形；多段 bpm 变速）
     VideoComponentBundle:
       type: object
-      description: 组件单包（Task 12）——一次导入完成全部绑定
+      description: |
+        组件单包（Task 12 / P1-04 v2 信封）——一次导入完成全部绑定。逐变体
+        独立 artifact 文档（artifacts[]，variantHash 寻址）；导入忽略包内
+        一切 key，按当前 workspace + 资产 ID + 内容 SHA 重派生（P0-02）。
+        总包上限 128MiB。
       required: [bundleVersion, source, variants]
       properties:
         bundleVersion: { type: integer }
@@ -7000,15 +7004,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VideoComponentVariant'
-        manifest: { type: object }
-        bundle: { type: object }
+        artifacts:
+          type: array
+          description: 逐变体 artifact 文档（每变体一份 manifest/bundle 载荷）
+          items:
+            type: object
+            required: [variantHash]
+            properties:
+              variantHash: { type: string }
+              manifest: { type: object }
+              bundle: { type: object }
         assets:
           type: array
           items:
             type: object
             properties:
               assetId: { type: string }
-              key: { type: string }
+              key: { type: string, description: 导出侧文档字段；导入侧忽略并重派生 }
               mimeType: { type: string }
               sha256: { type: string }
               dataBase64: { type: string }
@@ -7020,7 +7032,7 @@ components:
               artifactFamily: { type: string }
               family: { type: string }
               weight: { type: string }
-              key: { type: string }
+              key: { type: string, description: 导出侧文档字段；导入侧忽略并重派生 }
               sha256: { type: string }
               dataBase64: { type: string }
         preview:

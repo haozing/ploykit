@@ -1720,17 +1720,21 @@ func main() {
 	// 1MiB reader，真实大小由 service 分通道上限校验兜住（视频资产：一首
 	// 3 分钟 BGM ≈3MB，700KB MCP base64 路径与 1MiB REST 门双双进不来——
 	// 批G G-01d；E2E 后 UploadLimitLarge=50MB 为 REST multipart 专享大件
-	// 通道，MCP base64 维持 UploadLimit 小限）。50MiB 上限靠
-	// webx.BodyLimitExcept 单层（绝不嵌套两层
-	// MaxBytesReader——有效上限取最小值）。豁免后缀需同步豁免请求超时：
+	// 通道，MCP base64 维持 UploadLimit 小限）。豁免后缀需同步豁免请求超时：
 	// 读大 body 消耗请求超时预算（陷阱 #2 配对规则），Timeouts 表给
 	// /api/video/assets 单独 120s（multi-tier 最长前缀优先；上传 handler
 	// 自身仍有 multipart 解析与 storagex 限额兜底）。
 	// node package 入库（stage 3.7，POST /api/video/nodes）同样走豁免：bundle
 	// 上限 16MiB（manifest 1MiB），1MiB 门罩不住；真实上限由 handler 的
 	// 逐 part LimitReader（1MiB+1 / 16MiB+1）与 IngestNodePackage 的对象上限
-	// 兜住。两条例外共用同一个 BodyLimitExcept 单层（不嵌套第二层）。
-	videoAssetLimit := webx.BodyLimitExcept(50<<20, "/api/video/assets", "/api/video/nodes")
+	// 兜住。
+	// 组件单包导入（POST /api/video/components/import，交付审计 P1-04 #7）
+	// 同走豁免：计划总包上限 128MiB，1MiB 门罩不住；真实上限由 ImportBundle
+	// 的逐项 + 累计校验兜住（单件 64MiB / manifest 1MiB / bundle 16MiB /
+	// 总包 128MiB）。三条例外共用同一个 BodyLimitExcept 单层（绝不嵌套第二
+	// 层 MaxBytesReader——有效上限取最小值）。
+	videoAssetLimit := webx.BodyLimitExcept(128<<20, "/api/video/assets", "/api/video/nodes",
+		"/api/video/components/import")
 	apiBodyLimitMW := pathGate(videoAssetLimit, "/api/", "/auth/", "/dev/", "/mcp")
 
 	authRateLimitMW := func(next http.Handler) http.Handler { return next }
@@ -1791,6 +1795,10 @@ func main() {
 		// node package 入库与资产上传同属大件 multipart（配对规则 #12）：
 		// 16MiB bundle 读入消耗超时预算，给它自己的 60s 档。
 		"/api/video/nodes": 60 * time.Second,
+		// 组件单包导入（P1-04 配对规则）：128MiB 档的 body 读入 + 解码复算
+		// 消耗请求超时预算，给 180s 档（最长前缀优先，单层豁免——不嵌套
+		// TimeoutExcept；导入 handler 的逐项校验自己就是时间下界的守护）。
+		"/api/video/components/import": 180 * time.Second,
 		// IndexNow 推送是一次出站 POST（协议按万级 URL 分批），5s 基线会截断
 		// 真实推送——与装配处注入的 egressx 客户端 30s 超时对齐。
 		"/dev/indexnow": 30 * time.Second,

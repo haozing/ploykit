@@ -133,15 +133,22 @@ export interface ComponentVariant {
   reviewOverrideReason?: string;
 }
 
+export interface VariantArtifact {
+  variantHash: string;
+  manifest?: unknown;
+  bundle?: unknown;
+}
+
 export interface ComponentBundle {
   bundleVersion: number;
   source: ComponentSource;
   variants: ComponentVariant[];
-  manifest?: unknown;
-  bundle?: unknown;
+  /** P1-04 v2 信封：逐变体独立 artifact 文档（variantHash 寻址）。 */
+  artifacts?: VariantArtifact[];
   assets?: {
     assetId: string;
-    key: string;
+    /** 导出侧文档字段（源租户 key）；导入侧一律忽略并按内容重派生。 */
+    key?: string;
     mimeType: string;
     sha256: string;
     dataBase64: string;
@@ -150,7 +157,7 @@ export interface ComponentBundle {
     artifactFamily: string;
     family: string;
     weight?: string;
-    key: string;
+    key?: string;
     sha256: string;
     dataBase64: string;
   }[];
