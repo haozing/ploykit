@@ -98,6 +98,30 @@
       ]
     },
     {
+      "definitionRef": "chart@1",
+      "kind": "native",
+      "source": "native/chart.json",
+      "templateKey": "chart",
+      "mapping": "原生 chart 卡自身条目（P1-11 修复：chart 卡与 bar-chart@2 node 定义是两个组件——card 走 native 车道，数据图表 node 定义走编译器默认集）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
       "definitionRef": "bar-chart@2",
       "kind": "node",
       "source": "nodes/bar-chart/source.json",

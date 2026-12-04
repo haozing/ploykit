@@ -43,7 +43,7 @@
       "end": 60
     }
   },
-  "compileMs": 5953,
+  "compileMs": 5282,
   "manifest": {
     "manifestVersion": "1",
     "consumerProfile": "reference-svg-v9@1",
@@ -883,6 +883,6 @@
     "frame": 60,
     "bytes": 20763,
     "pngSha256": "af048d11f0b366571f3b59c9af6d1527d9dbf0e5f0a417ca9500d1a4b3a4b658",
-    "renderMs": 870
+    "renderMs": 709
   }
 }

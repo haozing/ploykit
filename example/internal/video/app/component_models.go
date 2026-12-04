@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 )
 
 // Component author-layer DTOs (remediation plan Task 4). Three object kinds
@@ -261,6 +262,14 @@ type ComponentVariant struct {
 	BundleBytesSHA256    string                     `json:"bundleBytesSha256"`
 	Events               map[string]NodeEventWindow `json:"events"`
 	Degraded             []string                   `json:"degraded,omitempty"`
+	// P1-03: the tenant bindings this variant's artifact needs. Assets maps
+	// artifact assetIds to workspace storage keys + raw-byte SHA-256 (the
+	// NodeAssetBinding contract); Fonts maps artifact font families to
+	// registered font objects (NodeFontBinding). omitempty: a zero-binding
+	// variant serializes without the fields (pre-1014 rows read back empty).
+	// Bindings are DATA, never identity — variantHash does not cover them.
+	Assets               []NodeAssetBinding         `json:"assets,omitempty"`
+	Fonts                []NodeFontBinding          `json:"fonts,omitempty"`
 	Status               string                     `json:"status"` // draft|published|rejected
 	Review               json.RawMessage            `json:"review,omitempty"`
 	ReviewOverrideReason string                     `json:"reviewOverrideReason,omitempty"`
@@ -330,6 +339,47 @@ func GoIRVariantKeys(workspaceID, variantHash string) (irKey, manifestKey string
 func NodeBundleKeys(workspaceID, bundleHash string) (manifestKey, bundleKey string) {
 	return "video/" + workspaceID + "/nodes/" + bundleHash + ".manifest.json",
 		"video/" + workspaceID + "/nodes/" + bundleHash + ".bundle.json"
+}
+
+// VariantAssetKey returns the tenant storage key of one compiled artifact's
+// asset copy (delivery audit P1-03): the compile lane materializes the
+// asset's bytes under video/<ws>/nodes/<bundleHash>/assets/<assetId>.<ext> so
+// a variant's bindings are content-stable, tenant-scoped and replay-idempotent
+// (the same compile produces the same keys). ext comes from the asset's
+// declared MIME type; an unknown type falls back to .bin.
+func VariantAssetKey(workspaceID, bundleHash, assetID, ext string) string {
+	if ext == "" {
+		ext = "bin"
+	}
+	return "video/" + workspaceID + "/nodes/" + bundleHash + "/assets/" + assetID + "." + ext
+}
+
+// VariantFontKey returns the tenant storage key of one compiled artifact's
+// font copy (P1-03): video/<ws>/nodes/<bundleHash>/fonts/<artifactFamily>.woff2.
+// artifactFamily is sanitized the same way the adapter sanitizes materialized
+// file names (charset-safe); an empty result after sanitizing falls back to
+// "font".
+func VariantFontKey(workspaceID, bundleHash, artifactFamily string) string {
+	safe := sanitizeFontFileName(artifactFamily)
+	return "video/" + workspaceID + "/nodes/" + bundleHash + "/fonts/" + safe + ".woff2"
+}
+
+// sanitizeFontFileName reduces an artifact font family (a CSS family stack
+// that may carry quotes/commas/CJK) to a filesystem-safe single segment:
+// unsafe runes become '_', and control characters too.
+func sanitizeFontFileName(family string) string {
+	var b strings.Builder
+	for _, r := range family {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	if b.Len() == 0 {
+		return "font"
+	}
+	return b.String()
 }
 
 // DeriveVariant builds the draft variant identity of source under
@@ -413,6 +463,61 @@ func (v *ComponentVariant) Validate() error {
 	for event, window := range v.Events {
 		if window.Start < 0 || window.End < window.Start {
 			return fmt.Errorf("component variant: event %q window [%d,%d) is not a valid half-open window", event, window.Start, window.End)
+		}
+	}
+	// P1-03: the binding lists must satisfy the same shape gates the NodeRef
+	// write path enforces (storage-key prefix, sha256 hex, unique ids) — a
+	// malformed binding in the row would poison every Replace/lowering that
+	// copies it into a NodeRef, so it is refused at the row boundary. The
+	// tenant prefix is the VARIANT's own workspace (bindings are tenant data).
+	assetIDs := map[string]bool{}
+	for i, binding := range v.Assets {
+		if binding.AssetID == "" {
+			return fmt.Errorf("component variant: assets[%d].assetId is required", i)
+		}
+		if assetIDs[binding.AssetID] {
+			return fmt.Errorf("component variant: assets[%d].assetId %q is bound more than once", i, binding.AssetID)
+		}
+		assetIDs[binding.AssetID] = true
+		if !isHexSHA256(binding.SHA256) {
+			return fmt.Errorf("component variant: assets[%d] (%s) sha256 must be a 64-character lowercase hex string", i, binding.AssetID)
+		}
+		if err := isStorageKey(binding.Key, fmt.Sprintf("assets[%d].key", i)); err != nil {
+			return fmt.Errorf("component variant: asset %q binding: %v", binding.AssetID, err)
+		}
+		if !strings.HasPrefix(binding.Key, "video/"+v.WorkspaceID+"/") {
+			return fmt.Errorf("component variant: asset %q key %s escapes workspace %s (tenant boundary)", binding.AssetID, binding.Key, v.WorkspaceID)
+		}
+	}
+	fontFamilies := map[string]bool{}
+	for i, binding := range v.Fonts {
+		if binding.ArtifactFamily == "" {
+			return fmt.Errorf("component variant: fonts[%d].artifactFamily is required", i)
+		}
+		if fontFamilies[binding.ArtifactFamily] {
+			return fmt.Errorf("component variant: fonts[%d].artifactFamily %q is bound more than once", i, binding.ArtifactFamily)
+		}
+		fontFamilies[binding.ArtifactFamily] = true
+		if !validArtifactFontFamily(binding.ArtifactFamily) {
+			return fmt.Errorf("component variant: fonts[%d].artifactFamily must be 1-200 characters with no control characters or backslashes", i)
+		}
+		if binding.Family == "" {
+			return fmt.Errorf("component variant: fonts[%d] (%s).family is required", i, binding.ArtifactFamily)
+		}
+		if !validFontFamilyRe.MatchString(binding.Family) {
+			return fmt.Errorf("component variant: fonts[%d] (%s).family must match ^[A-Za-z0-9 _-]+$", i, binding.ArtifactFamily)
+		}
+		if binding.Weight != "" && !validFontFamilyRe.MatchString(binding.Weight) {
+			return fmt.Errorf("component variant: fonts[%d] (%s).weight must look like \"800\" or \"400 900\"", i, binding.ArtifactFamily)
+		}
+		if !isHexSHA256(binding.SHA256) {
+			return fmt.Errorf("component variant: fonts[%d] (%s) sha256 must be a 64-character lowercase hex string", i, binding.ArtifactFamily)
+		}
+		if err := isStorageKey(binding.Key, fmt.Sprintf("fonts[%d].key", i)); err != nil {
+			return fmt.Errorf("component variant: font %q binding: %v", binding.ArtifactFamily, err)
+		}
+		if !strings.HasPrefix(binding.Key, "video/"+v.WorkspaceID+"/") {
+			return fmt.Errorf("component variant: font %q key %s escapes workspace %s (tenant boundary)", binding.ArtifactFamily, binding.Key, v.WorkspaceID)
 		}
 	}
 	return nil

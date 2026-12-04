@@ -388,9 +388,9 @@ async function main(argv: string[]): Promise<void> {
   const components = manifest.components ?? [];
   console.log(`component library acceptance matrix: ${components.length} entries, strictTotality=${manifest.strictTotality}, workers=${concurrency}, golden=${skipGolden ? 'skipped' : 'rendered locally to reports/'}`);
 
-  if (components.length !== 20) {
+  if (components.length !== 21) {
     globalFailures++;
-    console.error(`  FAIL expected exactly 20 entries, manifest carries ${components.length}`);
+    console.error(`  FAIL expected exactly 21 entries, manifest carries ${components.length}`);
   }
 
   // Fresh evidence only: artifacts/, reviews/, the golden output and the two

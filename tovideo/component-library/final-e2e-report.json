@@ -1,6 +1,6 @@
 {
   "reportSchema": "component-library-final-e2e@1",
-  "generatedAt": "2026-12-04T12:36:13.596Z",
+  "generatedAt": "2026-12-04T13:39:43.084Z",
   "libraryVersion": "1.0.0",
   "command": "npx tsx scripts/verify-component-library.mts",
   "scope": "component-library acceptance matrix (delivery audit P1-11): declared examples x viewports x styles, compiled AS-IS through the real lane; native entries contract-checked against the Go template directory",
@@ -25,6 +25,15 @@
     },
     {
       "definitionRef": "feature@1",
+      "kind": "native",
+      "variants": 2,
+      "passed": 2,
+      "failed": 0,
+      "automatedVerdict": "pass",
+      "humanVisualCheck": "pending"
+    },
+    {
+      "definitionRef": "chart@1",
       "kind": "native",
       "variants": 2,
       "passed": 2,
@@ -190,7 +199,7 @@
     "compiledVariants": 102,
     "passedCompiledVariants": 102,
     "failedCompiledVariants": 0,
-    "nativeContractChecks": 9,
+    "nativeContractChecks": 11,
     "goldenKeyframesRendered": 102,
     "goldenPolicy": "one keyframe per compiled variant, rendered locally to reports/component-library/ (gitignored, NOT committed)"
   },

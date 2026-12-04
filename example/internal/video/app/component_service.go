@@ -76,6 +76,14 @@ type CompiledVariant struct {
 	IRSnapshot    json.RawMessage
 	Events        map[string]NodeEventWindow
 	Degraded      []string
+	// P1-03: the tenant bindings the compile lane produced. Assets maps the
+	// artifact's assetIds to workspace storage keys + raw-byte SHA-256; Fonts
+	// maps the artifact's font families to registered font objects. Both ride
+	// the variant row (1014) so Replace/lowering can rebind from the row
+	// instead of the incumbent's hand-carried lists. Nil/empty = the artifact
+	// names no external surface (or the lane cannot know one).
+	Assets []NodeAssetBinding
+	Fonts  []NodeFontBinding
 	// Review is the CLI verdict verbatim (Task 15 attaches it as the
 	// variant's review lineage).
 	Review []byte
@@ -297,6 +305,13 @@ func (s *ComponentService) createVariant(ctx context.Context, p *webx.Principal,
 		derived.Events = map[string]NodeEventWindow{}
 	}
 	derived.Degraded = compiled.Degraded
+	// P1-03: the compile lane's tenant bindings ride the variant row — the
+	// truth Replace/SceneSpec lowering copy into NodeRefs. They are validated
+	// against this workspace's boundary below (the row-shape Validate that
+	// runs once the source identity is resolved), so a malformed binding
+	// never persists, not even into a draft row.
+	derived.Assets = compiled.Assets
+	derived.Fonts = compiled.Fonts
 
 	// 4. review BEFORE persistence: checks run against the STORED source
 	// identity (the row's hash — an omitted caller sourceHash must not read
@@ -352,6 +367,13 @@ func (s *ComponentService) createVariant(ctx context.Context, p *webx.Principal,
 		return nil, fmt.Errorf("create variant: put source: %w", err)
 	}
 	derived.SourceID = stored.ID
+	// P1-03: the row-shape gate (now including the tenant binding lists —
+	// shape + tenant prefix + unique ids) runs BEFORE the first variant-row
+	// write, so a compile lane that produced a malformed binding fails the
+	// compile instead of persisting a poisoned row.
+	if err := derived.Validate(); err != nil {
+		return nil, fmt.Errorf("create variant: compiled variant invalid: %w", err)
+	}
 
 	// 5b. variant row: identity upsert keeps the first row (PutVariant never
 	// touches status/review on replay); the review verdict moves through the
@@ -488,6 +510,53 @@ func loadManifestKey(ctx context.Context, store storagex.Store, manifestKey stri
 	return loadManifestBytes(data)
 }
 
+// verifyVariantBindings checks a variant row's asset/font bindings against
+// storage truth (delivery audit P1-03): every binding key must exist in the
+// tenant's storage AND every object's bytes must hash to the recorded
+// SHA-256. Fail-closed on both gates — a missing or substituted object must
+// stop the swap, never swap a live element onto rot. A zero-binding variant
+// passes (nothing to verify).
+func verifyVariantBindings(ctx context.Context, store storagex.Store, v *ComponentVariant) error {
+	check := func(kind, id, key, sha string) error {
+		reader, _, err := store.Open(ctx, key)
+		if err != nil {
+			return fmt.Errorf("%s %q (%s): %w", kind, id, key, err)
+		}
+		data, rerr := io.ReadAll(io.LimitReader(reader, MaxBindingVerifyBytes+1))
+		closeErr := reader.Close()
+		if rerr != nil {
+			return fmt.Errorf("%s %q (%s): %w", kind, id, key, rerr)
+		}
+		if closeErr != nil {
+			return fmt.Errorf("%s %q (%s): close: %w", kind, id, key, closeErr)
+		}
+		if len(data) > MaxBindingVerifyBytes {
+			return fmt.Errorf("%s %q (%s) exceeds the %d-byte verification cap", kind, id, key, MaxBindingVerifyBytes)
+		}
+		if got := nodeSHA256Hex(data); got != sha {
+			return fmt.Errorf("%s %q (%s) bytes hash %s disagrees with the binding's %s", kind, id, key, got, sha)
+		}
+		return nil
+	}
+	for _, binding := range v.Assets {
+		if err := check("asset", binding.AssetID, binding.Key, binding.SHA256); err != nil {
+			return err
+		}
+	}
+	for _, binding := range v.Fonts {
+		if err := check("font", binding.ArtifactFamily, binding.Key, binding.SHA256); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// MaxBindingVerifyBytes is the per-binding read cap for the Replace
+// verification pass (mirrors the 64MiB per-asset materialization cap: the
+// binding objects were written under that cap, so a bigger object is not one
+// of ours).
+const MaxBindingVerifyBytes = 64 << 20
+
 // replaceVariant is the shared implementation; `action` selects the audit
 // record (replaced vs restored) so lineage queries can distinguish a fresh
 // swap from a rollback.
@@ -574,6 +643,19 @@ func (s *ComponentService) replaceVariant(ctx context.Context, p *webx.Principal
 	currentViewportOK := true
 	currentFPSOK := true
 
+	// P1-03: the new variant's tenant bindings are verified BEFORE the Mutate
+	// (row reads are workspace-scoped; the storage probes are read-only, so
+	// nothing here races the transaction). Each binding's key must exist in
+	// this tenant's storage AND its bytes must hash to the recorded SHA-256 —
+	// a row whose bindings name missing or substituted objects fails closed
+	// instead of pointing a live project at rot. A zero-binding variant is
+	// legal (its artifact references no external surface) and clears the
+	// NodeRef's lists.
+	if err := verifyVariantBindings(ctx, s.store, v); err != nil {
+		return 0, irInvalid(&ValidationError{Field: "variantId",
+			Msg: fmt.Sprintf("variant %s bindings fail verification: %v", v.ID, err)})
+	}
+
 	newVersion, _, err := s.projects.Mutate(ctx, p, projectID, expectedVersion, func(ir *IR) error {
 		idx := -1
 		for i := range ir.Elements {
@@ -616,11 +698,13 @@ func (s *ComponentService) replaceVariant(ctx context.Context, p *webx.Principal
 					v.ID, manifest.FrameRate.Numerator, el.Node.FPS))
 		}
 		// Identity refresh from the verified variant row; placement (X/Y/W/H,
-		// AtFrame/AtBeat, Host, Assets/Fonts bindings and everything else
-		// hand-tuned) survives untouched. Assets/fonts stay the incumbent's:
-		// the variant row names artifacts, not tenant storage bindings — a
-		// different variant whose artifact needs different assets must be
-		// re-embedded (its bundle names its own assetIds).
+		// AtFrame/AtBeat, Host and everything else hand-tuned) survives
+		// untouched. P1-03: the bindings are the NEW variant's — the row was
+		// verified above (every key exists, every sha matches its bytes), so
+		// the NodeRef stops carrying the incumbent's asset/font lists and
+		// rebinds to the swap target. A zero-binding variant CLEARS the lists
+		// (an empty slice, so the old image/font is no longer referenced by
+		// the swapped element).
 		el.Node.ManifestKey = v.ManifestKey
 		el.Node.BundleKey = v.BundleKey
 		el.Node.BundleHash = v.BundleHash
@@ -630,6 +714,16 @@ func (s *ComponentService) replaceVariant(ctx context.Context, p *webx.Principal
 		el.Node.Events = v.Events
 		if el.Node.Events == nil {
 			el.Node.Events = map[string]NodeEventWindow{}
+		}
+		if len(v.Assets) > 0 {
+			el.Node.Assets = append([]NodeAssetBinding(nil), v.Assets...)
+		} else {
+			el.Node.Assets = nil
+		}
+		if len(v.Fonts) > 0 {
+			el.Node.Fonts = append([]NodeFontBinding(nil), v.Fonts...)
+		} else {
+			el.Node.Fonts = nil
 		}
 		el.Node.FrameCount = manifest.FrameCount
 		el.Node.FPS = manifest.FrameRate.Numerator

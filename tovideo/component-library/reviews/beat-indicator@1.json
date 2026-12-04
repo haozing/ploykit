@@ -27,7 +27,7 @@
       "styleRef": "ink@1",
       "status": "pass",
       "bundleHash": "2d9ae1c9f50a2dafe74ed34b2a83aeb76b646f1d10c49dd9aaa7ef75ab444d3a",
-      "compileMs": 29,
+      "compileMs": 24,
       "goldenPath": "reports/component-library/beat-indicator@1/portrait-ink@1.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/beat-indicator@1/portrait-ink@1.json"
@@ -38,7 +38,7 @@
       "styleRef": "ink@1",
       "status": "pass",
       "bundleHash": "dd8ae45c5f912b8c7be2b58c154f7a3e28e56ad67b1c5acd5ad4cf8777b584d3",
-      "compileMs": 28,
+      "compileMs": 25,
       "goldenPath": "reports/component-library/beat-indicator@1/landscape-ink@1.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/beat-indicator@1/landscape-ink@1.json"

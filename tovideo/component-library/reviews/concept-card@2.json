@@ -32,7 +32,7 @@
       "styleRef": "ink@1",
       "status": "pass",
       "bundleHash": "53d2ec9dc60743f17b483722d309e1389995ea10eca4b2d9035076aef4d86dad",
-      "compileMs": 5769,
+      "compileMs": 4850,
       "goldenPath": "reports/component-library/concept-card@2/portrait-ink@1.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/concept-card@2/portrait-ink@1.json"
@@ -43,7 +43,7 @@
       "styleRef": "ink@1",
       "status": "pass",
       "bundleHash": "713abcbf7fff7eb98abb941e0e7d6b03e75ec78c7a936294e57bd6a63985883d",
-      "compileMs": 5804,
+      "compileMs": 4918,
       "goldenPath": "reports/component-library/concept-card@2/landscape-ink@1.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/concept-card@2/landscape-ink@1.json"
@@ -54,7 +54,7 @@
       "styleRef": "midnight@1",
       "status": "pass",
       "bundleHash": "0a4ee5c0850dd4ad294fddec88a152a3ccbd4bad243725d85d10a28a39dbe171",
-      "compileMs": 5834,
+      "compileMs": 4947,
       "goldenPath": "reports/component-library/concept-card@2/portrait-midnight@1.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/concept-card@2/portrait-midnight@1.json"
@@ -65,7 +65,7 @@
       "styleRef": "midnight@1",
       "status": "pass",
       "bundleHash": "bcb212850a292fb699bb4b66331a4d88c9a7a97a242d71222caed2520a6028ea",
-      "compileMs": 5752,
+      "compileMs": 4923,
       "goldenPath": "reports/component-library/concept-card@2/landscape-midnight@1.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/concept-card@2/landscape-midnight@1.json"
@@ -76,7 +76,7 @@
       "styleRef": "ink@1",
       "status": "pass",
       "bundleHash": "5897c54adf0dac680895d6cd6ff36ffe13b51c86135e3a6f561d562cdd336de4",
-      "compileMs": 37423,
+      "compileMs": 34696,
       "goldenPath": "reports/component-library/concept-card@2/portrait-ink@1.long.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/concept-card@2/portrait-ink@1.long.json"
@@ -87,7 +87,7 @@
       "styleRef": "midnight@1",
       "status": "pass",
       "bundleHash": "cb3f3173f2fefffd599a1ad2c46a28e0160d9b80e76c60ef70aa791431007b6b",
-      "compileMs": 37512,
+      "compileMs": 34774,
       "goldenPath": "reports/component-library/concept-card@2/portrait-midnight@1.long.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/concept-card@2/portrait-midnight@1.long.json"
@@ -98,7 +98,7 @@
       "styleRef": "ink@1",
       "status": "pass",
       "bundleHash": "e3116c9430a55e3756ad73eb583ec1cc717de19eba9c16a2f7859be71dbca279",
-      "compileMs": 34666,
+      "compileMs": 32560,
       "goldenPath": "reports/component-library/concept-card@2/landscape-ink@1.long.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/concept-card@2/landscape-ink@1.long.json"
@@ -109,7 +109,7 @@
       "styleRef": "midnight@1",
       "status": "pass",
       "bundleHash": "6036fee03a0eacb04f6d7d09ff95de4f29010d2a1b43d4b1d8274bb9c9698767",
-      "compileMs": 35065,
+      "compileMs": 32887,
       "goldenPath": "reports/component-library/concept-card@2/landscape-midnight@1.long.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/concept-card@2/landscape-midnight@1.long.json"

@@ -32,7 +32,7 @@
       "styleRef": "ink@1",
       "status": "pass",
       "bundleHash": "bc0d100032c6ad20b4c498230841fe5844521e7d50a39b685660c3837d9b803b",
-      "compileMs": 8890,
+      "compileMs": 7806,
       "goldenPath": "reports/component-library/claim-evidence@2/landscape-ink@1.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/claim-evidence@2/landscape-ink@1.json"
@@ -40,24 +40,24 @@
     {
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
+      "styleRef": "midnight@1",
       "status": "pass",
-      "bundleHash": "12a04948f4601b20ba1a639c2cb7fbb2796eaf1e5db2337eaa2dfd68deaf543d",
-      "compileMs": 9029,
-      "goldenPath": "reports/component-library/claim-evidence@2/portrait-ink@1.png",
+      "bundleHash": "d3554bfa78234ae9b0ac64dc2e5e422717dd5f38cfa9d8874b4985c1daf35af9",
+      "compileMs": 7784,
+      "goldenPath": "reports/component-library/claim-evidence@2/portrait-midnight@1.png",
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/claim-evidence@2/portrait-ink@1.json"
+      "artifactPath": "artifacts/claim-evidence@2/portrait-midnight@1.json"
     },
     {
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
+      "styleRef": "ink@1",
       "status": "pass",
-      "bundleHash": "d3554bfa78234ae9b0ac64dc2e5e422717dd5f38cfa9d8874b4985c1daf35af9",
-      "compileMs": 9024,
-      "goldenPath": "reports/component-library/claim-evidence@2/portrait-midnight@1.png",
+      "bundleHash": "12a04948f4601b20ba1a639c2cb7fbb2796eaf1e5db2337eaa2dfd68deaf543d",
+      "compileMs": 7826,
+      "goldenPath": "reports/component-library/claim-evidence@2/portrait-ink@1.png",
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/claim-evidence@2/portrait-midnight@1.json"
+      "artifactPath": "artifacts/claim-evidence@2/portrait-ink@1.json"
     },
     {
       "example": "default",
@@ -65,7 +65,7 @@
       "styleRef": "midnight@1",
       "status": "pass",
       "bundleHash": "28d9b4b4e1da4da71b8fee5c1fffb426c73a5caf13d3dd3b698bd8d94f21dadc",
-      "compileMs": 9103,
+      "compileMs": 7852,
       "goldenPath": "reports/component-library/claim-evidence@2/landscape-midnight@1.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/claim-evidence@2/landscape-midnight@1.json"
@@ -73,35 +73,24 @@
     {
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "status": "pass",
-      "bundleHash": "3cae8e2ed746957960b31e1bfef519081e18b6417c81ab663d1f4cc50ec27c94",
-      "compileMs": 29834,
-      "goldenPath": "reports/component-library/claim-evidence@2/portrait-ink@1.long.png",
-      "goldenStatus": "rendered",
-      "artifactPath": "artifacts/claim-evidence@2/portrait-ink@1.long.json"
-    },
-    {
-      "example": "long-text",
-      "viewportRef": "portrait",
       "styleRef": "midnight@1",
       "status": "pass",
       "bundleHash": "a0e1d0186699b85b6d818503ce0bd7ca7753d7583dfae3bbee287c096e2f8dfa",
-      "compileMs": 29869,
+      "compileMs": 27346,
       "goldenPath": "reports/component-library/claim-evidence@2/portrait-midnight@1.long.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/claim-evidence@2/portrait-midnight@1.long.json"
     },
     {
       "example": "long-text",
-      "viewportRef": "landscape",
+      "viewportRef": "portrait",
       "styleRef": "ink@1",
       "status": "pass",
-      "bundleHash": "1c0aa7a8f12eb9537e84be20bd098c318ba729804c0c0d2c13c0558d4e2ec835",
-      "compileMs": 24866,
-      "goldenPath": "reports/component-library/claim-evidence@2/landscape-ink@1.long.png",
+      "bundleHash": "3cae8e2ed746957960b31e1bfef519081e18b6417c81ab663d1f4cc50ec27c94",
+      "compileMs": 27381,
+      "goldenPath": "reports/component-library/claim-evidence@2/portrait-ink@1.long.png",
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/claim-evidence@2/landscape-ink@1.long.json"
+      "artifactPath": "artifacts/claim-evidence@2/portrait-ink@1.long.json"
     },
     {
       "example": "long-text",
@@ -109,10 +98,21 @@
       "styleRef": "midnight@1",
       "status": "pass",
       "bundleHash": "7a9a8455df73ec5bef40a8ff8d18a37d13f36c0f1f30f535c32fb67470b384db",
-      "compileMs": 25584,
+      "compileMs": 23479,
       "goldenPath": "reports/component-library/claim-evidence@2/landscape-midnight@1.long.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/claim-evidence@2/landscape-midnight@1.long.json"
+    },
+    {
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "status": "pass",
+      "bundleHash": "1c0aa7a8f12eb9537e84be20bd098c318ba729804c0c0d2c13c0558d4e2ec835",
+      "compileMs": 23486,
+      "goldenPath": "reports/component-library/claim-evidence@2/landscape-ink@1.long.png",
+      "goldenStatus": "rendered",
+      "artifactPath": "artifacts/claim-evidence@2/landscape-ink@1.long.json"
     }
   ],
   "automatedVerdict": "pass",

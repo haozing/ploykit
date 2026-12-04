@@ -1,36 +1,20 @@
 {
   "reportSchema": "component-library-final-performance@1",
-  "generatedAt": "2026-12-04T12:36:13.596Z",
+  "generatedAt": "2026-12-04T13:39:43.084Z",
   "concurrency": 6,
-  "wallMs": 366208,
+  "wallMs": 328770,
   "totals": {
     "variants": 102,
-    "compileMs": 1395713,
+    "compileMs": 1258364,
     "goldenKeyframesRendered": 102
   },
   "byVariant": [
     {
       "definitionRef": "bar-chart@2",
       "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 7984,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "bar-chart@2",
-      "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 7992,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "bar-chart@2",
-      "example": "default",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 8042,
+      "compileMs": 7364,
       "goldenStatus": "rendered"
     },
     {
@@ -38,7 +22,31 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 8075,
+      "compileMs": 7465,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 7518,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 7544,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 20988,
       "goldenStatus": "rendered"
     },
     {
@@ -46,15 +54,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 23217,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "bar-chart@2",
-      "example": "long-text",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 23228,
+      "compileMs": 20989,
       "goldenStatus": "rendered"
     },
     {
@@ -62,7 +62,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 16642,
+      "compileMs": 15061,
       "goldenStatus": "rendered"
     },
     {
@@ -70,7 +70,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 16839,
+      "compileMs": 15182,
       "goldenStatus": "rendered"
     },
     {
@@ -78,7 +78,7 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 3747,
+      "compileMs": 3496,
       "goldenStatus": "rendered"
     },
     {
@@ -86,7 +86,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 3801,
+      "compileMs": 3546,
       "goldenStatus": "rendered"
     },
     {
@@ -94,7 +94,7 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 3882,
+      "compileMs": 3599,
       "goldenStatus": "rendered"
     },
     {
@@ -102,7 +102,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 3774,
+      "compileMs": 3639,
       "goldenStatus": "rendered"
     },
     {
@@ -110,7 +110,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 48778,
+      "compileMs": 46116,
       "goldenStatus": "rendered"
     },
     {
@@ -118,7 +118,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 48803,
+      "compileMs": 46123,
       "goldenStatus": "rendered"
     },
     {
@@ -126,7 +126,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 47370,
+      "compileMs": 44868,
       "goldenStatus": "rendered"
     },
     {
@@ -134,7 +134,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 47381,
+      "compileMs": 44854,
       "goldenStatus": "rendered"
     },
     {
@@ -142,7 +142,7 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 3049,
+      "compileMs": 2782,
       "goldenStatus": "rendered"
     },
     {
@@ -150,7 +150,7 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 3158,
+      "compileMs": 2865,
       "goldenStatus": "rendered"
     },
     {
@@ -158,7 +158,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 3154,
+      "compileMs": 2879,
       "goldenStatus": "rendered"
     },
     {
@@ -166,7 +166,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 3173,
+      "compileMs": 2843,
       "goldenStatus": "rendered"
     },
     {
@@ -174,7 +174,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 14547,
+      "compileMs": 13221,
       "goldenStatus": "rendered"
     },
     {
@@ -182,7 +182,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 14577,
+      "compileMs": 13230,
       "goldenStatus": "rendered"
     },
     {
@@ -190,7 +190,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 12151,
+      "compileMs": 11178,
       "goldenStatus": "rendered"
     },
     {
@@ -198,7 +198,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 12102,
+      "compileMs": 11169,
       "goldenStatus": "rendered"
     },
     {
@@ -206,7 +206,7 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 3529,
+      "compileMs": 3382,
       "goldenStatus": "rendered"
     },
     {
@@ -214,7 +214,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 3542,
+      "compileMs": 3378,
       "goldenStatus": "rendered"
     },
     {
@@ -222,7 +222,7 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 3568,
+      "compileMs": 3401,
       "goldenStatus": "rendered"
     },
     {
@@ -230,15 +230,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 3582,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "question-hook@2",
-      "example": "long-text",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 36565,
+      "compileMs": 3438,
       "goldenStatus": "rendered"
     },
     {
@@ -246,7 +238,15 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 36769,
+      "compileMs": 33273,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 33261,
       "goldenStatus": "rendered"
     },
     {
@@ -254,7 +254,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 34483,
+      "compileMs": 31176,
       "goldenStatus": "rendered"
     },
     {
@@ -262,7 +262,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 34999,
+      "compileMs": 31808,
       "goldenStatus": "rendered"
     },
     {
@@ -270,7 +270,7 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 5769,
+      "compileMs": 4850,
       "goldenStatus": "rendered"
     },
     {
@@ -278,7 +278,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 5804,
+      "compileMs": 4918,
       "goldenStatus": "rendered"
     },
     {
@@ -286,7 +286,7 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 5834,
+      "compileMs": 4947,
       "goldenStatus": "rendered"
     },
     {
@@ -294,7 +294,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 5752,
+      "compileMs": 4923,
       "goldenStatus": "rendered"
     },
     {
@@ -302,7 +302,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 37423,
+      "compileMs": 34696,
       "goldenStatus": "rendered"
     },
     {
@@ -310,7 +310,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 37512,
+      "compileMs": 34774,
       "goldenStatus": "rendered"
     },
     {
@@ -318,7 +318,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 34666,
+      "compileMs": 32560,
       "goldenStatus": "rendered"
     },
     {
@@ -326,7 +326,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 35065,
+      "compileMs": 32887,
       "goldenStatus": "rendered"
     },
     {
@@ -334,15 +334,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 8890,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "claim-evidence@2",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 9029,
+      "compileMs": 7806,
       "goldenStatus": "rendered"
     },
     {
@@ -350,7 +342,15 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 9024,
+      "compileMs": 7784,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 7826,
       "goldenStatus": "rendered"
     },
     {
@@ -358,15 +358,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 9103,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "claim-evidence@2",
-      "example": "long-text",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 29834,
+      "compileMs": 7852,
       "goldenStatus": "rendered"
     },
     {
@@ -374,7 +366,23 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 29869,
+      "compileMs": 27346,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 27381,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 23479,
       "goldenStatus": "rendered"
     },
     {
@@ -382,15 +390,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 24866,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "claim-evidence@2",
-      "example": "long-text",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 25584,
+      "compileMs": 23486,
       "goldenStatus": "rendered"
     },
     {
@@ -398,15 +398,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 9031,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "comparison@3",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 9046,
+      "compileMs": 8358,
       "goldenStatus": "rendered"
     },
     {
@@ -414,7 +406,15 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 9059,
+      "compileMs": 8425,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "comparison@3",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 8480,
       "goldenStatus": "rendered"
     },
     {
@@ -422,7 +422,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 9071,
+      "compileMs": 8474,
       "goldenStatus": "rendered"
     },
     {
@@ -430,7 +430,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 29785,
+      "compileMs": 28036,
       "goldenStatus": "rendered"
     },
     {
@@ -438,7 +438,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 30076,
+      "compileMs": 28143,
       "goldenStatus": "rendered"
     },
     {
@@ -446,7 +446,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 26169,
+      "compileMs": 24279,
       "goldenStatus": "rendered"
     },
     {
@@ -454,20 +454,52 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 26162,
+      "compileMs": 24758,
       "goldenStatus": "rendered"
     },
     {
       "definitionRef": "sparkline@1",
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
+      "styleRef": "ink@1",
       "compileMs": 52,
       "goldenStatus": "rendered"
     },
     {
       "definitionRef": "sparkline@1",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 51,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "sparkline@1",
       "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 51,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 50,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 48,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
       "compileMs": 53,
@@ -475,34 +507,10 @@
     },
     {
       "definitionRef": "sparkline@1",
-      "example": "default",
+      "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 56,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "sparkline@1",
-      "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 66,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "sparkline@1",
-      "example": "long-text",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 62,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "sparkline@1",
-      "example": "long-text",
-      "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 60,
+      "compileMs": 9,
       "goldenStatus": "rendered"
     },
     {
@@ -510,31 +518,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 12,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "sparkline@1",
-      "example": "long-text",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 12,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "metric-card@7",
-      "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 4958,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "metric-card@7",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 4960,
+      "compileMs": 11,
       "goldenStatus": "rendered"
     },
     {
@@ -542,7 +526,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 5025,
+      "compileMs": 4370,
       "goldenStatus": "rendered"
     },
     {
@@ -550,7 +534,23 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 5022,
+      "compileMs": 4419,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "metric-card@7",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 4403,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "metric-card@7",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 4414,
       "goldenStatus": "rendered"
     },
     {
@@ -558,7 +558,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 7013,
+      "compileMs": 6201,
       "goldenStatus": "rendered"
     },
     {
@@ -566,15 +566,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 7007,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "metric-card@7",
-      "example": "long-text",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 4230,
+      "compileMs": 6227,
       "goldenStatus": "rendered"
     },
     {
@@ -582,15 +574,15 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 4655,
+      "compileMs": 3852,
       "goldenStatus": "rendered"
     },
     {
-      "definitionRef": "flow-diagram@3",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 5221,
+      "definitionRef": "metric-card@7",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 4312,
       "goldenStatus": "rendered"
     },
     {
@@ -598,15 +590,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 5473,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "flow-diagram@3",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 5484,
+      "compileMs": 4998,
       "goldenStatus": "rendered"
     },
     {
@@ -614,7 +598,23 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 5494,
+      "compileMs": 5042,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "flow-diagram@3",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 5042,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "flow-diagram@3",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 5059,
       "goldenStatus": "rendered"
     },
     {
@@ -622,7 +622,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 13647,
+      "compileMs": 12578,
       "goldenStatus": "rendered"
     },
     {
@@ -630,7 +630,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 13626,
+      "compileMs": 12590,
       "goldenStatus": "rendered"
     },
     {
@@ -638,7 +638,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 10588,
+      "compileMs": 10369,
       "goldenStatus": "rendered"
     },
     {
@@ -646,7 +646,7 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 11224,
+      "compileMs": 10424,
       "goldenStatus": "rendered"
     },
     {
@@ -654,23 +654,7 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 5953,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "numbered-steps@2",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 5978,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "numbered-steps@2",
-      "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 5981,
+      "compileMs": 5282,
       "goldenStatus": "rendered"
     },
     {
@@ -678,7 +662,23 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 5992,
+      "compileMs": 5293,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "numbered-steps@2",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 5294,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "numbered-steps@2",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 5305,
       "goldenStatus": "rendered"
     },
     {
@@ -686,7 +686,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 18599,
+      "compileMs": 16194,
       "goldenStatus": "rendered"
     },
     {
@@ -694,15 +694,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 18682,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "numbered-steps@2",
-      "example": "long-text",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 18473,
+      "compileMs": 16251,
       "goldenStatus": "rendered"
     },
     {
@@ -710,31 +702,15 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 18477,
+      "compileMs": 15688,
       "goldenStatus": "rendered"
     },
     {
-      "definitionRef": "key-message@4",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 4781,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "key-message@4",
-      "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 4694,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "key-message@4",
-      "example": "default",
+      "definitionRef": "numbered-steps@2",
+      "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 4794,
+      "compileMs": 15717,
       "goldenStatus": "rendered"
     },
     {
@@ -742,7 +718,31 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 4805,
+      "compileMs": 4354,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "key-message@4",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 4404,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "key-message@4",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 4403,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "key-message@4",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 4433,
       "goldenStatus": "rendered"
     },
     {
@@ -750,7 +750,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 40654,
+      "compileMs": 32321,
       "goldenStatus": "rendered"
     },
     {
@@ -758,15 +758,7 @@
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 41034,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "key-message@4",
-      "example": "long-text",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 37873,
+      "compileMs": 32288,
       "goldenStatus": "rendered"
     },
     {
@@ -774,7 +766,15 @@
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 39823,
+      "compileMs": 29156,
+      "goldenStatus": "rendered"
+    },
+    {
+      "definitionRef": "key-message@4",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 29104,
       "goldenStatus": "rendered"
     },
     {
@@ -782,7 +782,7 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 38,
+      "compileMs": 26,
       "goldenStatus": "rendered"
     },
     {
@@ -790,7 +790,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 47,
+      "compileMs": 27,
       "goldenStatus": "rendered"
     },
     {
@@ -798,7 +798,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 26,
+      "compileMs": 23,
       "goldenStatus": "rendered"
     },
     {
@@ -806,7 +806,7 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 26,
+      "compileMs": 23,
       "goldenStatus": "rendered"
     },
     {
@@ -814,7 +814,7 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 29,
+      "compileMs": 24,
       "goldenStatus": "rendered"
     },
     {
@@ -822,7 +822,7 @@
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 28,
+      "compileMs": 25,
       "goldenStatus": "rendered"
     }
   ],
@@ -830,52 +830,52 @@
     {
       "definitionRef": "hero-title@3",
       "name": "long-text portrait midnight@1",
-      "compileMs": 48803
+      "compileMs": 46123
     },
     {
       "definitionRef": "hero-title@3",
       "name": "long-text portrait ink@1",
-      "compileMs": 48778
-    },
-    {
-      "definitionRef": "hero-title@3",
-      "name": "long-text landscape midnight@1",
-      "compileMs": 47381
+      "compileMs": 46116
     },
     {
       "definitionRef": "hero-title@3",
       "name": "long-text landscape ink@1",
-      "compileMs": 47370
+      "compileMs": 44868
     },
     {
-      "definitionRef": "key-message@4",
-      "name": "long-text portrait midnight@1",
-      "compileMs": 41034
-    },
-    {
-      "definitionRef": "key-message@4",
-      "name": "long-text portrait ink@1",
-      "compileMs": 40654
-    },
-    {
-      "definitionRef": "key-message@4",
-      "name": "long-text landscape ink@1",
-      "compileMs": 39823
-    },
-    {
-      "definitionRef": "key-message@4",
+      "definitionRef": "hero-title@3",
       "name": "long-text landscape midnight@1",
-      "compileMs": 37873
+      "compileMs": 44854
     },
     {
       "definitionRef": "concept-card@2",
       "name": "long-text portrait midnight@1",
-      "compileMs": 37512
+      "compileMs": 34774
     },
     {
       "definitionRef": "concept-card@2",
       "name": "long-text portrait ink@1",
-      "compileMs": 37423
+      "compileMs": 34696
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "name": "long-text portrait midnight@1",
+      "compileMs": 33273
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "name": "long-text portrait ink@1",
+      "compileMs": 33261
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "name": "long-text landscape midnight@1",
+      "compileMs": 32887
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "name": "long-text landscape ink@1",
+      "compileMs": 32560
     }
   ],
   "env": {

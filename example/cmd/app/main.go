@@ -2047,13 +2047,15 @@ func splitCSV(s string) []string {
 // a schema the Go side cannot verify.
 
 // nativeTemplateDefinitionRefs maps the template package's six-pack keys to
-// their component-library definition refs (manifest.json "mapping" column;
-// note chart → bar-chart@2 — the plan's "chart" card shipped as bar-chart@2).
+// their component-library definition refs (manifest.json native entries).
+// chart stays chart@1: the native chart CARD is its own component —
+// bar-chart@2 is a separate node definition (compiler default set) and is
+// surfaced by the frozen-manifest node mirror, not borrowed here.
 var nativeTemplateDefinitionRefs = map[string]string{
 	"cover":    "cover@1",
 	"listicle": "listicle@1",
 	"feature":  "feature@1",
-	"chart":    "bar-chart@2",
+	"chart":    "chart@1",
 	"quote":    "quote@1",
 	"endcard":  "endcard@1",
 }
@@ -2083,17 +2085,18 @@ const nativeInputSchemaJSON = `{` +
 // refuses to fabricate them.
 var packComponentDeclarations = []videoapp.ComponentDefinition{
 	// tovideo node pack (explainer lane), manifest nodes/*:
-	packDef("hero-title@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter", "complete"}, []string{"ink@1", "midnight@1"}, "nodes/hero-title/source.json", "title", "subtitle"),
-	packDef("section-title@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/section-title/source.json", "title", "kicker"),
-	packDef("question-hook@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter", "complete"}, []string{"ink@1", "midnight@1"}, "nodes/question-hook/source.json", "question", "kicker"),
-	packDef("concept-card@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/concept-card/source.json", "term", "definition", "example"),
-	packDef("claim-evidence@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/claim-evidence/source.json", "claim", "evidence"),
-	packDef("comparison@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/comparison/source.json", "leftTitle", "rightTitle", "leftPoints", "rightPoints"),
+	packDef("hero-title@3", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter", "complete"}, []string{"ink@1", "midnight@1"}, "nodes/hero-title/source.json", "title", "subtitle"),
+	packDef("section-title@3", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/section-title/source.json", "title", "kicker"),
+	packDef("question-hook@2", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter", "complete"}, []string{"ink@1", "midnight@1"}, "nodes/question-hook/source.json", "question", "kicker"),
+	packDef("concept-card@2", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/concept-card/source.json", "term", "definition", "example"),
+	packDef("claim-evidence@2", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/claim-evidence/source.json", "claim", "evidence"),
+	packDef("comparison@3", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/comparison/source.json", "leftTitle", "rightTitle", "leftPoints", "rightPoints"),
 	packDef("sparkline@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/sparkline/source.json", "values", "color"),
-	packDef("metric-card@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/metric-card/source.json", "label", "value", "delta"),
-	packDef("flow-diagram@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/flow-diagram/source.json", "steps"),
-	packDef("numbered-steps@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/numbered-steps/source.json", "steps"),
-	packDef("key-message@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/key-message/source.json", "message", "detail"),
+	packDef("bar-chart@2", videoapp.ComponentNode, []string{"rect", "text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/bar-chart/source.json", "title", "bars"),
+	packDef("metric-card@7", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/metric-card/source.json", "label", "value", "delta"),
+	packDef("flow-diagram@3", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/flow-diagram/source.json", "steps"),
+	packDef("numbered-steps@2", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/numbered-steps/source.json", "steps"),
+	packDef("key-message@4", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/key-message/source.json", "message", "detail"),
 	// free-scene lane, manifest free-scene/*:
 	packDef("character@1", videoapp.ComponentFreeScene, []string{"text", "affine-transform"}, []string{"enter"}, []string{"ink@1"}, "free-scene/character/source.json", "svg", "frameCount", "name"),
 	packDef("stage@1", videoapp.ComponentFreeScene, []string{"affine-transform"}, []string{"enter"}, []string{"ink@1"}, "free-scene/stage/source.json", "svg", "frameCount", "name"),

@@ -9,6 +9,8 @@ package tovideo
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"os"
@@ -179,13 +181,18 @@ func (f *fakeLauncher) launch(ctx context.Context, dir string, argv []string) in
 
 // writeCLIOutputs writes the success-shaped protocol outputs into dir:
 // source.json / manifest.json / bundle.json / assets.json / review.json with
-// coherent hashes (the caller pins them afterwards).
+// coherent hashes (the caller pins them afterwards). assetsJSON overrides the
+// default empty inventory when a test exercises the P1-03 binding lane.
 func writeCLIOutputs(t *testing.T, dir string, manifest, bundle, review string) {
+	writeCLIOutputsAssets(t, dir, manifest, bundle, `{"assets":[],"fontFamilies":[]}`+"\n", review)
+}
+
+func writeCLIOutputsAssets(t *testing.T, dir string, manifest, bundle, assetsJSON, review string) {
 	t.Helper()
 	files := map[string]string{
 		"manifest.json": manifest,
 		"bundle.json":   bundle,
-		"assets.json":   `{"assets":[],"fontFamilies":[]}` + "\n",
+		"assets.json":   assetsJSON,
 		"review.json":   review,
 	}
 	for name, content := range files {
@@ -372,7 +379,7 @@ func TestCompilerRejectsOversizedAssets(t *testing.T) {
 	// the CLI is involved (an oversize payload never reaches disk).
 	huge := strings.Repeat("A", MaxAssetBytes+1)
 	src := fixedVectorSource()
-	if err := c.prepareAssets(context.Background(), src, t.TempDir()); err == nil {
+	if _, err := c.prepareAssets(context.Background(), src, t.TempDir()); err == nil {
 		t.Fatal("want the oversize asset to be refused")
 	}
 	_ = huge
@@ -384,7 +391,7 @@ func TestCompilerMaterializesAssetsFromReceipt(t *testing.T) {
 	store.objects[key] = []byte("fake png bytes")
 	c := NewCompiler(store, Config{Path: "node", Script: "compile.mts"})
 	dir := t.TempDir()
-	if err := c.prepareAssets(context.Background(), fixedVectorSource(), dir); err != nil {
+	if _, err := c.prepareAssets(context.Background(), fixedVectorSource(), dir); err != nil {
 		t.Fatalf("prepareAssets: %v", err)
 	}
 	receipt, err := os.ReadFile(filepath.Join(dir, "assets.json"))
@@ -406,5 +413,161 @@ func TestCompilerMaterializesAssetsFromReceipt(t *testing.T) {
 	}
 	if err != nil || string(written) != "fake png bytes" {
 		t.Fatalf("asset bytes not materialized: %v %q", err, written)
+	}
+}
+
+// --- P1-03: asset/font bindings through the compile lane --------------------
+
+// pngMagic is a minimal 8-byte PNG header (the CLI provider only needs the
+// magic bytes to classify the format; the adapter hashes raw bytes).
+var pngMagic = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
+
+// woff2Magic is the WOFF2 signature the adapter requires on bound font bytes.
+var woff2Magic = []byte("wOF2")
+
+// fixedInventoryReview is the success review of the P1-03 lane: the same
+// fixed identity vector, with the bundle hash the fake CLI reports.
+func fixedInventoryReview(bundleHash string) string {
+	return derivedInventoryReview(fixedVectorSourceHash, fixedVectorVariantHash, bundleHash)
+}
+
+// derivedInventoryReview is fixedInventoryReview's identity-parameterized
+// twin: tests that add assets/fonts to the source change its identity, so
+// the fake CLI must report the hash the Go formulas derive for THAT source
+// (the adapter cross-checks both sides).
+func derivedInventoryReview(sourceHash, variantHash, bundleHash string) string {
+	return `{"reviewVersion":"1","status":"ok","artifactKind":"node-bundle","consumerProfile":"reference-svg-v9@1",` +
+		`"sourceHash":"` + sourceHash + `","variantHash":"` + variantHash + `","styleHash":"` + fixedVectorStyleHash + `",` +
+		`"definitionRef":"hero-title@3","nodeId":"hero-title-615e9d03","viewport":{"width":1080,"height":1920},"fps":30,` +
+		`"bundleHash":"` + bundleHash + `","bundleBytesSha256":"` + remediationNodeHashAdapter + `",` +
+		`"manifestKey":"video/ws-components/nodes/` + bundleHash + `.manifest.json","bundleKey":"video/ws-components/nodes/` + bundleHash + `.bundle.json",` +
+		`"events":{"enter":{"start":0,"end":12}},"degraded":[]}` + "\n"
+}
+
+// compileWithInventory runs one P1-03-lane compile for a source that names
+// the given storage objects, with the fake CLI reporting the given assets.json
+// inventory (the caller's identity comes from the Go formulas of that source).
+func compileWithInventory(t *testing.T, store *fakeCompilerStore, src videoapp.ComponentSource,
+	inventory string) (*videoapp.CompiledVariant, error) {
+	t.Helper()
+	c := NewCompiler(store, Config{Path: "node", Script: "compile.mts"})
+	derived, err := videoapp.DeriveVariant(src, fixedVectorStyle(),
+		videoapp.Viewport{Width: 1080, Height: 1920}, 30)
+	if err != nil {
+		t.Fatalf("derive: %v", err)
+	}
+	bundleText := `{"artifact":{}}`
+	semantic, err := videoapp.SemanticBundleHash([]byte(bundleText))
+	if err != nil {
+		t.Fatalf("semantic hash: %v", err)
+	}
+	launch := &fakeLauncher{
+		run: func(_ *testing.T, dir string, _ []string) int {
+			writeCLIOutputsAssets(t, filepath.Join(dir, "out"), "{}\n", bundleText, inventory,
+				derivedInventoryReview(derived.SourceHash, derived.VariantHash, semantic))
+			return 0
+		},
+	}
+	c.launcher = launch
+	return c.Compile(context.Background(), src, fixedVectorStyle(),
+		videoapp.Viewport{Width: 1080, Height: 1920}, 30)
+}
+
+// TestCompilerGeneratesAssetAndFontBindings is the P1-03 compile lane: the
+// fake CLI reports one image asset and one font family in assets.json; the
+// adapter traces both through the materialized receipt, re-hashes the bytes,
+// stores the tenant copies under video/<ws>/nodes/<bundleHash>/... and
+// returns the bindings on the CompiledVariant.
+func TestCompilerGeneratesAssetAndFontBindings(t *testing.T) {
+	store := newFakeCompilerStore()
+	pngBytes := append([]byte(nil), pngMagic...)
+	pngSum := sha256.Sum256(pngBytes)
+	woffBytes := append([]byte(nil), woff2Magic...)
+	woffSum := sha256.Sum256(woffBytes)
+	store.objects["video/ws-components/assets/bg-dawn.png"] = pngBytes
+	store.objects["video/ws-components/assets/brand.woff2"] = woffBytes
+
+	src := fixedVectorSource()
+	src.Context.Assets = []byte(`{"bg":"video/ws-components/assets/bg-dawn.png","brand":"video/ws-components/assets/brand.woff2"}`)
+	inventory := `{"assets":[{"assetId":"bg","mimeType":"image/png","hash":"sha256:` + hex.EncodeToString(pngSum[:]) + `"}],` +
+		`"fontFamilies":["brand"]}` + "\n"
+	compiled, err := compileWithInventory(t, store, src, inventory)
+	if err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+	if len(compiled.Assets) != 1 {
+		t.Fatalf("want one asset binding, got %+v", compiled.Assets)
+	}
+	bg := compiled.Assets[0]
+	wantKey := videoapp.VariantAssetKey(src.WorkspaceID, compiled.BundleHash, "bg", "png")
+	if bg.AssetID != "bg" || bg.Key != wantKey {
+		t.Fatalf("asset binding wrong: %+v (want key %s)", bg, wantKey)
+	}
+	if bg.SHA256 != hex.EncodeToString(pngSum[:]) {
+		t.Fatalf("asset binding sha256 %s disagrees with the raw bytes", bg.SHA256)
+	}
+	// The tenant copy landed in storage with the exact bytes.
+	stored, ok := store.objects[wantKey]
+	if !ok || string(stored) != string(pngBytes) {
+		t.Fatalf("tenant copy missing or wrong at %s", wantKey)
+	}
+	// Font binding: family + woff2 key + sha.
+	if len(compiled.Fonts) != 1 || compiled.Fonts[0].ArtifactFamily != "brand" {
+		t.Fatalf("want one font binding for brand, got %+v", compiled.Fonts)
+	}
+	fb := compiled.Fonts[0]
+	if fb.Key != videoapp.VariantFontKey(src.WorkspaceID, compiled.BundleHash, "brand") {
+		t.Fatalf("font key wrong: %s", fb.Key)
+	}
+	if fb.SHA256 != hex.EncodeToString(woffSum[:]) || fb.Family != "brand" {
+		t.Fatalf("font binding sha/family wrong: %+v", fb)
+	}
+	if !strings.HasPrefix(fb.Key, "video/"+src.WorkspaceID+"/") {
+		t.Fatalf("font key %s escapes the workspace", fb.Key)
+	}
+}
+
+// TestCompilerRejectsAssetHashDrift: the compile inventory claims a content
+// hash the materialized bytes do not carry — the adapter refuses (a provider
+// that substituted content must not reach the tenant binding).
+func TestCompilerRejectsAssetHashDrift(t *testing.T) {
+	store := newFakeCompilerStore()
+	store.objects["video/ws-components/assets/bg-dawn.png"] = append([]byte(nil), pngMagic...)
+	inventory := `{"assets":[{"assetId":"bg","mimeType":"image/png","hash":"sha256:` + strings.Repeat("00", 32) + `"}],"fontFamilies":[]}` + "\n"
+	_, err := compileWithInventory(t, store, fixedVectorSource(), inventory)
+	if err == nil || !strings.Contains(err.Error(), "disagrees with the compile inventory") {
+		t.Fatalf("asset hash drift must refuse the compile, got %v", err)
+	}
+}
+
+// TestCompilerRejectsAssetWithoutBytes: the artifact references an asset the
+// compile never received — fail closed (a binding to bytes that do not exist
+// would break every later render).
+func TestCompilerRejectsAssetWithoutBytes(t *testing.T) {
+	store := newFakeCompilerStore()
+	sum := sha256.Sum256(pngMagic)
+	// A source with NO named assets (the ghost id exists only in the CLI's
+	// inventory — exactly the "artifact references what the compile never
+	// received" inconsistency the gate exists for).
+	src := fixedVectorSource()
+	src.Context.Assets = []byte(`{}`)
+	inventory := `{"assets":[{"assetId":"ghost","mimeType":"image/png","hash":"sha256:` + hex.EncodeToString(sum[:]) + `"}],"fontFamilies":[]}` + "\n"
+	_, err := compileWithInventory(t, store, src, inventory)
+	if err == nil || !strings.Contains(err.Error(), "no bytes") {
+		t.Fatalf("artifact asset without compiled bytes must refuse, got %v", err)
+	}
+}
+
+// TestCompilerRejectsNonWoff2FontBytes: the consumer only emits woff2
+// @font-face; a font binding whose bytes are not woff2 is refused.
+func TestCompilerRejectsNonWoff2FontBytes(t *testing.T) {
+	store := newFakeCompilerStore()
+	store.objects["video/ws-components/assets/brand.woff2"] = []byte("not really a font")
+	src := fixedVectorSource()
+	src.Context.Assets = []byte(`{"brand":"video/ws-components/assets/brand.woff2"}`)
+	inventory := `{"assets":[],"fontFamilies":["brand"]}` + "\n"
+	_, err := compileWithInventory(t, store, src, inventory)
+	if err == nil || !strings.Contains(err.Error(), "not font/woff2") {
+		t.Fatalf("non-woff2 font bytes must refuse, got %v", err)
 	}
 }

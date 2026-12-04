@@ -1,11 +1,11 @@
 # 组件库（Component Library）
 
-首批 20 个有源码、变体声明和**交付矩阵证据**的精品组件。**manifest 是契约**：`definitionRef` 指向真实注册的 Definition 并钉住当前版本（explainer-pack / 编译器默认集 / free-scene 冻结车道），source 文档的 `definitionRef` 与 manifest 一致、**原样可重编译**——`npx tsx scripts/verify-component-library.mts` 随时复核整张验收矩阵（交付审计 2026-12-04 P1-11 修复）。
+首批 21 个有源码、变体声明和**交付矩阵证据**的精品组件。**manifest 是契约**：`definitionRef` 指向真实注册的 Definition 并钉住当前版本（explainer-pack / 编译器默认集 / free-scene 冻结车道），source 文档的 `definitionRef` 与 manifest 一致、**原样可重编译**——`npx tsx scripts/verify-component-library.mts` 随时复核整张验收矩阵（交付审计 2026-12-04 P1-11 修复）。
 
 ## 结构
 
 ```
-manifest.json          # 契约：20 条目（kind/source/viewports/styles/capabilities/publicEvents/examples）
+manifest.json          # 契约：21 条目（20 视觉组件 + chart@1 原生卡自身条目）（kind/source/viewports/styles/capabilities/publicEvents/examples）
 styles/                # ink@1 / midnight@1（宿主侧 StyleProfile；编译期映射 editorial-clean@v1 / dark-studio@v1）
 native/                # 5 个 Go 原生模板卡（cover/listicle/feature/quote/endcard；template.Apply 的 Card 输入；
                        #   每条目的 long-text 样例在 <name>.long.json）

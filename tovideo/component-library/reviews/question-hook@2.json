@@ -32,7 +32,7 @@
       "styleRef": "ink@1",
       "status": "pass",
       "bundleHash": "428f1d09b2a34ff88919514e53098c2ef2b7208ce5d184ad148b94b41b6b56d6",
-      "compileMs": 3529,
+      "compileMs": 3382,
       "goldenPath": "reports/component-library/question-hook@2/portrait-ink@1.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/question-hook@2/portrait-ink@1.json"
@@ -43,7 +43,7 @@
       "styleRef": "ink@1",
       "status": "pass",
       "bundleHash": "23d1cf765e7d8119d70fd605ce06024901092d37bfc249a2e2d320d4a2724a98",
-      "compileMs": 3542,
+      "compileMs": 3378,
       "goldenPath": "reports/component-library/question-hook@2/landscape-ink@1.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/question-hook@2/landscape-ink@1.json"
@@ -54,7 +54,7 @@
       "styleRef": "midnight@1",
       "status": "pass",
       "bundleHash": "49ccf5c741b59f3136187392823c6740019de220fa87a3631acd795cf9c2bdb2",
-      "compileMs": 3568,
+      "compileMs": 3401,
       "goldenPath": "reports/component-library/question-hook@2/portrait-midnight@1.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/question-hook@2/portrait-midnight@1.json"
@@ -65,7 +65,7 @@
       "styleRef": "midnight@1",
       "status": "pass",
       "bundleHash": "a7111a22f319b91dbc297cbaf290168576a087658e76418e9e3d8b76c37e645e",
-      "compileMs": 3582,
+      "compileMs": 3438,
       "goldenPath": "reports/component-library/question-hook@2/landscape-midnight@1.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/question-hook@2/landscape-midnight@1.json"
@@ -73,24 +73,24 @@
     {
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
+      "styleRef": "midnight@1",
       "status": "pass",
-      "bundleHash": "c2f7d6c26c67faf66c143357ef1ab7adbc08aa386154b31d1fc37b181edf6bfb",
-      "compileMs": 36565,
-      "goldenPath": "reports/component-library/question-hook@2/portrait-ink@1.long.png",
+      "bundleHash": "bdd37394329dde935b1d4427012c885aca419185dbc38785106c803aeae1fde3",
+      "compileMs": 33273,
+      "goldenPath": "reports/component-library/question-hook@2/portrait-midnight@1.long.png",
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/question-hook@2/portrait-ink@1.long.json"
+      "artifactPath": "artifacts/question-hook@2/portrait-midnight@1.long.json"
     },
     {
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
+      "styleRef": "ink@1",
       "status": "pass",
-      "bundleHash": "bdd37394329dde935b1d4427012c885aca419185dbc38785106c803aeae1fde3",
-      "compileMs": 36769,
-      "goldenPath": "reports/component-library/question-hook@2/portrait-midnight@1.long.png",
+      "bundleHash": "c2f7d6c26c67faf66c143357ef1ab7adbc08aa386154b31d1fc37b181edf6bfb",
+      "compileMs": 33261,
+      "goldenPath": "reports/component-library/question-hook@2/portrait-ink@1.long.png",
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/question-hook@2/portrait-midnight@1.long.json"
+      "artifactPath": "artifacts/question-hook@2/portrait-ink@1.long.json"
     },
     {
       "example": "long-text",
@@ -98,7 +98,7 @@
       "styleRef": "ink@1",
       "status": "pass",
       "bundleHash": "f84908e488ea5f12676a737e0f3fdc593d28e40c1714d2339d0559cc8f6241b2",
-      "compileMs": 34483,
+      "compileMs": 31176,
       "goldenPath": "reports/component-library/question-hook@2/landscape-ink@1.long.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/question-hook@2/landscape-ink@1.long.json"
@@ -109,7 +109,7 @@
       "styleRef": "midnight@1",
       "status": "pass",
       "bundleHash": "6d4fb5ad0fccb6a92caf3d25389254a3fefa255c9b191237187c11edd273de28",
-      "compileMs": 34999,
+      "compileMs": 31808,
       "goldenPath": "reports/component-library/question-hook@2/landscape-midnight@1.long.png",
       "goldenStatus": "rendered",
       "artifactPath": "artifacts/question-hook@2/landscape-midnight@1.long.json"

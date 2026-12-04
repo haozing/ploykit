@@ -334,6 +334,15 @@ func (i *ComponentImporter) ImportBundle(ctx context.Context, p *webx.Principal,
 		case ArtifactKindGoIR:
 			v.BundleKey, v.ManifestKey = GoIRVariantKeys(p.WorkspaceID, v.VariantHash)
 		}
+		// P1-03: the package's inline assets/fonts become THIS variant's
+		// tenant bindings (fresh caller-scoped keys; the incoming rows'
+		// binding lists are ignored entirely — same rule as the artifact
+		// keys, they documented the SENDER's tenant). A node-bundle variant
+		// whose artifact references assets but whose package carries no
+		// inline payload fails below (fail-closed), never with dangling refs.
+		if err := rebindVariantBindings(&v, assets, fontBytes, in); err != nil {
+			return nil, irInvalid(&ValidationError{Field: fmt.Sprintf("variants[%d]", k), Msg: err.Error()})
+		}
 		variants = append(variants, v)
 		// Remember which package artifact document this re-anchored variant
 		// owns (the storage pass looks artifacts up by the NEW hash).
@@ -571,8 +580,7 @@ func assetExtFor(contentType string, raw []byte, field string) string {
 // rebindSourceAssets rewrites the source context's asset references
 // ({assetId: storageKey} JSON) to the fresh caller-scoped keys so a
 // recompile of the imported source resolves within the new tenant.
-func rebindSourceAssets(src *ComponentSource, assets map[string]string) error {
-	if len(src.Context.Assets) == 0 {
+func rebindSourceAssets(src *ComponentSource, assets map[string]string) error {	if len(src.Context.Assets) == 0 {
 		return nil
 	}
 	var named map[string]any
@@ -606,6 +614,78 @@ func rebindSourceAssets(src *ComponentSource, assets map[string]string) error {
 		return err
 	}
 	src.Context.Assets = b
+	return nil
+}
+
+// rebindVariantBindings writes the imported variant's tenant binding lists
+// (delivery audit P1-03, import face): the package's inline assets/fonts
+// become the variant row's Assets/Fonts under the FRESH caller-scoped keys.
+// The incoming rows' binding lists are ignored (they documented the sender's
+// tenant, exactly like the artifact keys). Fail-closed rule: a node-bundle
+// variant whose package carries an inline asset whose bytes were verified
+// but never referenced is not an error (another variant may own it), but a
+// node-bundle variant cannot declare bindings for assets the package does
+// not carry — those would be dangling tenant refs.
+func rebindVariantBindings(v *ComponentVariant, assets map[string]string,
+	fontBytes map[string]decodedFont, in *ComponentBundle) error {
+	if v.ArtifactKind != ArtifactKindNodeBundle {
+		// go-ir snapshots reference no external surface today; the incoming
+		// binding lists are dropped with the rest of the sender's tenant data.
+		v.Assets = nil
+		v.Fonts = nil
+		return nil
+	}
+	// The set of inline assets/fonts this PACKAGE carries (integrity already
+	// verified by planInline/verifyBundleBytes).
+	pkgAssets := map[string]bool{}
+	for k := range in.Assets {
+		pkgAssets[in.Assets[k].AssetID] = true
+	}
+	pkgFonts := map[string]bool{}
+	for k := range in.Fonts {
+		pkgFonts[in.Fonts[k].ArtifactFamily] = true
+	}
+	// The incoming variant's binding names tell which assets/fonts THIS
+	// artifact references (identity data, not tenant data). Each must exist
+	// in the package's inline payload; the fresh keys come from the decoded
+	// maps. An incoming list is dropped when the package carries none of its
+	// assets — that is the zero-binding (or legacy) shape.
+	newAssets := make([]NodeAssetBinding, 0, len(v.Assets))
+	for _, binding := range v.Assets {
+		if !pkgAssets[binding.AssetID] {
+			return fmt.Errorf("variant %s binds asset %q but the package carries no inline bytes for it", v.VariantHash, binding.AssetID)
+		}
+		fresh, ok := assets[binding.AssetID]
+		if !ok {
+			return fmt.Errorf("variant %s binds asset %q but the package carries no inline bytes for it", v.VariantHash, binding.AssetID)
+		}
+		newAssets = append(newAssets, NodeAssetBinding{AssetID: binding.AssetID, Key: fresh, SHA256: binding.SHA256})
+	}
+	newFonts := make([]NodeFontBinding, 0, len(v.Fonts))
+	for _, binding := range v.Fonts {
+		if !pkgFonts[binding.ArtifactFamily] {
+			return fmt.Errorf("variant %s binds font %q but the package carries no inline bytes for it", v.VariantHash, binding.ArtifactFamily)
+		}
+		decoded, ok := fontBytes[binding.ArtifactFamily]
+		if !ok {
+			return fmt.Errorf("variant %s binds font %q but the package carries no inline bytes for it", v.VariantHash, binding.ArtifactFamily)
+		}
+		newFonts = append(newFonts, NodeFontBinding{
+			ArtifactFamily: binding.ArtifactFamily,
+			Key:            decoded.freshKey,
+			Family:         binding.Family,
+			Weight:         binding.Weight,
+			SHA256:         binding.SHA256,
+		})
+	}
+	if len(newAssets) == 0 {
+		newAssets = nil
+	}
+	if len(newFonts) == 0 {
+		newFonts = nil
+	}
+	v.Assets = newAssets
+	v.Fonts = newFonts
 	return nil
 }
 

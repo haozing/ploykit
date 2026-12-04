@@ -6909,6 +6909,28 @@ components:
         degraded:
           type: array
           items: { type: string }
+        assets:
+          type: array
+          description: 变体的租户资产绑定（P1-03）——artifact assetId → 本工作区 storage key + 字节 SHA-256（compile/import 车道落行；Replace/lowering 读出写 NodeRef）
+          items:
+            type: object
+            required: [assetId, key, sha256]
+            properties:
+              assetId: { type: string }
+              key: { type: string }
+              sha256: { type: string }
+        fonts:
+          type: array
+          description: 变体的租户字体绑定（P1-03）——artifact 字族 → 本工作区字体对象 key + 字节 SHA-256
+          items:
+            type: object
+            required: [artifactFamily, key, family, sha256]
+            properties:
+              artifactFamily: { type: string }
+              key: { type: string }
+              family: { type: string }
+              weight: { type: string }
+              sha256: { type: string }
         status: { type: string, enum: [draft, published, rejected] }
         review:
           $ref: '#/components/schemas/VideoReviewReport'
