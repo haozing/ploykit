@@ -78,8 +78,10 @@ type FrameSpec struct {
 	// previous behavior — putting the requested size straight into the
 	// viewport — cropped the top-left corner instead (a 540-wide request of
 	// a 1080 canvas returned the corner, magnified; calibrated with boxes at
-	// known positions). Only the snapshot path sets Scale; the render
-	// pipeline leaves it 0.
+	// known positions). Callers set Scale from the geometry decision:
+	// snapshot picks its own factor, and the render pipeline passes the
+	// videoapp.ResolveGeometry decision through (scale mode sets a
+	// fractional factor, inherit stays 0).
 	Scale float64
 	// FPS is the frames-per-second rate of the timeline seek grid.
 	FPS int

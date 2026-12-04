@@ -78,4 +78,3 @@ func TestLowerSceneOrder(t *testing.T) {
 	_, err = LowerScene(context.Background(), bad, elements, layouts, nil, "ws", nil)
 	require.Error(t, err, "IR Validate is the last gate")
 }
-

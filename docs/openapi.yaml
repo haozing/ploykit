@@ -4693,6 +4693,15 @@ paths:
                     fps: { type: integer, description: 缺省用 ir.meta.fps }
                     width: { type: integer, description: 缺省用 ir.meta.width }
                     height: { type: integer, description: 缺省用 ir.meta.height }
+                    output_mode:
+                      type: string
+                      enum: [inherit, scale, reflow]
+                      description: |
+                        输出几何模式（Task 2 / F-02；缺省 inherit=画布原样，与
+                        修复前行为一致）。scale=等比重采样输出位图（CSS 视口
+                        保持画布尺寸，需宽高同给且同比、偶数尺寸）；reflow
+                        不能作为渲染参数（须走 SceneSpec 重组，400
+                        E_VIDEO_RENDER_PARAMS_INVALID + RequiresScene）。
                     burn_subtitles: { type: boolean, description: 烧录字幕（需 ffmpeg libass；缺 libass 自动降级 soft mov_text——round3 已实现） }
                     subtitle_mode: { type: string, enum: [burn, soft, none], description: 字幕封装方式 }
                     bgm_volume: { type: number, description: 覆盖 ir.audio.bgm.volume }
@@ -6878,7 +6887,8 @@ components:
         sourceId: { type: string, readOnly: true }
         sourceHash: { type: string, readOnly: true }
         workspaceId: { type: string, readOnly: true }
-        style: { type: object }
+        style:
+          $ref: '#/components/schemas/VideoStyleProfile'
         viewport:
           type: object
           properties:
@@ -6887,6 +6897,9 @@ components:
         fps: { type: integer }
         consumerProfile: { type: string }
         artifactKind: { type: string, enum: [node-bundle, go-ir] }
+        irSnapshot:
+          type: object
+          description: go-ir 快照产物——canonical IR 快照（artifactKind=go-ir 时随行；node-bundle 时缺省）
         variantHash: { type: string }
         manifestKey: { type: string, readOnly: true }
         bundleKey: { type: string, readOnly: true }
@@ -6897,6 +6910,84 @@ components:
           type: array
           items: { type: string }
         status: { type: string, enum: [draft, published, rejected] }
+        review:
+          $ref: '#/components/schemas/VideoReviewReport'
+        reviewOverrideReason:
+          type: string
+          description: WARN 放行人写理由（Task 15：WARN 无理由不可发布；FAIL 不受理由影响）
+    VideoReviewReport:
+      type: object
+      description: 视觉评审报告（Task 15）——发布硬门禁的证据行（与 videoapp.ReviewReport 同形）
+      required: [sourceHash, status, checks, images, createdAt]
+      properties:
+        sourceHash: { type: string }
+        variantHash: { type: string }
+        renderId: { type: string }
+        status: { type: string, enum: [pass, warn, fail] }
+        checks:
+          type: array
+          items:
+            type: object
+            required: [code, status, message]
+            properties:
+              code: { type: string }
+              status: { type: string, enum: [pass, warn, fail] }
+              message: { type: string }
+              ref: { type: string }
+        images:
+          type: object
+          description: 证据图（storagex key → 键名映射；不内联 base64）
+          additionalProperties: { type: string }
+        createdAt: { type: string, format: date-time }
+    VideoStyleProfile:
+      type: object
+      description: 风格档（Task 9）——作者层风格真值，降为原生样式与 Node StyleRef（与 videoapp.StyleProfile 同形）
+      required: [name, version, node, visual, typography, layout, motion]
+      properties:
+        name: { type: string }
+        version: { type: string }
+        node:
+          type: object
+          description: 映射的 Node StyleRef（空串 = 尚未映射）
+          properties:
+            name: { type: string }
+            version: { type: string }
+        visual:
+          type: object
+          properties:
+            background: { type: string }
+            text: { type: string }
+            accent: { type: string }
+            muted: { type: string }
+            surface: { type: string }
+            stroke: { type: string }
+        typography:
+          type: object
+          properties:
+            family: { type: string }
+            weight: { type: string }
+            scale: { type: number }
+            lineHeight: { type: number }
+        layout:
+          type: object
+          properties:
+            safeMargin: { type: number }
+            gap: { type: number }
+            blockHeight: { type: number }
+            small: { type: number }
+            medium: { type: number }
+            large: { type: number }
+        motion:
+          type: object
+          properties:
+            mood: { type: string }
+            enter: { type: string }
+            exit: { type: string }
+            easing: { type: string }
+            durationFrames: { type: integer }
+            tempo:
+              type: object
+              description: 可选分段节奏表（与 TempoSegment 同形；多段 bpm 变速）
     VideoComponentBundle:
       type: object
       description: 组件单包（Task 12）——一次导入完成全部绑定
@@ -6966,7 +7057,15 @@ components:
             required: [id, type, content, placement]
             properties:
               id: { type: string }
-              type: { type: string, enum: [image, text, shape] }
+              type:
+                type: string
+                description: |
+                  元素类型。内置四种：image | text | shape | node；此外接受
+                  **注册的复合元素 kind**（ElementRegistry，Task 11——如
+                  two-line-badge；组合根封注册表后运行期不可隐式增长）。
+                  未注册 kind 在 Recompose 校验期拒绝（E_VIDEO_SCENE_INVALID
+                  语义：not registered），注册 kind 的 content 由其
+                  ElementDefinition.Validate 校验后降为内置元素组合。
               role:
                 type: string
                 enum: [title, body, label, data, background, accent, muted, decoration]
@@ -7274,7 +7373,7 @@ components:
           description: interrupted=进程被 drain/杀掉（river 重试后回到 running）
         params:
           type: object
-          description: 渲染参数（fps/width/height/burn_subtitles/subtitle_mode/bgm_volume；与 ir_snapshot 共同定格）
+          description: 渲染参数（fps/width/height/output_mode/burn_subtitles/subtitle_mode/bgm_volume；与 ir_snapshot 共同定格）
         frames_done: { type: integer }
         frames_total: { type: integer }
         output_key: { type: string, description: storagex key（成片 mp4；空 = 未产出） }
