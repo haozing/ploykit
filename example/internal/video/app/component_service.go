@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
@@ -242,6 +243,30 @@ func (s *ComponentService) CreateVariant(ctx context.Context, p *webx.Principal,
 		}
 	}
 
+	// 5.5 review gate (Task 15): the compiled artifact is born draft and the
+	// automated checks decide its fate — FAIL stays/rejects, WARN needs an
+	// override (none exists at compile time ⇒ draft holds), PASS publishes.
+	// The report persists on the variant row (review column, 1012).
+	checks := AggregateChecks(source, derived, nil, nil)
+	report := &ReviewReport{
+		SourceHash:  derived.SourceHash,
+		VariantHash: derived.VariantHash,
+		Status:      AggregateStatus(checks),
+		Checks:      checks,
+		Images:      map[string]string{},
+		CreatedAt:   time.Now(),
+	}
+	derived.Review = mustMarshalReview(report)
+	if err := RequirePublishable(report, ""); err != nil {
+		// WARN-at-compile (degraded capabilities) and FAIL both stay draft:
+		// the row records WHY (review column), Replace's published gate
+		// (Task 6) keeps diagnostics-only variants out of projects until a
+		// human override lands through the review surface.
+		derived.Status = VariantStatusDraft
+	} else {
+		derived.Status = VariantStatusPublished
+	}
+
 	// 6. audit.
 	if s.audit != nil {
 		s.audit.Record(ctx, &p.WorkspaceID, p.UserID, AuditComponentVariantCreated,
@@ -252,6 +277,7 @@ func (s *ComponentService) CreateVariant(ctx context.Context, p *webx.Principal,
 				"bundleHash":   derived.BundleHash,
 				"status":       derived.Status,
 				"degraded":     strings.Join(derived.Degraded, ","),
+				"reviewStatus": string(report.Status),
 			})
 	}
 	out := derived

@@ -197,3 +197,15 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 是否引入新降级 | 否。四路由 nil 表面 503 E_NOT_CONFIGURED（结构化降级，标准 face 模式） |
 | 回滚方式 | 单提交 revert；无 schema 变更 |
 | 未决问题 | ① plan 的 BundledAsset/Fonts dataBase64 内联保留为包格式（envelope 层留空是当前模型的真实形态——T5 编译器的资产已内联在 bundle 文档内，envelope 复制会造成双携带）；② PreviewKey 留空（contact sheet/motion strip 归 T15 评审证据）；③ catalog 的 definitions() provider 未接（当前目录由变体行驱动，声明面在 T19 组件库批次接 tovideo describeCapabilities）；④ MCP compile 与 HTTP compile 共享 ParseCompileInput+CreateVariantParsed（F-11 对等已建立编译面，embed/replace 面 T6 已对等）；⑤ VIDEO_COMPONENTS_V2 门未罩 catalog 面（目录只读无状态风险，门控需求弱——记录备查） |
+
+## Task 15 执行记录（§22.3）
+
+| 项 | 内容 |
+|---|---|
+| 执行方式 | 编排者亲自实现（后台 agent 通道全天 13 次静默死亡——5-agent 并行波全部零启动后回收）。TDD：plan 三测先行 → 实现 → 全绿；实现期三轮真修复（空检查表语义/场景路径误带组件 lineage 检查/nil IR 快照防护） |
+| 失败测试证据 | 实现期真失败：① `clean variant must pass: Status:fail`——空检查表聚合 fail 是刻意设计（跑了门但什么都没证明 ≠ 通过），组件/场景路径补显式 AUTOMATED_PASS 记录"跑干净"；② 场景评审误报 `LINEAGE_SOURCE_HASH_MISSING`——AggregateChecks 对空占位 Source/Variant 跑了组件 lineage 检查，改为仅组件车道执行；③ nil IR 时 snapshotContactSheet 解引用——加 `&& ir != nil` 防护 |
+| 通过测试命令与结果 | ① plan 原文三测（FAIL 坚拒【文本理由救不了】/WARN 需显式理由/lineage 齐全）+ nil/空表 fail-closed + capability 检查（非目标 FAIL、普通降级 WARN）+ Tempo 估算检查（手工不 WARN/低置信 WARN 硬/估算仍 WARN）+ IR 地面检查（空文本 WARN、无 src 图像 FAIL、越界锚 FAIL）；② adapters/review 四测：ReviewComponent 状态两路、ReviewScene 估算 WARN+理由可发布+快照证据入 storagex、ReviewRender 可抽帧 PASS/失败 FAIL（编码后真值）、未接线桥 fail-closed；③ CreateVariant 评审门接线后全包回归（TestCreateVariant/TestCatalog/TestReplace 无回归）；④ TS component-source+component-variants 22/22（compile-component.mts 的 review.json 补 visualEvidence:'deferred-to-host' 标注）；⑤ 双标签 build/vet、video 全包、`check_api.py` 185/185 零漂移 |
+| 审查结论 | 通过。发布规则逐字落地：编译产物 born draft→自动检查裁决（FAIL draft/rejected 停留、WARN 无理由 draft 停留、PASS published）；Replace 的 published 门（T6）自动受益；报告 lineage（sourceHash/variantHash/renderID）齐备；证据存 storagex（Images 只存 key，绝不 base64 入库）；聚合规则 fail > warn > pass 且空表 fail-closed |
+| 是否引入新降级 | 否。评审门是 plan Task 15 的核心交付；CreateVariant 对既有测试的行为变化仅一处——带非目标 capability 的变体现在停在 draft（这正是 plan 要的门） |
+| 回滚方式 | 单提交 revert（review.go/review_test.go/adapters/review 全新文件 + component_service.go 一段插入） |
+| 未决问题 | ① **视觉证据的采集分工**：Node CLI（编译期）无浏览器——review.json 补 `visualEvidence:'deferred-to-host'` 标注，contact-sheet/motion-strip 由 Go 宿主快照车道（adapters/review）在场景/成品评审时采集；authoring-review 包（TS，浏览器级）保留给 T19 组件库批次使用；② CompileVariant 的 PASS→published 自动翻转改变了"编译必 draft"的旧约定——Replace 的 published 门语义不变，但 T6 closeout 未决①（published 无生产来源）就此闭合；③ 评审报告查询 REST 面未加（报告随变体行 review 列返回，专项查询端点归 T18 UI 需求驱动）；④ libass-absent 等 capability 降级当前 WARN——是否某些降级该 FAIL 待 T19 组件库实际编译后回看；⑤ CheckIRGround 的溢出/对比度/闪烁等像素级检查需要渲染帧——归 Go 快照证据lane 的后续深化（当前交付文档级地面检查） |

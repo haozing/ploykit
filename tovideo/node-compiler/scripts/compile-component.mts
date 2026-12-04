@@ -164,7 +164,16 @@ async function main(): Promise<void> {
     await writeFile(join(outDir, 'manifest.json'), compiled.manifestText, 'utf8');
     await writeFile(join(outDir, 'bundle.json'), compiled.bundleText, 'utf8');
     await writeFile(join(outDir, 'assets.json'), compiled.assetsText, 'utf8');
-    await writeFile(join(outDir, 'review.json'), compiled.reviewText, 'utf8');
+    // Task 15: the compile verdict is the IDENTITY/KEYS half of the review.
+    // Visual evidence (contact-sheet / motion-strip) is collected by the Go
+    // host's snapshot lane (adapters/review) — the compile-time CLI has no
+    // browser; review.json names the deferral explicitly so no consumer
+    // mistakes this file for the full visual verdict.
+    const reviewWithEvidenceLane = JSON.stringify({
+      ...JSON.parse(compiled.reviewText),
+      visualEvidence: 'deferred-to-host',
+    }, null, 2) + '\n';
+    await writeFile(join(outDir, 'review.json'), reviewWithEvidenceLane, 'utf8');
     process.stdout.write(`${JSON.stringify({
       sourceHash: compiled.sourceHash,
       variantHash: compiled.variantHash,
