@@ -678,8 +678,14 @@ func (s *ComponentService) CreateVariantParsed(ctx context.Context, p *webx.Prin
 }
 
 // NewCataloger is the listing surface wired from the HTTP/MCP faces.
-func (s *ComponentService) NewCataloger() *ComponentCataloger {
-	return NewComponentCataloger(s.repo, nil)
+// definitions is the DECLARATION source (delivery audit P2-02): the
+// composition root aggregates the immutable definition surface (native
+// template six-pack + tovideo node pack + free-scene sources — this package
+// cannot import those registries) and hands it in, so uncompiled public
+// definitions stay visible in the catalog. The service's storage port is
+// carried along for the lazy artifact-integrity probe.
+func (s *ComponentService) NewCataloger(definitions func() []ComponentDefinition) *ComponentCataloger {
+	return NewComponentCataloger(s.repo, definitions).WithStore(s.store)
 }
 
 // NewExporter / NewImporter are the bundle surfaces (same repo+store).
