@@ -135,6 +135,13 @@ func tempoSegmentFrame(seg *TempoSegment, bar int, beat float64, sourceFPS int) 
 
 // Frame resolves one BeatRef against the multi-segment map (the Tempo
 // counterpart of BeatFrame; same OffsetFrames clamp semantics).
+//
+// Moment resolution shares ONE implementation with the legacy grid: bar/beat
+// moments resolve through tempoSegmentFrame against the moment's containing
+// segment, and NodeEvent moments delegate to momentFrameAt (the same
+// resolver the legacy grid uses — delivery audit P1-05: a Tempo-only IR's
+// node-event moments used to fall to the segment origin because this branch
+// only read m.Bar/m.Beat). Word moments are likewise handled there.
 func (t *TempoMap) Frame(ref BeatRef, sourceFPS int) (int, error) {
 	if t == nil {
 		return 0, fmt.Errorf("beat anchor used without a tempo map")
@@ -148,6 +155,16 @@ func (t *TempoMap) Frame(ref BeatRef, sourceFPS int) (int, error) {
 		m := t.Moment(ref.Moment)
 		if m == nil {
 			return 0, fmt.Errorf("unknown beat moment %q", ref.Moment)
+		}
+		// NodeEvent / word moments resolve through the shared momentFrameAt
+		// leg (ir.go) — one implementation, one fail-closed posture. The
+		// caller (BeatFrame) threads it the IR, so the delegation happens
+		// THERE when ir.Tempo != nil; this local branch only carries the
+		// bar/beat math. A nodeEvent/word moment reached through
+		// TempoMap.Frame directly (unit callers) is still resolved
+		// correctly by BeatFrame; see the ir.go beatFrame Tempo branch.
+		if m.NodeEvent != nil || m.Word != nil {
+			return 0, fmt.Errorf("moment %q needs IR-scoped resolution (beatFrame); not a pure tempo position", m.ID)
 		}
 		bar, beat := m.Bar, m.Beat
 		seg, err := t.segmentFor(&BeatRef{Bar: &bar, Beat: &beat}, sourceFPS)

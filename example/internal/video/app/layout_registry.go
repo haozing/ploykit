@@ -249,6 +249,15 @@ func applySceneLayouts(spec *SceneSpec, layouts *LayoutRegistry) ([]SceneElement
 		if err != nil {
 			return nil, &ValidationError{Field: "elements.placement.mode", Msg: fmt.Sprintf("layout %q: %v", mode, err)}
 		}
+		// Layout tokens as the generic layout input (delivery audit P1-06):
+		// StyleProfile.Layout.SafeMargin constrains the LAYOUT-COMPUTED
+		// geometry — machine-derived placement must honor the author's safe
+		// band. Author-explicit absolute placement (mode "" / "absolute") is
+		// not gated here: explicit author coordinates win, the same override
+		// rule ApplyNativeStyle pins for style tokens.
+		if err := checkSafeMarginConstraint(&spec.Meta, spec.Style, mode, laid); err != nil {
+			return nil, err
+		}
 		out = append(out, laid...)
 	}
 	spec.Elements = out
@@ -303,12 +312,31 @@ func (TwoLineBadgeDefinition) Lower(content json.RawMessage, placement Placement
 
 // TwoColumnLayoutDefinition is the layout-extension example: alternate the
 // group's elements into left/right column halves (background-role elements
-// keep their own geometry). Again: zero core-switch edits.
+// keep their own geometry). It CONSUMES the Layout tokens (delivery audit
+// P1-06): a SafeMargin token widens the columns' inner gutter so computed
+// column centers keep the safe band, and Gap inserts between the halves —
+// machine-derived placement honoring the author's spatial tokens, the same
+// channel the placement constraint below enforces. Again: zero core-switch
+// edits.
 type TwoColumnLayoutDefinition struct{}
 
 func (TwoColumnLayoutDefinition) Ref() string { return "two-column" }
 
-func (TwoColumnLayoutDefinition) Apply(elements []SceneElement, canvas Meta, _ *StyleProfile) ([]SceneElement, error) {
+func (TwoColumnLayoutDefinition) Apply(elements []SceneElement, canvas Meta, style *StyleProfile) ([]SceneElement, error) {
+	safe := 0.0
+	gap := 0.0
+	if style != nil {
+		safe = style.Layout.SafeMargin
+		gap = style.Layout.Gap
+	}
+	clamp := func(v, quarter float64) float64 {
+		if quarter > 0 && v > quarter {
+			return quarter
+		}
+		return v
+	}
+	safe = clamp(safe, float64(canvas.Width)/4)
+	gap = clamp(gap, float64(canvas.Width)/4)
 	out := make([]SceneElement, len(elements))
 	column := 0
 	for i := range elements {
@@ -319,9 +347,21 @@ func (TwoColumnLayoutDefinition) Apply(elements []SceneElement, canvas Meta, _ *
 		}
 		halfW := float64(canvas.Width) / 2
 		if column%2 == 0 {
-			se.Placement.X = float64(canvas.Width)/4 - se.Placement.W/2
+			// Left column: centered in [safe, halfW-gap]; wide elements clamp
+			// inside so a full-width element still keeps the safe band.
+			lo, hi := safe, halfW-gap
+			x := (lo+hi)/2 - se.Placement.W/2
+			if x < lo {
+				x = lo
+			}
+			se.Placement.X = x
 		} else {
-			se.Placement.X = halfW + float64(canvas.Width)/4 - se.Placement.W/2
+			lo, hi := halfW+gap, float64(canvas.Width)-safe
+			x := (lo+hi)/2 - se.Placement.W/2
+			if x+se.Placement.W > hi {
+				x = hi - se.Placement.W
+			}
+			se.Placement.X = x
 		}
 		out[i] = se
 		column++
