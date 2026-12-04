@@ -149,3 +149,15 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 是否引入新降级 | 否。Host 为 nil 时 payload 不带 host 键、consumer 清空残留样式——旧文档投影字节不变 |
 | 回滚方式 | 单提交 revert；Host 字段移除后旧代码 strict 解码拒新文档——与 T6/T9 同一注意项，当前无生产写入方 |
 | 未决问题 | ① plan Files 的 timeline-builder.js 实际无需改动（consumer 直接在 mount 容器上采样应用，builder 的定位不受影响）；② component_service.go 超出 plan Files（replaceVariant 的 Host profile 门是 Task 8 Step 2 "variant 更换必须用同一 HostProfile 重新校验" 的落点）；③ AtBeat 的 profile 门在 validateNodeRef 用 DefaultHostProfile——多宿主差异化 profile（如禁平移的宿主）留待有第二个宿主时参数化；④ opacity 断言的控制组法（双渲染对照）比绝对像素法慢一倍（+~20s）——是为内容无关性的合理代价 |
+
+## Task 10 执行记录（§22.3）
+
+| 项 | 内容 |
+|---|---|
+| 执行方式 | 编排者亲自实现（后台 agent 通道持续失效，见 T8/T9 记录）。迁移 1013 与 SceneSpec 模型先行，服务方法与路由次之，测试随行 |
+| 失败测试证据 | 实现前 `TestRecomposePreservesSemanticManualEdits` 等 → `undefined` 编译失败；实调期抓到并修复三处真问题：lowering 未写原生视口 W/H（validateNodeRef 拒）、测试假仓库键与真实工作区 UUID 键位不匹配、节点存储键未过 video_asset 登记门 |
+| 通过测试命令与结果 | ① 纯单测：Adopt→Lower 往返无损（原生 content bag + legacy Raw 嵌入双路径）、SceneSpec.Hash 稳定性（Clone 重哈希一致/手动编辑改哈希）、风格 token 经 Role 降层（显式字段压过 token）、draft 变体拒绝嵌入、published 变体经 manifest 真值（frameCount/fps/events）降层；② plan 原文两测 + legacy 晋升：scratch 库 A 车道全绿（Recompose 保 X=333 + midnight 文字 token、custom 拒 E_SCENE_SOURCE_CONFLICT、Adopt 后重编译不丢稿、adopt 不动 version、Mutate 翻转 synced→custom）；③ 迁移：scratch 库 B 车道 TestMigration1013UpDownUp（真实 pgmigrate Down(1) 精确回滚 1013 → 三列消失 → Up 恢复 + 新行默认 legacy）；④ 整包 DB 回归（fresh scratch A，-skip 迁移测试）→ ok；⑤ HTTP 门禁序测试（gate 503 先于成员 403，与 T6 同构）+ 路由计数 17→19 + openapi 181/181 零漂移；⑥ 双标签 build/vet 无告警 |
+| 审查结论 | 通过。三态源机器完整：legacy 原子晋升（AdoptScene 不动 IR/version）、synced 的任何 raw Mutate 翻转 custom、custom 拒绝覆盖（E_SCENE_SOURCE_CONFLICT 409）且 Adopt 无损再同步。Recompose 单事务：行锁+乐观锁+canonical 深克隆（不碰调用方状态）+lowering+Validate+资产引用门+审计+WS after-commit。Lowering：content bag（除身份/几何/窗口/动效外全部表示字段自动随行）、token 填未设字段、组件经变体行+manifest 真值（frameCount/fps/events 不凭空造） |
+| 是否引入新降级 | VIDEO_COMPONENTS_V2 门（plan §23.1 预案）：默认关，两个 scene 路由 503 E_FEATURE_DISABLED——这是计划内的发布门，不是缺陷降级；服务方法可测（WithComponentsV2 注入） |
+| 回滚方式 | 先 1013 down 再 revert 提交（§23.2 顺序）；scene_spec 列独立于 IR，旧代码不受影响 |
+| 未决问题 | ① plan Files 的 compose.go 实际无需改动（lowerSceneDefault 落在 scene_spec.go，T11 再以注册表 LowerScene 替换调用）；② SceneSpec 增补 Script/Words 字段（plan 结构草图没有——adopt 往返无损的硬约束：换肤不能丢字幕词表）；③ ComponentInstance 增补 Z 与 Raw（legacy 嵌入无 lineage，Raw 回放保无损）；④ adopt 端点 POST /scene/adopt 是计划文本之外的新增路由（状态机的 API 可达性必需）；⑤ 双迁移车道（短键 applier vs pgmigrate 全词干）不可共库——测试需 -skip 分跑（T4 已知存量差异，统一到 pgmigrate 是后续小任务）；⑥ midnightStyle fixture 统一到 midnightProfile（T4 原体 ease-out 不在白名单 + 把定义名 hero-title@3 误放风格位——T4 哈希断言同步更新）；⑦ PROJECT GET 尚未回读 sourceStatus/sceneSpec（T18 UI 需要，届时加）；⑧ VIDEO_COMPONENTS_V2 的 main.go 环境接线随 T13/T18 落（路由已可注入开关） |

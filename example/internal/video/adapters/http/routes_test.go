@@ -321,7 +321,7 @@ func TestMount_RegistersAll17Routes(t *testing.T) {
 			video++
 		}
 	}
-	assert.Equal(t, 17, video, "exactly the 11 §4.7 routes + 3 scriptgen routes + 1 node ingest route + 1 cancel route + 1 replace-variant route registered")
+	assert.Equal(t, 19, video, "11 §4.7 routes + 3 scriptgen routes + 1 node ingest route + 1 cancel route + 1 replace-variant route + 2 scene authoring routes (Task 10)")
 	paths := map[string]bool{}
 	for _, rt := range routes {
 		if strings.Contains(rt.Path, "/api/video/") {

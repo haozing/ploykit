@@ -102,6 +102,12 @@ func Mount(mux webx.Router, d Deps, wsMW func(http.Handler) http.Handler) {
 	// Same video:write gate as the other IR mutations; the service method is
 	// shared with the MCP tool video_replace_component.
 	mux.Handle("PUT /api/video/projects/{id}/components/{elementID}/variant", wsMW(write(webx.P(d.handleReplaceComponentVariant))))
+	// Remediation Task 10: the SceneSpec authoring surface. Both routes ride
+	// the VIDEO_COMPONENTS_V2 gate (plan §23.1: default off until the
+	// acceptance run flips it — the handlers answer 503 E_FEATURE_DISABLED)
+	// and the same video:write chain as the other IR mutations.
+	mux.Handle("POST /api/video/projects/{id}/scene", wsMW(write(webx.P(d.handleRecomposeScene))))
+	mux.Handle("POST /api/video/projects/{id}/scene/adopt", wsMW(write(webx.P(d.handleAdoptScene))))
 	mux.Handle("GET /api/video/files/{key...}", wsMW(read(webx.P(d.handleFile))))
 	// 剧本→视频生成器（2026-11 批次）：模板/主题目录 + 一键合成 IR。
 	mux.Handle("GET /api/video/templates", wsMW(read(webx.P(d.handleVideoTemplates))))

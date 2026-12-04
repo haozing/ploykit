@@ -174,8 +174,12 @@ func TestStyleProfileHash(t *testing.T) {
 	if h1 != midnightStyle().Hash() {
 		t.Fatal("style hash must be deterministic")
 	}
-	if name, version := base.NodeStyleRef(); name != "hero-title" || version != "3" {
-		t.Fatalf("NodeStyleRef() = (%q, %q), want (hero-title, 3)", name, version)
+	// T10 fixture unification: midnightStyle() aliases midnightProfile() —
+	// the two midnight constructions had drifted (the T4 body carried a
+	// DEFINITION name, hero-title@3, in the style-ref slot and an easing
+	// outside the IR whitelist). The style ref is a STYLE name now.
+	if name, version := base.NodeStyleRef(); name != "editorial-mcp" || version != "1" {
+		t.Fatalf("NodeStyleRef() = (%q, %q), want (editorial-mcp, 1)", name, version)
 	}
 
 	mutants := []struct {

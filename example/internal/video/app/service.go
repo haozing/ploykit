@@ -307,6 +307,12 @@ type ProjectService struct {
 	templateCatalog func() []TemplateCatalogEntry
 	themeCatalog    func() []ThemeCatalogEntry
 	effectsCatalog  func() []EffectCatalogEntry
+
+	// Scene authoring (Task 10): the component surface supplies the variant
+	// repository + storage the spec lowering needs; componentsV2 is the
+	// rollout gate (plan §23.1) the HTTP/MCP faces check. nil = off.
+	components   *ComponentService
+	componentsV2 func() bool
 }
 
 func NewProjectService(pool *pgxpool.Pool, ports Ports, log *slog.Logger) *ProjectService {
@@ -458,9 +464,10 @@ func (s *ProjectService) Mutate(ctx context.Context, p *webx.Principal, projectI
 
 	var irJSON []byte
 	var version int
+	var sourceStatus string
 	err = tx.QueryRow(ctx,
-		`SELECT ir, version FROM video_project WHERE id=$1 AND workspace_id=$2 FOR UPDATE`,
-		projectID, p.WorkspaceID).Scan(&irJSON, &version)
+		`SELECT ir, version, source_status FROM video_project WHERE id=$1 AND workspace_id=$2 FOR UPDATE`,
+		projectID, p.WorkspaceID).Scan(&irJSON, &version, &sourceStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil, ErrProjectNotFound
 	}
@@ -505,8 +512,14 @@ func (s *ProjectService) Mutate(ctx context.Context, p *webx.Principal, projectI
 	resolutions = ResolveAll(ir, PrevWordIndexes(ir))
 
 	updated := irBytes(ir)
+	// Source-state flip (Task 10): a successful RAW IR mutation on a synced
+	// project means the stored spec no longer describes the document — the
+	// row flips to custom and RecomposeScene refuses until AdoptScene
+	// re-captures the truth. legacy rows stay legacy (no spec to diverge
+	// from), custom rows stay custom.
 	err = tx.QueryRow(ctx,
-		`UPDATE video_project SET ir=$3, version=version+1, updated_by=$4, updated_at=$5
+		`UPDATE video_project SET ir=$3, version=version+1, updated_by=$4, updated_at=$5,
+		    source_status = CASE WHEN source_status='synced' THEN 'custom' ELSE source_status END
 		 WHERE id=$1 AND workspace_id=$2 RETURNING version`,
 		projectID, p.WorkspaceID, updated, p.UserID, s.now()).Scan(&newVersion)
 	if err != nil {

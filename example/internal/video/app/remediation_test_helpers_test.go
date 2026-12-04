@@ -140,19 +140,45 @@ func variantFor(source ComponentSource, style StyleProfile, viewport Viewport, f
 // set over the standard node style ref, used to prove variant identity
 // discriminates on style.
 func midnightStyle() StyleProfile {
-	return StyleProfile{
-		Name:    "midnight",
-		Version: "1",
-		Node:    NodeStyleRef{Name: "hero-title", Version: "3"},
-		Visual: VisualTokens{
-			Background: "#0B1020", Text: "#F5F7FF", Accent: "#5B8CFF",
-			Muted: "#6B7280", Surface: "#141B33", Stroke: "#27314F",
-		},
-		Typography: TypographyTokens{Family: "Noto Sans SC", Weight: "600", Scale: 1.25, LineHeight: 1.4},
-		Layout:     LayoutTokens{SafeMargin: 64, Gap: 24, BlockHeight: 160, Small: 24, Medium: 40, Large: 64},
-		Motion: MotionTokens{
-			Mood: "calm", Enter: "fade-rise", Exit: "fade", Easing: "ease-out",
-			DurationFrames: 12,
-		},
+	// 统一到 T9 的 midnightProfile（power2.out 白名单 easing、Layout tokens
+	// 归零）：两个 midnight 构造曾各自漂移——T4 原体的 ease-out 不在 IR
+	// easing 白名单里，T9 的封闭校验会拒。
+	return midnightProfile()
+}
+
+// validSceneSpec（§22.1）：一个原生 title + 一个 hero 组件实例，覆盖换肤
+// 测试的两条 lowering 路径（native content bag / component instance）。
+// hero 的 VariantID 由调用方在 DB 车道里指向真实变体行；纯单测走 Raw 路径。
+func validSceneSpec() SceneSpec {
+	return validSceneSpecWithLayout("", "")
+}
+
+// validSceneSpecWithLayout 同上，带 Task 11 的版式槽位（T10 阶段 layout
+// 为空 = absolute 直传；T11 注册表接管后由 LayoutDefinition 解释）。
+func validSceneSpecWithLayout(elementSlot, layoutRef string) SceneSpec {
+	spec := SceneSpec{
+		SchemaVersion: SceneSpecSchemaVersion,
+		Meta:          Meta{FPS: 30, Width: 1080, Height: 1920, DurationSec: 3},
+		Elements: []SceneElement{{
+			ID:   "title",
+			Type: "text",
+			Role: "title",
+			Content: json.RawMessage(
+				`{"text":"语义标题","fontSize":72}`),
+			Placement: PlacementSpec{Mode: "absolute", X: 60, Y: 200, W: 960, H: 120, Z: 5},
+		}},
+		Components: []ComponentInstance{{
+			ID:        "hero",
+			VariantID: "variant-hero",
+			X:         60, Y: 700, Z: 2,
+			AtFrame: intp(0),
+		}},
 	}
+	if elementSlot != "" {
+		spec.Elements[0].Placement.Slot = elementSlot
+	}
+	if layoutRef != "" {
+		spec.Elements[0].Placement.Mode = layoutRef
+	}
+	return spec
 }

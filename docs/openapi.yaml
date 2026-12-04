@@ -4970,6 +4970,102 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         default:
           $ref: '#/components/responses/DefaultError'
+  /api/video/projects/{id}/scene:
+    post:
+      operationId: recomposeVideoProjectScene
+      tags: [video]
+      summary: 以 SceneSpec 重编译项目（video:write；VIDEO_COMPONENTS_V2 门）
+      description: |
+        把语义 SceneSpec 降低为全新 IR 并与 spec 同事务持久化（source_status
+        置 synced）。custom 状态（raw IR 已被专家模式修改）返回 409
+        E_SCENE_SOURCE_CONFLICT，必须先 adopt。门未开启时 503 E_FEATURE_DISABLED。
+        手工语义修改活在 spec 里（placement/content/motion），换肤不丢稿。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          description: 项目 ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scene]
+              properties:
+                scene:
+                  $ref: '#/components/schemas/VideoSceneSpec'
+                expected_version:
+                  type: integer
+                  description: 可选乐观锁校验；不符 409
+      responses:
+        '200':
+          description: 重编译后的 IR（source_status=synced）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ir:
+                    $ref: '#/components/schemas/VideoIR'
+                  source_status:
+                    type: string
+        '409':
+          description: E_SCENE_SOURCE_CONFLICT（custom 未采纳）或版本冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: E_FEATURE_DISABLED（VIDEO_COMPONENTS_V2 未开启）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/video/projects/{id}/scene/adopt:
+    post:
+      operationId: adoptVideoProjectScene
+      tags: [video]
+      summary: 采纳当前 IR 为新的 SceneSpec（video:write；VIDEO_COMPONENTS_V2 门）
+      description: |
+        把当前 IR 无损转换成作者真值（source_status 置 synced）——legacy 项目
+        一次性晋升、custom 项目重新同步的唯一合规路径。IR 本身不动（版本不变），
+        词表/剧本/节点嵌入全部保留。custom 未采纳前 Recompose 拒绝覆盖。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          description: 项目 ID
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_version:
+                  type: integer
+      responses:
+        '200':
+          description: 采纳后的 SceneSpec
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  scene:
+                    $ref: '#/components/schemas/VideoSceneSpec'
+        '503':
+          description: E_FEATURE_DISABLED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        default:
+          $ref: '#/components/responses/DefaultError'
   /api/video/projects/{id}/components/{elementID}/variant:
     put:
       operationId: replaceVideoProjectComponentVariant
@@ -6617,6 +6713,67 @@ components:
     # ---- video 业务域（Agent 视频工作室）：IR 契约（design doc §4.2） ----
     # 写时全量校验（非法即 400 E_VIDEO_IR_INVALID + details.field）；读时投影层对未知
     # effect/element type 跳过并 warn（前向兼容：新客户端写、旧 worker 渲）。
+    VideoSceneSpec:
+      type: object
+      description: 语义场景作者真值（Task 10）——Recompose 的输入与 Adopt 的输出
+      required: [elements]
+      properties:
+        schemaVersion: { type: integer }
+        meta:
+          type: object
+          description: 与 IR Meta 同形（fps/width/height/durationSec）
+        script: { type: string }
+        words:
+          type: array
+          items: { type: object }
+          description: 已解析词表（adopt 往返无损）
+        style:
+          type: object
+          description: StyleProfile（Task 9：name/version/node 映射与 visual/typography/layout/motion tokens）
+        beats: { type: object }
+        audio: { type: object }
+        elements:
+          type: array
+          items:
+            type: object
+            required: [id, type, content, placement]
+            properties:
+              id: { type: string }
+              type: { type: string, enum: [image, text, shape] }
+              role:
+                type: string
+                enum: [title, body, label, data, background, accent, muted, decoration]
+              content: { type: object }
+              placement:
+                type: object
+                properties:
+                  mode: { type: string }
+                  slot: { type: string }
+                  x: { type: number }
+                  y: { type: number }
+                  w: { type: number }
+                  h: { type: number }
+                  z: { type: integer }
+              motion:
+                type: array
+                items: { type: object }
+        components:
+          type: array
+          items:
+            type: object
+            required: [id]
+            properties:
+              id: { type: string }
+              variantId: { type: string, description: 已发布变体（Raw 为 legacy 嵌入回放） }
+              raw: { type: object }
+              x: { type: number }
+              y: { type: number }
+              z: { type: integer }
+              atFrame: { type: integer }
+              atBeat: { type: object }
+              host: { type: object, description: HostTransform（Task 8） }
+        sourceHash: { type: string, readOnly: true }
+
     VideoIR:
       type: object
       description: |
