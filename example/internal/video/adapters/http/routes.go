@@ -162,8 +162,19 @@ func (d Deps) handleGet(w http.ResponseWriter, r *http.Request, p *webx.Principa
 		writeSvcErr(w, err)
 		return
 	}
+	// Author-truth state (delivery audit P1-10): the detail response carries
+	// the three-state machine value + spec lineage so the UI can initialize
+	// its legacy/synced/custom hint on load instead of guessing. Fail-closed:
+	// a read error here is surfaced (same writeSvcErr shape), never swallowed
+	// into a silently-missing panel.
+	st, err := d.Svc.GetSourceState(r.Context(), p, r.PathValue("id"))
+	if err != nil {
+		writeSvcErr(w, err)
+		return
+	}
 	webx.WriteJSON(w, http.StatusOK, map[string]any{
 		"project": pr, "ir": pr.IR, "version": pr.Version,
+		"source_status": st.Status, "source_hash": st.SourceHash, "has_spec": st.HasSpec,
 	})
 }
 

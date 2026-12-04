@@ -16,7 +16,7 @@ import { useWorkspace, useWsStatus, useWsScope, useWsFrame, bridgeWsToQuery } fr
 import { videoApi, E_VIDEO_VERSION_CONFLICT, isApiError, VIDEO_ASSET_MAX_BYTES } from '../api/video'
 import type {
   VideoIR, VideoRender, VideoRenderParams, VideoRenderStatus, VideoWord,
-  VideoTemplate, VideoTheme,
+  VideoTemplate, VideoTheme, VideoSourceStatus,
 } from '../api/video'
 import { TemplateThumbnail, ThemeDot } from './VideoStudioListPage'
 import { hasPerm, radioNavProps } from '../lib/radio-nav'
@@ -130,6 +130,15 @@ const WORD_SOURCE_LABEL: Record<VideoWord['source'], string> = {
 /** 词 chip 在 words 时间轴上的宽度权重：时长 + 保底（可点击区不塌成点）。 */
 function wordSpan(w: VideoWord): number {
   return Math.max(0.4, w.end - w.start)
+}
+
+// 作者真值三态（P1-10 对齐）：GET 项目详情现在带 source_status/source_hash/
+// has_spec（后端 GetSourceState 读 project 行），lineage 面板用它如实展示
+// 当前文档是 IR-only（legacy）、与 spec 一致（synced）还是已被手改（custom）。
+const SOURCE_STATUS_HINT: Record<VideoSourceStatus, string> = {
+  legacy: 'legacy（无 SceneSpec，IR-only 真值）',
+  synced: 'synced（IR 与 SceneSpec 一致）',
+  custom: 'custom（raw IR 已偏离 spec，重编译前需先采用）',
 }
 
 function newIdempotencyKey(): string {
@@ -900,6 +909,27 @@ export function VideoStudioPage({ projectId }: { projectId: string }) {
               <p className="text-xs text-muted-foreground">
                 配音时长：{ir.audio.voice.durationSec.toFixed(1)} 秒
                 {ir.audio.bgm ? ` · 背景音乐音量 ${Math.round(ir.audio.bgm.volume * 100)}%` : ''}
+              </p>
+            )}
+          </section>
+
+          {/* lineage 面板（P1-10 最小增量）：作者真值三态 + spec 代际哈希。
+              不做分区编辑器——spec 的写入只走组件工作流页的 plan/adopt。 */}
+          <section className="space-y-1 rounded-lg border bg-card p-3" data-testid="lineage-panel">
+            <h2 className="text-sm font-semibold text-foreground">作者真值（lineage）</h2>
+            {projectQ.data?.has_spec ? (
+              <p className="text-xs text-muted-foreground" data-testid="lineage-state">
+                源状态：{SOURCE_STATUS_HINT[projectQ.data?.source_status ?? 'legacy']}
+                {projectQ.data?.source_hash && (
+                  <>
+                    {' '}· spec 哈希{' '}
+                    <code className="font-mono">{projectQ.data.source_hash.slice(0, 12)}</code>
+                  </>
+                )}
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground" data-testid="lineage-legacy-hint">
+                legacy：项目还没有 SceneSpec（IR-only 真值）。在组件工作流页「采用当前 IR」即可把现状提升为作者真值。
               </p>
             )}
           </section>

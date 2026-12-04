@@ -727,6 +727,50 @@ func (s *ProjectService) Get(ctx context.Context, p *webx.Principal, projectID s
 	return &pr, nil
 }
 
+// SourceState is the read-only author-truth projection of one video_project
+// row (delivery audit P1-10): the three-state machine value
+// (legacy/synced/custom, migration 1013), the spec-generation hash the
+// current IR was compiled from, and whether a stored SceneSpec exists at
+// all. This is everything the UI needs to initialize the lineage hint
+// WITHOUT the spec payload itself — the spec body stays behind AdoptScene /
+// RecomposeScene, the two sanctioned writers.
+type SourceState struct {
+	Status     SourceStatus `json:"status"`
+	SourceHash string       `json:"source_hash"`
+	HasSpec    bool         `json:"has_spec"`
+}
+
+// GetSourceState reads the author-truth columns for one project. Ownership
+// mirrors Get (uuid shape → workspace predicate → membership): the REST
+// handleGet calls it right after Get succeeded, but the method is safe
+// standalone (a foreign-workspace id reads as the generic 404 / 403 with the
+// same shapes as Get).
+func (s *ProjectService) GetSourceState(ctx context.Context, p *webx.Principal, projectID string) (*SourceState, error) {
+	if !uuidShape(projectID) {
+		return nil, ErrProjectNotFound
+	}
+	var st SourceState
+	var spec []byte
+	err := s.pool.QueryRow(ctx,
+		`SELECT source_status, source_hash, scene_spec FROM video_project WHERE id=$1 AND workspace_id=$2`,
+		projectID, p.WorkspaceID).Scan(&st.Status, &st.SourceHash, &spec)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrProjectNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	ok, aerr := s.canAccess(ctx, p.WorkspaceID, p.UserID, p.IsPlatformAdmin)
+	if aerr != nil {
+		return nil, aerr
+	}
+	if !ok {
+		return nil, ErrForbidden
+	}
+	st.HasSpec = len(spec) > 0
+	return &st, nil
+}
+
 // Delete removes a project (renders and registered assets cascade via FK).
 // After the commit the registered asset objects are deleted from storagex
 // (synchronous, best-effort: a failed delete only warns — storagex Local

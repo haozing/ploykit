@@ -193,13 +193,25 @@ export const componentsApi = {
   importBundle: (bundle: ComponentBundle) =>
     api.post<ImportResult>('/api/video/components/import', bundle),
 
-  /** 替换/恢复项目内嵌组件变体（PUT .../components/{elementID}/variant）。 */
-  replace: (projectId: string, elementId: string, variantId: string, expectedVersion?: number) =>
+  /**
+   * 替换/恢复项目内嵌组件变体（PUT .../components/{elementID}/variant）。
+   * restore=true 走审计回滚（video.component.restored）——后端 handleReplace
+   * ComponentVariant 把请求路由到 RestoreVariant；缺省 = 正向替换
+   * （video.component.replaced）。openapi：body 传 `restore: true`。
+   */
+  replace: (
+    projectId: string,
+    elementId: string,
+    variantId: string,
+    expectedVersion?: number,
+    restore?: boolean,
+  ) =>
     api.put<{ version: number; element_id: string; variant_id: string; restored?: boolean }>(
       `/api/video/projects/${projectId}/components/${elementId}/variant`,
       {
         variant_id: variantId,
         ...(expectedVersion === undefined ? {} : { expected_version: expectedVersion }),
+        ...(restore ? { restore: true } : {}),
       },
     ),
 

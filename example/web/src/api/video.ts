@@ -130,9 +130,28 @@ export interface VideoProjectListResponse {
   items: VideoProjectSummary[];
 }
 
+/**
+ * 作者真值三态（P1-10 对齐）：GET 项目详情现在由后端 handleGet 一并返回
+ * （GetSourceState 读 project 行）——legacy = IR-only 真值（无 SceneSpec），
+ * synced = IR 由存储的 spec 编译，custom = raw IR 已偏离 spec（recompose
+ * 拒绝，需先 adopt）。语义与 api/components.ts 的 SourceStatus 一致。
+ */
+export type VideoSourceStatus = 'legacy' | 'synced' | 'custom'
+
+/** GET /api/video/projects/{id} 的响应：契约 `{project, ir, version}`，
+ * P1-10 起追加作者真值三态字段（source_status / source_hash / has_spec，
+ * 旧后端缺省 —— 均可选读）。 */
 export interface VideoProjectDetail {
   project: VideoProject;
   ir: VideoIR;
+  /** 乐观锁版本号（与 project.version 同值；openapi VideoProjectDetail 顶层字段）。 */
+  version?: number;
+  /** 三态机当前值（handleGet 补充；legacy 项目无 spec）。 */
+  source_status?: VideoSourceStatus;
+  /** IR 编译自的 spec 代际哈希（空 = 从未有过 spec）。 */
+  source_hash?: string;
+  /** 是否存在存储的 SceneSpec（lineage 面板用它区分 legacy 与空哈希）。 */
+  has_spec?: boolean;
 }
 
 // ---------------------------------------------------------------------------

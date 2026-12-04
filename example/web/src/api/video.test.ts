@@ -113,4 +113,37 @@ describe('videoApi 请求形状', () => {
     expect(headers.get('Idempotency-Key')).toBe('idem-123')
     expect(JSON.parse(String(render!.init?.body))).toEqual({ params: { subtitle_mode: 'soft' } })
   })
+
+  it('getProject：详情响应透传作者真值三态（P1-10 handleGet 补充字段）', async () => {
+    // 旧后端形状：无 source_* 字段——类型全部可选读，不得抛错。
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url === '/config') return jsonResponse({ csrf_token: 'csrf' })
+      if (url === '/api/video/projects/p-old') {
+        return jsonResponse({
+          project: { id: 'p-old', title: '旧', script: '', version: 3, updated_at: '2026-11-01T00:00:00Z' },
+          ir: { meta: { fps: 30, width: 1080, height: 1920, durationSec: 5 }, script: '', words: [], effects: [], elements: [] },
+          version: 3,
+        })
+      }
+      if (url === '/api/video/projects/p-new') {
+        return jsonResponse({
+          project: { id: 'p-new', title: '新', script: '', version: 4, updated_at: '2026-12-01T00:00:00Z' },
+          ir: { meta: { fps: 30, width: 1080, height: 1920, durationSec: 5 }, script: '', words: [], effects: [], elements: [] },
+          version: 4,
+          source_status: 'synced',
+          source_hash: 'hash-1234',
+          has_spec: true,
+        })
+      }
+      return jsonResponse({ error: 'E_NOT_FOUND', message: 'not found' }, 404)
+    }))
+    const legacy = await videoApi.getProject('p-old')
+    expect(legacy.source_status).toBeUndefined()
+    const detail = await videoApi.getProject('p-new')
+    expect(detail.source_status).toBe('synced')
+    expect(detail.source_hash).toBe('hash-1234')
+    expect(detail.has_spec).toBe(true)
+    expect(detail.project.version).toBe(4)
+  })
 })
