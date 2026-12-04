@@ -1401,8 +1401,14 @@ func main() {
 	videoSvc.WithSceneRegistries(sceneElements, sceneLayouts)
 
 	// Remediation Task 12: the unified catalog + single-package surfaces
-	// share the component service's repository and storage.
-	componentCatalog := componentSvc.NewCataloger()
+	// share the component service's repository and storage. Delivery audit
+	// P2-02: the catalog's DECLARATION source (native six-pack + tovideo node
+	// pack + free-scene) is assembled here — the composition root — and
+	// injected through NewCataloger's definitions func; the list is built
+	// eagerly so declaration/table drift fails at boot, not at first listing.
+	componentCatalog := componentSvc.NewCataloger(func() []videoapp.ComponentDefinition {
+		return componentDefinitionCatalog()
+	})
 	componentExport := componentSvc.NewExporter()
 	componentImport := componentSvc.NewImporter()
 
@@ -2015,6 +2021,164 @@ func splitCSV(s string) []string {
 // --- video studio adapters (plan-agent-video-studio-architecture §4.3/§4.8): ---
 // thin bridges from the domain ports to the framework services. All wiring
 // lives here in product code; the domain only sees interfaces.
+
+// --- Unified component catalog declarations (delivery audit P2-02) --------
+//
+// The catalog must show every PUBLIC component definition, whether or not a
+// variant was ever compiled. The app package cannot import the tovideo
+// compiler (TS) or the template package (cycle), so the composition root
+// aggregates the declaration list and injects it through
+// ComponentService.NewCataloger's definitions func (the T12 parameter slot).
+//
+// Minimal-cost path (the audit instruction asks this be chosen and
+// commented): a Go declaration table mirroring the FROZEN component library
+// surface — tovideo/component-library/manifest.json, libraryVersion 1.0.0,
+// strictTotality=true (6 native + 11 node + 3 free-scene). That manifest IS
+// the published declaration surface; the TS registry's full explainer-pack
+// enumeration would need a TS-side export step and does not exist as a
+// machine-readable artifact today. Native entries are enumerated FROM
+// template.Catalog() (the template package stays the six-pack authority;
+// the ref mapping must cover every builtin template key or boot fails
+// fast), while node/free-scene entries carry the manifest's declared
+// capabilities/events/variants verbatim. The TS registry's per-component
+// input schemas are deliberately NOT transcribed: entries carry the
+// top-level input keys (from the library's source.json fixtures) with a
+// $comment pointer to the authoritative source, so the catalog never shows
+// a schema the Go side cannot verify.
+
+// nativeTemplateDefinitionRefs maps the template package's six-pack keys to
+// their component-library definition refs (manifest.json "mapping" column;
+// note chart → bar-chart@2 — the plan's "chart" card shipped as bar-chart@2).
+var nativeTemplateDefinitionRefs = map[string]string{
+	"cover":    "cover@1",
+	"listicle": "listicle@1",
+	"feature":  "feature@1",
+	"chart":    "bar-chart@2",
+	"quote":    "quote@1",
+	"endcard":  "endcard@1",
+}
+
+// nativeInputSchemaJSON is the native lane's declared input shape: the wire
+// document a native ComponentSource carries (parsed by
+// adapters/tovideo nativeSourceDoc; sourced from
+// tovideo/component-library/native/*.json).
+const nativeInputSchemaJSON = `{` +
+	`"$comment":"wire shape of a native ComponentSource.Inputs (tovideo/component-library/native/*.json; parsed by adapters/tovideo nativeSourceDoc)",` +
+	`"type":"object","required":["card"],"properties":{` +
+	`"kind":{"const":"native"},` +
+	`"templateKey":{"enum":["cover","listicle","feature","chart","quote","endcard"]},` +
+	`"card":{"type":"object","required":["role"],"properties":{` +
+	`"role":{"enum":["cover","listicle","feature","chart","quote","endcard"]},` +
+	`"title":{"type":"string"},"body":{"type":"string"},` +
+	`"items":{"type":"array","items":{"type":"string"}},` +
+	`"values":{"type":"array","items":{"type":"number"}},` +
+	`"imageKey":{"type":"string"}}},` +
+	`"fps":{"type":"integer","minimum":1}}}`
+
+// packComponentDeclarations is the node + free-scene half of the frozen
+// library (manifest.json entries minus the native six). InputSchema carries
+// the top-level input keys the library's own source.json fixture uses —
+// keys only, no type claims: the authoritative input schemas live in the
+// TS definition registry (tovideo/node-compiler src/scene), and this table
+// refuses to fabricate them.
+var packComponentDeclarations = []videoapp.ComponentDefinition{
+	// tovideo node pack (explainer lane), manifest nodes/*:
+	packDef("hero-title@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter", "complete"}, []string{"ink@1", "midnight@1"}, "nodes/hero-title/source.json", "title", "subtitle"),
+	packDef("section-title@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/section-title/source.json", "title", "kicker"),
+	packDef("question-hook@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter", "complete"}, []string{"ink@1", "midnight@1"}, "nodes/question-hook/source.json", "question", "kicker"),
+	packDef("concept-card@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/concept-card/source.json", "term", "definition", "example"),
+	packDef("claim-evidence@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/claim-evidence/source.json", "claim", "evidence"),
+	packDef("comparison@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/comparison/source.json", "leftTitle", "rightTitle", "leftPoints", "rightPoints"),
+	packDef("sparkline@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/sparkline/source.json", "values", "color"),
+	packDef("metric-card@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/metric-card/source.json", "label", "value", "delta"),
+	packDef("flow-diagram@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/flow-diagram/source.json", "steps"),
+	packDef("numbered-steps@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/numbered-steps/source.json", "steps"),
+	packDef("key-message@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/key-message/source.json", "message", "detail"),
+	// free-scene lane, manifest free-scene/*:
+	packDef("character@1", videoapp.ComponentFreeScene, []string{"text", "affine-transform"}, []string{"enter"}, []string{"ink@1"}, "free-scene/character/source.json", "svg", "frameCount", "name"),
+	packDef("stage@1", videoapp.ComponentFreeScene, []string{"affine-transform"}, []string{"enter"}, []string{"ink@1"}, "free-scene/stage/source.json", "svg", "frameCount", "name"),
+	packDef("beat-indicator@1", videoapp.ComponentFreeScene, []string{"affine-transform"}, []string{"enter"}, []string{"ink@1"}, "free-scene/beat-indicator/source.json", "svg", "frameCount", "name"),
+}
+
+// packDef builds one node/free-scene declaration (see
+// packComponentDeclarations for why input keys carry no types).
+func packDef(ref string, kind videoapp.ComponentKind, capabilities, events, styles []string, source string, inputKeys ...string) videoapp.ComponentDefinition {
+	props := map[string]any{}
+	for _, k := range inputKeys {
+		props[k] = struct{}{}
+	}
+	schema, err := json.Marshal(map[string]any{
+		"$comment":   "top-level input keys from tovideo/component-library/" + source + "; authoritative input schema: tovideo node-compiler definition registry",
+		"type":       "object",
+		"properties": props,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("component catalog declaration %s: input schema: %v", ref, err))
+	}
+	return videoapp.ComponentDefinition{
+		Ref:          ref,
+		Kind:         kind,
+		InputSchema:  schema,
+		Variants:     mustPackVariants(styles),
+		Capabilities: capabilities,
+		Events:       events,
+	}
+}
+
+// componentDefinitionCatalog assembles the catalog's declaration list:
+// native entries enumerated from template.Catalog() (six-pack authority)
+// joined with the frozen library's node/free-scene declarations. Boot-time
+// drift — a template key without a ref mapping, a duplicate ref — fails
+// fast here instead of showing a wrong catalog forever.
+func componentDefinitionCatalog() []videoapp.ComponentDefinition {
+	natives := template.Catalog()
+	defs := make([]videoapp.ComponentDefinition, 0, len(natives)+len(packComponentDeclarations))
+	seen := map[string]bool{}
+	for _, tp := range natives {
+		ref, ok := nativeTemplateDefinitionRefs[tp.Key]
+		if !ok {
+			panic(fmt.Sprintf("component catalog: builtin template %q has no component-library definition mapping — add it to nativeTemplateDefinitionRefs (tovideo/component-library/manifest.json is the ref authority)", tp.Key))
+		}
+		if seen[ref] {
+			panic(fmt.Sprintf("component catalog: duplicate declared definition ref %q", ref))
+		}
+		seen[ref] = true
+		defs = append(defs, videoapp.ComponentDefinition{
+			Ref:  ref,
+			Kind: videoapp.ComponentNative,
+			// The native lane's canvas facts stay in the template package;
+			// the schema documents the input document, not geometry. Events
+			// is an explicit empty set (the manifest declares no public
+			// events for the native six).
+			InputSchema:  json.RawMessage(nativeInputSchemaJSON),
+			Variants:     mustPackVariants([]string{"ink@1", "midnight@1"}),
+			Capabilities: []string{"text", "text-metrics"},
+			Events:       []string{},
+		})
+	}
+	for _, d := range packComponentDeclarations {
+		if seen[d.Ref] {
+			panic(fmt.Sprintf("component catalog: duplicate declared definition ref %q", d.Ref))
+		}
+		seen[d.Ref] = true
+		defs = append(defs, d)
+	}
+	return defs
+}
+
+// mustPackVariants serializes the declared styles × viewports descriptor;
+// marshaling this literal cannot fail, a panic means the struct contract
+// broke.
+func mustPackVariants(styles []string) json.RawMessage {
+	b, err := json.Marshal(map[string]any{
+		"styles":    styles,
+		"viewports": []string{"portrait", "landscape"},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("pack variants marshal: %v", err))
+	}
+	return b
+}
 
 // videoCapProbe adapts capx.Runtime to the domain's CapProbe port (the
 // domain must not import capx).

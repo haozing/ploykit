@@ -30,7 +30,9 @@ func (r *fakeListingRepo) ListVariants(_ context.Context, wsID string) ([]Catalo
 	return out, nil
 }
 
-// catalogRow 造一行已发布变体的目录行。
+// catalogRow 造一行已发布变体的目录行。编译完成的变体携带 artifact key
+// （P2-02 后目录检查 key 存在性——缺失会被标为不可用），因此这里按
+// NodeBundleKeys 派生与真实编译产物同形的 key。
 func catalogRow(wsID, ref string, kind ComponentKind, status string, degraded ...string) CatalogVariantRow {
 	v := variant("v-" + ref + "-" + status)
 	v.Status = status
@@ -40,6 +42,7 @@ func catalogRow(wsID, ref string, kind ComponentKind, status string, degraded ..
 	v.Viewport = Viewport{Width: 960, Height: 540}
 	v.FPS = 30
 	v.ArtifactKind = ArtifactKindNodeBundle
+	v.ManifestKey, v.BundleKey = NodeBundleKeys(wsID, "hash-"+ref+"-"+status)
 	v.Degraded = degraded
 	return CatalogVariantRow{Variant: v, DefinitionRef: ref, Kind: kind}
 }

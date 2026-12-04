@@ -2,8 +2,11 @@ package videoapp
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
+	"strings"
 
+	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
 )
 
@@ -15,6 +18,21 @@ import (
 // variant-row-driven (DB truth), and capability rejections come from the
 // variant's recorded requirement set (video-frame-sampling / video-playback
 // are declared non-goals and always unavailable).
+//
+// Delivery audit P2-02: two truths the first cut missed are now part of the
+// verdict —
+//   - DECLARATIONS: the catalog aggregates the declared definition surface
+//     (native six-pack + tovideo node pack + free-scene sources) through the
+//     injected definitions func, so a public definition with no compiled
+//     variant yet is VISIBLE as unavailable ("no verified variant compiled
+//     yet") instead of absent. The composition root owns the declaration
+//     list; this package cannot import the template/TS registries itself.
+//   - FULL AVAILABILITY TRUTH: the row's recorded review report participates
+//     (fail ⇒ unavailable with the failing reasons; warn ⇒ available but
+//     flagged), and the artifact manifest key must actually OPEN in storage
+//     (lazy probe, one Open per otherwise-usable variant — never a full byte
+//     pull). A published row whose artifact keys are missing or whose
+//     manifest is unreadable is unavailable with the reason, not "supported".
 //
 // PreviewKey stays empty in this task: contact sheets / motion strips are
 // the Task 15 review lane's evidence objects.
@@ -37,6 +55,11 @@ type VariantSummary struct {
 	FPS         int      `json:"fps"`
 	Available   bool     `json:"available"`
 	Reason      string   `json:"reason,omitempty"`
+	// ReviewStatus (P2-02): the verdict recorded on the variant row's review
+	// report (pass|warn|fail), present whenever the row carries a parseable
+	// report. A WARN line is available but flagged here (and in Reason when
+	// an accepted-risk override shipped it).
+	ReviewStatus string `json:"reviewStatus,omitempty"`
 }
 
 // CatalogVariantRow is one listing row: the variant JOINed with its source's
@@ -55,12 +78,15 @@ type SourceRepositoryList interface {
 }
 
 // ComponentCataloger builds the catalog for one workspace. definitions
-// supplies the declared Definitions (the tovideo pack surface / native
-// templates); nil = definitions only from variant rows.
+// supplies the declared Definitions (the composition root's aggregation of
+// the native template six-pack, the tovideo node pack and the free-scene
+// sources); nil = definitions only from variant rows. store (optional, via
+// WithStore) enables the lazy storage-integrity probe.
 type ComponentCataloger struct {
 	repo        SourceRepository
 	listable    SourceRepositoryList
 	definitions func() []ComponentDefinition
+	store       storagex.Store
 }
 
 // NewComponentCataloger assembles the catalog surface.
@@ -70,6 +96,15 @@ func NewComponentCataloger(repo SourceRepository,
 	if l, ok := repo.(SourceRepositoryList); ok {
 		c.listable = l
 	}
+	return c
+}
+
+// WithStore installs the storage port for the lazy artifact-integrity probe
+// (P2-02): every otherwise-usable variant's manifest key must OPEN in
+// storage, or the line flips unavailable with the reason. Nil (never wired)
+// keeps the probe off — key PRESENCE on the row is still enforced.
+func (c *ComponentCataloger) WithStore(store storagex.Store) *ComponentCataloger {
+	c.store = store
 	return c
 }
 
@@ -98,7 +133,7 @@ func (c *ComponentCataloger) Catalog(ctx context.Context, wsID string) ([]Catalo
 			entry = &CatalogEntry{Definition: ComponentDefinition{Ref: rows[i].DefinitionRef, Kind: rows[i].Kind}}
 			byRef[rows[i].DefinitionRef] = entry
 		}
-		entry.Variants = append(entry.Variants, summarizeVariant(v))
+		entry.Variants = append(entry.Variants, c.summarizeRow(ctx, v))
 	}
 	// Availability roll-up + declared-but-never-compiled reasons.
 	for ref, entry := range byRef {
@@ -137,7 +172,48 @@ func (c *ComponentCataloger) listVariants(ctx context.Context, wsID string) ([]C
 	return nil, nil
 }
 
-// summarizeVariant renders one variant row as an availability line.
+// summarizeRow renders one variant row as an availability line, then applies
+// the storage-integrity truth on top (P2-02). The probe is lazy and narrow:
+// only an otherwise-usable line pays one Open of its manifest key — draft /
+// rejected / non-goal / review-failed lines never touch storage, so a large
+// workspace costs no N×full-byte pull.
+func (c *ComponentCataloger) summarizeRow(ctx context.Context, v *ComponentVariant) VariantSummary {
+	s := summarizeVariant(v)
+	if !s.Available {
+		return s
+	}
+	// 缺 artifact: a published row without a manifest key has nothing to
+	// embed — that is row-level truth, checkable without a store.
+	if v.ManifestKey == "" {
+		s.Available = false
+		s.Reason = "variant carries no compiled artifact manifest key"
+		return s
+	}
+	if c.store == nil {
+		return s
+	}
+	if err := openArtifactKey(ctx, c.store, v.ManifestKey); err != nil {
+		s.Available = false
+		s.Reason = "artifact manifest unreadable in storage: " + err.Error()
+	}
+	return s
+}
+
+// openArtifactKey verifies one artifact manifest key is openable in storage
+// — presence truth without pulling bytes (the audit's anti-N+1 rule: the
+// probe stops at Open; manifest content is Replace/ingest's contract).
+func openArtifactKey(ctx context.Context, store storagex.Store, key string) error {
+	rc, _, err := store.Open(ctx, key)
+	if err != nil {
+		return err
+	}
+	return rc.Close()
+}
+
+// summarizeVariant renders one variant row as an availability line from the
+// row's own truth: lifecycle status, recorded capability degradations and —
+// since P2-02 — the review report the publish chain persisted. Storage and
+// artifact-key integrity are layered on by summarizeRow (they need ctx/store).
 func summarizeVariant(v *ComponentVariant) VariantSummary {
 	s := VariantSummary{
 		VariantHash: v.VariantHash,
@@ -149,14 +225,74 @@ func summarizeVariant(v *ComponentVariant) VariantSummary {
 	} else if h := v.Style.Hash(); len(h) >= 8 {
 		s.Style = h[:8]
 	}
-	if v.Status != VariantStatusPublished {
+	// The row's recorded review verdict is truth the catalog must surface in
+	// every branch (P2-02): a FAIL blocks availability wherever the row
+	// stands; a WARN on a published line stays available but flagged.
+	review, failReasons, hasReview := reviewVerdict(v.Review)
+	if hasReview {
+		s.ReviewStatus = string(review)
+	}
+	switch {
+	case v.Status != VariantStatusPublished:
 		s.Reason = "variant is " + string(v.Status) + "; only published variants are usable"
-	} else if reason := unavailableCapabilityReason(v); reason != "" {
-		s.Reason = reason
-	} else {
+		if review == ReviewFail {
+			s.Reason += "; " + reviewFailReason(failReasons)
+		}
+	case unavailableCapabilityReason(v) != "":
+		// Non-goal capabilities are the host's absolute veto: never
+		// available, regardless of the review verdict.
+		s.Reason = unavailableCapabilityReason(v)
+	case review == ReviewFail:
+		s.Reason = reviewFailReason(failReasons)
+	default:
 		s.Available = true
+		if review == ReviewWarn {
+			if override := strings.TrimSpace(v.ReviewOverrideReason); override != "" {
+				s.Reason = "published on an accepted review warn (override: " + override + ")"
+			} else {
+				s.Reason = "review warn recorded on the published variant"
+			}
+		}
 	}
 	return s
+}
+
+// reviewFailReason renders the review-failure truth: the verdict plus the
+// failing checks' own messages (评审原因), so the catalog answers WHY without
+// opening the full report.
+func reviewFailReason(failReasons string) string {
+	if failReasons == "" {
+		return "review verdict fail"
+	}
+	return "review verdict fail: " + failReasons
+}
+
+// reviewVerdict extracts the recorded review truth from a variant row: the
+// verdict status and the failing checks' messages ("" when none). ok=false
+// when the row carries no report at all (legacy rows pre-date Task 15). A
+// report that cannot be PARSED is itself a failure — it must never read as
+// green, so it comes back as ReviewFail fail-closed.
+func reviewVerdict(raw json.RawMessage) (status ReviewStatus, failReasons string, ok bool) {
+	if len(raw) == 0 {
+		return "", "", false
+	}
+	var report ReviewReport
+	if err := json.Unmarshal(raw, &report); err != nil {
+		return ReviewFail, "review report unreadable (" + err.Error() + ")", true
+	}
+	if report.Status == "" {
+		return "", "", false
+	}
+	var msgs []string
+	for i := range report.Checks {
+		if report.Checks[i].Status == ReviewFail && report.Checks[i].Message != "" {
+			msgs = append(msgs, report.Checks[i].Message)
+		}
+	}
+	if len(msgs) > 0 {
+		failReasons = strings.Join(msgs, "; ")
+	}
+	return report.Status, failReasons, true
 }
 
 // nonGoalCapabilities are the host's declared non-goals (plan Global
