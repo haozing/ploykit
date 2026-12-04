@@ -69,7 +69,11 @@ func TestLowerSceneOrder(t *testing.T) {
 	require.NoError(t, err)
 	// Layout 已重排几何（列位计算），badge Lower 的显式颜色压过 token ——
 	// 显式胜继承的语义在复合元素降低路径同样成立。
-	require.Equal(t, 1080/4.0-480/2.0, ir.Elements[0].X, "layout stage must have run")
+	// 交付审计 P1-06：版式消费 Layout tokens —— midnightStyle 的
+	// SafeMargin=96/Gap=24 把左列带收窄为 [96, 540-24]；480 宽的 badge 列心
+	// 306-240=66 越出左界 96，被钳到带内 X=96（钳制正是约束的语义；旧公式
+	// 无 token 时是 30，无 token 路径不变，见上方注册测试）。
+	require.Equal(t, 96.0, ir.Elements[0].X, "layout stage must have run (and clamp into the style safe margin)")
 	require.Equal(t, "#FFFFFF", ir.Elements[0].Color, "explicit lowered color wins over tokens")
 
 	// 末段校验：layout 改不了一条非法动画——validate 兜底拒绝。

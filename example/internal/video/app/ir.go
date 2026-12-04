@@ -484,14 +484,38 @@ func beatFrame(ir *IR, ref *BeatRef, depth int) (int, error) {
 	if ir == nil {
 		return 0, fmt.Errorf("beat anchor used without a beats grid")
 	}
+	if ref == nil {
+		return 0, fmt.Errorf("nil beat ref")
+	}
 	if ir.Tempo != nil {
+		// Delivery audit P1-05: Tempo moments must resolve through the SAME
+		// moment semantics as the legacy grid — a nodeEvent moment yields
+		// nodeWindowStart + event.Start/End (momentFrameAt), never the
+		// segment origin. Bar/beat moments keep the pure tempo math
+		// (TempoMap.Frame). TempoMap.Frame refuses IR-scoped moments as a
+		// belt-and-suspenders guard for direct callers.
+		if ref.Moment != "" {
+			if ref.Bar != nil || ref.Beat != nil {
+				return 0, fmt.Errorf("beat ref must name a moment OR a (bar,beat), not both")
+			}
+			m := ir.Tempo.Moment(ref.Moment)
+			if m == nil {
+				return 0, fmt.Errorf("unknown beat moment %q", ref.Moment)
+			}
+			f, err := momentFrameAt(ir, m, depth)
+			if err != nil {
+				return 0, err
+			}
+			frame := f + ref.OffsetFrames
+			if frame < 0 {
+				frame = 0
+			}
+			return frame, nil
+		}
 		return ir.Tempo.Frame(*ref, ir.Meta.FPS)
 	}
 	if ir.Beats == nil {
 		return 0, fmt.Errorf("beat anchor used without a beats grid")
-	}
-	if ref == nil {
-		return 0, fmt.Errorf("nil beat ref")
 	}
 	g := ir.Beats
 	var frame int
@@ -1592,6 +1616,55 @@ func validateBeats(ir *IR) error {
 		anchorSet := fx.Anchor.Text != "" || fx.Anchor.Occurrence != 0
 		if err := checkRef(fmt.Sprintf("effects[%d].atBeat", i), fx.AtBeat, fx.AtFrame, anchorSet); err != nil {
 			return err
+		}
+	}
+	// Delivery audit P1-05: the Tempo map's own moments get the SAME
+	// write-time validation as the legacy grid's — id required + unique,
+	// addressing modes mutually exclusive, every reference resolvable
+	// (ResolveNodeEvent write-resolves; a moment that cannot resolve never
+	// persists). Previously only ir.Beats.Moments were checked, so a
+	// Tempo-only IR could carry a dangling or cycling nodeEvent moment.
+	if ir.Tempo != nil && len(ir.Tempo.Moments) > 0 {
+		seen := make(map[string]bool, len(ir.Tempo.Moments))
+		for i := range ir.Tempo.Moments {
+			m := &ir.Tempo.Moments[i]
+			tf := fmt.Sprintf("tempo.moments[%d]", i)
+			if m.ID == "" {
+				return ve(tf+".id", "id is required")
+			}
+			if seen[m.ID] {
+				return ve(tf+".id", "duplicate moment id "+m.ID)
+			}
+			seen[m.ID] = true
+			switch {
+			case m.NodeEvent != nil:
+				if m.Word != nil || m.Bar != 0 || m.Beat != 0 {
+					return ve(tf, "bar/beat, word and nodeEvent are addressing modes; exactly one")
+				}
+				if _, err := ResolveNodeEvent(ir, *m.NodeEvent); err != nil {
+					return ve(tf+".nodeEvent", err.Error())
+				}
+			case m.Word != nil:
+				if m.Word.Text == "" {
+					return ve(tf+".word.text", "word anchor text is required")
+				}
+				if m.Word.Occurrence < 0 {
+					return ve(tf+".word.occurrence", "must be >= 0")
+				}
+				if findWord(ir.Words, m.Word) == nil {
+					return ve(tf+".word", fmt.Sprintf("word %q (occurrence %d) not found in words[]", m.Word.Text, m.Word.Occurrence))
+				}
+			default:
+				if m.Bar < 0 {
+					return ve(tf+".bar", "must be >= 0")
+				}
+				if !isFinite(m.Beat) || m.Beat < 0 {
+					return ve(tf+".beat", "must be >= 0 (fractional allowed)")
+				}
+				if _, err := ir.Tempo.Frame(BeatRef{Moment: m.ID}, ir.Meta.FPS); err != nil {
+					return ve(tf, err.Error())
+				}
+			}
 		}
 	}
 	return nil

@@ -198,8 +198,11 @@ func validateNodeRef(ir *IR, field string, el *Element) error {
 		return ve(field+".node.atFrame", "must be >= 0")
 	}
 	if ref.AtBeat != nil {
-		if ir == nil || ir.Beats == nil {
-			return ve(field+".node.atBeat", "beat anchor used without a beats grid")
+		// Delivery audit P1-05: a Tempo map is a legal beat document here
+		// too (BeatFrame prefers IR.Tempo); only a document with NEITHER
+		// beat document is a shape error.
+		if ir == nil || (ir.Beats == nil && ir.Tempo == nil) {
+			return ve(field+".node.atBeat", "beat anchor used without a beats grid or tempo map")
 		}
 		if _, err := BeatFrame(ir, ref.AtBeat); err != nil {
 			return ve(field+".node.atBeat", err.Error())

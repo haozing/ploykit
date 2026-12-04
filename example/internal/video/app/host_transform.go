@@ -256,9 +256,14 @@ func resolveHostScalar(field string, tw *ScalarTween, ir *IR) (*ScalarTween, err
 	return &cp, nil
 }
 
+// hostBeatFrame resolves one host-transform beat anchor through BeatFrame —
+// the SINGLE resolution entry, which already prefers IR.Tempo over the legacy
+// grid (delivery audit P1-05: this used to hard-require ir.Beats != nil, so a
+// Tempo-only IR's host atBeat was rejected even though resolution itself
+// supported Tempo). Fail-closed without either beat document.
 func hostBeatFrame(field string, ref *BeatRef, ir *IR) (int, error) {
-	if ir == nil || ir.Beats == nil {
-		return 0, ve(field, "beat anchor used without a beats grid")
+	if ir == nil || (ir.Beats == nil && ir.Tempo == nil) {
+		return 0, ve(field, "beat anchor used without a beats grid or tempo map")
 	}
 	frame, err := BeatFrame(ir, ref)
 	if err != nil {

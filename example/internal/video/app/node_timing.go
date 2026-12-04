@@ -40,8 +40,11 @@ func resolveNodeWindowAt(ir *IR, el Element, depth int) (NodeWindow, error) {
 	case ref.AtFrame != nil:
 		start = *ref.AtFrame
 	case ref.AtBeat != nil:
-		if ir == nil || ir.Beats == nil {
-			return NodeWindow{}, fmt.Errorf("beat anchor used without a beats grid")
+		// Delivery audit P1-05: a Tempo-only IR is a legal beat document —
+		// resolution goes through beatFrame, which prefers IR.Tempo. The old
+		// "ir.Beats == nil" gate rejected Tempo-only node anchors.
+		if ir == nil || (ir.Beats == nil && ir.Tempo == nil) {
+			return NodeWindow{}, fmt.Errorf("beat anchor used without a beats grid or tempo map")
 		}
 		frame, err := beatFrame(ir, ref.AtBeat, depth)
 		if err != nil {
