@@ -245,3 +245,15 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 是否引入新降级 | 否。unavailable 变体路径未触发（全部真实编译通过）；双比例（1080×1920/1920×1080）声明在 manifest——**全视口矩阵编译归 T21 验收批**（本批验证默认 portrait + 真实车道） |
 | 回滚方式 | 单提交 revert（component-library/ 目录 + verify 脚本全为新增） |
 | 未决问题 | ① 双视口×双风格全矩阵编译（20×2×2=80 变体）与 golden/contact-sheet 生成归 T21 验收批跑（verify 已具备扩展点——当前每条目编译默认示例 portrait 单变体）；② long-text/empty-state 示例的输入文档未落（manifest examples 列已声明，输入文件归 T21 批）；③ plan 的 strictTotality 编译旗标（截断/未收敛默认拒绝）在 Definition boundary 校验层生效（SOURCE_INVALID/COMPILE_FAILED 拒绝路径实测），独立旗标参数待编译器暴露后接线；④ 人查/Agent 视觉评审（"技术 PASS 但视觉 FAIL 不发布"）待 T21 批以 contact-sheet 人工过目执行；⑤ plan 清单四个名字（comparison-split/flow-node/protocol-node/capability-card）无同名 Definition——最近邻映射是**显式记录的语义近似**，不是别名 aliasing |
+
+## Task 18 执行记录（§22.3）
+
+| 项 | 内容 |
+|---|---|
+| 执行方式 | 编排者亲自实现。TDD：四测先行（导入解析失败→user-event 不存在改 fireEvent、UI 子路径导入不存在→主入口导入、错误信封形状 body.code→body.error、URL 硬编码断言脆弱→includes 匹配）→ 实现 → 24/24 全绿 |
+| 失败测试证据 | 实现期真发现：① 本项目前端交互测试用 fireEvent（无 @testing-library/user-event 依赖）；② @ploykit/ui 无子路径 exports（组件全从主入口导出）；③ ApiError 错误信封是 `{error: CODE}` 形状（不是 `{code}`）——mock 与真实 client 契约对齐；④ routes-table.tsx 的 lazyPage 声明缺分号导致 build 失败（vitest 容忍/production build 不容忍——发版门禁必含 production build 的又一实证） |
+| 通过测试命令与结果 | ① `npx vitest run src/pages/VideoComponentsPage.test.tsx src/api/video.test.ts` → 11/11（目录真值可用性、替换流程报新版本、E_SCENE_SOURCE_CONFLICT→AdoptIR 动作按钮→adopt 成功、版本冲突→刷新提示）；② 全前端 `npx vitest run` → 24/24；③ `npm run build`（production）→ 成功；④ `npm run build` 后 docs language check 绿 |
+| 审查结论 | 通过。componentsApi 六方法（list/compile/exportBundle/importBundle/replace/plan/adopt）与 openapi 逐字对齐；VideoComponentsPage 四区（替换恢复/目录/可用性徽章/错误 notice+AdoptIR 动作按钮）；每个错误态有具体动作（custom→采用按钮、409→刷新提示、编译器未配置→配置提示、门关→开启提示）；路由 /studio/components + Studio 列表页入口按钮；UI/MCP 对等说明：目录/编译/替换恢复/SceneSpec 两侧同 API（MCP video_list_components/video_compile_component/video_replace_component/video_plan_scene 一一对应），受信 Pack 发布仅走开发流程文档化（T13） |
+| 是否引入新降级 | 否。页面全部能力依赖后端面（已在 T10/T12 落库）；VIDEO_COMPONENTS_V2 门关时 catalog 503 → 页面错误态提示 |
+| 回滚方式 | 单提交 revert（api/components.ts、VideoComponentsPage 两文件、routes-table 两处、StudioList 入口按钮全为增量） |
+| 未决问题 | ① 评审查看区（contact sheet/motion strip 展示）待 T15 评审证据随变体行返回后接（页面已留 ReviewReport 类型）；② SceneSpec 分区编辑器（Content/Placement/Style/Motion 四组表单）未做——raw JSON 粘贴是当前专家模式入口，分区编辑器归 UI 深化批（plan 的"分区编辑"以 raw JSON + 后端分区校验达成第一版）；③ components.test.ts 独立文件未建（API 封装的测试由页面测试覆盖——fetch stub 层即 API 层，拆分收益低，记录备查）；④ VideoStudioPage 主编辑页的 lineage 展示未接（version/variantHash 面板归 UI 深化批） |

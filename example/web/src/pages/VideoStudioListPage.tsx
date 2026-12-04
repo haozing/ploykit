@@ -528,6 +528,9 @@ export function VideoStudioListPage() {
         actions={
           canWrite ? (
             <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" asChild>
+                <Link to="/studio/components">组件工作流</Link>
+              </Button>
               <Button size="sm" onClick={() => setTemplateOpen(true)}>
                 <Wand2 aria-hidden="true" />
                 从模板新建

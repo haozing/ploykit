@@ -186,6 +186,9 @@ const VideoStudioList = lazyPage('VideoStudioListRoute', () =>
 const VideoStudio = lazyPage('VideoStudioRoute', () =>
   import('./routes-app').then((m) => ({ default: m.VideoStudioRoute })),
 );
+const VideoComponents = lazyPage('VideoComponentsRoute', () =>
+  import('./pages/VideoComponentsPage').then((m) => ({ default: m.VideoComponentsPage })),
+);
 
 // 兜底：未知路径回首页。同步实现——它渲染在任何页面之前，走懒加载只会
 // 让 404 多等一次网络往返。
@@ -284,6 +287,7 @@ export function buildRouteTable(auth: AuthRouteSpecs) {
     '/dev/realtime': { component: Realtime },
     '/studio': { component: VideoStudioList },
     '/studio/:id': { component: VideoStudio },
+    '/studio/components': { component: VideoComponents },
     '/invitations': { component: Invitations },
     '/billing/success': { component: BillingSuccess },
 
