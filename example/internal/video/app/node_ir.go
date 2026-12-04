@@ -211,6 +211,18 @@ func validateNodeRef(ir *IR, field string, el *Element) error {
 		return ve(field+".node", fmt.Sprintf("node window [%d,%d) exceeds durationFrames (%d)",
 			window.StartFrame, window.EndFrameExclusive, DurationFrames(ir, ir.Meta.FPS)))
 	}
+	// Host (Task 8): the restricted host-side transform rides the mount
+	// container. Shape gates + beat-anchor resolvability both run here — an
+	// unresolvable atBeat must fail at write time, not at projection time
+	// (the projector resolves before writing the payload).
+	if ref.Host != nil {
+		if err := ValidateHostTransform(ref.Host, DefaultHostProfile); err != nil {
+			return ve(field+".node.host", err.Error())
+		}
+		if _, err := ResolveHostTransform(ref.Host, ir); err != nil {
+			return ve(field+".node.host", err.Error())
+		}
+	}
 	if len(ref.Assets) > maxNodeAssets {
 		return ve(field+".node.assets", fmt.Sprintf("assets exceeds %d entries", maxNodeAssets))
 	}

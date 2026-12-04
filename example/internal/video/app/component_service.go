@@ -428,6 +428,18 @@ func (s *ComponentService) replaceVariant(ctx context.Context, p *webx.Principal
 			return irInvalid(&ValidationError{Field: "elementId",
 				Msg: fmt.Sprintf("element %s is not a node element; only node elements carry a component variant", elementID)})
 		}
+		// Host profile gate (Task 8): the incumbent's host transform survives
+		// the swap verbatim, but it must still satisfy the host's declared
+		// profile — a variant swap is no license to keep a transform the host
+		// would refuse on a fresh embed. (AtBeat resolvability is NOT
+		// re-checked here: the grid can change between writes and Mutate's
+		// final Validate covers the resolved document.)
+		if el.Node.Host != nil {
+			if err := ValidateHostTransform(el.Node.Host, DefaultHostProfile); err != nil {
+				return irInvalid(&ValidationError{Field: "elementId",
+					Msg: fmt.Sprintf("element %s host transform invalid: %v", elementID, err)})
+			}
+		}
 		// Aspect/fps changes are re-layout outcomes: refuse inside the tx
 		// (where the element's CURRENT placement is authoritative) so a
 		// mismatched variant never lands, not even transiently.

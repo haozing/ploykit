@@ -275,6 +275,66 @@
     }
   }
 
+  // ---- Host transform (Task 8) -------------------------------------------
+  // The host applies translate/opacity/uniform scale to the WHOLE mounted
+  // node at depth 0. The payload carries PRE-RESOLVED atFrame tweens (the
+  // projector converted beat anchors); these formulas are the SAME ones
+  // host_transform.go uses (GSAP-identical curves), so arbitrary seek order
+  // is pixel-identical by construction — the consumer never replays through
+  // GSAP and never re-resolves beats. Scale rides the mount container
+  // (transform-origin center = the component centre); the bundle interior
+  // is never touched, and Scale never re-lays-out node text.
+
+  function hostEasing(name, t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    switch (name) {
+      case 'power1.out': return 1 - (1 - t) * (1 - t);
+      case 'power2.out': return 1 - (1 - t) * (1 - t) * (1 - t);
+      case 'power3.out': return 1 - (1 - t) * (1 - t) * (1 - t) * (1 - t);
+      case 'power2.inOut':
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      case 'expo.out': return 1 - Math.pow(2, -10 * t);
+      case 'back.out': {
+        var c1 = 1.70158;
+        var c3 = c1 + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      }
+    }
+    return t;
+  }
+
+  function hostAxisAt(from, to, tween, frame) {
+    var start = tween.atFrame || 0;
+    if (frame <= start) return from;
+    if (frame >= start + tween.durationFrames) return to;
+    return from + (to - from) * hostEasing(tween.easing, (frame - start) / tween.durationFrames);
+  }
+
+  function hostScalarAt(tween, frame) {
+    return hostAxisAt(tween.from, tween.to, tween, frame);
+  }
+
+  function applyHostTransform(container, host, frame) {
+    if (!host) {
+      container.style.opacity = '';
+      container.style.transform = '';
+      return;
+    }
+    var opacity = 1;
+    var scale = 1;
+    var tx = 0;
+    var ty = 0;
+    if (host.opacity) opacity = hostScalarAt(host.opacity, frame);
+    if (host.scale) scale = hostScalarAt(host.scale, frame);
+    if (host.translate) {
+      tx = hostAxisAt(host.translate.from.x, host.translate.to.x, host.translate, frame);
+      ty = hostAxisAt(host.translate.from.y, host.translate.to.y, host.translate, frame);
+    }
+    container.style.opacity = String(opacity);
+    container.style.transform = 'translate(' + tx + 'px, ' + ty + 'px) scale(' + scale + ')';
+  }
+
   function renderArtifact(container, payload, hostFrame, depth) {
     var windowSpec = payload.window;
     var isVisible = visible(windowSpec, hostFrame);
@@ -291,6 +351,12 @@
       container.style.height = '100%';
     }
     if (!isVisible) return;
+    // Depth 0 only: the host transform rides the mount container. Children
+    // (depth > 0) are layers inside their parent's canvas and carry no host
+    // transform of their own.
+    if ((depth || 0) === 0) {
+      applyHostTransform(container, payload.host, hostFrame);
+    }
     var localFrame = hostFrame - windowSpec.start;
     var artifact = payload.bundle.artifact;
     var state = sampleArtifact(artifact, localFrame);

@@ -264,6 +264,15 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 			if werr != nil {
 				return nil, werr
 			}
+			// Host transform (Task 8): beat anchors resolve to absolute host
+			// frames HERE so the consumer stays pure replay (it samples
+			// pre-resolved atFrame tweens and never touches the beat grid).
+			// A nil Host keeps the payload free of the host key — legacy
+			// documents project byte-identically.
+			hostPayload, herr := ResolveHostTransform(el.Node.Host, ir)
+			if herr != nil {
+				return nil, fmt.Errorf("resolve host transform %q: %w", el.ID, herr)
+			}
 			pkg, lerr := p.nodes.LoadNodePackage(ctx, el.Node)
 			if lerr != nil {
 				return nil, fmt.Errorf("load node %q: %w", el.ID, lerr)
@@ -310,7 +319,7 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 			// field on purpose: the consumer must not read it off the manifest
 			// object, so a payload without the field (e.g. an old test harness)
 			// falls back to NOT painting instead of guessing.
-			m["nodePackage"] = map[string]any{
+			nodePkg := map[string]any{
 				"window": map[string]int{
 					"start":        window.StartFrame,
 					"endExclusive": window.EndFrameExclusive,
@@ -321,6 +330,10 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 				"fonts":      fonts,
 				"background": pkg.Manifest.Background,
 			}
+			if hostPayload != nil {
+				nodePkg["host"] = hostPayload
+			}
+			m["nodePackage"] = nodePkg
 		}
 		elements = append(elements, m)
 	}

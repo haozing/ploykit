@@ -137,3 +137,15 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 是否引入新降级 | 否。全部新字段 omitempty；模板产出的 Role 是元数据，投影端不读；无行为变化路径 |
 | 回滚方式 | 单提交 revert；Role/Style 字段移除后旧代码 strict 解码拒新文档——与 T6 同一注意项，当前无生产写入方 |
 | 未决问题 | ① plan Files 列的 scriptgen/compose.go 与 style_profile.go 实际无需改动（模板 Role 落笔在 template/layout.go 的 r.add 集中表驱动——比 30 个调用点逐个传参更收敛；NodeStyleRef() T4 已实现）；② component-source.ts 同理零改动（T5 已满足"用 StyleProfile.Node 不猜名"）；③ motion enter/exit 配方名的注册表校验留在 compose 层（app 不能 import app/effects，包环——videoapp 只做格式校验，与 Motion 展开同一治理位）；④ ApplyNativeStyle 刻意不写 FontSize（Scale 走 relayout）与 stroke（颜色/宽度必须成对）——边界已注释；⑤ Typography/Layout 触发的 relayout 执行体在 Task 10 SceneSpec（RecomposeScene），本任务只交付判定函数 |
+
+## Task 8 执行记录（§22.3）
+
+| 项 | 内容 |
+|---|---|
+| 执行方式 | 编排者亲自实现（后台 agent 通道 2026-12-04 全天静默失效——同消息并行批与单发批各两次零启动，详见 Task 9 记录），TDD 全程：测试先行（`undefined: hostEasingCurve` 等编译失败）→ 实现 → 全绿 |
+| 失败测试证据 | 实现前 `go test ./internal/video/app -run 'TestHostTransform|…'` → `[build failed]`：`undefined: hostEasingCurve / ValidateHostTransform / ResolveHostTransform`（原因正确） |
+| 通过测试命令与结果 | ① 单测 9/9：plan 原文两测（中点 scale 1.5、scale To:0 拒）+ hold 语义（首前 From/末后 To）+ GSAP 同名缓动公式表（power1/2/3.out、power2.inOut、expo.out 精确值 + back.out 过冲 >1 + 未知退化线性）+ 平移多轴合成 + nil 安全 + 校验矩阵 14 负例（越界/非有限/双锚/缺锚/duration/easing/profile 三门）+ AtBeat 解析（120BPM bar1→60f、无网格 fail-closed、输入不改写）；② validateNodeRef host 分支 + replaceVariant Host profile 门随 app 全包回归 → ok；③ 实渲 `-tags capx -run 'TestHostTransform'`：**translate (100,200)→(300,400) 叠加元素位 (60,400) 的白色页面背景块左上角在帧 0/30/60/89 像素级落位（±1px）**；**opacity 控制组归一法**（同 IR 去 opacity 对照渲染，14/17/19 帧区域亮度比 = 0.70/0.85/0.95 × control，±0.02——节点内部动画使绝对灰度断言不成立，控制组法内容无关）；**scale 1×→2× 包围盒高 540→1080（±4px）且中心 y=670 不漂移**；**乱序 seek（89,0,30）与 walk PNG 字节等同**；FailClosed：scale To:0 写入即字段级拒绝；④ 双标签 build/vet 无告警；⑤ app/render/adapters 全回归 ok；⑥ `python tools/check_api.py` 179/179 零漂移 |
+| 审查结论 | 通过。三轴受限变换（translate/opacity/uniform scale）+ HostProfile 门 + 确定性采样（Go 与 consumer JS 同一套 GSAP 公式，seek 顺序无关性由构造保证并由 PNG 字节等同钉住）+ atBeat 投影期解析（consumer 纯重放不查节拍）+ Scale 只改显示不重排文本（transform 挂 mount 容器，viewport 不动） |
+| 是否引入新降级 | 否。Host 为 nil 时 payload 不带 host 键、consumer 清空残留样式——旧文档投影字节不变 |
+| 回滚方式 | 单提交 revert；Host 字段移除后旧代码 strict 解码拒新文档——与 T6/T9 同一注意项，当前无生产写入方 |
+| 未决问题 | ① plan Files 的 timeline-builder.js 实际无需改动（consumer 直接在 mount 容器上采样应用，builder 的定位不受影响）；② component_service.go 超出 plan Files（replaceVariant 的 Host profile 门是 Task 8 Step 2 "variant 更换必须用同一 HostProfile 重新校验" 的落点）；③ AtBeat 的 profile 门在 validateNodeRef 用 DefaultHostProfile——多宿主差异化 profile（如禁平移的宿主）留待有第二个宿主时参数化；④ opacity 断言的控制组法（双渲染对照）比绝对像素法慢一倍（+~20s）——是为内容无关性的合理代价 |
