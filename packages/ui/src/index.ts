@@ -171,6 +171,7 @@ export type { SiteBannerLayerProps } from './components/SiteBannerLayer'
 export { ImpersonationBanner } from './components/ImpersonationBanner'
 
 export { AdminShell } from './pages/admin/AdminShell'
+export type { AdminNavItem } from './pages/admin/AdminShell'
 export { AdminSignInPage } from './pages/admin/AdminSignInPage'
 export type { AdminSignInPageProps } from './pages/admin/AdminSignInPage'
 export { OverviewPage } from './pages/admin/OverviewPage'

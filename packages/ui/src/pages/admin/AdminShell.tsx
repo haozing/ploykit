@@ -30,10 +30,12 @@ import {
 import { useAuth } from '@ploykit/hooks';
 import { useT } from '../../i18n';
 
-interface AdminNavItem {
+export interface AdminNavItem {
   to: string;
-  /** i18n key（admin.shell.nav.*），渲染时经 t() 解析 */
+  /** i18n key（admin.shell.nav.*），渲染时经 t() 解析；传了 labelText 时直接用它 */
   label: string;
+  /** 产品自建管理页的字面量标签（避免强迫产品往框架 i18n 加 key） */
+  labelText?: string;
   icon: ReactNode;
 }
 
@@ -100,6 +102,9 @@ export interface AdminShellProps {
 
   /** 用户面板的账户菜单项（与产品壳 AppShell 的 userMenuItems 同一份） */
   userMenuItems?: UserMenuExtraItem[];
+
+  /** 产品自建管理页的侧栏项（如内容/博客）；缺省 = 现有九项不变 */
+  extraNav?: AdminNavItem[];
 }
 
 export function AdminShell({
@@ -107,6 +112,7 @@ export function AdminShell({
   productPath = '/app',
   loginPath = '/login',
   userMenuItems,
+  extraNav,
 }: AdminShellProps) {
   const { user, loading } = useAuth();
   const { pathname, search } = useLocation();
@@ -135,7 +141,9 @@ export function AdminShell({
     return null;
   }
 
-  const activeItem = NAV.find((item) => isActive(pathname, item));
+  const nav = extraNav && extraNav.length > 0 ? [...NAV, ...extraNav] : NAV;
+  const navLabel = (item: AdminNavItem) => item.labelText ?? t(item.label);
+  const activeItem = nav.find((item) => isActive(pathname, item));
 
   return (
     <SidebarProvider>
@@ -155,18 +163,18 @@ export function AdminShell({
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu>
-                {NAV.map((item) => {
+                {nav.map((item) => {
                   const active = isActive(pathname, item);
                   return (
-                    <SidebarMenuItem key={item.label}>
+                    <SidebarMenuItem key={item.to}>
                       <SidebarMenuButton
                         isActive={active}
                         aria-current={active ? 'page' : undefined}
-                        tooltip={t(item.label)}
+                        tooltip={navLabel(item)}
                         render={<Link to={item.to} />}
                       >
                         {item.icon}
-                        <span className="truncate">{t(item.label)}</span>
+                        <span className="truncate">{navLabel(item)}</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   );
@@ -195,7 +203,7 @@ export function AdminShell({
               <Breadcrumb>
                 <BreadcrumbList>
                   <BreadcrumbItem>
-                    <BreadcrumbPage>{t(activeItem.label)}</BreadcrumbPage>
+                    <BreadcrumbPage>{navLabel(activeItem)}</BreadcrumbPage>
                   </BreadcrumbItem>
                 </BreadcrumbList>
               </Breadcrumb>
