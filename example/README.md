@@ -79,3 +79,70 @@ example 同时示范 step-up 的两条路，**同一操作只挂一条**（双�
 | PUBLIC_BASE_URL | 空 | 公开站点绝对源（如 https://example.com）。未设置时 /sitemap.xml 不挂载（robots.txt 仍服务并省略 Sitemap 行）——占位域名比错的域名更糟 |
 | PLOYKIT_METRICS_ENABLED | true | /metrics 总开关（`false` 完全关闭）。公开面流量计数（bot×tier×status）经 /metrics 出口，无独立开关 |
 | PLOYKIT_METRICS_PATH / PLOYKIT_METRICS_TOKEN | /metrics / 空 | 指标出口路径与可选 bearer 门（token 不匹配答 404） |
+
+## AI 博客
+
+AI 通过 REST 摄取 Markdown 草稿，平台管理员在 `/admin/blog` 审阅（渲染预览 + 少量
+修改）后发布；公开页由 renderx 运行期 SSR。没有富文本编辑器/媒体库：AI 直接交
+Markdown，图片走 asset 上传端点。
+
+- **摄取**：`POST /api/blog/ingest`，**平台管理员**（PAT 继承其 owner 的管理员位）；
+  PAT 的 `blog:write` scope 只是第二道收窄，不是授权。非管理员服务账号只能通过
+  `BLOG_INGEST_USER_IDS=<userID,...>` 显式放行。
+  `Content-Type: text/markdown` 时正文为 YAML front matter + Markdown；
+  `application/json` 时为 `{"front": {...}, "content": "..."}`。
+- **图片**：`POST /api/blog/assets`（同样授权；multipart `file`；≤3MB；
+  jpeg/png/webp/gif），返回的 `url` 直接写进 Markdown/封面。
+- **审阅/发布**：`/admin/blog`（平台管理员）。发布/下架/删除会失效 renderx 缓存；
+  已发布文章**不接受 ingest 覆盖**（409 `E_ALREADY_PUBLISHED`），要先在管理台下架，
+  或在管理台直接改。
+- **多语言**：`lang` 统一规范化为 `zh-CN` 形态（`zh-cn` 不会产生第二个语言）；
+  默认语言取 `BLOG_DEFAULT_LANG`（缺省站点语言 `SITE_LANG`，再缺省 `zh-CN`）；
+  **首次部署后不要再改默认语言**（改默认语言需要数据迁移）。默认语言路径是
+  `/blog`、`/blog/:slug`、`/blog/tag/:tag`，其他语言是
+  `/blog/lang/:lang/...`。`translation_key` 分组译文并生成 hreflang。
+- **标签**：ASCII slug（`guides`、`bead-sizing`），≤8 个；标签归档页
+  `/blog/tag/:tag`，少于 2 篇的页面输出 `robots: noindex, follow`。
+- **301**：发布后可在管理台改 slug，旧 slug 自动 301；front matter 的
+  `redirect_from`（≤16）在发布时同步进跳转表。下架会删除指向该文的跳转，重新发布
+  恢复。`redirect_from` 已被**另一篇**文章声明时返回 409 `E_REDIRECT_CONFLICT`；
+  旧 slug 被任意状态的文章占用时不会生成跳转（避免 301 到 404）。
+- **限制**：正文 ≤64KB；渲染后 HTML 超过 448KB 返回 413 `E_CONTENT_TOO_LARGE`；
+  封面只接受 `/uploads/...` 或 `https://`（CSP 无 `http:`）。
+- **缓存语义**：发布只清**本实例**缓存；其他实例/CDN 按
+  `Cache-Control: max-age=60, stale-while-revalidate=300` 在 60 秒内收敛。
+
+示例：
+
+```bash
+curl -X POST http://localhost:8080/api/blog/ingest \
+  -H "Authorization: Bearer $PAT" \
+  -H "Content-Type: text/markdown" \
+  --data-binary @article.md
+```
+
+```markdown
+---
+title: "How to Choose Bead Sizes"
+slug: "how-to-choose-bead-sizes"
+excerpt: "A practical sizing guide."
+tags: [guides, sizing]
+seo_title: "Bead Sizing Guide"
+keywords: "bead size, wrist size"
+description: "How to measure a wrist and choose beads."
+cover: "/uploads/blog/assets/cover.jpg"
+lang: "en"
+translation_key: "bead-sizing"
+external_id: "ai-topic-42-en"
+redirect_from: ["old-bead-sizing"]
+---
+
+## Heading
+
+Markdown body…
+```
+
+同一 `source`+`external_id`+`lang` 重投：内容 hash 相同返回 `unchanged`；草稿更新；
+已发布返回 409。`source` 由凭证派生（`pat:<PATID>` / `admin:<userID>`），不读 front
+matter——两个 agent 用同一个 external_id 也不会互相覆盖。`slug` 在草稿阶段可改，
+发布后由管理台改并自动 301。

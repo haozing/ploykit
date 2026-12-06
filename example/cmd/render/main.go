@@ -107,34 +107,12 @@ func main() {
 	}
 
 	reg := renderx.NewRegistry()
-	reg.RegisterPaths("/blog/:slug", func(ctx context.Context) ([]renderx.PagePath, error) {
-		db, err := db(ctx)
-		if err != nil {
-			return nil, err
-		}
-		posts, err := blog.List(ctx, db)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]renderx.PagePath, 0, len(posts))
-		for _, p := range posts {
-			out = append(out, renderx.PagePath{Params: renderx.Params{"slug": p.Slug}})
-		}
-		return out, nil
-	})
-	reg.RegisterLoader("/blog/:slug", func(ctx context.Context, p renderx.Params) (any, error) {
-		db, err := db(ctx)
-		if err != nil {
-			return nil, err
-		}
-		post, found, err := blog.BySlug(ctx, db, p["slug"])
-		if err != nil {
-			return nil, err
-		}
-		if !found {
-			return nil, fmt.Errorf("blog: post %q not found", p["slug"])
-		}
-		return map[string]any{"post": post}, nil
+	defaultLang := blogDefaultLang()
+	siteLanguage := siteLang()
+	blog.RegisterRoutes(reg, db, blog.RouteOptions{
+		DefaultLang: defaultLang,
+		SiteURL:     assets.BaseURL,
+		PageSize:    12,
 	})
 	if err := reg.Reconcile(routes); err != nil {
 		log.Error("注册表对账（routes.tsx ↔ Go 注册键漂移）", "err", err)
@@ -149,7 +127,8 @@ func main() {
 		Warm:       warm,
 		BuildID:    buildID,
 		ViteAssets: assets,
-		Lang:       "zh-CN",
+		Lang:       siteLanguage,
+		LangFor:    blogLangFor(defaultLang, siteLanguage),
 		Registry:   reg,
 	})
 	if err != nil {
@@ -275,4 +254,55 @@ func db(ctx context.Context) (*pgxpool.Pool, error) {
 		dbPool = p
 	})
 	return dbPool, dbErr
+}
+
+func siteLang() string {
+	lang := blog.NormalizeLang(envOr("SITE_LANG", "zh-CN"))
+	if !blog.ValidLang(lang) {
+		slog.Warn("SITE_LANG 非法，回落到 zh-CN", "value", lang)
+		return "zh-CN"
+	}
+	return lang
+}
+
+func blogDefaultLang() string {
+	lang := blog.NormalizeLang(envOr("BLOG_DEFAULT_LANG", siteLang()))
+	if !blog.ValidLang(lang) {
+		slog.Warn("BLOG_DEFAULT_LANG 非法，回落到站点语言", "value", lang)
+		return siteLang()
+	}
+	return lang
+}
+
+// blogLangFor picks <html lang> per path: a language-prefixed blog page uses
+// its own language, an unprefixed blog page uses BLOG_DEFAULT_LANG, and every
+// non-blog page keeps SITE_LANG.
+func blogLangFor(defaultLang, site string) func(string) string {
+	return func(path string) string {
+		const prefix = "/blog/lang/"
+		if strings.HasPrefix(path, prefix) {
+			rest := strings.TrimPrefix(path, prefix)
+			if i := strings.IndexByte(rest, '/'); i > 0 {
+				if lang := rest[:i]; blog.ValidLang(lang) {
+					return lang
+				}
+			} else if blog.ValidLang(rest) {
+				return rest
+			}
+			return defaultLang
+		}
+		if path == "/blog" || strings.HasPrefix(path, "/blog/") {
+			return defaultLang
+		}
+		return site
+	}
+}
+
+// envOr mirrors the app's env helper without pulling the whole composition
+// root into the build tool.
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
 }

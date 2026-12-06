@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/haozing/ploykit/platform/renderx"
 	"github.com/haozing/ploykit/platform/storagex"
@@ -66,31 +67,6 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 		mux.Handle("/"+key+".txt", wrap(renderx.IndexNowKeyHandler(key)))
 	}
 
-	renderx.RegisterPaths("/blog/:slug", func(ctx context.Context) ([]renderx.PagePath, error) {
-		posts, err := blog.List(ctx, pool)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]renderx.PagePath, 0, len(posts))
-		for _, p := range posts {
-			out = append(out, renderx.PagePath{Params: renderx.Params{"slug": p.Slug}})
-		}
-		return out, nil
-	})
-	renderx.RegisterLoader("/blog/:slug", func(ctx context.Context, p renderx.Params) (any, error) {
-		post, found, err := blog.BySlug(ctx, pool, p["slug"])
-		if err != nil {
-			return nil, err
-		}
-		if !found {
-
-			return nil, fmt.Errorf("blog: post %q: %w", p["slug"], renderx.ErrPageNotFound)
-		}
-		return map[string]any{"post": post}, nil
-	})
-
-	renderx.RegisterDep("/", "/blog/:slug")
-
 	fe, err := fs.Sub(frontendFS, "frontend")
 	if err != nil {
 		return nil, nil, false, err
@@ -131,6 +107,13 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 	if err != nil {
 		return nil, eng, false, fmt.Errorf("路由表询问: %w", err)
 	}
+
+	defaultLang := blogDefaultLang()
+	siteLanguage := siteLang()
+	blog.RegisterRoutes(globalBlogRegistrar{},
+		func(context.Context) (*pgxpool.Pool, error) { return pool, nil },
+		blog.RouteOptions{DefaultLang: defaultLang, SiteURL: baseURL, PageSize: 12})
+
 	if err := renderx.Reconcile(routes); err != nil {
 		return nil, eng, false, fmt.Errorf("注册表对账: %w", err)
 	}
@@ -148,7 +131,9 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 	if baseURL != "" {
 		sitemapURL := baseURL + "/sitemap.xml"
 		mountRobots(sitemapURL)
-		mux.Handle("/sitemap.xml", wrap(renderx.SitemapHandler(routes, baseURL, renderx.SitemapOptions{})))
+		mux.Handle("/sitemap.xml", wrap(renderx.SitemapHandler(routes, baseURL, renderx.SitemapOptions{
+			Lastmod: blogSitemapLastmod(pool, defaultLang),
+		})))
 	} else {
 		mountRobots("")
 		slog.Warn("PUBLIC_BASE_URL 未设置或非法：/sitemap.xml 未挂载（robots.txt 仍服务）")
@@ -179,7 +164,8 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 		Routes:      routes,
 		BuildID:     buildID,
 		Assets:      assets,
-		Lang:        "zh-CN",
+		Lang:        siteLanguage,
+		LangFor:     blogLangFor(defaultLang, siteLanguage),
 		// 未知路径按 404 兜底（S-12）：只有 HTML 壳文档被降级为 404——
 		// 人仍然拿到壳字节（客户端路由照常启动渲染），爬虫看到诚实的
 		// 404 而非可收录的薄壳；SPA 处理器服务的真实静态文件（assets/
@@ -217,4 +203,108 @@ func validatedBaseURL(raw string) (string, string) {
 		return "", fmt.Sprintf("PUBLIC_BASE_URL %q 不是绝对 http(s) origin（如 https://example.com），按未设置处理", raw)
 	}
 	return raw, ""
+}
+
+// globalBlogRegistrar adapts renderx's package-level registration functions to
+// the shared blog.RegisterRoutes interface (cmd/render passes its Registry
+// instead; one registration source, two hosts).
+type globalBlogRegistrar struct{}
+
+func (globalBlogRegistrar) RegisterPaths(pattern string, fn renderx.PathsFn) {
+	renderx.RegisterPaths(pattern, fn)
+}
+
+func (globalBlogRegistrar) RegisterLoader(pattern string, fn renderx.LoaderFn) {
+	renderx.RegisterLoader(pattern, fn)
+}
+
+func (globalBlogRegistrar) RegisterDep(pagePattern, dependsOnPattern string) {
+	renderx.RegisterDep(pagePattern, dependsOnPattern)
+}
+
+// siteLang is the language of the site chrome (nav, footer, admin). It is
+// deliberately separate from BLOG_DEFAULT_LANG: a blog in English on a
+// Chinese site must not relabel every other page's <html lang>.
+func siteLang() string {
+	lang := blog.NormalizeLang(env("SITE_LANG", "zh-CN"))
+	if !blog.ValidLang(lang) {
+		slog.Warn("SITE_LANG 非法，回落到 zh-CN", "value", lang)
+		return "zh-CN"
+	}
+	return lang
+}
+
+func blogDefaultLang() string {
+	lang := blog.NormalizeLang(env("BLOG_DEFAULT_LANG", siteLang()))
+	if !blog.ValidLang(lang) {
+		slog.Warn("BLOG_DEFAULT_LANG 非法，回落到站点语言", "value", lang)
+		return siteLang()
+	}
+	return lang
+}
+
+// blogLangFor picks <html lang> per path: a language-prefixed blog page uses
+// its own language, an unprefixed blog page uses BLOG_DEFAULT_LANG, and every
+// non-blog page keeps SITE_LANG.
+func blogLangFor(defaultLang, site string) func(string) string {
+	return func(path string) string {
+		const prefix = "/blog/lang/"
+		if strings.HasPrefix(path, prefix) {
+			rest := strings.TrimPrefix(path, prefix)
+			if i := strings.IndexByte(rest, '/'); i > 0 {
+				if lang := rest[:i]; blog.ValidLang(lang) {
+					return lang
+				}
+			} else if blog.ValidLang(rest) {
+				return rest
+			}
+			return defaultLang
+		}
+		if path == "/blog" || strings.HasPrefix(path, "/blog/") {
+			return defaultLang
+		}
+		return site
+	}
+}
+
+// blogSitemapLastmod gives each blog URL an honest modified timestamp. Query
+// failures degrade to a plain <loc> (never a 500 sitemap).
+func blogSitemapLastmod(pool *pgxpool.Pool, defaultLang string) func(context.Context, renderx.RouteSpec, string, renderx.Params) (time.Time, bool) {
+	return func(ctx context.Context, _ renderx.RouteSpec, location string, params renderx.Params) (time.Time, bool) {
+		lang := defaultLang
+		if params != nil && params["lang"] != "" {
+			lang = params["lang"]
+		}
+		switch {
+		case params != nil && params["slug"] != "":
+			t, ok, err := blog.PostUpdated(ctx, pool, lang, params["slug"])
+			if err != nil {
+				slog.Warn("sitemap lastmod post", "location", location, "err", err)
+				return time.Time{}, false
+			}
+			return t, ok
+		case params != nil && params["tag"] != "":
+			t, ok, err := blog.TagUpdated(ctx, pool, lang, params["tag"])
+			if err != nil {
+				slog.Warn("sitemap lastmod tag", "location", location, "err", err)
+				return time.Time{}, false
+			}
+			return t, ok
+		case strings.HasPrefix(location, "/blog/lang/") && params != nil && params["lang"] != "":
+			t, ok, err := blog.MaxPublishedUpdated(ctx, pool, lang)
+			if err != nil {
+				slog.Warn("sitemap lastmod language", "location", location, "err", err)
+				return time.Time{}, false
+			}
+			return t, ok
+		case location == "/blog" || strings.HasPrefix(location, "/blog/page/"):
+			t, ok, err := blog.MaxPublishedUpdated(ctx, pool, defaultLang)
+			if err != nil {
+				slog.Warn("sitemap lastmod list", "location", location, "err", err)
+				return time.Time{}, false
+			}
+			return t, ok
+		}
+		return time.Time{}, false
+	}
 }

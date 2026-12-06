@@ -2250,6 +2250,173 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/blog/ingest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * AI 摄取 Markdown（平台管理员或 BLOG_INGEST_USER_IDS 放行的服务账号；只产出 draft；(source, external_id, lang) 幂等）
+         * @description Content-Type text/markdown 时请求体为 YAML front matter + Markdown；
+         *     application/json 时为 front + content 对象。
+         *     授权：主体必须是平台管理员（PAT 继承 owner 的管理员位），PAT 的
+         *     blog:write scope 只是第二道收窄；非管理员服务账号需在 BLOG_INGEST_USER_IDS
+         *     中显式放行。
+         *     同一 source+external_id+lang 的草稿可更新；已发布文章拒绝覆盖
+         *     （409 E_ALREADY_PUBLISHED，先下架或到管理台编辑）。正文 ≤64KB；
+         *     渲染后 HTML 超 448KB 返回 413 E_CONTENT_TOO_LARGE；redirect_from
+         *     被他人声明返回 409 E_REDIRECT_CONFLICT。
+         */
+        post: operations["ingestBlogPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/blog/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 博客图片上传（平台管理员；multipart file；≤3MB；jpeg/png/webp/gif） */
+        post: operations["uploadBlogAsset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/blog/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 审阅台配置（默认语言 + 已发布语言；平台管理员） */
+        get: operations["getBlogAdminConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/blog/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 文章列表（平台管理员；status= draft|published|空；lang 可过滤） */
+        get: operations["listBlogPosts"];
+        put?: never;
+        /** 人工新建草稿（平台管理员；AI 主路径是 /api/blog/ingest） */
+        post: operations["createBlogPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/blog/posts/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 文章详情（平台管理员；?lang= 缺省为默认语言） */
+        get: operations["getBlogPost"];
+        /** 保存文章（平台管理员；已发布改 slug 自动 301） */
+        put: operations["updateBlogPost"];
+        post?: never;
+        /** 删除文章（硬删除 + 跳转清理；平台管理员） */
+        delete: operations["deleteBlogPost"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/blog/posts/{slug}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布（写 published_at + 301 同步 + renderx 失效；平台管理员） */
+        post: operations["publishBlogPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/blog/posts/{slug}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 下架（公开页 404 + 指向该文的跳转清除；平台管理员） */
+        post: operations["unpublishBlogPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/blog/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 渲染预览（与公开页同一 RenderHTML + 白名单清洗；平台管理员） */
+        post: operations["previewBlogPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/blog/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 封面/正文图上传（平台管理员；multipart file；≤3MB；jpeg/png/webp/gif） */
+        post: operations["uploadBlogAdminImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config": {
         parameters: {
             query?: never;
@@ -2433,6 +2600,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dev/indexnow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 推送 URL 列表到 IndexNow（renderx 示范端点；dev:operate）
+         * @description example 的 IndexNow canonical 接线示范（renderx.IndexNow 的产品侧
+         *     落点之一，与发布钩子等价）：相对路径按 PUBLIC_BASE_URL 绝对化，
+         *     绝对 URL 的 host 须与其一致（出站卫生——dev 面不是任意站点的推送
+         *     跳板）；INDEXNOW_KEY 未设置或 PUBLIC_BASE_URL 缺失/非法时明确报
+         *     503（/{key}.txt 验证文件由 INDEXNOW_KEY 驱动挂载，见
+         *     docs/rendering.md §5.8）。推送经装配期注入的 egressx 客户端出站
+         *     （ADR 0007 注入缝）。端点在 robots.txt 的 /dev/ Disallow 下，无
+         *     SEO 暴露。
+         */
+        post: operations["devIndexNowPush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws": {
         parameters: {
             query?: never;
@@ -2582,6 +2776,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/video/effects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 动效选单（video:read；效果注册表的投影，前端画入场/出场两列单选用）
+         * @description 返回效果注册表（named recipes over the IR animation atoms）的菜单：
+         *     名称、一句话说明、适用的元素类型、是否组效果、以及每个可调参数的
+         *     类型/默认值/取值范围。配方本身不暴露——客户端只选名字和参数。
+         *     POST /api/video/projects/{id}/compose 的 `motion.enter` / `motion.exit`
+         *     取值域即本目录的 name。
+         */
+        get: operations["listVideoEffects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/video/templates": {
         parameters: {
             query?: never;
@@ -2712,6 +2930,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/video/renders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 取消排队/进行中的渲染（video:render；行 CAS 到 interrupted，配额按 released_at 一次性释放）
+         * @description 只对 queued/running 状态生效：行 CAS 到 interrupted（error=`canceled by user`），
+         *     并触发进行中截图/编码管线的取消（注册表 fire → ctx cancel）。
+         *     已终态（succeeded/failed/interrupted）或跨工作区的渲染返回
+         *     409 E_VIDEO_RENDER_NOT_CANCELLABLE。
+         */
+        post: operations["cancelVideoRender"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/video/assets": {
         parameters: {
             query?: never;
@@ -2741,6 +2982,49 @@ export interface paths {
          *     400 E_VALIDATION（缺字段）或 404 E_VIDEO_PROJECT_NOT_FOUND（项目不存在/跨工作区）。
          */
         post: operations["uploadVideoAsset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/video/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 入库语义节点包（video:write；multipart/form-data；manifest ≤1MiB + bundle ≤16MiB；内容寻址、幂等）
+         * @description 节点包入库的受控 HTTP 入口（stage 3.7）。与 MCP 侧共用同一个
+         *     `IngestNodePackage`，两条通道跑完全相同的门禁；handler 只负责 multipart 解析。
+         *
+         *     **两个文件 part**：`manifest`（≤1MiB）与 `bundle`（≤16MiB），都必填、各只许出现一次，
+         *     多出的 part → 400。任一 part 读满上限即判超限（截断的字节到不了解码器）。
+         *
+         *     **门禁顺序**（全部通过才写存储）：
+         *     ① 工作区成员身份（与素材上传同一 canAccess）；
+         *     ② 逐对象大小；
+         *     ③ manifest 严格解码 + 字段契约；
+         *     ④ consumerProfile 必须是 `reference-svg-v9@1`；
+         *     ⑤ **key 由服务端推导**——`video/<wsID>/nodes/<bundleHash>.{manifest,bundle}.json`，
+         *     客户端不能选 key（跨工作区 key 直接拒）；
+         *     ⑥ `bundleBytesSha256` 对上传字节、语义 `bundleHash` 重算，两者都必须吻合；
+         *     ⑦ 对即将入库的字节跑完整校验器（结构、能力、锚点、事件、递归子包）；
+         *     ⑧ 内容寻址写入：同地址已存在则必须逐字节相同，不同字节永不覆盖。
+         *
+         *     资产/字体绑定**不在本端点**：包的 artifact 只按 assetId 引用资产，绑定
+         *     （key + sha256）在把包放上时间线时给（MCP `video_embed_node`）。
+         *
+         *     **容量豁免**：该前缀在 main.go 与 `/api/video/assets` 共用
+         *     `webx.BodyLimitExcept(50<<20, …)` 单层豁免 /api/ 的 1MiB 门，配套 60s timeout 档；
+         *     真实上限由 handler 的逐 part LimitReader 与上面的对象上限兜住。
+         *     不消耗渲染配额；审计行 `video.node.ingested` 记录 bundle 字节数、帧数、资产/字体数。
+         */
+        post: operations["uploadVideoNode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3389,6 +3673,22 @@ export interface components {
             type: string;
             description: string;
         };
+        BlogPostInput: {
+            title: string;
+            slug?: string;
+            excerpt?: string;
+            content: string;
+            /** @enum {string} */
+            body_format?: "markdown" | "html";
+            seo_title?: string;
+            keywords?: string;
+            description?: string;
+            cover_url?: string;
+            tags?: string[];
+            lang?: string;
+            translation_key?: string;
+            redirect_from?: string[];
+        };
         Task: {
             id: string;
             /** @description 工作区内单调递增序号 */
@@ -3670,6 +3970,29 @@ export interface components {
              * @enum {string}
              */
             reason: "exact" | "same_text" | "nearest" | "missing";
+        };
+        VideoEffectInfo: {
+            /** @description 效果名（compose 的 motion.enter / motion.exit 取值） */
+            name: string;
+            /**
+             * @description enter 锚窗口开帧；exit 结束在窗口末帧；emphasize 在窗口内播放（不是卡片动效）
+             * @enum {string}
+             */
+            phase: "enter" | "exit" | "emphasize";
+            summary: string;
+            /** @description 适用的元素类型 shape|text|image|node */
+            appliesTo: string[];
+            /** @enum {string} */
+            target: "element" | "group";
+            params: {
+                [key: string]: {
+                    /** @enum {string} */
+                    type: "frames" | "number";
+                    default: number;
+                    min: number;
+                    max: number;
+                };
+            };
         };
         /** @description 服务端合成模板（剧本→视频生成器；POST compose 的 template 取值域） */
         VideoTemplateInfo: {
@@ -8063,6 +8386,389 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    ingestBlogPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/markdown": string;
+                "application/json": {
+                    front: Record<string, never>;
+                    content: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 已存在草稿并更新，或内容未变化（unchanged） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        post?: Record<string, never>;
+                        created?: boolean;
+                        updated?: boolean;
+                        unchanged?: boolean;
+                    };
+                };
+            };
+            /** @description 新草稿已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        post?: Record<string, never>;
+                        created?: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["DefaultError"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    uploadBlogAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 上传成功（正文/封面直接引用 url） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key?: string;
+                        url?: string;
+                        size?: number;
+                    };
+                };
+            };
+            413: components["responses"]["DefaultError"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getBlogAdminConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 配置 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        defaultLang?: string;
+                        languages?: string[];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listBlogPosts: {
+        parameters: {
+            query?: {
+                status?: string;
+                lang?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items?: Record<string, never>[];
+                        page?: number;
+                        totalPages?: number;
+                        defaultLang?: string;
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    createBlogPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogPostInput"];
+            };
+        };
+        responses: {
+            /** @description 已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        post?: Record<string, never>;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["DefaultError"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getBlogPost: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 详情（含翻译组） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        post?: Record<string, never>;
+                        translations?: Record<string, never>[];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    updateBlogPost: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogPostInput"];
+            };
+        };
+        responses: {
+            /** @description 已保存 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        post?: Record<string, never>;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["DefaultError"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    deleteBlogPost: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    publishBlogPost: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已发布 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        post?: Record<string, never>;
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    unpublishBlogPost: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已下架 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        post?: Record<string, never>;
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    previewBlogPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    content?: string;
+                    /** @enum {string} */
+                    body_format?: "markdown" | "html";
+                };
+            };
+        };
+        responses: {
+            /** @description 预览 HTML */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        html?: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    uploadBlogAdminImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 上传成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key?: string;
+                        url?: string;
+                        size?: number;
+                    };
+                };
+            };
+            413: components["responses"]["DefaultError"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
     getConfig: {
         parameters: {
             query?: never;
@@ -8312,6 +9018,48 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    devIndexNowPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 相对路径（"/blog"）或与 PUBLIC_BASE_URL 同 host 的绝对 URL */
+                    urls: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description 已推送（N=绝对化后的 URL 条数） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        pushed: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description IndexNow 端点拒绝/推送失败（E_INDEXNOW_PUSH；错误信息带响应体摘要） */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: components["responses"]["Unavailable"];
         };
     };
     wsConnect: {
@@ -8659,6 +9407,30 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    listVideoEffects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 动效菜单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        effects: components["schemas"]["VideoEffectInfo"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     listVideoTemplates: {
         parameters: {
             query?: never;
@@ -8704,6 +9476,19 @@ export interface operations {
                     template: string;
                     /** @description 主题 key（GET /api/video/templates 目录） */
                     theme: string;
+                    /** @description 卡片动效（可选；缺省 = 纯淡入淡出）。名字取自 GET /api/video/effects */
+                    motion?: {
+                        /** @description 入场效果名（首卡不发入场：F0 不能是 from 态） */
+                        enter?: string;
+                        enterParam?: {
+                            [key: string]: number;
+                        };
+                        /** @description 出场效果名（结束在卡片窗口的最后一帧） */
+                        exit?: string;
+                        exitParam?: {
+                            [key: string]: number;
+                        };
+                    };
                     /** @description 可选乐观锁校验；不符 409 */
                     expected_version?: number;
                 };
@@ -8916,6 +9701,42 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    cancelVideoRender: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 渲染 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已取消（status=interrupted） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id?: string;
+                        status?: string;
+                    };
+                };
+            };
+            /** @description E_VIDEO_RENDER_NOT_CANCELLABLE — 渲染已是终态、不存在、或不在该工作区 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["responses"]["DefaultError"];
+                };
+            };
+            default: components["responses"]["DefaultError"];
+        };
+    };
     uploadVideoAsset: {
         parameters: {
             query?: never;
@@ -8957,6 +9778,88 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             /** @description 超出 REST 通道 50MiB body limit（E_PAYLOAD_TOO_LARGE——全局 BodyLimitExcept 闸门先行） */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    uploadVideoNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description 节点包 manifest.json（≤1MiB）
+                     */
+                    manifest: string;
+                    /**
+                     * Format: binary
+                     * @description 节点包 bundle.json（≤16MiB）
+                     */
+                    bundle: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 已入库（内容寻址；同内容幂等返回同一 key，alreadyExisted=true） */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description video/<wsID>/nodes/<bundleHash>.manifest.json */
+                        manifestKey: string;
+                        /** @description video/<wsID>/nodes/<bundleHash>.bundle.json */
+                        bundleKey: string;
+                        /** @description 语义 bundle 哈希（sha256 hex） */
+                        bundleHash: string;
+                        frameCount: number;
+                        viewportW: number;
+                        viewportH: number;
+                        nodeId: string;
+                        /** @description 包声明的背景绘制方（manifest.background） */
+                        background?: string;
+                        /** @description 经文档化回退才接受的能力（如实上报，不隐藏） */
+                        degraded?: string[];
+                        /** @description 同一包已存在，本次未写入 */
+                        alreadyExisted?: boolean;
+                    };
+                };
+            };
+            /** @description 包被拒（E_VIDEO_NODE_PACKAGE_INVALID——哈希不符 / manifest 与 bundle 不一致 / profile 不支持 / key 不属于本工作区 / 能力不支持；或缺 part、多 part → E_VALIDATION） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description part 超出对象上限（E_VIDEO_ASSET_TOO_LARGE）或整请求超出 50MiB body limit（E_PAYLOAD_TOO_LARGE） */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 存储端口未接线（E_NOT_CONFIGURED） */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

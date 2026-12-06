@@ -16,11 +16,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
 	adminhttp "github.com/haozing/ploykit/admin/adapters/http"
+	"github.com/haozing/ploykit/audit"
 	audithttp "github.com/haozing/ploykit/audit/adapters/http"
 	"github.com/haozing/ploykit/authz"
 	billinghttp "github.com/haozing/ploykit/billing/adapters/http"
@@ -30,6 +32,7 @@ import (
 	legalhttp "github.com/haozing/ploykit/legal/adapters/http"
 	notifyhttp "github.com/haozing/ploykit/notify/adapters/http"
 	"github.com/haozing/ploykit/platform/devx"
+	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
 	quotahttp "github.com/haozing/ploykit/quota/adapters/http"
 	schedulehttp "github.com/haozing/ploykit/schedule/adapters/http"
@@ -37,6 +40,7 @@ import (
 	webhookhttp "github.com/haozing/ploykit/webhooks/adapters/http"
 	workspacehttp "github.com/haozing/ploykit/workspace/adapters/http"
 
+	"myproduct/internal/blog"
 	"myproduct/internal/task"
 	videohttp "myproduct/internal/video/adapters/http"
 )
@@ -51,7 +55,7 @@ import (
 // 入口，与 MCP 共用 IngestNodePackage）。
 // 177 = 176 + 1（效果注册表 2026-12：GET /api/video/effects——动效选单，
 // 注册表的投影；compose 的 motion.enter/exit 取值域）。
-const expectedRouteCount = 178
+const expectedRouteCount = 190
 
 // passthrough mirrors main.go's identity/schedule middleware shape for Mounts
 // that fail fast on nil guards.
@@ -125,6 +129,16 @@ func mountProductionRoutes(mux *webx.Mux) {
 	// and the reference upload endpoint.
 	mux.Handle("GET /uploads/", http.NotFoundHandler())
 	mux.HandleFunc("POST /api/uploads/avatar", noopHandler)
+	// AI blog: the zero-value deps are registration-safe (Mount only closes
+	// over them; this test never sends a request).
+	blog.MountIngest(mux, blog.IngestDeps{
+		Pool: &pgxpool.Pool{}, Uploads: &storagex.LocalBackend{},
+		Auditor: &audit.Recorder{}, DefaultLang: "zh-CN",
+	})
+	blog.MountAdmin(mux, blog.AdminDeps{
+		Pool: &pgxpool.Pool{}, Uploads: &storagex.LocalBackend{},
+		Auditor: &audit.Recorder{}, Guard: passthrough, DefaultLang: "zh-CN",
+	})
 	mux.HandleFunc("GET /config", noopHandler)
 	mux.HandleFunc("GET /healthz", noopHandler)
 	mux.HandleFunc("GET /readyz", noopHandler)

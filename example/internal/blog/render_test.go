@@ -1,0 +1,115 @@
+package blog
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestRenderMarkdown(t *testing.T) {
+	html, err := RenderHTML("## Title\n\n- a\n- b\n\n| h | h |\n|---|---|\n| 1 | 2 |\n\n`code`\n\n[link](https://example.com) ![alt](/uploads/blog/assets/x.jpg)", "markdown")
+	require.NoError(t, err)
+	for _, want := range []string{"<h2>Title</h2>", "<ul>", "<table>", "<code>code</code>", `<a href="https://example.com">link</a>`, `<img src="/uploads/blog/assets/x.jpg" alt="alt">`} {
+		assert.Contains(t, html, want)
+	}
+}
+
+func TestRenderHTMLSanitizesXSS(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		bad  []string
+	}{
+		{
+			name: "script tag",
+			in:   `<script>alert(1)</script><p>ok</p>`,
+			bad:  []string{"<script", "alert(1)"},
+		},
+		{
+			name: "img onerror",
+			in:   `<img src="x" onerror="alert(1)">`,
+			bad:  []string{"onerror", "alert(1)"},
+		},
+		{
+			name: "javascript href",
+			in:   `<a href="javascript:alert(1)">x</a>`,
+			bad:  []string{"javascript:", "alert(1)"},
+		},
+		{
+			name: "data href",
+			in:   `<a href="data:text/html;base64,PHNjcmlwdD4=">x</a>`,
+			bad:  []string{"data:", "text/html"},
+		},
+		{
+			name: "svg onload",
+			in:   `<svg onload="alert(1)"></svg>`,
+			bad:  []string{"<svg", "onload", "alert(1)"},
+		},
+		{
+			name: "iframe",
+			in:   `<iframe src="https://evil.test"></iframe>`,
+			bad:  []string{"<iframe", "evil.test"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			html, err := SanitizeHTML(c.in)
+			require.NoError(t, err)
+			for _, b := range c.bad {
+				assert.NotContains(t, html, b)
+			}
+		})
+	}
+}
+
+func TestRenderMarkdownRawHTMLEscaped(t *testing.T) {
+	html, err := RenderHTML("<script>alert(1)</script>", "markdown")
+	require.NoError(t, err)
+	assert.NotContains(t, html, "<script")
+	// goldmark drops raw HTML blocks rather than escaping them; either shape
+	// is safe, the assertion that matters is that no script element survives.
+	assert.NotContains(t, html, "alert(1)")
+}
+
+func TestRenderMarkdownJavascriptLink(t *testing.T) {
+	html, err := RenderHTML("[x](javascript:alert(1))", "markdown")
+	require.NoError(t, err)
+	assert.NotContains(t, html, "javascript:")
+	assert.Contains(t, html, "<a>x</a>")
+}
+
+func TestRenderHTMLImages(t *testing.T) {
+	html, err := RenderHTML(`![x](data:image/png;base64,AAAA)`, "markdown")
+	require.NoError(t, err)
+	assert.NotContains(t, html, "<img")
+
+	html, err = SanitizeHTML(`<img src="data:image/png;base64,AAAA">`)
+	require.NoError(t, err)
+	assert.NotContains(t, html, "<img")
+}
+
+func TestRenderHTMLLinkRel(t *testing.T) {
+	html, err := SanitizeHTML(`<a href="https://example.com" target="_blank">x</a>`)
+	require.NoError(t, err)
+	assert.Contains(t, html, `rel="noopener noreferrer"`)
+}
+
+func TestRenderHTMLUnwrapsUnknownTags(t *testing.T) {
+	html, err := SanitizeHTML(`<div class="x"><p>hello</p></div>`)
+	require.NoError(t, err)
+	assert.NotContains(t, html, "<div")
+	assert.Contains(t, html, "<p>hello</p>")
+}
+
+func TestRenderHTMLInvalidFormat(t *testing.T) {
+	_, err := RenderHTML("x", "rtf")
+	require.Error(t, err)
+}
+
+func TestRenderHTMLEmpty(t *testing.T) {
+	html, err := RenderHTML("", "markdown")
+	require.NoError(t, err)
+	assert.Equal(t, "", strings.TrimSpace(html))
+}

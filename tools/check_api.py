@@ -9,6 +9,7 @@ CI/合并期门禁直接跑 `python tools/check_api.py`。
   - 框架各域 */adapters/http/*.go（排除 _test.go；含升格后的 schedule/settings）
   - example/cmd/app/main.go（/config /healthz /readyz /debug/pool /ws）
   - example/internal/task/*.go（产品 task 域）
+  - example/internal/blog/*.go（产品 blog 域）
 
 解析规则：
   - Go 1.22 ServeMux pattern 注册：`<recv>.Handle/HandleFunc("METHOD /path", ...)`，
@@ -42,6 +43,7 @@ SCAN_FILES = [
     *sorted(ROOT.glob("platform/devx/*.go")),
     ROOT / "example" / "cmd" / "app" / "main.go",
     *sorted((ROOT / "example" / "internal").glob("task/*.go")),
+    *sorted((ROOT / "example" / "internal").glob("blog/*.go")),
     *sorted((ROOT / "example" / "internal" / "video" / "adapters" / "http").glob("*.go")),
 ]
 

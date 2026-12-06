@@ -1238,6 +1238,125 @@ func main() {
 		webx.WriteJSON(w, http.StatusOK, map[string]any{"key": obj.Key, "url": uploadsStore.URL(obj.Key), "size": obj.Size})
 	}))
 
+	// AI blog surface: PAT-scoped ingest (agents) + platform-admin review API.
+	// The same table and renderx routes serve both; no public JSON API —
+	// props-on-navigation feeds SPA navigation from the same Loaders.
+	blogLang := blogDefaultLang()
+	// Optional allowlist for non-admin service accounts. Empty (the default)
+	// means only platform admins can ingest; scope is a second, narrowing gate.
+	blogAllowedUsers := map[string]bool{}
+	for _, id := range strings.Split(env("BLOG_INGEST_USER_IDS", ""), ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			blogAllowedUsers[id] = true
+		}
+	}
+	blogIndexNowClient := (*http.Client)(nil)
+	blogIndexNowBase, _ := validatedBaseURL(env("PUBLIC_BASE_URL", ""))
+	blogIndexNowKey := env("INDEXNOW_KEY", "")
+	if blogIndexNowBase != "" && blogIndexNowKey != "" {
+		c, err := egressx.NewHTTPClient(egressx.Opts{Timeout: 30 * time.Second})
+		if err != nil {
+			log.Warn("blog indexnow client", "err", err)
+		} else {
+			blogIndexNowClient = c
+		}
+	}
+	onBlogChanged := func(ctx context.Context, c blog.Change) {
+		// Draft create/update has no public surface; unpublish/delete do.
+		if c.Status != blog.StatusPublished && c.Kind != blog.ChangeUnpublished && c.Kind != blog.ChangeDeleted {
+			return
+		}
+		bctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		invalidate := func(lang, slug string) {
+			pattern := "/blog/:slug"
+			params := renderx.Params{"slug": slug}
+			if lang != blogLang {
+				pattern = "/blog/lang/:lang/:slug"
+				params = renderx.Params{"lang": lang, "slug": slug}
+			}
+			if err := renderx.Invalidate(bctx, pattern, params); err != nil {
+				log.Warn("blog invalidate", "lang", lang, "slug", slug, "err", err)
+			}
+		}
+		invalidate(c.Lang, c.Slug)
+		if c.OldSlug != "" && c.OldSlug != c.Slug {
+			invalidate(c.Lang, c.OldSlug)
+		}
+		if c.TranslationKey != "" {
+			tr, err := blog.Translations(bctx, pool, c.TranslationKey, false)
+			if err != nil {
+				log.Warn("blog translations", "key", c.TranslationKey, "err", err)
+			}
+			for _, t := range tr {
+				if t.Lang != c.Lang || t.Slug != c.Slug {
+					invalidate(t.Lang, t.Slug)
+				}
+			}
+		}
+		// A rename or a regrouping changes the old hreflang set as well.
+		if c.OldTranslationKey != "" && c.OldTranslationKey != c.TranslationKey {
+			tr, err := blog.Translations(bctx, pool, c.OldTranslationKey, false)
+			if err != nil {
+				log.Warn("blog old translations", "key", c.OldTranslationKey, "err", err)
+			}
+			for _, t := range tr {
+				invalidate(t.Lang, t.Slug)
+			}
+		}
+		if c.Status == blog.StatusPublished && blogIndexNowClient != nil {
+			base, key := blogIndexNowBase, blogIndexNowKey
+			u, err := url.Parse(base)
+			if err != nil {
+				return
+			}
+			seen := map[string]bool{}
+			urls := make([]string, 0, 4+len(c.Tags))
+			add := func(path string) {
+				if path == "" || seen[path] {
+					return
+				}
+				seen[path] = true
+				urls = append(urls, base+path)
+			}
+			add(blog.DetailPath(c.Lang, c.Slug, blogLang))
+			if c.OldSlug != "" {
+				add(blog.DetailPath(c.Lang, c.OldSlug, blogLang))
+			}
+			add(blog.IndexPath(c.Lang, blogLang))
+			for _, tag := range c.Tags {
+				add(blog.TagPath(c.Lang, tag, blogLang))
+			}
+			// Publishing a translation changes every language version's
+			// hreflang set, so each published sibling is re-announced.
+			if c.TranslationKey != "" {
+				tr, err := blog.Translations(bctx, pool, c.TranslationKey, true)
+				if err != nil {
+					log.Warn("blog indexnow translations", "key", c.TranslationKey, "err", err)
+				}
+				for _, t := range tr {
+					add(blog.DetailPath(t.Lang, t.Slug, blogLang))
+				}
+			}
+			go func() {
+				ictx, icancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer icancel()
+				if err := renderx.IndexNow(ictx, renderx.IndexNowDeps{Key: key, Host: u.Host, Client: blogIndexNowClient}, urls); err != nil {
+					log.Warn("blog indexnow", "err", err)
+				}
+			}()
+		}
+	}
+	blog.MountIngest(mux, blog.IngestDeps{
+		Pool: pool, Uploads: uploadsStore, Auditor: auditor, DefaultLang: blogLang,
+		AllowedUsers: blogAllowedUsers,
+	})
+	blog.MountAdmin(mux, blog.AdminDeps{
+		Pool: pool, Uploads: uploadsStore, Auditor: auditor,
+		Guard: adminhttp.PlatformAdminGuard(), DefaultLang: blogLang,
+		OnChanged: onBlogChanged,
+	})
+
 	// --- Video studio (plan-agent-video-studio-architecture §4.3/§4.9): ---
 	// assets live in their own store root (NOT the generic /uploads/ space —
 	// downloads go through the domain's authorized Range handler only).
@@ -1371,7 +1490,7 @@ func main() {
 		Queues: map[string]river.QueueConfig{
 			videorender.QueueName: {MaxWorkers: envInt("CAPX_RENDER_WORKERS", 1)},
 		},
-		Workers: videoWorkers,
+		Workers:    videoWorkers,
 		JobTimeout: JobTimeout,
 		// Two attempts, then discard: renders are snapshot-deterministic, a
 		// second failure is not transient (quota is released by the worker).
@@ -1531,7 +1650,7 @@ func main() {
 	}
 	if renderOK {
 		defer engPool.Close()
-		mux.Handle("/", trafficMW(spaCsp(webx.Gzip(renderH))))
+		mux.Handle("/", trafficMW(blog.RedirectMiddleware(pool, blogLang, spaCsp(webx.Gzip(renderH)))))
 		log.Info("renderx enabled", "cache_dir", env("RENDERX_CACHE_DIR", "renderx-cache"))
 	} else {
 		log.Warn("renderx 未启用：embed 缺 ssr-bundle.js（构建链：cd web && npx vite build && go run ./cmd/render prerender）")
@@ -1624,7 +1743,9 @@ func main() {
 	// 上限 16MiB（manifest 1MiB），1MiB 门罩不住；真实上限由 handler 的
 	// 逐 part LimitReader（1MiB+1 / 16MiB+1）与 IngestNodePackage 的对象上限
 	// 兜住。两条例外共用同一个 BodyLimitExcept 单层（不嵌套第二层）。
-	videoAssetLimit := webx.BodyLimitExcept(50<<20, "/api/video/assets", "/api/video/nodes")
+	videoAssetLimit := webx.BodyLimitExcept(50<<20,
+		"/api/video/assets", "/api/video/nodes",
+		"/api/blog/assets", "/api/admin/blog/upload")
 	apiBodyLimitMW := pathGate(videoAssetLimit, "/api/", "/auth/", "/dev/", "/mcp")
 
 	authRateLimitMW := func(next http.Handler) http.Handler { return next }
@@ -1685,6 +1806,10 @@ func main() {
 		// node package 入库与资产上传同属大件 multipart（配对规则 #12）：
 		// 16MiB bundle 读入消耗超时预算，给它自己的 60s 档。
 		"/api/video/nodes": 60 * time.Second,
+		// Blog image uploads: reading a 3MB multipart body consumes the 5s
+		// request budget; the handler's own 3MB cap remains the real limit.
+		"/api/blog/assets":       30 * time.Second,
+		"/api/admin/blog/upload": 30 * time.Second,
 		// IndexNow 推送是一次出站 POST（协议按万级 URL 分批），5s 基线会截断
 		// 真实推送——与装配处注入的 egressx 客户端 30s 超时对齐。
 		"/dev/indexnow": 30 * time.Second,

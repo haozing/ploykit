@@ -59,6 +59,8 @@ tags:
     description: example 产品域——任务（业务域示例）
   - name: video
     description: example 产品域——Agent 视频工作室（IR 项目/预览/渲染/素材；scope video:read / video:write / video:render）
+  - name: blog
+    description: example 产品域——AI 博客（平台管理员摄取，PAT scope 仅收窄 / 平台管理员审阅 / 公开页由 renderx 提供）
   - name: system
     description: example——配置/健康检查/调试
   - name: ws
@@ -3769,6 +3771,389 @@ paths:
           $ref: '#/components/responses/DefaultError'
         default:
           $ref: '#/components/responses/DefaultError'
+  # ---------- example：AI 博客 ----------
+  /api/blog/ingest:
+    post:
+      operationId: ingestBlogPost
+      tags: [blog]
+      summary: AI 摄取 Markdown（平台管理员或 BLOG_INGEST_USER_IDS 放行的服务账号；只产出 draft；(source, external_id, lang) 幂等）
+      description: |
+        Content-Type text/markdown 时请求体为 YAML front matter + Markdown；
+        application/json 时为 front + content 对象。
+        授权：主体必须是平台管理员（PAT 继承 owner 的管理员位），PAT 的
+        blog:write scope 只是第二道收窄；非管理员服务账号需在 BLOG_INGEST_USER_IDS
+        中显式放行。
+        同一 source+external_id+lang 的草稿可更新；已发布文章拒绝覆盖
+        （409 E_ALREADY_PUBLISHED，先下架或到管理台编辑）。正文 ≤64KB；
+        渲染后 HTML 超 448KB 返回 413 E_CONTENT_TOO_LARGE；redirect_from
+        被他人声明返回 409 E_REDIRECT_CONFLICT。
+      requestBody:
+        required: true
+        content:
+          text/markdown:
+            schema:
+              type: string
+          application/json:
+            schema:
+              type: object
+              required: [front, content]
+              properties:
+                front:
+                  type: object
+                content:
+                  type: string
+      responses:
+        '200':
+          description: 已存在草稿并更新，或内容未变化（unchanged）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  post: { type: object }
+                  created: { type: boolean }
+                  updated: { type: boolean }
+                  unchanged: { type: boolean }
+        '201':
+          description: 新草稿已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  post: { type: object }
+                  created: { type: boolean }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/DefaultError'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/blog/assets:
+    post:
+      operationId: uploadBlogAsset
+      tags: [blog]
+      summary: 博客图片上传（平台管理员；multipart file；≤3MB；jpeg/png/webp/gif）
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 上传成功（正文/封面直接引用 url）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  key: { type: string }
+                  url: { type: string }
+                  size: { type: integer }
+        '413':
+          $ref: '#/components/responses/DefaultError'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/admin/blog/config:
+    get:
+      operationId: getBlogAdminConfig
+      tags: [blog]
+      summary: 审阅台配置（默认语言 + 已发布语言；平台管理员）
+      responses:
+        '200':
+          description: 配置
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  defaultLang: { type: string }
+                  languages:
+                    type: array
+                    items: { type: string }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/admin/blog/posts:
+    get:
+      operationId: listBlogPosts
+      tags: [blog]
+      summary: 文章列表（平台管理员；status= draft|published|空；lang 可过滤）
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string }
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+        - name: size
+          in: query
+          required: false
+          schema: { type: integer, maximum: 100 }
+      responses:
+        '200':
+          description: 列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { type: object } }
+                  page: { type: integer }
+                  totalPages: { type: integer }
+                  defaultLang: { type: string }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    post:
+      operationId: createBlogPost
+      tags: [blog]
+      summary: 人工新建草稿（平台管理员；AI 主路径是 /api/blog/ingest）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlogPostInput'
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  post: { type: object }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/DefaultError'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/admin/blog/posts/{slug}:
+    get:
+      operationId: getBlogPost
+      tags: [blog]
+      summary: 文章详情（平台管理员；?lang= 缺省为默认语言）
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: 详情（含翻译组）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  post: { type: object }
+                  translations: { type: array, items: { type: object } }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    put:
+      operationId: updateBlogPost
+      tags: [blog]
+      summary: 保存文章（平台管理员；已发布改 slug 自动 301）
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlogPostInput'
+      responses:
+        '200':
+          description: 已保存
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  post: { type: object }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/DefaultError'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    delete:
+      operationId: deleteBlogPost
+      tags: [blog]
+      summary: 删除文章（硬删除 + 跳转清理；平台管理员）
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        '204':
+          description: 已删除
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/admin/blog/posts/{slug}/publish:
+    post:
+      operationId: publishBlogPost
+      tags: [blog]
+      summary: 发布（写 published_at + 301 同步 + renderx 失效；平台管理员）
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: 已发布
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  post: { type: object }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/admin/blog/posts/{slug}/unpublish:
+    post:
+      operationId: unpublishBlogPost
+      tags: [blog]
+      summary: 下架（公开页 404 + 指向该文的跳转清除；平台管理员）
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: 已下架
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  post: { type: object }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/admin/blog/preview:
+    post:
+      operationId: previewBlogPost
+      tags: [blog]
+      summary: 渲染预览（与公开页同一 RenderHTML + 白名单清洗；平台管理员）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content: { type: string }
+                body_format: { type: string, enum: [markdown, html] }
+      responses:
+        '200':
+          description: 预览 HTML
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  html: { type: string }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/admin/blog/upload:
+    post:
+      operationId: uploadBlogAdminImage
+      tags: [blog]
+      summary: 封面/正文图上传（平台管理员；multipart file；≤3MB；jpeg/png/webp/gif）
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  key: { type: string }
+                  url: { type: string }
+                  size: { type: integer }
+        '413':
+          $ref: '#/components/responses/DefaultError'
+        default:
+          $ref: '#/components/responses/DefaultError'
   /config:
     get:
       operationId: getConfig
@@ -6265,6 +6650,27 @@ components:
           type: string
 
     # ---- example：task ----
+    BlogPostInput:
+      type: object
+      required: [title, content]
+      properties:
+        title: { type: string }
+        slug: { type: string }
+        excerpt: { type: string }
+        content: { type: string }
+        body_format: { type: string, enum: [markdown, html] }
+        seo_title: { type: string }
+        keywords: { type: string }
+        description: { type: string }
+        cover_url: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+        lang: { type: string }
+        translation_key: { type: string }
+        redirect_from:
+          type: array
+          items: { type: string }
     Task:
       type: object
       required: [id, number, title, done, created_at]
