@@ -31,7 +31,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -298,47 +297,14 @@ func withDatabaseName(t *testing.T, dsn, db string) string {
 // ../../cmd/app/migrations, mirroring the pattern proven in
 // internal/task/rls_test.go (the framework chain has already created
 // schema_migrations via pgmigrate.Up).
-var prodMigrationRe = regexp.MustCompile(`^(\d{3,})_[a-z0-9_]+\.up\.sql$`)
-
 func applyProductMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 	const dir = "../../cmd/app/migrations"
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", dir, err)
-	}
-	var names []string
-	for _, e := range entries {
-		if !e.IsDir() && prodMigrationRe.MatchString(e.Name()) {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names) // lexicographic == numeric here: the 3-4 digit version prefix is zero-padded
-	for _, name := range names {
-		version := prodMigrationRe.FindStringSubmatch(name)[1]
-		var applied bool
-		if err := pool.QueryRow(ctx,
-			`SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
-			return err
-		}
-		if applied {
-			continue
-		}
-		body, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			return fmt.Errorf("read %s: %w", name, err)
-		}
-		script := fmt.Sprintf("BEGIN;\n%s\nINSERT INTO schema_migrations(version) VALUES ('%s');\nCOMMIT;", string(body), version)
-		conn, err := pool.Acquire(ctx)
-		if err != nil {
-			return err
-		}
-		_, execErr := conn.Conn().PgConn().Exec(ctx, script).ReadAll()
-		conn.Release()
-		if execErr != nil {
-			return fmt.Errorf("apply %s: %w", name, execErr)
-		}
-	}
-	return nil
+	// The framework applier owns the chain: schema_migrations is keyed by
+	// the full stem (1005_video_project) and legacy digit-only rows are
+	// claimed into it. A hand-written digit-only replay re-runs every
+	// CREATE TABLE as soon as another package has already migrated the
+	// shared test database.
+	return pgmigrate.Up(ctx, pool, os.DirFS(dir), ".")
 }
 
 // exampleModuleRoot resolves the example module root from this file's
