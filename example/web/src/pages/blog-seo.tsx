@@ -30,6 +30,8 @@ export interface BlogHeadInput {
   publishedTime?: string | null
   modifiedTime?: string | null
   article?: boolean
+  /** SITE_LANG: what <html lang> must return to when this page unmounts. */
+  siteLang?: string
 }
 
 /**
@@ -57,10 +59,19 @@ export function useBlogHead(input: BlogHeadInput): void {
     ...(image ? { ogImage: image } : {}),
   })
 
+  const description = input.description ?? ''
   emitDirective('head', [
-    // An empty value overwrites the previous page's keywords instead of
-    // leaving them behind (meta upserts by name).
+    // Empty values overwrite the previous page's tags instead of leaving them
+    // behind (meta upserts by name / property).
     { tag: 'meta', attrs: { name: 'keywords', content: input.keywords ?? '' } },
+    ...(description
+      ? []
+      : [
+          { tag: 'meta', attrs: { name: 'description', content: '' } },
+          { tag: 'meta', attrs: { property: 'og:description', content: '' } },
+          { tag: 'meta', attrs: { name: 'twitter:description', content: '' } },
+        ]),
+    ...(input.canonical ? [] : [{ tag: 'meta', attrs: { property: 'og:url', content: '' } }]),
     // og:image/twitter:image are sticky too. Without a cover there is no site
     // default to fall back to, so clear them rather than let the previous
     // article's image decorate a list page.
@@ -72,20 +83,28 @@ export function useBlogHead(input: BlogHeadInput): void {
           { tag: 'meta', attrs: { name: 'twitter:image', content: '' } },
           { tag: 'meta', attrs: { name: 'twitter:card', content: '' } },
         ]),
-    ...(input.article && input.publishedTime
-      ? [{ tag: 'meta', attrs: { property: 'article:published_time', content: input.publishedTime } }]
-      : []),
-    ...(input.article && input.modifiedTime
-      ? [{ tag: 'meta', attrs: { property: 'article:modified_time', content: input.modifiedTime } }]
+    // Always emitted for article pages, empty when unknown: upsertOther only
+    // appends, so a missing value would inherit the previous article's time.
+    ...(input.article
+      ? [{
+          tag: 'meta',
+          attrs: { property: 'article:published_time', content: input.publishedTime ?? '' },
+        }, {
+          tag: 'meta',
+          attrs: { property: 'article:modified_time', content: input.modifiedTime ?? '' },
+        }]
       : []),
   ])
 
   useLayoutEffect(() => {
     document.documentElement.lang = input.lang
     return () => {
-      document.documentElement.lang = initialDocumentLang
+      // A direct load of /blog/lang/en/... renders lang="en" on the server, so
+      // the captured initial value is the translation, not the site language.
+      // Prefer the explicit SITE_LANG the loader handed us.
+      document.documentElement.lang = input.siteLang || initialDocumentLang
     }
-  }, [input.lang, pathname])
+  }, [input.lang, input.siteLang, pathname])
 
   useLayoutEffect(() => {
     if (input.article) return

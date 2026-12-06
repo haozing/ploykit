@@ -111,6 +111,7 @@ func main() {
 	siteLanguage := siteLang()
 	blog.RegisterRoutes(reg, db, blog.RouteOptions{
 		DefaultLang: defaultLang,
+		SiteLang:    siteLanguage,
 		SiteURL:     assets.BaseURL,
 		PageSize:    12,
 	})

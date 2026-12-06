@@ -35,6 +35,7 @@ export interface BlogPostPageProps {
   siteURL?: unknown
   lang?: unknown
   defaultLang?: unknown
+  siteLang?: unknown
   alternates?: unknown
 }
 
@@ -65,6 +66,7 @@ function BlogPostView(props: BlogPostPageProps) {
     robots: post ? 'index, follow' : 'noindex, follow',
     lang,
     siteURL,
+    siteLang: typeof props.siteLang === 'string' ? props.siteLang : undefined,
     article: true,
     keywords: post?.keywords,
     ogImage: post?.cover_url,

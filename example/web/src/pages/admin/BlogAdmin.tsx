@@ -274,7 +274,10 @@ export function BlogAdminEditor({ isNew = false }: { isNew?: boolean }) {
   const confirm = useConfirm()
 
   const [form, setForm] = useState<FormState>(emptyForm)
-  const [loaded, setLoaded] = useState(false)
+  // formKey identifies the row the form was hydrated from. The editor route is
+  // reused when a translation link switches lang/slug, so a persistent boolean
+  // would keep A's fields while the save URL points at B — overwriting B.
+  const [formKey, setFormKey] = useState('')
   const [preview, setPreview] = useState('')
   const [previewing, setPreviewing] = useState(false)
 
@@ -287,14 +290,19 @@ export function BlogAdminEditor({ isNew = false }: { isNew?: boolean }) {
     return [...out]
   }, [configQ.data, defaultLang, form.lang])
 
+  const routeKey = `${lang}/${slug}`
   useEffect(() => {
-    if (!detailQ.data || loaded) return
+    if (isNew || !detailQ.data) return
+    // A refetch of the same row must not clobber in-flight edits; a different
+    // row must always re-hydrate before the form can be saved.
+    if (formKey === routeKey) return
     setForm(formFromPost(detailQ.data.post))
-    setLoaded(true)
-  }, [detailQ.data, loaded])
+    setFormKey(routeKey)
+  }, [isNew, detailQ.data, routeKey, formKey])
 
   const post = detailQ.data?.post
   const published = post?.status === 'published'
+  const formReady = isNew || formKey === routeKey
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['admin', 'blog'] })
@@ -424,6 +432,9 @@ export function BlogAdminEditor({ isNew = false }: { isNew?: boolean }) {
     return <PageError message={`文章加载失败：${errMessage(detailQ.error)}`} onRetry={() => void detailQ.refetch()} />
   }
   if (!isNew && detailQ.isLoading) return <PageLoading label="加载文章…" />
+  // Cached data for the next row can arrive in the same tick as the route
+  // change; never show (or save) the previous row's form under the new URL.
+  if (!isNew && !formReady) return <PageLoading label="加载文章…" />
 
   return (
     <div>
@@ -437,14 +448,14 @@ export function BlogAdminEditor({ isNew = false }: { isNew?: boolean }) {
         }
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={save} disabled={createM.isPending || saveM.isPending}>
+            <Button variant="outline" onClick={save} disabled={!formReady || createM.isPending || saveM.isPending}>
               保存
             </Button>
-            <Button onClick={() => publishM.mutate(form)} disabled={publishM.isPending || isNew}>
+            <Button onClick={() => publishM.mutate(form)} disabled={!formReady || publishM.isPending || isNew}>
               发布
             </Button>
             {published ? (
-              <Button variant="outline" onClick={() => unpublishM.mutate()} disabled={unpublishM.isPending}>
+              <Button variant="outline" onClick={() => unpublishM.mutate()} disabled={!formReady || unpublishM.isPending}>
                 下架
               </Button>
             ) : null}
@@ -452,7 +463,7 @@ export function BlogAdminEditor({ isNew = false }: { isNew?: boolean }) {
                   <Button
                     variant="destructive"
                     onClick={() => void remove()}
-                    disabled={deleteM.isPending}
+                    disabled={!formReady || deleteM.isPending}
                   >
                     删除
                   </Button>

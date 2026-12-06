@@ -18,6 +18,7 @@ export interface BlogTagProps {
   lang?: unknown
   defaultLang?: unknown
   siteURL?: unknown
+  siteLang?: unknown
   languages?: unknown
 }
 
@@ -41,6 +42,7 @@ function BlogTagView(props: BlogTagProps) {
     robots: count < 2 ? 'noindex, follow' : 'index, follow',
     lang,
     siteURL: typeof props.siteURL === 'string' ? props.siteURL : '',
+    siteLang: typeof props.siteLang === 'string' ? props.siteLang : undefined,
   })
 
   return (

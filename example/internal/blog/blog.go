@@ -578,8 +578,24 @@ func Delete(ctx context.Context, pool *pgxpool.Pool, lang, slug string) error {
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
+	// Redirects pointing AT the deleted post die with it.
 	if _, err := tx.Exec(ctx,
-		`DELETE FROM blog_redirect WHERE lang=$1 AND (from_slug=$2 OR to_slug=$2)`, lang, slug); err != nil {
+		`DELETE FROM blog_redirect WHERE lang=$1 AND to_slug=$2`, lang, slug); err != nil {
+		return err
+	}
+	// A row whose SOURCE is this slug may not belong to the deleted post: the
+	// slug can have been temporarily occupied by a draft while another post
+	// still declares it in redirect_from. Deleting such a row would silently
+	// break that post's 301; keeping it lets the redirect resume now that the
+	// slug is free again. Only rows no remaining post re-declares are removed.
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM blog_redirect r
+		 WHERE r.lang=$1 AND r.from_slug=$2
+		   AND NOT EXISTS (
+		     SELECT 1 FROM blog_post p
+		     WHERE p.lang=r.lang AND p.slug=r.to_slug
+		       AND r.from_slug = ANY(p.redirect_from)
+		   )`, lang, slug); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

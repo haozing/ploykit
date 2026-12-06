@@ -286,3 +286,37 @@ func TestRedirectMiddleware(t *testing.T) {
 	rec = do(http.MethodGet, "/blog/"+a)
 	assert.Equal(t, http.StatusTeapot, rec.Code)
 }
+
+// TestDeleteDraftRestoresOriginalRedirect: a draft may temporarily occupy a
+// slug that another post declares in redirect_from. Deleting that draft must
+// not delete the other post's mapping — the 301 resumes once the slug is free.
+func TestDeleteDraftRestoresOriginalRedirect(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	prefix := slugPrefix(t, pool, DefaultLang)
+	oldSlug, newSlug := prefix+"da", prefix+"db"
+	lang := DefaultLang
+
+	mustPublish(t, pool, lang, oldSlug)
+	mustRename(t, pool, lang, oldSlug, newSlug, nil)
+	to, ok := lookup(t, pool, lang, oldSlug)
+	require.True(t, ok)
+	require.Equal(t, newSlug, to)
+
+	draft := input(oldSlug, lang)
+	require.NoError(t, ValidatePostInput(&draft, lang))
+	_, err := Create(ctx, pool, draft, "test")
+	require.NoError(t, err)
+	_, ok = lookup(t, pool, lang, oldSlug)
+	assert.False(t, ok, "the draft owns the slug while it exists")
+
+	require.NoError(t, Delete(ctx, pool, lang, oldSlug))
+	to, ok = lookup(t, pool, lang, oldSlug)
+	assert.True(t, ok, "the original post's 301 must survive the draft's deletion")
+	assert.Equal(t, newSlug, to)
+
+	// Deleting the target itself still removes the mappings that die with it.
+	require.NoError(t, Delete(ctx, pool, lang, newSlug))
+	_, ok = lookup(t, pool, lang, oldSlug)
+	assert.False(t, ok)
+}

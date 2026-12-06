@@ -24,6 +24,7 @@ export interface BlogIndexProps {
   lang?: unknown
   defaultLang?: unknown
   siteURL?: unknown
+  siteLang?: unknown
   languages?: unknown
 }
 
@@ -124,6 +125,7 @@ export function BlogIndex(props: BlogIndexProps) {
     robots: 'index, follow',
     lang,
     siteURL: typeof props.siteURL === 'string' ? props.siteURL : '',
+    siteLang: typeof props.siteLang === 'string' ? props.siteLang : undefined,
   })
 
   const newerTo = page === 2 ? indexPath(lang, defaultLang) : pagePath(lang, page - 1, defaultLang)

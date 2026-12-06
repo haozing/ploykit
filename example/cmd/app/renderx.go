@@ -112,7 +112,7 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 	siteLanguage := siteLang()
 	blog.RegisterRoutes(globalBlogRegistrar{},
 		func(context.Context) (*pgxpool.Pool, error) { return pool, nil },
-		blog.RouteOptions{DefaultLang: defaultLang, SiteURL: baseURL, PageSize: 12})
+		blog.RouteOptions{DefaultLang: defaultLang, SiteLang: siteLanguage, SiteURL: baseURL, PageSize: 12})
 
 	if err := renderx.Reconcile(routes); err != nil {
 		return nil, eng, false, fmt.Errorf("注册表对账: %w", err)

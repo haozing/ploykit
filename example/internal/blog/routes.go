@@ -27,8 +27,12 @@ type PoolFunc func(context.Context) (*pgxpool.Pool, error)
 
 type RouteOptions struct {
 	DefaultLang string
-	SiteURL     string
-	PageSize    int
+	// SiteLang is the language of the site chrome (SITE_LANG). Pages restore
+	// <html lang> to it when leaving a translated blog page, so it must travel
+	// in props rather than be inferred from the document.
+	SiteLang string
+	SiteURL  string
+	PageSize int
 }
 
 const defaultPageSize = 12
@@ -40,6 +44,9 @@ const defaultPageSize = 12
 func RegisterRoutes(reg RouteRegistrar, pool PoolFunc, opts RouteOptions) {
 	if opts.DefaultLang == "" {
 		opts.DefaultLang = DefaultLang
+	}
+	if opts.SiteLang == "" {
+		opts.SiteLang = opts.DefaultLang
 	}
 	if opts.PageSize < 1 {
 		opts.PageSize = defaultPageSize
@@ -121,8 +128,8 @@ func listProps(posts []Summary, page, totalPages int, lang string, opts RouteOpt
 	}
 	return map[string]any{
 		"posts": out, "page": page, "totalPages": totalPages,
-		"lang": lang, "defaultLang": opts.DefaultLang, "siteURL": opts.SiteURL,
-		"languages": langs,
+		"lang": lang, "defaultLang": opts.DefaultLang, "siteLang": opts.SiteLang,
+		"siteURL": opts.SiteURL, "languages": langs,
 	}
 }
 
@@ -166,7 +173,7 @@ func loadDetail(ctx context.Context, pool PoolFunc, opts RouteOptions, lang, slu
 	return map[string]any{
 		"post": PostJSON(p, contentHTML), "ogImage": p.CoverURL,
 		"siteURL": opts.SiteURL, "lang": lang, "defaultLang": opts.DefaultLang,
-		"alternates": alternates,
+		"siteLang": opts.SiteLang, "alternates": alternates,
 	}, nil
 }
 
@@ -211,8 +218,8 @@ func loadTag(ctx context.Context, pool PoolFunc, opts RouteOptions, lang, tag st
 	}
 	return map[string]any{
 		"tag": tag, "posts": out, "count": total,
-		"lang": lang, "defaultLang": opts.DefaultLang, "siteURL": opts.SiteURL,
-		"languages": langs,
+		"lang": lang, "defaultLang": opts.DefaultLang, "siteLang": opts.SiteLang,
+		"siteURL": opts.SiteURL, "languages": langs,
 	}, nil
 }
 

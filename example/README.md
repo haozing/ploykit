@@ -106,7 +106,8 @@ Markdown，图片走 asset 上传端点。
 - **301**：发布后可在管理台改 slug，旧 slug 自动 301；front matter 的
   `redirect_from`（≤16）在发布时同步进跳转表。下架会删除指向该文的跳转，重新发布
   恢复。`redirect_from` 已被**另一篇**文章声明时返回 409 `E_REDIRECT_CONFLICT`；
-  旧 slug 被任意状态的文章占用时不会生成跳转（避免 301 到 404）。
+  旧 slug 被任意状态的文章占用时不会生成跳转（避免 301 到 404）。删除一篇
+  临时占用旧 slug 的草稿时，其他文章仍声明的 301 会随 slug 释放自动恢复。
 - **限制**：正文 ≤64KB；渲染后 HTML 超过 448KB 返回 413 `E_CONTENT_TOO_LARGE`；
   封面只接受 `/uploads/...` 或 `https://`（CSP 无 `http:`）。
 - **缓存语义**：发布只清**本实例**缓存；其他实例/CDN 按

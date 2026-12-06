@@ -132,7 +132,7 @@ func TestLoaders(t *testing.T) {
 	poolFn := func(context.Context) (*pgxpool.Pool, error) { return pool, nil }
 	reg := newRegistrar()
 	RegisterRoutes(reg, poolFn, RouteOptions{
-		DefaultLang: DefaultLang, SiteURL: "https://example.com", PageSize: 2,
+		DefaultLang: DefaultLang, SiteLang: "ja", SiteURL: "https://example.com", PageSize: 2,
 	})
 	load := func(t *testing.T, pattern string, params renderx.Params) map[string]any {
 		t.Helper()
@@ -161,6 +161,7 @@ func TestLoaders(t *testing.T) {
 		assert.Equal(t, 1, props["page"])
 		assert.Equal(t, DefaultLang, props["lang"])
 		assert.Equal(t, DefaultLang, props["defaultLang"])
+		assert.Equal(t, "ja", props["siteLang"], "site chrome language travels in props")
 		assert.Equal(t, "https://example.com", props["siteURL"])
 		// New posts sort first, so the first page is this test's own.
 		got := slugsOf(props["posts"])

@@ -235,7 +235,7 @@ func blogPageCases() []blogPageCase {
 		{
 			name: "index", path: "/blog", location: "/blog",
 			props: `{"posts":[` + blogPostA + `,` + blogPostB + `],"page":1,"totalPages":3,"lang":"zh-CN",` +
-				`"defaultLang":"zh-CN","siteURL":"https://example.com","languages":` + blogLanguages + `}`,
+				`"defaultLang":"zh-CN","siteLang":"zh-CN","siteURL":"https://example.com","languages":` + blogLanguages + `}`,
 			wantHTML: []string{
 				`<h1 class="text-3xl font-bold tracking-tight text-slate-900 md:text-4xl">Blog</h1>`,
 				`href="/blog/hello-renderx"`, `href="/blog/quickjs-inside"`, `href="/blog/tag/renderx"`,
@@ -321,6 +321,22 @@ func blogPageCases() []blogPageCase {
 			noHTML:   []string{`<b>bold</b>`},
 		},
 		{
+			name: "detail without seo text", path: "/blog/:slug", location: "/blog/plain",
+			props: `{"post":{"slug":"plain","title":"Plain post","excerpt":"","content_html":"<p>x</p>",` +
+				`"tags":[],"lang":"zh-CN","published_at":null,"updated_at":null},"lang":"zh-CN",` +
+				`"defaultLang":"zh-CN","siteLang":"zh-CN"}`,
+			wantHTML: []string{`Plain post`},
+			// Empty values must be emitted, not omitted: meta upserts are
+			// sticky, so omitting them inherits the previous article's text.
+			wantHead: []renderx.HeadEntry{
+				meta("description", ""),
+				prop("og:description", ""),
+				meta("twitter:description", ""),
+				prop("article:published_time", ""),
+				prop("article:modified_time", ""),
+			},
+		},
+		{
 			name: "tag archive", path: "/blog/tag/:tag", location: "/blog/tag/renderx",
 			props: `{"tag":"renderx","posts":[` + blogPostA + `,` + blogPostB + `],"count":2,"lang":"zh-CN",` +
 				`"defaultLang":"zh-CN","siteURL":"https://example.com"}`,
@@ -356,6 +372,8 @@ func blogPageCases() []blogPageCase {
 		{
 			name: "detail with empty props", path: "/blog/:slug", location: "/blog/gone", props: `{}`,
 			wantHTML: []string{`Post not found`, `href="/blog"`},
+			// No canonical: og:url must be blanked rather than keep the last post's.
+			wantHead: []renderx.HeadEntry{prop("og:url", "")},
 		},
 		{
 			name: "language detail with empty props", path: "/blog/lang/:lang/:slug", location: "/blog/lang/en/gone", props: `{}`,
