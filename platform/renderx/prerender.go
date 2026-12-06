@@ -212,6 +212,10 @@ type PrerenderDeps struct {
 
 	Lang string
 
+	// LangFor optionally overrides the document <html lang> per page path.
+	// Return "" falls back to Lang; nil keeps the old behavior.
+	LangFor func(path string) string
+
 	Concurrency int
 
 	Registry *Registry
@@ -357,7 +361,8 @@ func renderPrerenderTask(ctx context.Context, deps PrerenderDeps, reg *Registry,
 	if err != nil {
 		return PrerenderManifestEntry{}, fmt.Errorf("页面 %s（pageId=%s）取数失败: %w", location, t.route.PageID, err)
 	}
-	ent, err := RenderOnce(ctx, deps.Renderer, t.route.PageID, location, props, deps.Lang, deps.ViteAssets, t.route.Hydrate)
+	ent, err := RenderOnce(ctx, deps.Renderer, t.route.PageID, location, props,
+		chooseLang(deps.Lang, deps.LangFor, location), deps.ViteAssets, t.route.Hydrate)
 	if err != nil {
 		return PrerenderManifestEntry{}, err
 	}

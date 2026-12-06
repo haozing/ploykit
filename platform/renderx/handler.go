@@ -109,6 +109,11 @@ type HandlerDeps struct {
 
 	Lang string
 
+	// LangFor optionally overrides the document <html lang> per request path
+	// (multilingual sites: /blog/lang/en/...). Return "" to fall back to Lang.
+	// nil keeps the pre-LangFor behavior byte-identical.
+	LangFor func(path string) string
+
 	Registry *Registry
 
 	PoisonTTL time.Duration
@@ -183,6 +188,7 @@ func Handler(deps HandlerDeps) http.Handler {
 		BuildID:   deps.BuildID,
 		Assets:    deps.Assets,
 		Lang:      deps.Lang,
+		LangFor:   deps.LangFor,
 		Registry:  deps.Registry,
 		Warn:      deps.Warn,
 		embedDead: embedDead,
@@ -246,7 +252,8 @@ func (h *handler) serveStatic(w http.ResponseWriter, r *http.Request, path strin
 		if perr != nil {
 			return CacheEntry{}, fmt.Errorf("页面 %s（pageId=%s）取数失败: %w", path, rt.PageID, perr)
 		}
-		return RenderOnce(ctx, h.deps.Renderer, rt.PageID, path, props, h.deps.Lang, h.deps.Assets, rt.Hydrate)
+		return RenderOnce(ctx, h.deps.Renderer, rt.PageID, path, props,
+			chooseLang(h.deps.Lang, h.deps.LangFor, path), h.deps.Assets, rt.Hydrate)
 	})
 	if err == nil {
 		tier := TierRender
@@ -774,4 +781,16 @@ func (p *poisonList) persistLocked() {
 	}
 	_ = os.MkdirAll(filepath.Dir(p.file), 0o755)
 	_ = os.WriteFile(p.file, data, 0o644)
+}
+
+// chooseLang resolves the document language for one path. LangFor is opt-in:
+// returning "" falls back to the handler-wide Lang, so existing wiring keeps
+// the same bytes.
+func chooseLang(base string, fn func(string) string, path string) string {
+	if fn != nil {
+		if v := fn(path); v != "" {
+			return v
+		}
+	}
+	return base
 }

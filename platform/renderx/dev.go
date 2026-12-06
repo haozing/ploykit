@@ -31,6 +31,10 @@ type DevHandlerDeps struct {
 	Assets ViteAssets
 	Lang   string
 
+	// LangFor optionally overrides the document lang per request path (see
+	// HandlerDeps.LangFor).
+	LangFor func(path string) string
+
 	SPA http.Handler
 
 	Registry *Registry
@@ -115,6 +119,7 @@ func NewDevHandler(deps DevHandlerDeps) (*DevHandler, error) {
 		BuildID:  cache.buildID,
 		Assets:   deps.Assets,
 		Lang:     deps.Lang,
+		LangFor:  deps.LangFor,
 		Registry: deps.Registry,
 	})
 	d.startWatcher(deps, baseline)

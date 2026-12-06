@@ -361,7 +361,7 @@ return map[string]any{"loaderData": map[string]any{"work": w}}, nil   // WRONG
 
 The component then renders with an empty props object and **nothing reports an error** — the page silently renders its loading/empty shell. If a page renders but shows no data, check the loader's return shape first: every key the component destructures must be a top-level key of the loader's map.
 
-(The example wires registration + Handler mount; it does not call `Invalidate`/`Refresh` from a publish hook yet — until a hook exists, runtime-cached pages age out via TTL and buildId versioning.)
+(The example wires registration + Handler mount and calls `renderx.Invalidate` from the AI-blog publish hook: publish, unpublish and delete clear the affected detail path, the abandoned slug of a rename, and both the old and new translation groups. Only the current process's cache is cleared — other instances and CDNs converge through `Cache-Control: max-age=60, stale-while-revalidate=300`.)
 
 ### 4.4.1 props-on-navigation: SPA navigation keeps Loader pages fed
 
@@ -407,6 +407,7 @@ mux.Handle("/", renderx.Handler(renderx.HandlerDeps{
     BuildID:     buildID,
     Assets:      assets,         // hydration CSS/JS + Shell + BaseURL
     Lang:        "zh-CN",
+    LangFor:     langForPath,   // optional: per-path <html lang> (multilingual)
     UnknownPath: renderx.UnknownPathNotFound, // recommended: see below
 }))
 ```
@@ -557,7 +558,7 @@ RenderDocument **rebuilds** documents rather than rewriting the Vite shell, so a
 - `renderx.ParseShellHead(shellHTML string) ShellHead` extracts the shell's `<link>`/`<meta>` head tags plus the `<html>`/`<body>` open-tag attributes. It is a pure function that never fails: a missing head, missing tags, or tags the head-entry whitelist rejects all degrade to "not inherited".
 - **Exclusions** (each excluded kind has a dedicated, overridable channel): `rel=stylesheet` links (CSS goes through the manifest-derived `Document.CSS`), `meta charset` (RenderDocument writes its own), `meta name=viewport` (§5.6.1 owns it), and everything that is not link/meta (`<title>`, `<script>` — the page owns its title, scripts have their own channel). Everything else is kept, including `rel=modulepreload`, `rel=icon`, `rel=preconnect` and `meta name=theme-color`. A practical consequence: every link/meta in the shell head other than stylesheet/charset/viewport is inherited into every SSR/prerendered document, so a site-ownership verification meta (e.g. Bing's `msvalidate.01`) added to the product's Vite shell (`web/index.html`) takes effect site-wide with no framework change.
 - **Order and dedup**: inherited entries render between the viewport fallback and the page's own head, before the stylesheets — so modulepreload hints are discovered before the render-blocking CSS (that early position is the entire point of F-4). An inherited entry whose `(tag, rel/name/property)` key collides with a page head entry is skipped: the page always wins over the shell (e.g. a page-emitted theme-color suppresses the shell's).
-- `<html>` attributes lose `lang` (`Document.Lang` owns it); `<body>` attributes pass through verbatim. Both go through the same tag/attr-name fence as head entries — a malformed name fails the render loudly.
+- `<html>` attributes lose `lang` (`Document.Lang`, optionally overridden per path by `HandlerDeps.LangFor`, owns it); `<body>` attributes pass through verbatim. Both go through the same tag/attr-name fence as head entries — a malformed name fails the render loudly.
 - **Wiring, both assembly paths**: prerender reads `web/dist/index.html` from disk (`cmd/render`), runtime SSR reads the embedded copy (`cmd/app`'s `fs.Sub(frontendFS, …)`). A missing shell (unbuilt checkout) logs a warning and disables inheritance — rendering itself never fails because of the shell.
 
 #### 5.6.3 Absolute og/twitter/canonical URLs (`Document.BaseURL`)
@@ -592,7 +593,7 @@ renderx.RegisterDep(pagePattern, dependsOnPattern)   // invalidation-graph edge:
 
 ### 5.8 Caching, invalidation, and serving (core: landing G2+G3)
 
-> **Single-language boundary**: cache keys are `path × buildID` — there is no language dimension. `Lang` only writes the `<html lang>` attribute; two languages of the same path cannot coexist as rendered artifacts. Multi-language sites are out of scope today (a per-language cache key is on the ROADMAP; until then a product either pins one language per deployment or differentiates paths, e.g. `/en/...` vs `/ja/...`).
+> **Multi-language boundary**: cache keys are `path × buildID` — there is no automatic language dimension. `LangFor` (optional) lets a product derive `<html lang>` from the path, and the product differentiates paths (e.g. `/blog/lang/en/...` vs `/blog/lang/ja/...`) so distinct languages are distinct cache keys. Two languages rendered at the *same* path still cannot coexist; there is no per-language cache key. Products that prefer one deployment per language keep `LangFor` unset and pin `Lang`.
 
 **Layered cache (cache.go)**: `memory LRU (default 1024 pages) → disk (storagex Local)`. Key = normalized URL path; value = full HTML + propsSha256 + builtAt + **buildId**. The example wires the disk layer at `RENDERX_CACHE_DIR` (default `renderx-cache`) via `storagex.NewLocal`. A Redis shared tier is **not implemented** (memory+disk only); redisx is a real package now, so multi-instance deployments can add one without a framework prerequisite.
 
@@ -621,7 +622,7 @@ Optional renderx.Refresh(ctx, pattern, params): invalidate, then re-render the a
   (write-through on a 30s budget; re-render failures are logged, the invalidation stands; first visits already warm)
 ```
 
-Dependency declaration: `renderx.RegisterDep("/", "/blog/:slug")` declares "the home page's rendering used article data" (the product knows best which pages' data a Loader references; dependent first, data source second); the invalidation graph = self + the reverse-dependency closure (`AffectedPatterns`), covered by table-driven tests. Point invalidation is the special case of declaring no dependencies; the TTL cap (default 1h) remains as a backstop against missed declarations. The global `Invalidate`/`Refresh` functions require a prior `Handler` mount (or `RegisterService`). The example does not wire a publish hook yet (§4.4).
+Dependency declaration: `renderx.RegisterDep("/", "/blog/:slug")` declares "the home page's rendering used article data" (the product knows best which pages' data a Loader references; dependent first, data source second); the invalidation graph = self + the reverse-dependency closure (`AffectedPatterns`), covered by table-driven tests. Point invalidation is the special case of declaring no dependencies; the TTL cap (default 1h) remains as a backstop against missed declarations. The global `Invalidate`/`Refresh` functions require a prior `Handler` mount (or `RegisterService`). The example's AI blog admin wires the publish path: publish / unpublish / delete call `renderx.Invalidate` (the dependency graph covers list, paged and tag pages), and a published change optionally pushes IndexNow; draft saves skip public invalidation.
 
 **Handler serving order (handler.go; GET/HEAD only — other methods go straight to the SPA fallback)**:
 

@@ -45,6 +45,7 @@ type Service struct {
 	BuildID  string
 	Assets   ViteAssets
 	Lang     string
+	LangFor  func(path string) string
 	Registry *Registry
 
 	Warn func(format string, args ...any)
@@ -238,7 +239,8 @@ func (s *Service) rerender(ctx context.Context, path string) {
 		s.warnf("renderx: Refresh 取数 %s 失败: %v", path, err)
 		return
 	}
-	ent, err := RenderOnce(ctx, s.Renderer, rt.PageID, path, props, s.Lang, s.Assets, rt.Hydrate)
+	ent, err := RenderOnce(ctx, s.Renderer, rt.PageID, path, props,
+		chooseLang(s.Lang, s.LangFor, path), s.Assets, rt.Hydrate)
 	if err != nil {
 		s.warnf("renderx: Refresh 重渲染 %s 失败: %v", path, err)
 		return
