@@ -14,6 +14,7 @@ import { buildArtifact } from '../artifact/build.js';
 import { boundaryHash } from '../artifact/snapshot.js';
 import { validateNodeContext } from '../context/node-context.js';
 import { prepareResolutionContext } from '../context/resolution.js';
+import { scaleTextStyle } from '../context/type-scale.js';
 import { buildScene, type InstanceBinding } from '../scene/build.js';
 import { expand } from '../scene/expand.js';
 import { mapInstanceBoundary } from '../scene/instances.js';
@@ -24,6 +25,7 @@ import { STRICT_TOTALITY_BLOCKERS } from './defaults.js';
 import type { AlgorithmSet } from '../registry/algorithm-set.js';
 import { compileChildren } from './children.js';
 import { checkStyleTokens } from './token-check.js';
+import { templateTextStyles } from './template-roles.js';
 import type { NodeCompileInput } from './types.js';
 function toDiagnostic(error: unknown, phase: DiagnosticPhase, path: string): Diagnostic {
   const code = error !== null && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
@@ -225,10 +227,19 @@ export async function compileNode(input: NodeCompileInput): Promise<CompileResul
     if (definition?.template !== undefined && raw.children === undefined && raw.layout === undefined) {
       try {
         const inputs = (isPlainObject(raw.inputs) ? raw.inputs : {}) as JsonObject;
+        const textStyles = templateTextStyles(
+          input.services.algorithms,
+          algorithmSet,
+          context.styleRef,
+          context.typeScale,
+          input.defaults.motionMood,
+        );
         const expanded = definition.template({
           instanceId: typeof raw.nodeId === 'string' ? raw.nodeId : 'root',
           inputs,
           viewport: effectiveContext.viewport,
+          // The roles the template's text will be laid out with, on every pass.
+          ...(textStyles !== undefined ? { textStyles } : {}),
           // Present only on the bounded retry: the template may size fixed
           // frames from the metrics the failed attempt actually measured.
           ...(input.templateMeasurements !== undefined ? { measurements: input.templateMeasurements } : {}),
@@ -283,7 +294,9 @@ export async function compileNode(input: NodeCompileInput): Promise<CompileResul
     const expanded = expander({ styleRef: spec.style, motionMood: spec.motionMood });
     diagnostics.push(...expanded.diagnostics);
     if (!expanded.ok) return fail(diagnostics, expanded.errors);
-    style = expanded.value;
+    // The host's type scale lands on the roles BEFORE measurement: wrapping and
+    // layout solve at the scaled metrics, so nothing is re-fitted afterwards.
+    style = scaleTextStyle(expanded.value, context.typeScale);
   } catch (error) {
     return fail(diagnostics, [toDiagnostic(error, 'capability', '$.style')]);
   }

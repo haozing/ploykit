@@ -132,6 +132,9 @@ func (r *fakeLoopRepo) ReviewAndPublish(_ context.Context, wsID, variantHash str
 	}
 	switch status {
 	case videoapp.VariantStatusDraft:
+		if len(review) > 0 && stored.Status == videoapp.VariantStatusDraft {
+			stored.Review = append(json.RawMessage(nil), review...) // the draft refresh lane
+		}
 		out := *stored
 		return &out, nil
 	case videoapp.VariantStatusPublished, videoapp.VariantStatusRejected:
@@ -255,6 +258,30 @@ func TestNativeCompileIsDeterministic(t *testing.T) {
 // adapter, published variant) → SceneSpec component instance → LowerScene —
 // the restored native elements must equal a DIRECT template.Apply of the same
 // card, element by element.
+// stampReviewed marks every stored variant as published with a passing
+// visual conclusion bound to evidence (the structural shape the embed gates
+// read).
+func stampReviewed(repo *fakeLoopRepo) {
+	for _, row := range repo.variants {
+		images := map[string]string{"contact-sheet": videoapp.ReviewEvidenceKey(row.WorkspaceID, videoapp.EvidenceKindVariant, row.VariantHash, "contact-sheet")}
+		hashes := map[string]string{"contact-sheet": strings.Repeat("aa", 32)}
+		digest := videoapp.EvidenceDigestOf(images, hashes)
+		review, err := json.Marshal(videoapp.ReviewReport{
+			SourceHash: row.SourceHash, VariantHash: row.VariantHash, Status: videoapp.ReviewPass,
+			Checks:         []videoapp.ReviewCheck{{Code: "AUTOMATED_PASS", Status: videoapp.ReviewPass}},
+			Images:         images,
+			ImageHashes:    hashes,
+			EvidenceDigest: digest,
+			Visual:         &videoapp.VisualVerdict{Decision: videoapp.ReviewPass, Note: "fixture: reviewed", Reviewer: videoapp.VisualReviewerHuman, Actor: "u1", EvidenceDigest: digest},
+		})
+		if err != nil {
+			panic("stampReviewed: " + err.Error())
+		}
+		row.Status = videoapp.VariantStatusPublished
+		row.Review = review
+	}
+}
+
 func TestNativeCompileClosesTheLoop(t *testing.T) {
 	ctx := context.Background()
 	store := newFakeCompilerStore()
@@ -272,8 +299,11 @@ func TestNativeCompileClosesTheLoop(t *testing.T) {
 	if variant.ArtifactKind != videoapp.ArtifactKindGoIR {
 		t.Fatalf("variant lane = %q, want go-ir", variant.ArtifactKind)
 	}
-	if variant.Status != videoapp.VariantStatusPublished {
-		t.Fatalf("a clean native compile must publish, status = %q", variant.Status)
+	if variant.Status != videoapp.VariantStatusDraft {
+		t.Fatalf("a clean native compile leaves the row draft — nobody has looked at it yet (delivery audit R-02), status = %q", variant.Status)
+	}
+	if len(variant.Review) == 0 {
+		t.Fatal("the draft must carry its automated report")
 	}
 	// Storage truth: the IR snapshot + the .variant.json manifest land at the
 	// GoIRVariantKeys shapes, the row carries the snapshot hash twin.
@@ -295,6 +325,30 @@ func TestNativeCompileClosesTheLoop(t *testing.T) {
 	if string(snap) != string(variant.IRSnapshot) {
 		t.Fatal("stored snapshot differs from the row's IRSnapshot")
 	}
+	// The sidecar names the row's FULL hash twin. It used to ship with an
+	// empty bundleBytesSha256 — the raw sha was computed after the manifest
+	// was built (delivery audit R-06); the publish lane's read-back
+	// verification now refuses such a pair, and this pins the document
+	// itself.
+	var sidecar videoapp.ComponentVariantManifest
+	if err := json.Unmarshal(store.objects[manifestKey], &sidecar); err != nil {
+		t.Fatalf(".variant.json is not a ComponentVariantManifest: %v", err)
+	}
+	if sidecar.ArtifactKind != videoapp.ArtifactKindGoIR || sidecar.VariantHash != variant.VariantHash ||
+		sidecar.BundleHash != variant.BundleHash || sidecar.BundleBytesSHA256 != variant.BundleBytesSHA256 ||
+		sidecar.BundleBytesSHA256 == "" {
+		t.Fatalf("sidecar %+v disagrees with the row's identity twin (%s / %s)",
+			sidecar, variant.BundleHash, variant.BundleBytesSHA256)
+	}
+	if sidecar.Theme != "midnight" || sidecar.Viewport != vp || sidecar.FPS != 30 {
+		t.Fatalf("sidecar must name the theme, viewport and fps the snapshot renders under: %+v", sidecar)
+	}
+
+	// Lowering embeds only a visually REVIEWED variant (delivery audit R-02).
+	// This test is about the artifact loop, so the stored row is stamped as
+	// reviewed in the fake repository (the real review lane is
+	// ComponentService.SubmitVisualReview's, tested in the app package).
+	stampReviewed(repo)
 
 	// Lowering: the published go-ir variant embeds into a SceneSpec
 	// ComponentInstance; LowerScene must restore the template's native
@@ -357,5 +411,41 @@ func TestNativeCompileClosesTheLoop(t *testing.T) {
 			t.Fatalf("element %s window drifted: %d/%d vs %d/%d",
 				exp.ID, *got.StartFrame, *got.EndFrame, *exp.StartFrame, *exp.EndFrame)
 		}
+	}
+}
+
+// TestNativeCompileRefusesDefinitionTemplateMismatch (delivery audit R-07):
+// the catalog identity (definitionRef) must name the template the inputs
+// render — a source that says quote@1 but carries a cover card is refused,
+// never compiled as one component while the catalog advertises another.
+func TestNativeCompileRefusesDefinitionTemplateMismatch(t *testing.T) {
+	store := newFakeCompilerStore()
+	vp := videoapp.Viewport{Width: 1080, Height: 1920}
+
+	mismatch := nativeSource("cover")
+	mismatch.DefinitionRef = "quote@1"
+	_, err := NewCompiler(store, Config{}).Compile(context.Background(), mismatch, nativeStyle(), vp, 30)
+	if err == nil || !strings.Contains(err.Error(), "must agree") {
+		t.Fatalf("a definitionRef that names another template must be refused, got %v", err)
+	}
+
+	malformed := nativeSource("cover")
+	malformed.DefinitionRef = "cover"
+	_, err = NewCompiler(store, Config{}).Compile(context.Background(), malformed, nativeStyle(), vp, 30)
+	if err == nil || !strings.Contains(err.Error(), "<templateKey>@<version>") {
+		t.Fatalf("a definitionRef without a version must be refused, got %v", err)
+	}
+
+	// Landscape is the template's swapped canvas (delivery audit r3, T3-06):
+	// the compile reflows instead of refusing. A viewport that is neither the
+	// template canvas nor its swap stays an explicit refusal.
+	if _, err = NewCompiler(store, Config{}).Compile(context.Background(), nativeSource("cover"), nativeStyle(),
+		videoapp.Viewport{Width: 1920, Height: 1080}, 30); err != nil {
+		t.Fatalf("a landscape native compile must reflow, got %v", err)
+	}
+	_, err = NewCompiler(store, Config{}).Compile(context.Background(), nativeSource("cover"), nativeStyle(),
+		videoapp.Viewport{Width: 1080, Height: 1080}, 30)
+	if err == nil || !strings.Contains(err.Error(), "neither the template") {
+		t.Fatalf("a square native compile must be refused explicitly, got %v", err)
 	}
 }

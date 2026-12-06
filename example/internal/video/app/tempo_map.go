@@ -34,6 +34,13 @@ type TempoMap struct {
 	AnalysisMode string  `json:"analysisMode,omitempty"`
 	Estimated    bool    `json:"estimated,omitempty"`
 	Confidence   float64 `json:"confidence,omitempty"` // [0,1] when Estimated
+	// Truncated: the analyzer covered only the first AnalyzedSeconds of a
+	// LONGER track (energy-v1 caps decoding). Tempo changes after that point
+	// are unknown, not absent — the review gate WARNs on it, so a ten-minute
+	// cap on a twenty-minute track is a recorded fact, never a silent one
+	// (delivery audit R-11).
+	Truncated       bool    `json:"truncated,omitempty"`
+	AnalyzedSeconds float64 `json:"analyzedSeconds,omitempty"` // > 0 when Estimated and the analyzer knows the span
 }
 
 // ResolveTempo returns the active beat document: Tempo when set, else the
@@ -196,6 +203,17 @@ func (t *TempoMap) Frame(ref BeatRef, sourceFPS int) (int, error) {
 	return frame, nil
 }
 
+// ValidateAggregate is the DRAFT-time gate: the whole map shape (ids unique,
+// sorted, non-overlapping, BPM/BeatsPerBar bounds, confidence range, estimate
+// labels) is checked BEFORE the analysis service returns a draft, so a
+// provider or estimator cannot hand the author a map the IR write gate will
+// reject minutes later (delivery audit r3, T3-09). Duration is unknown at
+// draft time; the adopt path re-runs the same validation with the project's
+// frame domain through validate(durationFrames).
+func (t *TempoMap) ValidateAggregate() error {
+	return t.validate(0)
+}
+
 // SortSegments orders segments by StartFrame and validates the map shape:
 // non-empty IDs, unique, positive BPM/BeatsPerBar, non-overlapping sorted
 // starts, confidence in [0,1]. IR.Validate calls this (write gate).
@@ -242,6 +260,12 @@ func (t *TempoMap) validate(durationFrames int) error {
 	}
 	if t.Estimated && t.AnalysisMode == "" {
 		return ve("tempo.analysisMode", "estimated maps must name their analysis mode")
+	}
+	if t.AnalyzedSeconds < 0 {
+		return ve("tempo.analyzedSeconds", "analyzedSeconds must be >= 0")
+	}
+	if t.Truncated && !t.Estimated {
+		return ve("tempo.truncated", "only an estimated map can be truncated (a manual map is not derived from audio)")
 	}
 	return nil
 }

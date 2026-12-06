@@ -51,7 +51,7 @@ import (
 // 入口，与 MCP 共用 IngestNodePackage）。
 // 177 = 176 + 1（效果注册表 2026-12：GET /api/video/effects——动效选单，
 // 注册表的投影；compose 的 motion.enter/exit 取值域）。
-const expectedRouteCount = 185 // T20 批：+5（scene/adopt/components/export/import）+2（effects/cancel，0.36 前批）——check_api.py 同步钉 185
+const expectedRouteCount = 194 // 190 + 4 advisory scene/render review routes（delivery audit r3, T3-13）——check_api.py 同步钉 194
 
 // passthrough mirrors main.go's identity/schedule middleware shape for Mounts
 // that fail fast on nil guards.

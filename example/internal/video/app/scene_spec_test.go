@@ -108,8 +108,8 @@ func TestLowerComponentUsesManifestTruth(t *testing.T) {
 		Viewport{Width: 960, Height: 540}, map[string]NodeEventWindow{"enter": {Start: 0, End: 12}})
 	repo := newFakeSourceRepo()
 	v := variant("pub-v")
-	v.Status = VariantStatusPublished
 	v.WorkspaceID = "ws"
+	markVisuallyVerified(&v)
 	// P1-02: this fixture exercises the NodeRef/manifest lane, so the
 	// artifact kind must say node-bundle explicitly (DeriveVariant stamped
 	// go-ir from the native source; a kind-less row would fork wrongly).
@@ -152,9 +152,10 @@ func TestRecomposePreservesSemanticManualEdits(t *testing.T) {
 
 	repo, mstore := wireSceneSurface(t, e)
 	spec := validSceneSpec()
-	spec.Components[0].VariantID = seedPublishedVariant(repo, mstore, e.wsID, 90, 30)
+	hero := seedPublishedVariant(repo, mstore, e.wsID, 90, 30)
+	spec.Components[0].VariantID = hero.id
 	spec.Elements[0].Placement.X = 333 // 手动语义修改（initial compose 后）
-	registerNodeAssetRows(t, e, ctx, pr.ID)
+	registerNodeAssetRows(t, e, ctx, pr.ID, hero)
 	style := midnightStyle()
 	spec.Style = &style
 
@@ -181,8 +182,9 @@ func TestRawIRChangeRequiresAdoptBeforeRecompose(t *testing.T) {
 	repo, mstore := wireSceneSurface(t, e)
 
 	spec := validSceneSpec()
-	spec.Components[0].VariantID = seedPublishedVariant(repo, mstore, e.wsID, 90, 30)
-	registerNodeAssetRows(t, e, ctx, pr.ID)
+	hero := seedPublishedVariant(repo, mstore, e.wsID, 90, 30)
+	spec.Components[0].VariantID = hero.id
+	registerNodeAssetRows(t, e, ctx, pr.ID, hero)
 	_, err = e.svc.RecomposeScene(ctx, e.principal(e.wsID), pr.ID, spec, intp(1))
 	require.NoError(t, err, "synced project recomposes fine")
 
@@ -247,23 +249,40 @@ func wireSceneSurface(t *testing.T, e *videoEnv) (*fakeSourceRepo, *fakeManifest
 	return repo, store
 }
 
-// seedPublishedVariant 在 fake 仓库里放一行 published 变体（manifest 真值
-// frameCount/fps），返回可被 SceneSpec.ComponentInstance.VariantID 引用的 id。
-func seedPublishedVariant(repo *fakeSourceRepo, store *fakeManifestStore, wsID string, frameCount, fps int) string {
-	const id = "variant-hero"
-	v := variant(id)
-	v.Status = VariantStatusPublished
-	v.WorkspaceID = wsID
-	manifestKey, bundleKey := NodeBundleKeys(wsID, remediationNodeHash)
-	v.ManifestKey = manifestKey
-	v.BundleHash = remediationNodeHash
-	v.BundleKey = bundleKey
-	v.BundleBytesSHA256 = remediationNodeHash
-	v.Viewport = Viewport{Width: 960, Height: 540}
-	v.FPS = fps
-	store.putManifest(v.ManifestKey, "ws", remediationNodeHash, frameCount, fps, v.Viewport, nil)
-	repo.variants[wsID + "|" + id] = &v
-	return id
+// sceneVariant is what the scene DB lane needs from its seeded variant: the
+// id a SceneSpec references plus the storage objects the project write's
+// asset-reference gate must find.
+type sceneVariant struct {
+	id                           string
+	manifestKey, bundleKey       string
+	manifestSHA256, bundleSHA256 string
+}
+
+// seedPublishedVariant puts ONE coherent published node-bundle variant into
+// the fake repository — the shape the compile lane persists (delivery audit
+// R-12: the fixture used to be the go-ir §22.1 variant with node keys painted
+// on, so lowering took the go-ir branch and looked for an IR snapshot that
+// never existed): a node source under midnightStyle at the hero geometry,
+// identity/hashes/keys from a real compile double (compiledNodeFor), and the
+// manifest AND bundle objects in storage.
+func seedPublishedVariant(repo *fakeSourceRepo, store *fakeManifestStore, wsID string, frameCount, fps int) sceneVariant {
+	src := nodeComponentSource()
+	src.WorkspaceID = wsID
+	v := variantFor(src, midnightStyle(), Viewport{Width: 960, Height: 540}, fps)
+	compiled := compiledNodeFor(v, frameCount, compiledNodeOptions{})
+	v.ID = "variant-hero"
+	markVisuallyVerified(&v)
+	v.BundleHash = compiled.BundleHash
+	v.BundleBytesSHA256 = compiled.BundleSHA256
+	v.ManifestKey, v.BundleKey = NodeBundleKeys(wsID, compiled.BundleHash)
+	v.Events = map[string]NodeEventWindow{}
+	store.putObject(v.BundleKey, compiled.BundleBytes)
+	store.putObject(v.ManifestKey, compiled.ManifestBytes)
+	repo.variants[wsID+"|"+v.ID] = &v
+	return sceneVariant{
+		id: v.ID, manifestKey: v.ManifestKey, bundleKey: v.BundleKey,
+		manifestSHA256: nodeSHA256Hex(compiled.ManifestBytes), bundleSHA256: compiled.BundleSHA256,
+	}
 }
 
 func requireStatus(t *testing.T, e *videoEnv, ctx context.Context, projectID string, want SourceStatus) {
@@ -283,24 +302,42 @@ func requireSourceHash(t *testing.T, e *videoEnv, ctx context.Context, projectID
 }
 
 // TestMigration1013UpDownUp（Task 10）：真实 pgmigrate 引擎驱动的回滚路径。
-// 独立 pgmigrate 车道（全词干标记）——与 newVideoEnv 的短键 applier 不可共
-// 库（T4 裁定），用第二个 scratch 库单独跑。
+//
+// 整个用例跑在一个一次性的独立 schema 里（delivery audit R-12，2026-12-05
+// 补记）：它真的执行 Down(2)——在共享库上直接 Down，会在这几百毫秒里把
+// 1013/1014 的列抽走，而 `go test ./internal/video/...` 是多包并行跑的，
+// 同库的 components / http / mcp 包此时读到 `column "assets" does not exist`
+// （真实现象：整车道红、单包重跑全绿）。迁移器全部使用非限定名 +
+// current_schema()，把 search_path 指到新 schema 即可让整条链在那里重放，
+// 共享库的 schema 自始至终不动。建不了 schema（无 CREATE 权限）就跳过——
+// 宁可少一个回滚证明，也不在别的包脚下拆库。
 func TestMigration1013UpDownUp(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL not set, skipping integration test")
 	}
-	pool, err := pgxpool.New(context.Background(), dsn)
+	ctx := context.Background()
+	admin, err := pgxpool.New(ctx, dsn)
+	require.NoError(t, err)
+	t.Cleanup(admin.Close)
+	schema := fmt.Sprintf("rollback_%d", time.Now().UnixNano())
+	if _, err := admin.Exec(ctx, `CREATE SCHEMA `+schema); err != nil {
+		t.Skipf("cannot create an isolated schema for the rollback proof (%v); refusing to roll the shared database back under other packages", err)
+	}
+	t.Cleanup(func() { _, _ = admin.Exec(ctx, `DROP SCHEMA `+schema+` CASCADE`) })
+	cfg, err := pgxpool.ParseConfig(dsn)
+	require.NoError(t, err)
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	ctx := context.Background()
 	require.NoError(t, pgmigrate.Up(ctx, pool, migrations.FS, "."), "framework migration chain")
 	require.NoError(t, pgmigrate.Up(ctx, pool, os.DirFS(productMigrationsDir), "."), "product migration chain 1001+")
 
 	columnExists := func(name string) bool {
 		var ok bool
 		require.NoError(t, pool.QueryRow(ctx,
-			`SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_name='video_project' AND column_name=$1)`,
+			`SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='video_project' AND column_name=$1)`,
 			name).Scan(&ok))
 		return ok
 	}
@@ -332,31 +369,33 @@ func TestMigration1013UpDownUp(t *testing.T) {
 	require.Equal(t, "legacy", status)
 
 	// Down 两档（1014 → 1013）→ 三列消失；Up → 回来（与 T4 同款真实引擎
-	// 路径；链顶现在是 P1-03 的 1014 变体绑定列，§23.2 顺序 1014→1013）。
+	// 路径；链顶现在是 r3 T3-13 的 1015 评审报告表，§23.2 顺序 1015→1014→1013）。
 	migrator := pgmigrate.New(pool, os.DirFS(productMigrationsDir), ".")
-	rolled, err := migrator.Down(ctx, 2)
+	rolled, err := migrator.Down(ctx, 3)
 	require.NoError(t, err)
-	require.Equal(t, []string{"1014_video_variant_bindings", "1013_video_scene_spec"}, rolled,
-		"Down(2) rolls back 1014 then exactly 1013")
+	require.Equal(t, []string{"1015_video_review_report", "1014_video_variant_bindings", "1013_video_scene_spec"}, rolled,
+		"Down(3) rolls back 1015, then 1014, then exactly 1013")
 	require.False(t, columnExists("scene_spec"))
 	require.False(t, columnExists("source_status"))
 	applied, err := migrator.Up(ctx, 0)
 	require.NoError(t, err)
-	require.Equal(t, []string{"1013_video_scene_spec", "1014_video_variant_bindings"}, applied)
+	require.Equal(t, []string{"1013_video_scene_spec", "1014_video_variant_bindings", "1015_video_review_report"}, applied)
 	require.True(t, columnExists("scene_spec"))
 	require.True(t, columnExists("source_status"))
 }
 
 // registerNodeAssetRows 把变体的 manifest/bundle 存储键登记成 video_asset
 // 行（Recompose 的资产引用存在性门查的是 DB 登记，不只是存储字节）。
-func registerNodeAssetRows(t *testing.T, e *videoEnv, ctx context.Context, projectID string) {
+func registerNodeAssetRows(t *testing.T, e *videoEnv, ctx context.Context, projectID string, v sceneVariant) {
 	t.Helper()
-	manifestKey, bundleKey := NodeBundleKeys(e.wsID, remediationNodeHash)
-	for _, key := range []string{manifestKey, bundleKey} {
+	for _, obj := range []struct{ key, sha string }{
+		{v.manifestKey, v.manifestSHA256},
+		{v.bundleKey, v.bundleSHA256},
+	} {
 		_, err := e.pool.Exec(ctx,
 			`INSERT INTO video_asset (id, workspace_id, project_id, key, kind, bytes, sha256, content_type)
 			 VALUES (gen_random_uuid(), $1, $2, $3, 'image', 10, $4, 'application/json')`,
-			e.wsID, projectID, key, remediationNodeHash)
+			e.wsID, projectID, obj.key, obj.sha)
 		require.NoError(t, err)
 	}
 }

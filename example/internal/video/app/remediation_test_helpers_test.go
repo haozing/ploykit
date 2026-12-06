@@ -1,6 +1,12 @@
 package videoapp
 
-import "encoding/json"
+import (
+	"bytes"
+	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
+)
 
 // Shared fixtures for the video-component architecture remediation plan
 // (docs/superpowers/plans/2026-12-03-video-component-architecture-remediation.md,
@@ -197,4 +203,60 @@ func validSceneSpecWithBadge(elementRef, layoutRef string) SceneSpec {
 		}},
 	}
 	return spec
+}
+
+// ---- visual review gate fixtures (delivery audit R-02) ---------------------
+
+// fixtureEvidencePNG is a real, tiny, non-uniform PNG — the evidence gate
+// DECODES what it verifies, so plain bytes never pass for evidence.
+func fixtureEvidencePNG(tint uint8) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	for y := 0; y < 8; y++ {
+		for x := 0; x < 8; x++ {
+			img.Set(x, y, color.RGBA{tint + uint8(x*9), tint + uint8(y*7), tint, 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		panic("fixtureEvidencePNG: " + err.Error())
+	}
+	return buf.Bytes()
+}
+
+// verifiedReview is the report of a row that PASSED its visual review:
+// evidence images, their digest and a passing human conclusion bound to it.
+// Structural only — for fixture rows read by the embed gates and the catalog
+// (nothing here touches storage).
+func verifiedReview(v ComponentVariant) json.RawMessage {
+	ws := v.WorkspaceID
+	if ws == "" {
+		ws = "ws-components"
+	}
+	images := map[string]string{
+		"contact-sheet": ReviewEvidenceKey(ws, EvidenceKindVariant, v.VariantHash, "contact-sheet"),
+		"motion-strip":  ReviewEvidenceKey(ws, EvidenceKindVariant, v.VariantHash, "motion-strip"),
+	}
+	hashes := map[string]string{"contact-sheet": nodeSHA256Hex([]byte("sheet")), "motion-strip": nodeSHA256Hex([]byte("strip"))}
+	digest := EvidenceDigestOf(images, hashes)
+	return mustMarshalReview(&ReviewReport{
+		SourceHash: v.SourceHash, VariantHash: v.VariantHash, Status: ReviewPass,
+		Checks:         []ReviewCheck{{Code: "AUTOMATED_PASS", Status: ReviewPass, Message: "fixture: automated checks clean"}},
+		Images:         images,
+		ImageHashes:    hashes,
+		EvidenceDigest: digest,
+		Visual: &VisualVerdict{
+			Decision: ReviewPass, Note: "fixture: reviewed", Reviewer: VisualReviewerHuman,
+			Actor: "u1", EvidenceDigest: digest,
+		},
+	})
+}
+
+// markVisuallyVerified stamps a seeded PUBLISHED fixture row with its passing
+// review (delivery audit R-02: published alone no longer embeds — the row
+// must carry a passing visual review). Call it AFTER the row's identity
+// fields (VariantHash/WorkspaceID) are final.
+func markVisuallyVerified(v *ComponentVariant) *ComponentVariant {
+	v.Status = VariantStatusPublished
+	v.Review = verifiedReview(*v)
+	return v
 }

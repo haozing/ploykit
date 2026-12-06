@@ -41,14 +41,14 @@ import (
 const freeSceneRoot = "free-scene-e2e"
 
 type freeSceneExpect struct {
-	Name            string `json:"name"`
-	AssetHash       string `json:"assetHash"`
-	BundleHash      string `json:"bundleHash"`
-	BundleBytesSHA  string `json:"bundleBytesSha256"`
-	Elements        int    `json:"elements"`
-	HasText         bool   `json:"hasText"`
-	FrameCount      int    `json:"frameCount"`
-	Warnings        []struct {
+	Name           string `json:"name"`
+	AssetHash      string `json:"assetHash"`
+	BundleHash     string `json:"bundleHash"`
+	BundleBytesSHA string `json:"bundleBytesSha256"`
+	Elements       int    `json:"elements"`
+	HasText        bool   `json:"hasText"`
+	FrameCount     int    `json:"frameCount"`
+	Warnings       []struct {
 		Code string `json:"code"`
 	} `json:"warnings"`
 }
@@ -197,7 +197,7 @@ func TestFreeScene_FrozenSceneIsTheSamePicture(t *testing.T) {
 			var manifest struct {
 				Assets []struct {
 					AssetID string `json:"assetId"`
-					Hash   string `json:"hash"`
+					Hash    string `json:"hash"`
 				} `json:"assets"`
 			}
 			require.NoError(t, json.Unmarshal(manifestBytes, &manifest))

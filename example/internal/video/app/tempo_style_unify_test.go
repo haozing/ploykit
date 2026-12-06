@@ -2,6 +2,9 @@ package videoapp
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -109,8 +112,8 @@ func TestTempoMomentsValidate(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name: "empty moment id",
-			mut:  func(tm *TempoMap) { tm.Moments[0].ID = "" },
+			name:    "empty moment id",
+			mut:     func(tm *TempoMap) { tm.Moments[0].ID = "" },
 			wantErr: "tempo.moments[0].id",
 		},
 		{
@@ -121,8 +124,8 @@ func TestTempoMomentsValidate(t *testing.T) {
 			wantErr: "duplicate moment id",
 		},
 		{
-			name: "nodeEvent and bar/beat are mutually exclusive",
-			mut:  func(tm *TempoMap) { tm.Moments[0].Bar = 1 },
+			name:    "nodeEvent and bar/beat are mutually exclusive",
+			mut:     func(tm *TempoMap) { tm.Moments[0].Bar = 1 },
 			wantErr: "exactly one",
 		},
 		{
@@ -231,16 +234,25 @@ func TestNodeAtBeatOnTempoOnlyIR(t *testing.T) {
 // ---- P1-05 #3: Segment identity / variant selection ------------------------
 
 // listingRepo is a fakeSourceRepo with the optional ListVariants capability
-// (§22.1 fake registry extension; no divergent fixture).
+// (§22.1 fake registry extension; no divergent fixture). defs overrides the
+// definition a variant row reports (default hero-title@3) — the auto-lookup
+// scope tests seed several definitions.
 type listingRepo struct {
 	fakeSourceRepo
+	defs map[string]string // variantHash → definitionRef
 }
 
 func (r *listingRepo) ListVariants(_ context.Context, wsID string) ([]CatalogVariantRow, error) {
 	var out []CatalogVariantRow
 	for _, v := range r.variants {
 		if v.WorkspaceID == wsID {
-			out = append(out, CatalogVariantRow{Variant: *v, DefinitionRef: "hero-title@3", Kind: ComponentNode})
+			ref := "hero-title@3"
+			if r.defs != nil {
+				if d, ok := r.defs[v.VariantHash]; ok {
+					ref = d
+				}
+			}
+			out = append(out, CatalogVariantRow{Variant: *v, DefinitionRef: ref, Kind: ComponentNode})
 		}
 	}
 	return out, nil
@@ -271,9 +283,18 @@ func segmentSpec(segment string) SceneSpec {
 func seedVariant(t *testing.T, repo *listingRepo, store *fakeManifestStore, ws, id string, style StyleProfile, viewport Viewport, fps int) ComponentVariant {
 	t.Helper()
 	v := variantFor(validComponentSource(), style, viewport, fps)
+	return seedVariantRow(t, repo, store, ws, id, v, false)
+}
+
+// seedVariantRow stores one published node-bundle variant of the GIVEN row
+// (any source) with a working manifest; beatLocked declares the artifact a
+// beat-locked loop on that manifest (delivery audit R-05: the declaration
+// lives at the artifact boundary, never on the instance).
+func seedVariantRow(t *testing.T, repo *listingRepo, store *fakeManifestStore, ws, id string, v ComponentVariant, beatLocked bool) ComponentVariant {
+	t.Helper()
 	v.ID = id
-	v.Status = VariantStatusPublished
 	v.WorkspaceID = ws
+	markVisuallyVerified(&v)
 	v.ArtifactKind = ArtifactKindNodeBundle
 	v.IRSnapshot = nil
 	manifestKey, bundleKey := NodeBundleKeys(ws, remediationNodeHash)
@@ -281,8 +302,11 @@ func seedVariant(t *testing.T, repo *listingRepo, store *fakeManifestStore, ws, 
 	v.BundleHash = remediationNodeHash
 	v.BundleKey = bundleKey
 	v.BundleBytesSHA256 = remediationNodeHash
-	store.putManifest(manifestKey, ws, remediationNodeHash, 90, fps, viewport, nil)
-	repo.variants[ws + "|" + v.VariantHash] = &v
+	// Every fixture shares one bundle hash, so the manifest object is shared
+	// too: the LAST declaration wins. Loop tests seed their loop last or use
+	// a dedicated store; see seedLoop.
+	store.putManifest(manifestKey, ws, remediationNodeHash, 90, v.FPS, v.Viewport, nil, beatLocked)
+	repo.variants[ws+"|"+v.VariantHash] = &v
 	return v
 }
 
@@ -293,8 +317,11 @@ func seedVariant(t *testing.T, repo *listingRepo, store *fakeManifestStore, ws, 
 func TestDifferentBPMLoopDoesNotReuseVariant(t *testing.T) {
 	store := &fakeManifestStore{objects: map[string][]byte{}}
 	repo := &listingRepo{fakeSourceRepo: *newFakeSourceRepo()}
+	// The artifact DECLARES itself a beat-locked loop: that is what makes
+	// segment identity mandatory (R-05).
 	v := seedVariant(t, repo, store, "ws", "v-120", tempoStyle("slow", 120, 4, 0),
 		Viewport{Width: 960, Height: 540}, 30)
+	store.putManifest(v.ManifestKey, "ws", remediationNodeHash, 90, 30, v.Viewport, nil, true)
 
 	spec := segmentSpec("")
 	ci := ComponentInstance{ID: "loop", VariantID: v.ID, X: 0, Y: 0, Z: 2,
@@ -313,9 +340,11 @@ func TestDifferentBPMLoopDoesNotReuseVariant(t *testing.T) {
 	require.Len(t, els, 1, "node-bundle variants lower to exactly one NodeRef element")
 	require.Equal(t, v.ID, els[0].Node.VariantID)
 
-	// A tempo-less variant is equally rejected under a bound segment.
+	// A tempo-LESS variant of the same beat-locked artifact (shared manifest)
+	// is equally rejected under a bound segment.
 	plain := seedVariant(t, repo, store, "ws", "v-plain", midnightProfile(),
 		Viewport{Width: 960, Height: 540}, 30)
+	store.putManifest(plain.ManifestKey, "ws", remediationNodeHash, 90, 30, plain.Viewport, nil, true)
 	ci.VariantID = plain.ID
 	ci.Segment = "slow"
 	_, err = lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
@@ -331,6 +360,7 @@ func TestDifferentBPMLoopDoesNotReuseVariant(t *testing.T) {
 
 	fast := seedVariant(t, repo, store, "ws", "v-150", tempoStyle("fast", 150, 4, 120),
 		Viewport{Width: 960, Height: 540}, 30)
+	store.putManifest(fast.ManifestKey, "ws", remediationNodeHash, 90, 30, fast.Viewport, nil, true)
 	ci.VariantID = fast.ID
 	_, err = lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
 	require.Error(t, err, "150BPM variant must not embed under the default (first) segment")
@@ -365,7 +395,7 @@ func TestVariantAutoLookupHitAndMiss(t *testing.T) {
 	v := seedVariant(t, repo, store, "ws", "v-auto", midnightProfile(),
 		Viewport{Width: 1080, Height: 1920}, 30)
 
-	ci := ComponentInstance{ID: "hero", X: 0, Y: 0, Z: 2, AtFrame: intp(0)}
+	ci := ComponentInstance{ID: "hero", DefinitionRef: "hero-title@3", X: 0, Y: 0, Z: 2, AtFrame: intp(0)}
 	els, err := lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
 	require.NoError(t, err, "auto-lookup must find the matching published variant")
 	require.Len(t, els, 1)
@@ -378,7 +408,7 @@ func TestVariantAutoLookupHitAndMiss(t *testing.T) {
 	repo2.variants["ws|"+d.VariantHash] = &d
 	_, err = lowerComponentInstance(context.Background(), &ci, repo2, "ws", store, 0, &spec)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "no published variant matches")
+	require.Contains(t, err.Error(), "no published, visually reviewed variant of definition")
 
 	// Viewport/fps mismatch → miss.
 	spec2 := validSceneSpec()
@@ -386,7 +416,7 @@ func TestVariantAutoLookupHitAndMiss(t *testing.T) {
 	spec2.Meta.Width, spec2.Meta.Height = 1920, 1080
 	_, err = lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec2)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "no published variant matches")
+	require.Contains(t, err.Error(), "no published, visually reviewed variant of definition")
 
 	// Style mismatch → miss.
 	styled := validSceneSpec()
@@ -396,22 +426,201 @@ func TestVariantAutoLookupHitAndMiss(t *testing.T) {
 	styled.Style = &st
 	_, err = lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &styled)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "no published variant matches")
+	require.Contains(t, err.Error(), "no published, visually reviewed variant of definition")
 
-	// Tempo-mismatch under a bound segment → miss even when style/viewport/fps
-	// would otherwise hit.
+	// Tempo-mismatch under a bound segment is a miss ONLY for a beat-locked
+	// loop artifact (R-05): the fixture here is an ordinary node, so the
+	// 150BPM segment does not exclude it.
 	tempoSpec := segmentSpec("")
 	tempoSpec.Meta = spec.Meta
 	ci2 := ci
-	ci2.Segment = "fast" // 150BPM; only the 120 variant exists → tempo miss
+	ci2.Segment = "fast"
+	els, err = lowerComponentInstance(context.Background(), &ci2, repo, "ws", store, 0, &tempoSpec)
+	require.NoError(t, err, "an ordinary component needs no tempo identity")
+	require.Equal(t, v.ID, els[0].Node.VariantID)
+	// Declared beat-locked on the manifest, the same node becomes tempo-bound:
+	// no compiled tempo + a bound segment → miss.
+	store.putManifest(v.ManifestKey, "ws", remediationNodeHash, 90, 30, v.Viewport, nil, true)
 	_, err = lowerComponentInstance(context.Background(), &ci2, repo, "ws", store, 0, &tempoSpec)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "no published variant matches")
+	require.Contains(t, err.Error(), "no published, visually reviewed variant of definition")
 
 	// Non-listing repository → explicit capability error (not a silent fail).
 	_, err = lowerComponentInstance(context.Background(), &ci, newFakeSourceRepo(), "ws", store, 0, &spec)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "pass the variantId explicitly")
+
+	// An instance that names no definition never auto-selects (R-04): the
+	// lookup is scoped, it never guesses.
+	_, err = lowerComponentInstance(context.Background(), &ComponentInstance{ID: "anon", X: 0, Y: 0, Z: 1, AtFrame: intp(0)}, repo, "ws", store, 0, &spec)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "never guesses across definitions")
+}
+
+// TestAutoLookupScopedToDefinition (delivery audit R-04): two definitions
+// have variants fitting the same author inputs, and the WRONG one's
+// variantHash sorts first — the audit's exact repro (an unrelated bar-chart
+// was selected for a hero-title instance). The lookup returns the variant of
+// the NAMED definition or refuses.
+func TestAutoLookupScopedToDefinition(t *testing.T) {
+	store := &fakeManifestStore{objects: map[string][]byte{}}
+	repo := &listingRepo{fakeSourceRepo: *newFakeSourceRepo(), defs: map[string]string{}}
+
+	spec := validSceneSpec()
+	spec.Components = nil
+	vp := Viewport{Width: 1080, Height: 1920}
+
+	heroSrc := validComponentSource() // hero-title@3
+	hero := variantFor(heroSrc, midnightProfile(), vp, 30)
+	hero = seedVariantRow(t, repo, store, "ws", "v-hero", hero, false)
+	repo.defs[hero.VariantHash] = "hero-title@3"
+
+	// An unrelated definition whose variantHash sorts BEFORE the hero's.
+	chartSrc := validComponentSource()
+	chartSrc.DefinitionRef = "bar-chart@1"
+	chartSrc.Inputs = json.RawMessage(`{"series":[1,2,3]}`)
+	chart := variantFor(chartSrc, midnightProfile(), vp, 30)
+	chart.VariantHash = "0000000000000000000000000000000000000000000000000000000000000000"
+	chart = seedVariantRow(t, repo, store, "ws", "v-chart", chart, false)
+	repo.defs[chart.VariantHash] = "bar-chart@1"
+
+	ci := ComponentInstance{ID: "hero", DefinitionRef: "hero-title@3", X: 0, Y: 0, Z: 2, AtFrame: intp(0)}
+	els, err := lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+	require.NoError(t, err)
+	require.Equal(t, hero.ID, els[0].Node.VariantID, "the instance gets ITS definition's variant, never the lowest hash")
+	require.NotEqual(t, chart.ID, els[0].Node.VariantID, "auto lookup must not select an unrelated definition")
+
+	// Naming the other definition returns the other variant — same inputs.
+	ci.DefinitionRef = "bar-chart@1"
+	els, err = lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+	require.NoError(t, err)
+	require.Equal(t, chart.ID, els[0].Node.VariantID)
+
+	// A definition with no variant → miss naming the definition.
+	ci.DefinitionRef = "quote-card@1"
+	_, err = lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "quote-card@1")
+}
+
+// TestAutoLookupRefusesAmbiguousSources (delivery audit R-04): two compiled
+// SOURCES (distinct inputs) of one definition both fit — the lookup refuses
+// instead of resolving by hash order; sourceId (or variantId) picks one.
+func TestAutoLookupRefusesAmbiguousSources(t *testing.T) {
+	store := &fakeManifestStore{objects: map[string][]byte{}}
+	repo := &listingRepo{fakeSourceRepo: *newFakeSourceRepo()}
+	spec := validSceneSpec()
+	spec.Components = nil
+	vp := Viewport{Width: 1080, Height: 1920}
+
+	// Two sources of hero-title@3: different titles → different sourceHash.
+	// Both are stored first so the rows carry their source ids (the way the
+	// compile lane persists them: source row, then variant row).
+	srcA := validComponentSource()
+	srcA.Inputs = json.RawMessage(`{"title":"方案A","accentColor":"#FF3D8A","lines":2}`)
+	srcA.WorkspaceID = "ws" // stored under the embedding workspace
+	require.NoError(t, repo.PutSource(context.Background(), &srcA))
+	a := variantFor(srcA, midnightProfile(), vp, 30)
+	a.SourceID = srcA.ID
+	a = seedVariantRow(t, repo, store, "ws", "v-a", a, false)
+	srcB := validComponentSource()
+	srcB.Inputs = json.RawMessage(`{"title":"方案B","accentColor":"#FF3D8A","lines":2}`)
+	srcB.WorkspaceID = "ws" // stored under the embedding workspace
+	require.NoError(t, repo.PutSource(context.Background(), &srcB))
+	b := variantFor(srcB, midnightProfile(), vp, 30)
+	b.SourceID = srcB.ID
+	b = seedVariantRow(t, repo, store, "ws", "v-b", b, false)
+	require.NotEqual(t, a.SourceHash, b.SourceHash, "fixture: two distinct sources")
+
+	ci := ComponentInstance{ID: "hero", DefinitionRef: "hero-title@3", X: 0, Y: 0, Z: 2, AtFrame: intp(0)}
+	_, err := lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "ambiguous automatic lookup")
+	require.Contains(t, err.Error(), "name sourceId")
+
+	ci.SourceID = b.SourceID
+	els, err := lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+	require.NoError(t, err)
+	require.Equal(t, b.ID, els[0].Node.VariantID, "sourceId picks the source")
+
+	// An explicit variantId also resolves it — and the named definition is
+	// cross-checked against the variant's source row.
+	ci2 := ComponentInstance{ID: "hero", VariantID: a.ID, DefinitionRef: "hero-title@3", X: 0, Y: 0, Z: 2, AtFrame: intp(0)}
+	els, err = lowerComponentInstance(context.Background(), &ci2, repo, "ws", store, 0, &spec)
+	require.NoError(t, err)
+	require.Equal(t, a.ID, els[0].Node.VariantID)
+}
+
+// TestInstanceDefinitionRefCrossChecked (delivery audit R-04): an instance
+// that names one definition while pointing at another's variant is refused.
+func TestInstanceDefinitionRefCrossChecked(t *testing.T) {
+	store := &fakeManifestStore{objects: map[string][]byte{}}
+	repo := &listingRepo{fakeSourceRepo: *newFakeSourceRepo()}
+	spec := validSceneSpec()
+	spec.Components = nil
+	vp := Viewport{Width: 1080, Height: 1920}
+
+	heroSrc := validComponentSource() // hero-title@3
+	heroSrc.WorkspaceID = "ws" // stored under the embedding workspace
+	require.NoError(t, repo.PutSource(context.Background(), &heroSrc))
+	hero := variantFor(heroSrc, midnightProfile(), vp, 30)
+	hero.SourceID = heroSrc.ID
+	hero = seedVariantRow(t, repo, store, "ws", "v-hero", hero, false)
+
+	ci := ComponentInstance{ID: "c", VariantID: hero.ID, DefinitionRef: "bar-chart@1", X: 0, Y: 0, Z: 1, AtFrame: intp(0)}
+	_, err := lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "compile of definition hero-title@3, not bar-chart@1")
+
+	ci.DefinitionRef = "hero-title@3"
+	ci.SourceID = "someone-elses-source"
+	_, err = lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "not someone-elses-source")
+
+	ci.SourceID = hero.SourceID
+	els, err := lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+	require.NoError(t, err)
+	require.Equal(t, hero.ID, els[0].Node.VariantID)
+}
+
+// TestOrdinaryComponentReusedAcrossTempo (delivery audit R-05 — the audit's
+// repro "ordinary non-loop component must be reusable"): a plain title/chart
+// compiled with no tempo identity embeds into a tempo-mapped scene under any
+// segment, and so does one compiled against another segment. Only an artifact
+// that DECLARES itself a beat-locked loop is tempo-bound.
+func TestOrdinaryComponentReusedAcrossTempo(t *testing.T) {
+	store := &fakeManifestStore{objects: map[string][]byte{}}
+	repo := &listingRepo{fakeSourceRepo: *newFakeSourceRepo()}
+	spec := segmentSpec("")
+
+	// An ordinary component: no tempo identity at all.
+	plain := seedVariant(t, repo, store, "ws", "v-plain", midnightProfile(), Viewport{Width: 1080, Height: 1920}, 30)
+	for _, seg := range []string{"", "slow", "fast"} {
+		ci := ComponentInstance{ID: "title", VariantID: plain.ID, Segment: seg, X: 0, Y: 0, Z: 1, AtFrame: intp(0)}
+		els, err := lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+		require.NoError(t, err, "an ordinary component must embed under segment %q", seg)
+		require.Equal(t, plain.ID, els[0].Node.VariantID)
+	}
+
+	// An ordinary component compiled against the slow segment still embeds
+	// under the fast one (its style carried a tempo; the artifact is no loop).
+	slowStyled := seedVariant(t, repo, store, "ws", "v-slowstyled", tempoStyle("slow", 120, 4, 0), Viewport{Width: 1080, Height: 1920}, 30)
+	ci := ComponentInstance{ID: "title", VariantID: slowStyled.ID, Segment: "fast", X: 0, Y: 0, Z: 1, AtFrame: intp(0)}
+	els, err := lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+	require.NoError(t, err, "a non-loop artifact compiled at 120BPM is reusable under the 150BPM segment")
+	require.Equal(t, slowStyled.ID, els[0].Node.VariantID)
+
+	// The SAME artifact declared beat-locked on its manifest becomes
+	// tempo-bound: the 120 compile no longer embeds under the fast segment.
+	store.putManifest(slowStyled.ManifestKey, "ws", remediationNodeHash, 90, 30, slowStyled.Viewport, nil, true)
+	_, err = lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "recompile")
+	// …and still embeds under its own segment.
+	ci.Segment = "slow"
+	_, err = lowerComponentInstance(context.Background(), &ci, repo, "ws", store, 0, &spec)
+	require.NoError(t, err)
 }
 
 // ---- P1-06 #1: Motion tokens lower into animations -------------------------
@@ -509,10 +718,17 @@ func TestMotionTokenRecipeNameValidation(t *testing.T) {
 	_, err = lowerSceneDefault(context.Background(), spec, nil, "ws", nil)
 	require.Error(t, err)
 
-	// A legal recipe name lowers (resolution happens at the compose layer).
+	// A legal name that is NOT a fade needs the motion registry (delivery
+	// audit R-08: it used to lower to a fade here, silently).
 	st.Motion.Enter = "popIn"
 	_, err = lowerSceneDefault(context.Background(), spec, nil, "ws", nil)
+	require.Error(t, err, "a non-fade recipe must not be lowered without the registry")
+	require.Contains(t, err.Error(), "needs the motion registry")
+	// With the registry it lowers to the recipe's own atoms.
+	ir, err := lowerScene(context.Background(), spec, nil, "ws", nil, lowerOptions{motion: &fakeMotionRecipes{}})
 	require.NoError(t, err)
+	types := animationTypes(ir.Elements[0])
+	require.Equal(t, []string{"scaleIn", "fadeIn"}, types, "popIn is a scaleIn + fadeIn, not a fade")
 
 	// Illegal easing fails through the IR whitelist.
 	st.Motion.Enter = "fadeIn"
@@ -596,4 +812,145 @@ func (boundedLayout) Apply(elements []SceneElement, _ Meta, _ *StyleProfile) ([]
 		elements[i].Placement.X = 0
 	}
 	return elements, nil
+}
+
+// ---- delivery audit R-08: recipes expand through the trusted registry -----
+
+// fakeMotionRecipes is a MotionRecipes double with two deliberately different
+// enter recipes (the shapes the real registry's popIn / riseIn have).
+type fakeMotionRecipes struct {
+	mu      sync.Mutex
+	calls   []string
+	unknown map[string]bool
+}
+
+func (f *fakeMotionRecipes) MotionNames() []string { return []string{"popIn", "riseIn", "fadeIn", "fadeOut"} }
+
+func (f *fakeMotionRecipes) ExpandMotion(name, phase string, el MotionPlacement, durationFrames int) ([]ElementAnimation, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, phase+":"+name)
+	f.mu.Unlock()
+	d := 14
+	if durationFrames > 0 {
+		d = durationFrames
+	}
+	mk := func(typ string, at int) ElementAnimation {
+		frame := at
+		return ElementAnimation{ID: typ, Type: typ, DurationFrames: d, Easing: "back.out", AtFrame: &frame}
+	}
+	switch name {
+	case "popIn":
+		return []ElementAnimation{mk("scaleIn", el.Start), mk("fadeIn", el.Start)}, nil
+	case "riseIn":
+		return []ElementAnimation{mk("move", el.Start), mk("fadeIn", el.Start)}, nil
+	case "fadeIn":
+		return []ElementAnimation{mk("fadeIn", el.Start)}, nil
+	case "fadeOut":
+		return []ElementAnimation{mk("fadeOut", el.End-d)}, nil
+	}
+	return nil, fmt.Errorf("unknown motion recipe %q (known: %v)", name, f.MotionNames())
+}
+
+func animationTypes(el Element) []string {
+	var out []string
+	for _, an := range el.Animations {
+		out = append(out, an.Type)
+	}
+	return out
+}
+
+// TestMotionRecipesLowerDistinctAtoms is the audit's demanded test: two
+// different Enter names produce DIFFERENT animations. Before R-08 both
+// lowered to fadeIn — same name-different video.
+func TestMotionRecipesLowerDistinctAtoms(t *testing.T) {
+	lower := func(enter string, recipes MotionRecipes) (*IR, error) {
+		spec := validSceneSpec()
+		spec.Elements = spec.Elements[:1]
+		spec.Components = nil
+		st := midnightProfile()
+		st.Motion = MotionTokens{Enter: enter, Easing: "power2.out"}
+		spec.Style = &st
+		return lowerScene(context.Background(), spec, nil, "ws", nil, lowerOptions{motion: recipes})
+	}
+	pop, err := lower("popIn", &fakeMotionRecipes{})
+	require.NoError(t, err)
+	rise, err := lower("riseIn", &fakeMotionRecipes{})
+	require.NoError(t, err)
+	popTypes := animationTypes(pop.Elements[0])
+	riseTypes := animationTypes(rise.Elements[0])
+	require.NotEqual(t, popTypes, riseTypes, "two Enter recipes must produce different animations")
+	require.Contains(t, popTypes, "scaleIn")
+	require.Contains(t, riseTypes, "move")
+	require.NotContains(t, popTypes, "move")
+	require.NotContains(t, riseTypes, "scaleIn")
+
+	// Every expanded atom is anchored and carries the style's easing.
+	for _, an := range pop.Elements[0].Animations {
+		require.NotNil(t, an.AtFrame, "%s is explicitly anchored", an.Type)
+		require.Equal(t, "power2.out", an.Easing, "the style's easing token applies")
+	}
+
+	// An unknown recipe is a capability error naming the recipe — never a fade.
+	_, err = lower("spinIn", &fakeMotionRecipes{})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "unknown motion recipe")
+	require.Contains(t, err.Error(), "spinIn")
+
+	// Without a registry nothing but the fades lower; the fades still do.
+	_, err = lower("popIn", nil)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "needs the motion registry")
+	fade, err := lower("fadeIn", nil)
+	require.NoError(t, err)
+	require.Equal(t, []string{"fadeIn"}, animationTypes(fade.Elements[0]))
+}
+
+// TestMotionRecipesHonorWindowTokensAndExplicitAtoms: the expansion is
+// pinned to the element's window, the duration token reaches the recipe,
+// and explicit element atoms win per type.
+func TestMotionRecipesHonorWindowTokensAndExplicitAtoms(t *testing.T) {
+	spec := validSceneSpec()
+	spec.Elements = spec.Elements[:1]
+	spec.Components = nil
+	start, end := 12, 80
+	spec.Elements[0].StartFrame, spec.Elements[0].EndFrame = &start, &end
+	st := midnightProfile()
+	st.Motion = MotionTokens{Enter: "popIn", Exit: "fadeOut", DurationFrames: 24}
+	spec.Style = &st
+	recipes := &fakeMotionRecipes{}
+	ir, err := lowerScene(context.Background(), spec, nil, "ws", nil, lowerOptions{motion: recipes})
+	require.NoError(t, err)
+	for _, an := range ir.Elements[0].Animations {
+		require.Equal(t, 24, an.DurationFrames, "%s: the duration token reaches the recipe", an.Type)
+		switch an.Type {
+		case "scaleIn", "fadeIn":
+			require.Equal(t, 12, *an.AtFrame, "%s pins to the window's opening frame", an.Type)
+		case "fadeOut":
+			require.Equal(t, 56, *an.AtFrame, "exit ends on the window's closing frame")
+		}
+	}
+	require.Equal(t, []string{"enter:popIn", "exit:fadeOut"}, recipes.calls)
+
+	// Explicit element motion wins per atom type: an own fadeIn suppresses
+	// the recipe's fadeIn, the recipe's scaleIn still lands.
+	spec.Elements[0].Motion = []ElementAnimation{{ID: "own", Type: "fadeIn", DurationFrames: 6}}
+	ir, err = lowerScene(context.Background(), spec, nil, "ws", nil, lowerOptions{motion: &fakeMotionRecipes{}})
+	require.NoError(t, err)
+	fades := 0
+	for _, an := range ir.Elements[0].Animations {
+		if an.Type == "fadeIn" {
+			fades++
+			require.Equal(t, 6, an.DurationFrames, "the explicit animation survives untouched")
+		}
+	}
+	require.Equal(t, 1, fades)
+	require.Contains(t, animationTypes(ir.Elements[0]), "scaleIn")
+
+	// A window of one frame has no room to animate: no recipe is expanded.
+	one, alsoOne := 30, 30
+	spec.Elements[0].StartFrame, spec.Elements[0].EndFrame = &one, &alsoOne
+	spec.Elements[0].Motion = nil
+	ir, err = lowerScene(context.Background(), spec, nil, "ws", nil, lowerOptions{motion: &fakeMotionRecipes{}})
+	require.NoError(t, err)
+	require.Empty(t, animationTypes(ir.Elements[0]))
 }

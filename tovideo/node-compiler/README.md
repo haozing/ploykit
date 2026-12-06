@@ -451,13 +451,14 @@ const parent = await compiler.compile({
 
 组合规则：
 
-- `definition` 必须已注册并带 `template`；模板是 `(inputs, viewport) => NodeIntent` 的纯函数。
+- `definition` 必须已注册并带 `template`；模板是 `(inputs, viewport, measurements?, textStyles?) => NodeIntent` 的纯函数（`measurements` 只在截断重试时出现，`textStyles` 每轮都带——见"快照校验"）。
 - 子节点在**分配到的尺寸**上重新编译（不是视觉拉伸）；不同 Frame 产生不同子 Artifact。
 - `windowOffset` 平移子节点公开事件；父节点引用 `card-a.enter.end` 时得到映射后的局部帧。
 - 父节点的 `scene.instances[].boundary` 是映射后的公共边界，`scene.instances[].boundaryHash` 是它的内容哈希；编译结果通过 `result.children` 返回 `ArtifactBundle[]`，顺序与 `scene.instances` 一一对应。
 - 父节点只能用子节点声明的 anchors/events；未公开锚点报 `BOUNDARY_ANCHOR_MISSING`，内部 id 报 `UNKNOWN_REFERENCE`。
 - 定义自引用报 `DEFINITION_CYCLE`；嵌套深度上限 `MAX_NODE_DEPTH = 8`。
 - 父级 `fade-in` 作用于实例时是容器透明度，不遮蔽子节点自己的 `enter` 事件。
+- **模板里的每个子元素都要被某个动效点名**：没有轨道的场景对象按协议默认值呈现（`opacity` 1、`progress` 1），即从第 0 帧起完全可见，会先于它所属的卡片出现——下划线、分隔线、标签、要点、说明文字、连线都出过这个问题（中间关键帧看不出来，只在运动条首帧现形）。元素类预设（`fade-in` / `slide-in` / `pop-in` / `stagger-in`）指向元素，`draw` 指向关系（连线），`after: ['<元素>.enter.end']` 让连线在上游卡片入场后再画。explainer-pack 的 `tests/motion-coverage.test.ts` 对组件库的全部 node 源做静态与编译产物两层核对。
 
 ### Artifact 与 Bundle 的区别
 
@@ -484,6 +485,8 @@ const parent = await compiler.compile({
 - 首轮测量早于布局，`place.within` 的 `fill` 容器只能按根内容宽预判。布局解出后，编译器对“最终槽宽更窄且当前测得更宽”的文本按槽宽重测并重解；最多 2 次，收敛记 `TEXT_MEASUREMENT_REFINED`（info），未收敛记 `LAYOUT_MEASUREMENT_UNCONVERGED`（warning）。Artifact 里的 `content.lines` 来自最终一轮快照。
 - `MeasuredText` 另带可选 `naturalWidth`（整段文本不折行的 ink 宽）与 `wrapSlack`（provider 在 `maxWidth` 内预留的换行预算：resvg 为 4，fake 为 0）。模板用 `naturalWidth + wrapSlack` 得到单行 frame 宽，`height` 得到文本块高；`width` 是已折行后的最宽行，不能反推自然宽度。旧快照缺这两个字段仍然通过 schema。
 - 固定 frame 的模板反馈（有界重试）：根 intent 显式指定带 `template` 的定义、且没有 `children`/`layout` 时，若首次编译因 `TEXT_TRUNCATED` 失败，编译器把该次测量快照作为 `template({ measurements })` 再展开一次并重编；最多 1 次，仍失败按第二次错误原样返回，另记 `TEXT_MEASURE_RETRY_EXHAUSTED`（warning，`detail` 保留两次 `code@path`）。黑盒子子实例走同一规则（`children.ts` 内重展开，同一 instanceId/inputs/viewport、同一 seed/context），同样只重试 1 次。`onMeasurements` 在首轮 prepared 后与每次重测后回调，失败路径也会送出最后一轮快照。
+- 模板输入的角色表 `textStyles`（每一轮展开都带，包括首轮）：该节点将被编译时所用 Style 的文字角色（已经乘过宿主字阶）。模板估算 frame、或按 `title → label → caption` 这样的角色阶梯挑选时，必须以这张表为准——pack 里写死的尺寸只属于某一个 Style 的某一个字阶。一次测量归属于哪个角色，用 `measured.fontSize === textStyles[role].fontSize` 识别。编译器此刻解析不了 Style（未注册、配方报错）时不带该字段，由后续 Style 阶段给出正式诊断，模板回退到自己的参考尺寸。
+- 字阶 `NodeContext.typeScale`（宿主 StyleProfile 的 `typography.scale`；有限数 `(0, 4]`，可省略）：Style 展开之后、测量之前，乘到全部文字角色的 `fontSize` 上（保留四位小数），折行、布局与产物都按缩放后的度量求解。这与原生模板对 `Theme.FontScale` 的契约相同——改字阶就是重新测量、重新布局，绝不去缩放一个已求解的产物。省略或为 1 时编译结果与之前逐字节一致；子实例继承父级的字阶；设置时参与 `hashNodeContext`（未设置时不入哈希，已发布产物的 `contextHash` 不变）。
 
 ## hand-drawn 风格（阶段 3）
 

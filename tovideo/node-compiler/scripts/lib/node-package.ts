@@ -56,10 +56,22 @@ export interface NodePackageManifest {
   fontFamilies: string[];
   anchors: string[];
   events: Record<string, { start: number; end: number }>;
+  /**
+   * The artifact is a beat-locked loop (the Definition declared it): the host
+   * embeds it only at its compiled tempo. Written only when TRUE: a loop is a
+   * loop by declaration, never by inference, and an absent key reads as an
+   * ordinary component — the same contract as the host's Go manifest
+   * (`omitempty`). Writing `false` on every package changed the manifest bytes
+   * of every existing non-loop package and broke the byte parity between this
+   * builder and its copies (free-scene package-parity test).
+   */
+  beatLocked?: boolean;
 }
 
 export interface BuildNodePackageInput {
   bundle: ArtifactBundle;
+  /** The Definition's beat-locked declaration (see NodePackageManifest.beatLocked). */
+  beatLocked?: boolean;
   /**
    * Who paints the node's page background; see NodeBackground.
    *
@@ -165,6 +177,7 @@ export function buildNodePackage(input: BuildNodePackageInput): NodePackage {
     requirements: [...artifact.requirements],
     assets: collectAssets(input.bundle),
     fontFamilies: collectFonts(input.bundle),
+    ...(input.beatLocked === true ? { beatLocked: true } : {}),
     anchors: Object.keys(artifact.boundary.anchors).sort(),
     events: Object.fromEntries(
       Object.entries(artifact.boundary.events)

@@ -47,7 +47,7 @@ func seedGoIRVariant(t *testing.T, repo *listingRepo, store *fakeManifestStore,
 	v := variantFor(src, midnightStyle(), Viewport{Width: 1080, Height: 1920}, 30)
 	v.ID = id
 	v.WorkspaceID = ws
-	v.Status = VariantStatusPublished
+	markVisuallyVerified(&v)
 	v.IRSnapshot = snapshot
 	semantic, err := SemanticBundleHash(snapshot)
 	if err != nil {

@@ -111,6 +111,33 @@ type renderer struct {
 	elems []videoapp.Element
 }
 
+// landscape reports that the canvas runs wider than tall. The builtin
+// templates are authored for BOTH canvases of their shape (delivery audit r3,
+// T3-06): the vertical rhythm that is absolute at 1080x1920 scales with the
+// canvas height (fractions of 1920), and the widths derive from the canvas
+// width, so the same template reflows at 1920x1080 — the caller hands Apply a
+// canvas-swapped copy (compileNative does).
+func (r *renderer) landscape() bool {
+	return r.t.CanvasW > r.t.CanvasH
+}
+
+// vh is a vertical measure authored on the portrait canvas (1080x1920),
+// scaled to this canvas's height: 160 at 1920 stays 160, at 1080 it is 90.
+// It is used for both positions and sizes, so it never clamps.
+func (r *renderer) vh(portraitY float64) float64 {
+	return portraitY * float64(r.t.CanvasH) / 1920
+}
+
+// vhAt is vh for a TOP ANCHOR: a y that was inside the portrait safe band
+// stays inside the shorter landscape band (160 -> 90 would undercut 96).
+func (r *renderer) vhAt(portraitY float64) float64 {
+	y := r.vh(portraitY)
+	if s := float64(r.t.SafeMargin); y < s {
+		y = s
+	}
+	return y
+}
+
 // add 追加元素并按「tpl_<role>_<idx 二位>_<name>」赋全局唯一 ID。
 // 多张卡片拼进同一份 IR 时不撞 ID（effect.targetElementId / DOM id 按 ID 寻址）。
 // 同时写入语义角色（Task 9）：roleFor(name) 查 elementRoles 表，显式颜色
@@ -155,47 +182,109 @@ func (r *renderer) fs(base float64) float64 {
 	return math.Round(base*r.th.FontScale*10) / 10
 }
 
-// titleLines 自动缩行：按视觉宽度（CJK 记 1、其余记 0.5）贪心断行，
-// 已有显式 "\n" 的段落先分段。返回 nil 表示超出行数上限（caller 报错）；
-// 空串返回 nil。断行用 "\n" 拼接 —— 投影端 .el-text 是 white-space:pre-wrap，
-// 多行按既有语义逐行渲染（builder 仅透传 text，无对齐字段；左对齐即 IR
-// 的默认行为，模板不发明 IR 之外的字段）。
+// titleLines 自动缩行：按视觉宽度（runeWidth）贪心断行，已有显式 "\n" 的
+// 段落先分段。断点规则（2026-12-05 视觉评审，交付审计 R-09）：
+//   - 西文/数字的连续串是一个词，不在词中间断开——断点落在词内时整个词
+//     挪到下一行（旧实现把 "Go" 断成 "G" / "o"）；
+//   - 断点落在空格上时空格留在行尾，下一行不以缩进开头。
+//
+// 返回 nil 表示超出行数上限（caller 报错）；空串返回 nil。断行用 "\n"
+// 拼接 —— 投影端 .el-text 是 white-space:pre-wrap，多行按既有语义逐行渲染
+// （builder 仅透传 text，无对齐字段；左对齐即 IR 的默认行为，模板不发明 IR
+// 之外的字段）。
 func titleLines(s string, maxChars float64, maxLines int) []string {
 	if strings.TrimSpace(s) == "" {
 		return nil
 	}
 	var lines []string
 	for _, seg := range strings.Split(s, "\n") {
-		var cur strings.Builder
-		var w float64
-		for _, ru := range seg {
-			rw := 0.5
-			if isWide(ru) {
-				rw = 1
+		runes := []rune(seg)
+		start := 0 // runes[start:i] is the line being filled
+		w := 0.0   // its width in em
+		for i, ru := range runes {
+			rw := runeWidth(ru)
+			// The 1e-9 is float slack: 0.85+0.65+1+1+1+1 is 5.5 em and must
+			// fill a 5.5 em line, not wrap on a rounding bit.
+			if w+rw <= maxChars+1e-9 || i == start {
+				// It fits — or the line is empty and this rune is its start
+				// (a single rune wider than the line still has to go somewhere).
+				w += rw
+				continue
 			}
-			if w+rw > maxChars && cur.Len() > 0 {
-				lines = append(lines, cur.String())
-				cur.Reset()
-				w = 0
+			if ru == ' ' {
+				// The break lands on a space. It stays at the end of this line:
+				// pre-wrap hangs a line-end space, so it takes no room and
+				// never starts a line. Unless a closing mark follows it — that
+				// mark must not open the next line either, so the space goes
+				// down with it.
+				end := i + 1
+				if end < len(runes) && isForbiddenLead(runes[end]) {
+					end = i
+				}
+				lines = append(lines, string(runes[start:end]))
+				start, w = end, 0
+				if end == i {
+					w = rw // the space opens the next line: its width belongs to it
+				}
+				continue
 			}
-			cur.WriteRune(ru)
+			cut := i
+			// Two rules can each move the break EARLIER, and one can expose
+			// the other, so settle them together:
+			//   - a Latin/number word is never split: the whole word moves down
+			//     (unless the word alone fills the line — it has to break);
+			//   - 禁则（挤下）: the next line must not start with a closing mark —
+			//     the mark and the character before it move down together, so no
+			//     line overflows. (The old pull-back let the previous line
+			//     overflow; the browser re-wrapped it and the mark came back.)
+			for moved := true; moved && cut > start; {
+				moved = false
+				for cut > start+1 && isForbiddenLead(runes[cut]) {
+					cut--
+					moved = true
+				}
+				if cut > start && isWordRune(runes[cut]) && isWordRune(runes[cut-1]) {
+					for cut > start && isWordRune(runes[cut-1]) {
+						cut--
+						moved = true
+					}
+				}
+			}
+			if cut == start {
+				// Nothing can move down whole — a word longer than the line.
+				// Break as late as still FITS (never an over-wide line: the
+				// first version of this branch broke at the width limit, which
+				// let "QQæmaW" out as a 5.3 em line for a 5 em box), then early
+				// enough that the next line does not open with a closing mark.
+				cut = i
+				for cut > start+1 && widthOf(runes[start:cut]) > maxChars+1e-9 {
+					cut--
+				}
+				for cut-1 > start && isForbiddenLead(runes[cut]) {
+					cut--
+				}
+			}
+			lines = append(lines, string(runes[start:cut]))
+			start = cut
+			w = 0
+			for _, cur := range runes[start:i] {
+				w += runeWidth(cur)
+			}
 			w += rw
 		}
-		if cur.Len() > 0 {
-			lines = append(lines, cur.String())
+		if len(runes) > start {
+			lines = append(lines, string(runes[start:]))
 		}
 	}
 	if len(lines) > maxLines {
 		return nil
 	}
-	// 禁则处理：行首不得出现收尾标点（，。、！？；：）等）——断行断在标点前
-	// 时把标点拉回上一行行尾（上一行轻微超宽半字，可接受的排版让步）。
-	// 实拍教训：封面标题"…手串，十条…"断行后逗号顶行首（promo f40）。
-	const forbiddenLead = "，。、！？；：）】」”’,.!?:;)]}"
+	// 禁则兜底：段落自身以收尾标点开头时（上一行是另一个段落），标点
+	// 归到上一行行尾。断行处的禁则已在断行时处理（见上）。
 	for i := 1; i < len(lines); i++ {
 		for lines[i] != "" {
 			r := []rune(lines[i])
-			if !strings.ContainsRune(forbiddenLead, r[0]) {
+			if !isForbiddenLead(r[0]) {
 				break
 			}
 			lines[i-1] += string(r[0])
@@ -210,19 +299,6 @@ func titleLines(s string, maxChars float64, maxLines int) []string {
 		return nil
 	}
 	return lines
-}
-
-// isWide 近似判定 CJK 全宽字符（东亚宽度 W/F 的常见区段足够覆盖标题文案）。
-func isWide(r rune) bool {
-	switch {
-	case r >= 0x2E80 && r <= 0x9FFF: // 部首、CJK 符号标点、汉字
-		return true
-	case r >= 0xF900 && r <= 0xFAFF: // CJK 兼容表意
-		return true
-	case r >= 0xFF00 && r <= 0xFFEF: // 全角形式
-		return true
-	}
-	return false
 }
 
 // evenUp 向上取整到偶数（整像素对齐；模板层保证，不依赖下游取整）。
@@ -323,12 +399,16 @@ func (r *renderer) cover() error {
 
 	// 标题：字号随行数自适应（1 行 110 / 2 行 88 / 3 行 72，均 <=110 基准），
 	// 3 行仍装不下报错。
-	const titleW = 888 // 1080 − 2×96
+	titleW := cw - 2*s
 	var lines []string
 	base := 0.0
 	for _, cand := range []float64{110, 88, 72} {
 		base = cand
-		lines = titleLines(r.card.Title, titleW/cand, maxCoverTitleLines)
+		// Capacity in the size the title is RENDERED at (base × FontScale):
+		// the old unscaled divisor wrapped at 110px and then drew at
+		// 110×FontScale, so any scale but 1 overflowed its own lines
+		// (delivery audit r3, T3-05: a type scale must RE-MEASURE).
+		lines = titleLines(r.card.Title, titleW/r.fs(cand), maxCoverTitleLines)
 		if lines != nil {
 			break
 		}
@@ -353,14 +433,19 @@ func (r *renderer) cover() error {
 	// 副标题（Body）在下划线之下；超长截断到 4 行（cover 主角是标题）。
 	if strings.TrimSpace(r.card.Body) != "" {
 		subSize := r.fs(baseCoverSub)
-		sub := titleLines(r.card.Body, 760/subSize, 4)
+		// 竖版 760；横版给到内容宽、但不超过 1200（副标题不横贯全屏）。
+		subW := 760.0
+		if r.landscape() {
+			subW = math.Min(1200, cw-2*s)
+		}
+		sub := titleLines(r.card.Body, subW/subSize, 4)
 		if sub == nil {
-			full := titleLines(r.card.Body, 760/subSize, 1<<20)
+			full := titleLines(r.card.Body, subW/subSize, 1<<20)
 			sub = full[:4]
 		}
 		subH := subSize * 1.4 * float64(len(sub))
 		r.text("subtitle", strings.Join(sub, "\n"), r.th.Muted, subSize,
-			s, evenUp(underlineY+12+56), 760, evenUp(subH), layerContent)
+			s, evenUp(underlineY+12+56), subW, evenUp(subH), layerContent)
 	}
 
 	// 底部进度点。
@@ -386,8 +471,9 @@ func (r *renderer) listicle() error {
 
 	// 大序号：视觉主角，01/02… 零填充两位。
 	numSize := r.fs(96)
+	numY := r.vhAt(160)
 	r.text("num", fmt.Sprintf("%02d", r.idx), r.th.Accent, numSize,
-		s, 160, 240, evenUp(numSize*1.2), layerAccent)
+		s, numY, 240, evenUp(numSize*1.2), layerAccent)
 
 	// 标题在序号右侧、同一基线区。字号随行数自适应
 	// （64 → 52 → 44，均 <=64 基准——与 cover 同款降档思路；2 行仍装不下报错）。
@@ -407,23 +493,27 @@ func (r *renderer) listicle() error {
 	}
 	titleSize := r.fs(base)
 	titleH := titleSize * 1.3 * float64(len(lines))
-	titleY := evenUp(160 + (numSize*1.2-titleH)/2)
+	titleY := evenUp(numY + (numSize*1.2-titleH)/2)
 	r.text("title", strings.Join(lines, "\n"), r.th.FG, titleSize,
 		titleX, titleY, titleW, evenUp(titleH), layerContent)
 
-	// 分隔细线。
-	r.shape("divider", r.th.Muted, s, 360, cw-2*s, 4, layerContent)
+	// 分隔细线。横版的位置按画布高度缩放，但字号不缩——线要在标题块
+	// 下方留 24px，取两者较大值（竖版 360 保持不变）。
+	dividerY := math.Max(r.vh(360), titleY+titleH+24)
+	r.shape("divider", r.th.Muted, s, dividerY, cw-2*s, 4, layerContent)
 
-	// 条目行：leading accent 短横 + 条目文字。
+	// 条目行：leading accent 短横 + 条目文字。行高按画布高度缩放
+	// （竖版 150 = 1920 的 1/12.8）；条目多到放不下就拒，与竖版同一规则。
 	itemSize := r.fs(baseListTitle)
-	rowH := 150.0
-	y0 := 430.0
+	rowH := r.vh(150)
+	y0 := r.vh(430)
+	dashDrop := math.Min(40, rowH*0.27)
 	for i, it := range r.card.Items {
 		y := y0 + rowH*float64(i)
 		if evenUp(y+rowH) > ch-s {
 			return fmt.Errorf("template listicle: %d items overflow the canvas", len(r.card.Items))
 		}
-		r.shape(fmt.Sprintf("dash_%d", i+1), r.th.Accent, s, evenUp(y+40), 56, 10, layerAccent)
+		r.shape(fmt.Sprintf("dash_%d", i+1), r.th.Accent, s, evenUp(y+dashDrop), 56, 10, layerAccent)
 		lines := titleLines(it, (cw-2*s-90)/itemSize, 2)
 		if lines == nil {
 			return fmt.Errorf("template listicle: item %d too long (max 2 lines at %.0fpx)", i+1, itemSize)
@@ -476,6 +566,47 @@ func (r *renderer) feature() error {
 	}
 
 	if r.card.ImageKey != "" {
+		if r.landscape() {
+			// 横版：图占左侧、文字在右列垂直居中（竖版的“上图下文”在
+			// 1080 高的画布上会把文字挤出安全区）。
+			imgW := evenUp((cw - 3*s) * 0.52)
+			imgH := evenUp(ch - 2*s)
+			imgX := s
+			imgY := s
+			r.add("img", videoapp.Element{
+				Type: videoapp.ElementImage, Src: r.card.ImageKey,
+				X: imgX, Y: imgY, W: imgW, H: imgH, Z: layerContent,
+			})
+			colX := imgX + imgW + s
+			colW := cw - s - colX
+			// 右列更窄：标题与正文按列宽重排。
+			colLines := titleLines(r.card.Title, colW/r.fs(tBase), 2)
+			if colLines == nil {
+				return fmt.Errorf("template feature: title too long for the landscape text column (max 2 lines at %.0fpx)", titleSize)
+			}
+			colTitleH := titleSize * 1.3 * float64(len(colLines))
+			var colBLines []string
+			colBodyH := 0.0
+			if len(bLines) > 0 {
+				colBLines = titleLines(r.card.Body, colW/bodySize, 6)
+				if colBLines == nil {
+					return fmt.Errorf("template feature: body too long for the landscape text column (max 6 lines at %.0fpx)", bodySize)
+				}
+				colBodyH = bodySize * 1.5 * float64(len(colBLines))
+			}
+			colH := colTitleH
+			if colBodyH > 0 {
+				colH += 48 + colBodyH
+			}
+			colY := evenUp((ch - colH) / 2)
+			r.text("title", strings.Join(colLines, "\n"), r.th.FG, titleSize,
+				colX, colY, colW, evenUp(colTitleH), layerContent)
+			if len(colBLines) > 0 {
+				r.text("body", strings.Join(colBLines, "\n"), r.th.Muted, bodySize,
+					colX, evenUp(colY+colTitleH+48), colW, evenUp(colBodyH), layerContent)
+			}
+			return nil
+		}
 		// 图在上半区：安全区内 888×760。src 透传 Card.ImageKey
 		//（video/<workspace>/ 前缀；IR 校验拒绝绝对 URL，模板不加工）。
 		imgW, imgH := 888.0, 760.0
@@ -572,11 +703,12 @@ func (r *renderer) chart() error {
 	titleSize := r.fs(tBase)
 	titleH := titleSize * 1.3 * float64(len(tLines))
 	r.text("title", strings.Join(tLines, "\n"), r.th.FG, titleSize,
-		s, 150, titleW, evenUp(titleH), layerContent)
+		s, r.vhAt(150), titleW, evenUp(titleH), layerContent)
 
-	// 柱区：垂直 [460, 1560]，柱高按归一化值绘制。整行居中（不从左缘累加）：
+	// 柱区：竖版垂直 [460, 1560]，按画布高度等比缩放；柱高按归一化值绘制。
+	// 整行居中（不从左缘累加）：
 	// evenUp 的取整膨胀由居中吸收，末柱右缘不越过安全区。
-	const areaTop, areaBottom = 460.0, 1560.0
+	areaTop, areaBottom := r.vh(460), r.vh(1560)
 	labelSize := r.fs(baseChartLabel)
 	valueSize := r.fs(baseChartValue)
 	const (
@@ -745,27 +877,40 @@ func (r *renderer) endcard() error {
 	}
 
 	// accent 实心圆角框（投影端固定 8px 圆角）包 CTA 文案。
-	ctaSize := r.fs(baseCTA)
-	ctaH := evenUp(ctaSize * 1.3)
+	// CTA 文案在框内水平居中：IR 的 text 元素没有对齐字段（左对齐是默认），
+	// 居中只能靠量宽定位（runeWidth——字体实测模型）并留内边距；放不下时
+	// 逐级缩字号，仍放不下截断加省略号。（2026-12-05 视觉评审：文案曾贴着
+	// 色块左缘起排，没有任何内边距。）
+	const ctaPad = 48
 	boxW := evenUp(600)
 	boxH := evenUp(180)
 	boxX := evenUp((cw - boxW) / 2)
 	boxY := evenUp(ch * 0.60)
 	r.shape("cta_box", r.th.Accent, boxX, boxY, boxW, boxH, layerAccent)
-	r.text("cta_text", r.card.Body, r.th.BG, ctaSize,
-		boxX, evenUp(boxY+(boxH-ctaH)/2), boxW, ctaH, layerAccent)
+	ctaText := r.card.Body
+	ctaSize := r.fs(baseCTA)
+	for _, cand := range []float64{baseCTA, 40, 32} {
+		ctaSize = r.fs(cand)
+		if visW(ctaText, ctaSize) <= boxW-2*ctaPad {
+			break
+		}
+	}
+	if visW(ctaText, ctaSize) > boxW-2*ctaPad {
+		ctaText = truncateToWidth(ctaText, ctaSize, boxW-2*ctaPad)
+	}
+	ctaW := evenUp(math.Max(visW(ctaText, ctaSize), 1))
+	ctaH := evenUp(ctaSize * 1.3)
+	ctaX := evenUp(boxX + (boxW-ctaW)/2)
+	ctaY := evenUp(boxY + (boxH-ctaH)/2)
+	r.text("cta_text", ctaText, r.th.BG, ctaSize, ctaX, ctaY, ctaW, ctaH, layerAccent)
 	return nil
 }
 
-// visW 估算一行文本的视觉宽度（CJK 记 1、其余记 0.5，单位：px）。
+// visW 估算一行文本的视觉宽度（runeWidth 逐字累加，单位：px）。
 func visW(s string, fontSize float64) float64 {
 	w := 0.0
 	for _, ru := range s {
-		if isWide(ru) {
-			w += 1
-		} else {
-			w += 0.5
-		}
+		w += runeWidth(ru)
 	}
 	return w * fontSize
 }

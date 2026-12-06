@@ -1,0 +1,175 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "feature@1",
+  "kind": "native",
+  "lane": "native",
+  "source": "native/feature.long.json",
+  "example": "long-text",
+  "viewportRef": "portrait",
+  "styleRef": "ink@1",
+  "viewport": {
+    "ref": "portrait",
+    "width": 1080,
+    "height": 1920
+  },
+  "fps": 30,
+  "theme": "ink",
+  "sourceHash": "dbaceb0d97bf3da289b3026aefd90c7085e47e580bd34250c3af6151ad209878",
+  "variantHash": "593e68b7a9e00c1b607f2512a30f9b23e083953394d124ee2589dc92ed2de9cd",
+  "bundleHash": "a0545b27567743f4fd8885c8ae52b847956a09fcac799797b2cdfad190d308d4",
+  "bundleBytesSha256": "a0545b27567743f4fd8885c8ae52b847956a09fcac799797b2cdfad190d308d4",
+  "compileMs": 2378,
+  "evidenceMs": 2363,
+  "review": {
+    "sourceHash": "dbaceb0d97bf3da289b3026aefd90c7085e47e580bd34250c3af6151ad209878",
+    "variantHash": "593e68b7a9e00c1b607f2512a30f9b23e083953394d124ee2589dc92ed2de9cd",
+    "status": "pass",
+    "checks": [
+      {
+        "code": "AUTOMATED_PASS",
+        "status": "pass",
+        "message": "compile identity verified (Go double-hash cross-check) and automated checks found no capability or lineage issues"
+      }
+    ],
+    "images": {
+      "contact-sheet": "video/library/review/variants/593e68b7a9e00c1b607f2512a30f9b23e083953394d124ee2589dc92ed2de9cd/contact-sheet.png",
+      "key-00": "video/library/review/variants/593e68b7a9e00c1b607f2512a30f9b23e083953394d124ee2589dc92ed2de9cd/key-00.png",
+      "key-01": "video/library/review/variants/593e68b7a9e00c1b607f2512a30f9b23e083953394d124ee2589dc92ed2de9cd/key-01.png",
+      "key-02": "video/library/review/variants/593e68b7a9e00c1b607f2512a30f9b23e083953394d124ee2589dc92ed2de9cd/key-02.png",
+      "motion-strip": "video/library/review/variants/593e68b7a9e00c1b607f2512a30f9b23e083953394d124ee2589dc92ed2de9cd/motion-strip.png"
+    },
+    "imageHashes": {
+      "contact-sheet": "ded4274118e7230f6cacb572bd25a144860e465ce4ee6bc24e064985082c078c",
+      "key-00": "4073c8a90d8f4bed1d7c6870c59006383210f65819d7b7f386854768538e4737",
+      "key-01": "4073c8a90d8f4bed1d7c6870c59006383210f65819d7b7f386854768538e4737",
+      "key-02": "4073c8a90d8f4bed1d7c6870c59006383210f65819d7b7f386854768538e4737",
+      "motion-strip": "44c490f65fa8c13297860bb62b55caef84011953682afa6c7e4f5d1d7749752b"
+    },
+    "evidenceDigest": "dcdbf1d32ee4dad51b04d66ed2fdc29b8a77a672f325f8483e18f1ac7d1d5ce1",
+    "createdAt": "2026-12-05T23:29:19.5953979+08:00"
+  },
+  "snapshot": {
+    "effects": null,
+    "elements": [
+      {
+        "color": "#FAF6EF",
+        "endFrame": 89,
+        "h": 1920,
+        "id": "tpl_feature_01_bg",
+        "role": "background",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 1080,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      {
+        "color": "#1F1B16",
+        "endFrame": 89,
+        "fontSize": 64,
+        "h": 168,
+        "id": "tpl_feature_01_title",
+        "role": "title",
+        "startFrame": 0,
+        "text": "特性标题的长文本压力样例：\n验收矩阵与持久化产物",
+        "type": "text",
+        "w": 888,
+        "x": 96,
+        "y": 734,
+        "z": 10
+      },
+      {
+        "color": "#6B6459",
+        "endFrame": 89,
+        "fontSize": 40,
+        "h": 240,
+        "id": "tpl_feature_01_body",
+        "role": "body",
+        "startFrame": 0,
+        "text": "特性正文说明文字放大版——讲清楚这个特性为什\n么重要、它在什么边界内成立、以及宿主在缺省环\n境下应当如何优雅降级，检验模板车道的排版上\n限。",
+        "type": "text",
+        "w": 888,
+        "x": 96,
+        "y": 950,
+        "z": 10
+      }
+    ],
+    "meta": {
+      "durationSec": 3,
+      "fps": 30,
+      "height": 1920,
+      "width": 1080
+    },
+    "schemaVersion": 1,
+    "script": "",
+    "words": null
+  },
+  "sidecar": {
+    "manifestVersion": "1",
+    "artifactKind": "go-ir",
+    "sourceHash": "dbaceb0d97bf3da289b3026aefd90c7085e47e580bd34250c3af6151ad209878",
+    "variantHash": "593e68b7a9e00c1b607f2512a30f9b23e083953394d124ee2589dc92ed2de9cd",
+    "bundleHash": "a0545b27567743f4fd8885c8ae52b847956a09fcac799797b2cdfad190d308d4",
+    "bundleBytesSha256": "a0545b27567743f4fd8885c8ae52b847956a09fcac799797b2cdfad190d308d4",
+    "viewport": {
+      "width": 1080,
+      "height": 1920
+    },
+    "fps": 30,
+    "theme": "ink"
+  },
+  "golden": {
+    "status": "rendered",
+    "evidence": [
+      {
+        "name": "contact-sheet",
+        "path": "reports/component-library/feature@1/portrait-ink@1.long.contact-sheet.png",
+        "sha256": "ded4274118e7230f6cacb572bd25a144860e465ce4ee6bc24e064985082c078c",
+        "bytes": 232918,
+        "width": 3240,
+        "height": 1920
+      },
+      {
+        "name": "key-00",
+        "path": "reports/component-library/feature@1/portrait-ink@1.long.key-00.png",
+        "sha256": "4073c8a90d8f4bed1d7c6870c59006383210f65819d7b7f386854768538e4737",
+        "bytes": 102371,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/feature@1/portrait-ink@1.long.key-01.png",
+        "sha256": "4073c8a90d8f4bed1d7c6870c59006383210f65819d7b7f386854768538e4737",
+        "bytes": 102371,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/feature@1/portrait-ink@1.long.key-02.png",
+        "sha256": "4073c8a90d8f4bed1d7c6870c59006383210f65819d7b7f386854768538e4737",
+        "bytes": 102371,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/feature@1/portrait-ink@1.long.motion-strip.png",
+        "sha256": "44c490f65fa8c13297860bb62b55caef84011953682afa6c7e4f5d1d7749752b",
+        "bytes": 44574,
+        "width": 2188,
+        "height": 480
+      }
+    ],
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": null,
+      "nearBlank": false,
+      "meanFrameDelta": 0,
+      "motionObserved": "static"
+    },
+    "policy": " the Go host's own review evidence (GoReviewer): contact sheet, motion strip and key frames, produced through the capture bridge"
+  }
+}

@@ -1,5 +1,5 @@
 {
-  "reviewSchema": "component-library-review@1",
+  "reviewSchema": "component-library-review@2",
   "definitionRef": "beat-indicator@1",
   "kind": "free-scene",
   "source": "free-scene/beat-indicator/source.json",
@@ -11,6 +11,7 @@
       "portrait",
       "landscape"
     ],
+    "unsupportedViewports": [],
     "styles": [
       "ink@1"
     ]
@@ -25,29 +26,68 @@
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
+      "lane": "free-scene",
       "status": "pass",
       "bundleHash": "2d9ae1c9f50a2dafe74ed34b2a83aeb76b646f1d10c49dd9aaa7ef75ab444d3a",
-      "compileMs": 24,
-      "goldenPath": "reports/component-library/beat-indicator@1/portrait-ink@1.png",
+      "variantHash": "1cf2ea8c46f7227c85a776ce76c250a727f824ff27cfd5b0123285780ecbfc24",
+      "compileMs": 26,
       "goldenStatus": "rendered",
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/beat-indicator@1/portrait-ink@1.key-00.png",
+          "sha256": "370ae14360111607a8b8882326b2d75a66747cc23bffce12043e945b6c187f68",
+          "bytes": 35496,
+          "width": 1080,
+          "height": 1920
+        }
+      ],
+      "goldenPath": "reports/component-library/beat-indicator@1/portrait-ink@1.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0854,
+        "nearBlank": false,
+        "motionObserved": "static"
+      },
       "artifactPath": "artifacts/beat-indicator@1/portrait-ink@1.json"
     },
     {
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
+      "lane": "free-scene",
       "status": "pass",
       "bundleHash": "dd8ae45c5f912b8c7be2b58c154f7a3e28e56ad67b1c5acd5ad4cf8777b584d3",
-      "compileMs": 25,
-      "goldenPath": "reports/component-library/beat-indicator@1/landscape-ink@1.png",
+      "variantHash": "5f29d7de35cf9fbde599118d6f7583ecd6dfb1b89a4662a2c6f5b05dde8f1926",
+      "compileMs": 26,
       "goldenStatus": "rendered",
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/beat-indicator@1/landscape-ink@1.key-00.png",
+          "sha256": "9cf56cab5175c263830c01423f739f0b0ced38e816b7ff95940f983653994306",
+          "bytes": 32324,
+          "width": 1920,
+          "height": 1080
+        }
+      ],
+      "goldenPath": "reports/component-library/beat-indicator@1/landscape-ink@1.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0595,
+        "nearBlank": false,
+        "motionObserved": "static"
+      },
       "artifactPath": "artifacts/beat-indicator@1/landscape-ink@1.json"
     }
   ],
   "automatedVerdict": "pass",
-  "humanVisualCheck": {
-    "status": "pending",
-    "goldenDir": "reports/component-library/beat-indicator@1/",
-    "note": "Honest pending, not a pass: the machine matrix is recorded above, the golden keyframes exist locally under reports/ (gitignored), and NO human or agent has judged the pixels yet. Visual acceptance is a separate, unclaimed step."
+  "visualReview": {
+    "status": "reviewed-pass",
+    "reviewer": "agent",
+    "actor": "zcode agent (GLM-5.4) — 2026-12-05 delivery-audit R-09 review",
+    "note": "评审辅助图由 scripts/component-library-review-aids.mts 从证据生成并校验哈希：_montage.png = 每变体中间关键帧，_strips.png = 每变体 5 帧运动条（首帧→末帧）。结论绑定到 artifacts/<ref>/*.json 记录的全部证据 sha256。已查看：_montage（前一次全量运行；证据静态且自那以后未变）。 节拍指示：橙红实心圆+同心描边环；竖版右中、横版左上。无文字、静态。",
+    "at": "2026-12-05T06:51:50Z",
+    "noteOnPending": "unreviewed/stale is NOT a pass: evidence exists (sha256 per image in each variant), nobody has judged THESE pixels. Record a conclusion in component-library/visual-verdicts.json bound to those sha256s."
   }
 }

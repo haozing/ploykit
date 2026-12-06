@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"strings"
 
 	"github.com/haozing/ploykit/platform/ids"
@@ -51,24 +52,24 @@ var ErrSceneSourceConflict = webx.NewError(409, "E_SCENE_SOURCE_CONFLICT",
 // upgrades it to *TempoMap); Style is the Task 9 profile that lowering
 // applies through Element roles.
 type SceneSpec struct {
-	SchemaVersion int                `json:"schemaVersion"`
-	Meta          Meta               `json:"meta"`
+	SchemaVersion int  `json:"schemaVersion"`
+	Meta          Meta `json:"meta"`
 	// Script/Words (extension beyond the plan's struct sketch, justified by
 	// the lossless-adopt constraint): an adopted project's narration script
 	// and resolved word list live here so a Recompose never loses subtitles —
 	// the audit's "换肤不丢稿" rule. Empty for native-only specs.
-	Script        string             `json:"script,omitempty"`
-	Words         []Word             `json:"words,omitempty"`
-	Style         *StyleProfile      `json:"style,omitempty"`
+	Script string        `json:"script,omitempty"`
+	Words  []Word        `json:"words,omitempty"`
+	Style  *StyleProfile `json:"style,omitempty"`
 	// Beats (Task 14): the multi-segment tempo document (upgraded from
 	// *BeatGrid). Legacy grid JSON lowered through FromLegacyBeatGrid keeps
 	// old specs readable — the conversion is lossless (single segment,
 	// moments carried).
-	Beats         *TempoMap          `json:"beats,omitempty"`
-	Audio         *Audio             `json:"audio,omitempty"`
-	Elements      []SceneElement     `json:"elements"`
-	Components    []ComponentInstance `json:"components,omitempty"`
-	SourceHash    string             `json:"sourceHash,omitempty"`
+	Beats      *TempoMap           `json:"beats,omitempty"`
+	Audio      *Audio              `json:"audio,omitempty"`
+	Elements   []SceneElement      `json:"elements"`
+	Components []ComponentInstance `json:"components,omitempty"`
+	SourceHash string              `json:"sourceHash,omitempty"`
 }
 
 // SceneElement is one native (image/text/shape) author unit. Content is the
@@ -76,11 +77,11 @@ type SceneSpec struct {
 // identity/geometry/window/motion, adopted verbatim from the IR element), so
 // new presentation fields ride along without spec-schema churn.
 type SceneElement struct {
-	ID        string             `json:"id"`
-	Type      string             `json:"type"`
-	Role      string             `json:"role,omitempty"`
-	Content   json.RawMessage    `json:"content"`
-	Placement PlacementSpec      `json:"placement"`
+	ID        string          `json:"id"`
+	Type      string          `json:"type"`
+	Role      string          `json:"role,omitempty"`
+	Content   json.RawMessage `json:"content"`
+	Placement PlacementSpec   `json:"placement"`
 	// StartFrame/EndFrame (extension, same lossless-adopt justification as
 	// Script/Words): builtin template layouts emit the card window so the
 	// lowered elements keep the template's visibility semantics. Nil =
@@ -104,16 +105,33 @@ type SceneElement struct {
 // recompile is a later batch — this task lands the identity + selection
 // semantics).
 type ComponentInstance struct {
-	ID        string         `json:"id"`
-	VariantID string         `json:"variantId,omitempty"`
-	Segment   string         `json:"segment,omitempty"`
-	Raw       *NodeRef       `json:"raw,omitempty"`
-	X         float64        `json:"x"`
-	Y         float64        `json:"y"`
-	Z         int            `json:"z"`
-	AtFrame   *int           `json:"atFrame,omitempty"`
-	AtBeat    *BeatRef       `json:"atBeat,omitempty"`
-	Host      *HostTransform `json:"host,omitempty"`
+	ID        string `json:"id"`
+	VariantID string `json:"variantId,omitempty"`
+	// DefinitionRef names the component definition this instance embeds
+	// (delivery audit R-04). With variantId it is cross-checked (an instance
+	// naming one definition while pointing at another's variant is an
+	// authoring error); without variantId it SCOPES the automatic lookup —
+	// which never guesses across definitions.
+	DefinitionRef string `json:"definitionRef,omitempty"`
+	// SourceID pins the inputs (one compiled source) when several sources of
+	// the same definition could match; without it the lookup refuses when
+	// more than one source of the definition fits.
+	SourceID string         `json:"sourceId,omitempty"`
+	Segment  string         `json:"segment,omitempty"`
+	Raw      *NodeRef       `json:"raw,omitempty"`
+	X        float64        `json:"x"`
+	Y        float64        `json:"y"`
+	Z        int            `json:"z"`
+	AtFrame  *int           `json:"atFrame,omitempty"`
+	AtBeat   *BeatRef       `json:"atBeat,omitempty"`
+	Host     *HostTransform `json:"host,omitempty"`
+	// Placement joins the instance to a registered layout (Mode/Slot), so a
+	// scene's components are placed by the same slot/layout machinery as its
+	// elements — the author names a slot, never an X (delivery audit R-14).
+	// Nil, or mode ""/"absolute", uses X/Y/Z above. A layout never re-fits a
+	// node: it computes a slot box, the instance's NATIVE viewport is centred
+	// in it, and a viewport the slot cannot hold is a validation error.
+	Placement *PlacementSpec `json:"placement,omitempty"`
 }
 
 // PlacementSpec is the author-layer geometry (Mode/Slot are Task 11's
@@ -280,6 +298,17 @@ func (s SceneSpec) Hash() string {
 // the workspace-scoped variant repository + the artifact manifest (frame
 // count/fps are artifact truth, never invented).
 func lowerSceneDefault(ctx context.Context, spec SceneSpec, variants SourceRepository, ws string, store storagex.Store) (*IR, error) {
+	return lowerScene(ctx, spec, variants, ws, store, lowerOptions{})
+}
+
+// lowerOptions carries the lowering's injected dependencies.
+type lowerOptions struct {
+	// motion is the trusted motion registry (nil = only the lowering's own
+	// fade recipes are legal; see MotionRecipes).
+	motion MotionRecipes
+}
+
+func lowerScene(ctx context.Context, spec SceneSpec, variants SourceRepository, ws string, store storagex.Store, opts lowerOptions) (*IR, error) {
 	ir := &IR{
 		SchemaVersion: IRSchemaVersion,
 		Meta:          spec.Meta,
@@ -289,6 +318,9 @@ func lowerSceneDefault(ctx context.Context, spec SceneSpec, variants SourceRepos
 		Audio:         spec.Audio,
 		Style:         spec.Style,
 	}
+	// The composition's frame count: an element without an explicit window
+	// spans the whole film (motion recipes pin to the window's edges).
+	total := DurationFrames(ir, ir.Meta.FPS)
 	seen := map[string]bool{}
 	for i := range spec.Elements {
 		se := &spec.Elements[i]
@@ -296,7 +328,7 @@ func lowerSceneDefault(ctx context.Context, spec SceneSpec, variants SourceRepos
 			return nil, &ValidationError{Field: fmt.Sprintf("elements[%d].id", i), Msg: "id is required"}
 		}
 		if seen[se.ID] {
-			return nil, &ValidationError{Field: fmt.Sprintf("elements[%d].id", i), Msg: "duplicate element id "+se.ID}
+			return nil, &ValidationError{Field: fmt.Sprintf("elements[%d].id", i), Msg: "duplicate element id " + se.ID}
 		}
 		seen[se.ID] = true
 		if !validElementTypes[se.Type] {
@@ -332,7 +364,7 @@ func lowerSceneDefault(ctx context.Context, spec SceneSpec, variants SourceRepos
 			// lives (scriptgen compose); the lowering side writes validated
 			// fade atoms directly so the IR is executable here.
 			if RequiresMotionRecompute(*spec.Style) {
-				motion, merr := lowerMotionTokens(*spec.Style, se, &el)
+				motion, merr := lowerMotionTokens(*spec.Style, se, &el, total, opts.motion)
 				if merr != nil {
 					return nil, &ValidationError{Field: fmt.Sprintf("elements[%d].motion", i), Msg: merr.Error()}
 				}
@@ -347,7 +379,7 @@ func lowerSceneDefault(ctx context.Context, spec SceneSpec, variants SourceRepos
 			return nil, &ValidationError{Field: fmt.Sprintf("components[%d].id", i), Msg: "id is required"}
 		}
 		if seen[ci.ID] {
-			return nil, &ValidationError{Field: fmt.Sprintf("components[%d].id", i), Msg: "duplicate element id "+ci.ID}
+			return nil, &ValidationError{Field: fmt.Sprintf("components[%d].id", i), Msg: "duplicate element id " + ci.ID}
 		}
 		seen[ci.ID] = true
 		els, err := lowerComponentInstance(ctx, ci, variants, ws, store, i, &spec)
@@ -390,8 +422,12 @@ func lowerComponentInstance(ctx context.Context, ci *ComponentInstance, variants
 		raw := *ci.Raw
 		// The mount box is the node's NATIVE viewport (validateNodeRef's
 		// rule): the host element never re-fits a node.
-		return []Element{{ID: ci.ID, Type: ElementNode, X: ci.X, Y: ci.Y,
-			W: raw.ViewportW, H: raw.ViewportH, Z: ci.Z, Node: &raw}}, nil
+		x, y, z, oerr := componentOrigin(ci, field, raw.ViewportW, raw.ViewportH)
+		if oerr != nil {
+			return nil, oerr
+		}
+		return []Element{{ID: ci.ID, Type: ElementNode, X: x, Y: y,
+			W: raw.ViewportW, H: raw.ViewportH, Z: z, Node: &raw}}, nil
 	}
 	if variants == nil {
 		return nil, webx.NewError(503, "E_NOT_CONFIGURED", "scene components: variant repository not wired")
@@ -421,15 +457,28 @@ func lowerComponentInstance(ctx context.Context, ci *ComponentInstance, variants
 		if v.Status != VariantStatusPublished {
 			return nil, &ValidationError{Field: field + ".variantId", Msg: fmt.Sprintf("variant %s is %s; only published variants embed", ci.VariantID, v.Status)}
 		}
-		if err := checkVariantSegment(field, ci, v, seg); err != nil {
-			return nil, err
+		// Visual gate (delivery audit R-02): published is not enough — the
+		// row must carry a passing visual review bound to its evidence.
+		if !v.VisuallyVerified() {
+			return nil, &ValidationError{Field: field + ".variantId",
+				Msg: fmt.Sprintf("variant %s was published without a visual review; submit one before embedding it", ci.VariantID)}
 		}
 	} else {
-		// Auto-lookup: find a published variant matching Style/Viewport/FPS
-		// (+ segment tempo). Requires the optional listing capability.
+		// Auto-lookup: find the published variant of the NAMED definition
+		// matching Style/Viewport/FPS (+ segment tempo). Requires the
+		// optional listing capability.
 		var err error
-		v, err = autoFindVariant(ctx, variants, ws, field, ci, spec, seg)
+		v, err = autoFindVariant(ctx, variants, store, ws, field, ci, spec, seg)
 		if err != nil {
+			return nil, err
+		}
+	}
+	if ci.VariantID != "" && ci.DefinitionRef != "" {
+		// The instance names its definition AND a variant: the variant must
+		// be a compile of that definition (delivery audit R-04 — never embed
+		// another component's artifact under this instance). The automatic
+		// lookup is already scoped by the listing's definition column.
+		if err := checkInstanceDefinition(ctx, variants, ws, field, ci, v); err != nil {
 			return nil, err
 		}
 	}
@@ -437,13 +486,26 @@ func lowerComponentInstance(ctx context.Context, ci *ComponentInstance, variants
 	// native IR snapshot — restore its elements directly. No NodeRef, and no
 	// NodePackage manifest read: a go-ir variant's keys are the
 	// GoIRVariantKeys shapes (.ir.json snapshot + .variant.json sidecar),
-	// which loadManifestKey's strict v9 decode refuses by design.
+	// which loadManifestKey's strict v9 decode refuses by design. A native
+	// template is never a beat-locked loop, so no tempo identity is asked of
+	// it (delivery audit R-05).
 	if v.ArtifactKind == ArtifactKindGoIR {
-		return restoreGoIRVariant(ctx, ci, v, field, store)
+		x, y, z, oerr := componentOrigin(ci, field, v.Viewport.Width, v.Viewport.Height)
+		if oerr != nil {
+			return nil, oerr
+		}
+		placed := *ci
+		placed.X, placed.Y, placed.Z = x, y, z
+		return restoreGoIRVariant(ctx, &placed, v, field, store)
 	}
 	manifest, err := loadManifestKey(ctx, store, v.ManifestKey)
 	if err != nil {
 		return nil, &ValidationError{Field: field + ".variantId", Msg: fmt.Sprintf("variant %s manifest unreadable: %v", v.ID, err)}
+	}
+	// Tempo identity is demanded only of an artifact that DECLARES itself a
+	// beat-locked loop (the manifest is the artifact-boundary truth).
+	if err := checkVariantSegment(field, ci, v, seg, manifest.BeatLocked); err != nil {
+		return nil, err
 	}
 	fps := manifest.FrameRate.Numerator
 	ref := &NodeRef{
@@ -473,8 +535,36 @@ func lowerComponentInstance(ctx context.Context, ci *ComponentInstance, variants
 	if len(v.Fonts) > 0 {
 		ref.Fonts = append([]NodeFontBinding(nil), v.Fonts...)
 	}
-	return []Element{{ID: ci.ID, Type: ElementNode, X: ci.X, Y: ci.Y,
-		W: ref.ViewportW, H: ref.ViewportH, Z: ci.Z, Node: ref}}, nil
+	x, y, z, oerr := componentOrigin(ci, field, ref.ViewportW, ref.ViewportH)
+	if oerr != nil {
+		return nil, oerr
+	}
+	return []Element{{ID: ci.ID, Type: ElementNode, X: x, Y: y,
+		W: ref.ViewportW, H: ref.ViewportH, Z: z, Node: ref}}, nil
+}
+
+// componentOrigin resolves where an instance's native viewport mounts.
+// Absolute instances mount at their X/Y/Z. A layout-placed instance centres
+// its NATIVE viewport on the slot box the layout computed — a layout
+// positions a node, it never re-fits it — and a viewport the sized slot
+// cannot hold is refused by name (delivery audit R-14).
+func componentOrigin(ci *ComponentInstance, field string, vw, vh float64) (x, y float64, z int, err error) {
+	x, y, z = ci.X, ci.Y, ci.Z
+	if ci.Placement == nil || ci.Placement.Mode == "" || ci.Placement.Mode == "absolute" {
+		return x, y, z, nil
+	}
+	box := *ci.Placement
+	if (box.W > 0 && vw > box.W) || (box.H > 0 && vh > box.H) {
+		return 0, 0, 0, &ValidationError{Field: field + ".placement",
+			Msg: fmt.Sprintf("component is %vx%v (its variant's native viewport) and does not fit the %vx%v slot layout %q gave it", vw, vh, box.W, box.H, box.Mode)}
+	}
+	// A slot the layout left unsized (W/H 0) is a point: centre on it.
+	x = math.Round((box.X+box.W/2-vw/2)*2) / 2
+	y = math.Round((box.Y+box.H/2-vh/2)*2) / 2
+	if box.Z != 0 {
+		z = box.Z
+	}
+	return x, y, z, nil
 }
 
 // goIRSnapshotCap mirrors the import lane's per-document cap for artifact
@@ -512,18 +602,8 @@ func restoreGoIRVariant(ctx context.Context, ci *ComponentInstance, v *Component
 			Msg: fmt.Sprintf("variant %s IR snapshot unreadable: %v", v.ID, err)}
 	}
 	// Integrity twin first: never restore bytes the row does not vouch for.
-	if !isHexSHA256(v.BundleHash) || !isHexSHA256(v.BundleBytesSHA256) {
-		return nil, &ValidationError{Field: field + ".variantId",
-			Msg: fmt.Sprintf("variant %s carries no snapshot hash twin (bundleHash/bundleBytesSha256); recompile it", v.ID)}
-	}
-	semantic, herr := SemanticBundleHash(snapshot)
-	if herr != nil || semantic != v.BundleHash {
-		return nil, &ValidationError{Field: field + ".variantId",
-			Msg: fmt.Sprintf("variant %s IR snapshot semantic hash disagrees with the row (%v); the artifact is not the one this variant compiled", v.ID, herr)}
-	}
-	if got := sha256Hex(snapshot); got != v.BundleBytesSHA256 {
-		return nil, &ValidationError{Field: field + ".variantId",
-			Msg: fmt.Sprintf("variant %s IR snapshot raw sha256 disagrees with the row; the stored bytes were replaced", v.ID)}
+	if msg, terr := goIRSnapshotTwinDisagrees(v, snapshot); terr {
+		return nil, &ValidationError{Field: field + ".variantId", Msg: msg}
 	}
 	var doc struct {
 		Elements []Element `json:"elements"`
@@ -564,6 +644,25 @@ func restoreGoIRVariant(ctx context.Context, ci *ComponentInstance, v *Component
 		out = append(out, el)
 	}
 	return out, nil
+}
+
+// goIRSnapshotTwinDisagrees verifies a go-ir snapshot against the row's
+// recorded hash twin (the semantic canonical-JSON hash AND the raw-byte
+// sha256). It returns a human-readable reason when the bytes are not the
+// ones the variant compiled — a tampered or substituted snapshot fails
+// closed. Shared by SceneSpec lowering and the standalone preview.
+func goIRSnapshotTwinDisagrees(v *ComponentVariant, snapshot []byte) (string, bool) {
+	if !isHexSHA256(v.BundleHash) || !isHexSHA256(v.BundleBytesSHA256) {
+		return fmt.Sprintf("variant %s carries no snapshot hash twin (bundleHash/bundleBytesSha256); recompile it", v.ID), true
+	}
+	semantic, herr := SemanticBundleHash(snapshot)
+	if herr != nil || semantic != v.BundleHash {
+		return fmt.Sprintf("variant %s IR snapshot semantic hash disagrees with the row (%v); the artifact is not the one this variant compiled", v.ID, herr), true
+	}
+	if got := sha256Hex(snapshot); got != v.BundleBytesSHA256 {
+		return fmt.Sprintf("variant %s IR snapshot raw sha256 disagrees with the row; the stored bytes were replaced", v.ID), true
+	}
+	return "", false
 }
 
 // loadGoIRSnapshot reads one variant's IR snapshot: storage truth first
@@ -634,10 +733,16 @@ func segmentMatchesTempo(seg *TempoSegment, t *TempoSegment) bool {
 }
 
 // checkVariantSegment enforces the loop-variant identity rule on an
-// explicitly-named variant: its compiled Motion.Tempo must match the bound
-// scene segment. The structured error points at the recompile remedy (the
-// auto-recompile execution is a later batch).
-func checkVariantSegment(field string, ci *ComponentInstance, v *ComponentVariant, seg *TempoSegment) error {
+// explicitly-named variant: when the artifact is a beat-locked loop, its
+// compiled Motion.Tempo must match the bound scene segment. An ordinary
+// component is reusable under any segment (delivery audit R-05: the rule
+// used to fire for every variant, excluding plain titles and charts from
+// every tempo-mapped scene). The structured error points at the recompile
+// remedy (the auto-recompile execution is a later batch).
+func checkVariantSegment(field string, ci *ComponentInstance, v *ComponentVariant, seg *TempoSegment, beatLocked bool) error {
+	if !beatLocked {
+		return nil
+	}
 	if !segmentMatchesTempo(seg, variantTempo(v)) {
 		want := "none"
 		if seg != nil {
@@ -656,13 +761,22 @@ func checkVariantSegment(field string, ci *ComponentInstance, v *ComponentVarian
 	return nil
 }
 
-// autoFindVariant searches the workspace's PUBLISHED variants for one whose
-// style/viewport/fps (and, when the scene binds a tempo segment, its
-// Motion.Tempo) match the spec's author inputs. Deterministic: candidates
-// are ordered by variantHash. Missing listing capability or no match is a
-// structured, field-level error that names the compile remedy.
-func autoFindVariant(ctx context.Context, variants SourceRepository, ws, field string,
+// autoFindVariant searches the workspace's PUBLISHED variants of ONE component
+// definition for the variant whose style/viewport/fps (and, for a beat-locked
+// loop, its Motion.Tempo) match the spec's author inputs (delivery audit
+// R-04). The instance must name the definition (ComponentInstance.DefinitionRef)
+// — the lookup never guesses across definitions, which used to return an
+// unrelated component whenever its variantHash sorted first. Several sources
+// (distinct inputs) of the definition fitting the same author inputs are an
+// ambiguity that is REFUSED, not resolved by hash order: name sourceId (or
+// variantId) to pick one. Missing listing capability and no match are
+// structured, field-level errors that name the remedy.
+func autoFindVariant(ctx context.Context, variants SourceRepository, store storagex.Store, ws, field string,
 	ci *ComponentInstance, spec *SceneSpec, seg *TempoSegment) (*ComponentVariant, error) {
+	if ci.DefinitionRef == "" {
+		return nil, &ValidationError{Field: field + ".variantId",
+			Msg: "variantId or definitionRef is required: automatic lookup is scoped to one component definition and never guesses across definitions"}
+	}
 	lister, ok := variants.(SourceRepositoryList)
 	if !ok {
 		return nil, &ValidationError{Field: field + ".variantId",
@@ -683,12 +797,22 @@ func autoFindVariant(ctx context.Context, variants SourceRepository, ws, field s
 		fps = spec.Meta.FPS
 	}
 	var best *ComponentVariant
+	sources := map[string]bool{}
 	for i := range rows {
 		cand := &rows[i].Variant
-		if cand.Status != VariantStatusPublished {
+		// The definition is the scope, never a tie-breaker.
+		if rows[i].DefinitionRef != ci.DefinitionRef {
+			continue
+		}
+		// Published AND visually reviewed (delivery audit R-02): an
+		// unreviewed published row is never auto-selected into a scene.
+		if !cand.VisuallyVerified() {
 			continue
 		}
 		if cand.WorkspaceID != ws {
+			continue
+		}
+		if ci.SourceID != "" && cand.SourceID != ci.SourceID {
 			continue
 		}
 		if viewport.Width > 0 && (cand.Viewport.Width != viewport.Width || cand.Viewport.Height != viewport.Height) {
@@ -697,40 +821,76 @@ func autoFindVariant(ctx context.Context, variants SourceRepository, ws, field s
 		if fps > 0 && cand.FPS != fps {
 			continue
 		}
-		if style != (StyleProfile{}) && cand.Style != style {
+		// By value, never by address: the profile carries a *TempoSegment, and
+		// a spec cloned / posted / read back never shares the pointer its
+		// variants were compiled with (delivery audit r3, T3-03).
+		if style.Constrains() && !cand.Style.Equal(style) {
 			continue
 		}
-		if !segmentMatchesTempo(seg, variantTempo(cand)) {
-			continue
+		// Tempo identity only for a declared beat-locked loop (R-05); the
+		// manifest is read only for the few candidates left standing.
+		if cand.ArtifactKind == ArtifactKindNodeBundle && store != nil {
+			manifest, merr := loadManifestKey(ctx, store, cand.ManifestKey)
+			if merr != nil {
+				continue // an unreadable artifact is not a candidate
+			}
+			if manifest.BeatLocked && !segmentMatchesTempo(seg, variantTempo(cand)) {
+				continue
+			}
 		}
+		sources[cand.SourceHash] = true
 		if best == nil || cand.VariantHash < best.VariantHash {
 			best = cand
 		}
 	}
 	if best == nil {
 		return nil, &ValidationError{Field: field + ".variantId",
-			Msg: "no published variant matches this scene's style/viewport/fps (and segment tempo) — compile the component with this style profile first (video_compile_component), then embed it"}
+			Msg: fmt.Sprintf("no published, visually reviewed variant of definition %s matches this scene's style/viewport/fps (and segment tempo) — compile the component with this style profile first (video_compile_component), then embed it", ci.DefinitionRef)}
+	}
+	if len(sources) > 1 {
+		return nil, &ValidationError{Field: field + ".sourceId",
+			Msg: fmt.Sprintf("ambiguous automatic lookup: %d compiled sources of definition %s match this scene's style/viewport/fps — name sourceId (or variantId) to choose one; automatic lookup never guesses", len(sources), ci.DefinitionRef)}
 	}
 	return best, nil
+}
+
+// checkInstanceDefinition refuses an instance that names one definition but
+// points at a variant compiled from another (the variant's source row is the
+// truth; a variant whose source cannot be read is broken lineage).
+func checkInstanceDefinition(ctx context.Context, variants SourceRepository, ws, field string, ci *ComponentInstance, v *ComponentVariant) error {
+	if variants == nil {
+		return nil
+	}
+	src, err := variants.Source(ctx, ws, v.SourceHash)
+	if err != nil {
+		return &ValidationError{Field: field + ".definitionRef",
+			Msg: fmt.Sprintf("variant %s was compiled from source %s, which is not readable in this workspace", v.ID, v.SourceHash)}
+	}
+	if src.DefinitionRef != ci.DefinitionRef {
+		return &ValidationError{Field: field + ".definitionRef",
+			Msg: fmt.Sprintf("variant %s is a compile of definition %s, not %s — embed a variant of the named definition (or fix definitionRef)", v.ID, src.DefinitionRef, ci.DefinitionRef)}
+	}
+	if ci.SourceID != "" && v.SourceID != ci.SourceID {
+		return &ValidationError{Field: field + ".sourceId",
+			Msg: fmt.Sprintf("variant %s was compiled from source %s, not %s", v.ID, v.SourceID, ci.SourceID)}
+	}
+	return nil
 }
 
 // lowerMotionTokens lowers the profile's Motion tokens onto one native
 // element as concrete ElementAnimation atoms (delivery audit P1-06: Motion
 // was hash-only — RequiresMotionRecompute marked the need but nothing drove
-// the recompute).
+// the recompute; R-08: every recipe used to lower to a fade).
 //
-// Package boundary: app cannot import app/effects (scriptgen/effects depend
-// on app for types — the same constraint ApplyNativeStyle documents), so the
-// Enter/Exit names are format-checked here and lowered to the FADE atom the
-// timeline-builder already executes; the name→recipe check (popIn, riseIn,
-// dissolveOut…) and full recipe expansion happen where the registry lives
-// (scriptgen compose cardMotion). Semantics mirror the registry's simplest
-// recipes (fadeIn/fadeOut): Enter pins to the element window's opening frame
-// (the builder's window-scoped fade anchoring — an unanchored fadeIn already
-// resolves to window.startFrame), Exit pins to the closing frame. Explicit
-// element Motion (se.Motion) always wins: atoms are only appended when the
-// element carries no animation of the same fade direction.
-func lowerMotionTokens(p StyleProfile, se *SceneElement, el *Element) ([]ElementAnimation, error) {
+// Recipe names expand through the injected MotionRecipes port (the trusted
+// registry). Without a registry only fadeIn/fadeOut — the two recipes whose
+// atoms this lowering writes itself — are legal, and anything else is a
+// capability error. Style tokens: DurationFrames overrides the recipe's
+// duration (when it has one), Easing is applied to every expanded atom
+// (both are validated against the IR whitelist first). Explicit element
+// Motion always wins per atom type: an atom is only appended when the
+// element carries no animation of that type.
+func lowerMotionTokens(p StyleProfile, se *SceneElement, el *Element, total int, recipes MotionRecipes) ([]ElementAnimation, error) {
 	// Legal easing whitelist = the IR whitelist (closed set; the same table
 	// ApplyNativeStyle's easing gate reads at Validate time).
 	if p.Motion.Easing != "" && !validEasings[p.Motion.Easing] {
@@ -741,68 +901,114 @@ func lowerMotionTokens(p StyleProfile, se *SceneElement, el *Element) ([]Element
 		return nil, &ValidationError{Field: "style.motion.durationFrames",
 			Msg: fmt.Sprintf("%d must be >= 0", p.Motion.DurationFrames)}
 	}
-	// Recipe-name format gate: an Enter/Exit name must be a plausible recipe
-	// reference (lowerCamel, no whitespace/control chars). The name→recipe
-	// RESOLUTION is the compose layer's job (app cannot import app/effects);
-	// a name that resolves to nothing fails there, with the same
-	// fail-closed posture as Motion expansion today.
-	for _, kind := range []struct{ field, name string }{
-		{"style.motion.enter", p.Motion.Enter}, {"style.motion.exit", p.Motion.Exit},
-	} {
-		if kind.name == "" {
-			continue
-		}
-		if !validMotionRecipeName(kind.name) {
-			return nil, &ValidationError{Field: kind.field,
-				Msg: fmt.Sprintf("%q is not a legal motion recipe name (lowerCamel identifier, e.g. fadeIn|popIn|dissolveOut)", kind.name)}
-		}
-	}
 	duration := p.Motion.DurationFrames
-	if duration <= 0 {
-		duration = 12 // the registry fadeIn/fadeOut default
-	}
 	easing := p.Motion.Easing
-	if easing == "" {
-		easing = "power2.out" // the fade recipes' default easing
+
+	// The element's inclusive window (frames); a window of ≤1 frame has no
+	// room to animate.
+	start, end := 0, total-1
+	if se.StartFrame != nil {
+		start = *se.StartFrame
+	}
+	if se.EndFrame != nil {
+		end = *se.EndFrame
+	}
+	expand := func(phase, field, name string) ([]ElementAnimation, error) {
+		if !validMotionRecipeName(name) {
+			return nil, &ValidationError{Field: field,
+				Msg: fmt.Sprintf("%q is not a legal motion recipe name (lowerCamel identifier, e.g. fadeIn|popIn|dissolveOut)", name)}
+		}
+		var atoms []ElementAnimation
+		if recipes == nil {
+			// No registry: the lowering's own two recipes.
+			if name != "fadeIn" && name != "fadeOut" {
+				return nil, &ValidationError{Field: field,
+					Msg: fmt.Sprintf("recipe %q needs the motion registry, which is not wired here (lowerable without it: fadeIn, fadeOut)", name)}
+			}
+			atoms = append(atoms, nativeFadeAtom(phase, name, duration, easing, start, end, se))
+		} else {
+			expanded, err := recipes.ExpandMotion(name, phase,
+				MotionPlacement{ID: el.ID, Type: el.Type, X: el.X, Y: el.Y, Start: start, End: end}, duration)
+			if err != nil {
+				return nil, &ValidationError{Field: field, Msg: err.Error()}
+			}
+			if len(expanded) == 0 {
+				return nil, &ValidationError{Field: field,
+					Msg: fmt.Sprintf("recipe %q expanded to no animation", name)}
+			}
+			for _, an := range expanded {
+				if easing != "" {
+					an.Easing = easing
+				}
+				an.ID = "style_" + phase + "_" + el.ID + "_" + an.ID
+				atoms = append(atoms, an)
+			}
+		}
+		// Explicit element motion wins per atom type.
+		out := make([]ElementAnimation, 0, len(atoms))
+		for _, an := range atoms {
+			if !hasAnimationOfType(el, an.Type) {
+				out = append(out, an)
+			}
+		}
+		return out, nil
 	}
 	var out []ElementAnimation
-	hasFade := func(t string) bool {
-		for i := range el.Animations {
-			if el.Animations[i].Type == t {
-				return true
+	if end-start > 1 {
+		if p.Motion.Enter != "" {
+			atoms, err := expand(MotionPhaseEnter, "style.motion.enter", p.Motion.Enter)
+			if err != nil {
+				return nil, err
 			}
+			out = append(out, atoms...)
 		}
-		return false
-	}
-	if p.Motion.Enter != "" && !hasFade("fadeIn") {
-		at := 0
-		if se.StartFrame != nil {
-			at = *se.StartFrame // the window-scoped fade contract: enter at the opening frame
-		}
-		out = append(out, ElementAnimation{
-			ID: "style_enter_" + el.ID, Type: "fadeIn",
-			DurationFrames: duration, Easing: easing, AtFrame: &at,
-		})
-	}
-	if p.Motion.Exit != "" && !hasFade("fadeOut") {
-		// Exit is anchored by the builder's fadeAnchorTime to the element
-		// window's END when unanchored — atFrame stays unset so the window
-		// contract drives it (a hand-pinned frame here would fight the
-		// window when layout changes).
-		an := ElementAnimation{
-			ID: "style_exit_" + el.ID, Type: "fadeOut",
-			DurationFrames: duration, Easing: easing,
-		}
-		if se.EndFrame != nil {
-			at := *se.EndFrame - duration
-			if at < 0 {
-				at = 0
+		if p.Motion.Exit != "" {
+			atoms, err := expand(MotionPhaseExit, "style.motion.exit", p.Motion.Exit)
+			if err != nil {
+				return nil, err
 			}
-			an.AtFrame = &at
+			out = append(out, atoms...)
 		}
-		out = append(out, an)
 	}
 	return out, nil
+}
+
+// nativeFadeAtom is the fade recipe the lowering writes without a registry:
+// enter pins to the window's opening frame (the builder's window-scoped fade
+// anchoring), exit pins to the closing frame; a window-less exit keeps the
+// builder's fade anchoring (atFrame unset — a hand-pinned frame would fight
+// the window when layout changes).
+func nativeFadeAtom(phase, name string, duration int, easing string, start, end int, se *SceneElement) ElementAnimation {
+	if duration <= 0 {
+		duration = 12 // the fade recipes' default
+	}
+	if easing == "" {
+		easing = "power2.out"
+	}
+	an := ElementAnimation{ID: "style_" + phase + "_" + name, Type: name, DurationFrames: duration, Easing: easing}
+	switch {
+	case phase == MotionPhaseEnter:
+		at := start
+		an.AtFrame = &at
+	case se.EndFrame != nil:
+		at := end - duration
+		if at < 0 {
+			at = 0
+		}
+		an.AtFrame = &at
+	}
+	return an
+}
+
+// hasAnimationOfType reports whether the element already carries an
+// animation of that type.
+func hasAnimationOfType(el *Element, typ string) bool {
+	for i := range el.Animations {
+		if el.Animations[i].Type == typ {
+			return true
+		}
+	}
+	return false
 }
 
 // validMotionRecipeName format-checks one motion recipe reference:
@@ -897,6 +1103,15 @@ func (s *ProjectService) UseComponents(cs *ComponentService) {
 	}
 }
 
+// WithMotionRecipes injects the trusted motion registry the SceneSpec
+// lowering expands Enter/Exit recipe names through (delivery audit R-08).
+// Without it only fadeIn/fadeOut lower and every other recipe name is a
+// capability error — nothing is silently lowered to a fade.
+func (s *ProjectService) WithMotionRecipes(r MotionRecipes) *ProjectService {
+	s.motionRecipes = r
+	return s
+}
+
 // WithComponentsV2 wires the rollout gate (plan §23.1 VIDEO_COMPONENTS_V2:
 // default off until the acceptance run flips it). The HTTP/MCP faces gate
 // their scene entry points on it; the service methods stay callable for
@@ -985,15 +1200,25 @@ func (s *ProjectService) RecomposeScene(ctx context.Context, p *webx.Principal,
 	}
 	clone.SourceHash = sourceHash
 	var ir *IR
+	opts := lowerOptions{motion: s.motionRecipes}
 	if s.sceneElements != nil || s.sceneLayouts != nil {
 		// Registry-driven lowering (Task 11): composite element kinds +
 		// layout modes lower through the sealed definitions; absolute/
 		// native-only specs take the same path with identical output.
-		ir, err = LowerScene(ctx, clone, s.sceneElements, s.sceneLayouts, s.sceneVariantRepo(), p.WorkspaceID, s.sceneStore())
+		ir, err = LowerSceneOpts(ctx, clone, s.sceneElements, s.sceneLayouts, s.sceneVariantRepo(), p.WorkspaceID, s.sceneStore(), opts)
 	} else {
-		ir, err = lowerSceneDefault(ctx, clone, s.sceneVariantRepo(), p.WorkspaceID, s.sceneStore())
+		ir, err = lowerScene(ctx, clone, s.sceneVariantRepo(), p.WorkspaceID, s.sceneStore(), opts)
 	}
 	if err != nil {
+		// Lowering refusals are author-input errors (an unknown variant, a
+		// draft or unreviewed one, a tempo mismatch): they answer 400 with the
+		// offending field, never a 500 "internal error" (found by the real-HTTP
+		// visual-gate acceptance: a draft variant in a scene surfaced as
+		// E_INTERNAL).
+		var verr *ValidationError
+		if errors.As(err, &verr) {
+			return nil, irInvalid(verr)
+		}
 		return nil, err
 	}
 	if rerr := s.validateAssetRefs(ctx, p.WorkspaceID, ir); rerr != nil {

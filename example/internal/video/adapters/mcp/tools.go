@@ -13,8 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -124,20 +122,27 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 	// Remediation Task 12: unified catalog + author-time compile.
 	registerComponentCatalogTool(s, deps)
 	registerCompileComponentTool(s, deps)
+	// Delivery audit R-02: the visual review loop (look → conclude).
+	registerComponentReviewTools(s, deps)
 	// Remediation Task 13: the semantic authoring channel + controlled
 	// free-visual freeze.
 	registerPlanSceneTool(s, deps)
 	registerFreezeSceneTool(s, deps)
+	// Delivery audit R-11: the optional beat-analysis lane.
+	registerAnalyzeTempoTool(s, deps)
+	// Delivery audit r3 T3-13: advisory scene/render review (generate + read).
+	registerReviewSceneTools(s, deps)
+	registerReviewRenderTools(s, deps)
 	// ==================== Hands: deterministic execution ====================
 
 	// ---- video_compose (video:write) ----
 	type composeIn struct {
-		ProjectID       string `json:"project_id" jsonschema:"project id"`
-		Script          string `json:"script" jsonschema:"narration script text (Chinese aware; blank lines split cards; 2-20 cards)"`
-		Template        string `json:"template" jsonschema:"template key from video_list_templates (cover|listicle|feature|chart|quote|endcard)"`
-		Theme           string `json:"theme" jsonschema:"theme key from video_list_templates (ink|midnight|vigoro|pastel)"`
-		ExpectedVersion *int   `json:"expected_version,omitempty" jsonschema:"optimistic-lock version; omit to skip the check"`
-		WorkspaceID     string `json:"workspace_id,omitempty" jsonschema:"target workspace — required only for multi-workspace PATs; single-workspace PATs resolve automatically"`
+		ProjectID       string           `json:"project_id" jsonschema:"project id"`
+		Script          string           `json:"script" jsonschema:"narration script text (Chinese aware; blank lines split cards; 2-20 cards)"`
+		Template        string           `json:"template" jsonschema:"template key from video_list_templates (cover|listicle|feature|chart|quote|endcard)"`
+		Theme           string           `json:"theme" jsonschema:"theme key from video_list_templates (ink|midnight|vigoro|pastel)"`
+		ExpectedVersion *int             `json:"expected_version,omitempty" jsonschema:"optimistic-lock version; omit to skip the check"`
+		WorkspaceID     string           `json:"workspace_id,omitempty" jsonschema:"target workspace — required only for multi-workspace PATs; single-workspace PATs resolve automatically"`
 		Motion          *videoapp.Motion `json:"motion,omitempty" jsonschema:"card motion {enter?, enterParam?, exit?, exitParam?} — effect names from video_list_effects; omit for a plain fade both ways"`
 	}
 	mcpAdd(s, "video_list_effects",
@@ -1107,43 +1112,21 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			}
 			sortFloats(times)
 			// capx 的 ffmpeg 走 `-i <path>`（需要真实文件路径），而 storagex
-			// 接口只暴露流（本地 FS / S3 皆然）——storage key 不能直接当路径
-			// 传（首调实拍 exit -2 的根因：相对路径在进程 CWD 下不存在）。
-			// 把产物物化到临时文件，逐帧抽完即删；Store 未接线时明确报错。
+			// 只暴露流——storage key 不能直接当路径传。物化（临时文件，抽完
+			// 即删）住在 videoapp.StoredFrameExtractor（delivery audit R-15）：
+			// 评审车道的成品评审与这里是同一座桥，不再各写一份。
 			if deps.Store == nil {
 				return nil, errors.New("render frame extraction unavailable: storage not wired for materializing the output file")
 			}
-			src, obj, err := deps.Store.Open(ctx, r.OutputKey)
+			stored, err := (&videoapp.StoredFrameExtractor{Store: deps.Store, Extract: extract}).Frames(ctx, r.OutputKey, times)
 			if err != nil {
-				return nil, fmt.Errorf("open render output: %w", err)
+				return nil, err
 			}
-			_ = obj
-			tmp, err := os.CreateTemp("", "video-frames-*.mp4")
-			if err != nil {
-				src.Close()
-				return nil, fmt.Errorf("materialize render output: %w", err)
-			}
-			tmpName := tmp.Name()
-			defer os.Remove(tmpName)
-			if _, err := io.Copy(tmp, src); err != nil {
-				tmp.Close()
-				src.Close()
-				return nil, fmt.Errorf("materialize render output: %w", err)
-			}
-			if err := tmp.Close(); err != nil {
-				src.Close()
-				return nil, fmt.Errorf("materialize render output: %w", err)
-			}
-			src.Close()
-			outFrames := make([]map[string]any, 0, len(times))
-			for _, t := range times {
-				png, err := extract.ExtractFrame(ctx, tmpName, t)
-				if err != nil {
-					return nil, err
-				}
+			outFrames := make([]map[string]any, 0, len(stored))
+			for _, frame := range stored {
 				outFrames = append(outFrames, map[string]any{
-					"time_sec":   t,
-					"png_base64": base64.StdEncoding.EncodeToString(png),
+					"time_sec":   frame.Sec,
+					"png_base64": base64.StdEncoding.EncodeToString(frame.PNG),
 				})
 			}
 			return map[string]any{
@@ -1335,34 +1318,12 @@ type renderFramesIn struct {
 }
 
 // projectHTML is the shared projection step of both snapshot tools: the
-// DataURIResolver document (zero network, byte-identical to the render
-// pipeline's projection). An unwired Store fails only when the IR actually
-// carries image elements — pure-text projects stay capturable without it.
+// app's SnapshotHTML document (assets inlined as data URIs, node packages
+// loaded from the store — zero network, byte-identical to the render
+// pipeline's projection, and the same projection the review evidence lane
+// photographs).
 func projectHTML(ctx context.Context, deps Deps, ir *videoapp.IR) ([]byte, error) {
-	if deps.Store == nil && len(ir.Elements) > 0 {
-		for _, el := range ir.Elements {
-			if el.Type == videoapp.ElementImage && el.Src != "" {
-				return nil, errors.New("snapshot unavailable: storage not wired for asset inlining (element " + el.ID + " carries an image src)")
-			}
-		}
-	}
-	resolver := videoapp.DataURIResolver{
-		Loader: func(ctx context.Context, key string) (io.ReadCloser, storagex.Object, error) {
-			if deps.Store == nil {
-				return nil, storagex.Object{}, errors.New("storage not wired")
-			}
-			return deps.Store.Open(ctx, key)
-		},
-	}
-	projector := videoapp.NewProjector(resolver)
-	if deps.Store != nil {
-		projector = projector.WithNodes(&videoapp.NodePackageLoader{Store: deps.Store})
-	}
-	html, err := projector.HTML(ctx, ir, "")
-	if err != nil {
-		return nil, fmt.Errorf("project: %w", err)
-	}
-	return html, nil
+	return videoapp.SnapshotHTML(ctx, deps.Store, ir)
 }
 
 // wordsSourceOf reports where the word table came from (the first word's
@@ -1425,6 +1386,7 @@ type setAudioIn struct {
 //   - capability offline (deps.Snapshot nil or the bridge unwired) → the
 //     E_NOT_CONFIGURED error that tells the agent to fall back to
 //     video_inspect
+//
 // snapshotGeom is the capture geometry derived from a snapshot request
 // (freefilm P0-6): the viewport is ALWAYS the authored canvas — the page
 // lays out exactly as projected — and a smaller request rides the device

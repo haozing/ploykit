@@ -1,5 +1,5 @@
 {
-  "reviewSchema": "component-library-review@1",
+  "reviewSchema": "component-library-review@2",
   "definitionRef": "stage@1",
   "kind": "free-scene",
   "source": "free-scene/stage/source.json",
@@ -11,6 +11,7 @@
       "portrait",
       "landscape"
     ],
+    "unsupportedViewports": [],
     "styles": [
       "ink@1"
     ]
@@ -23,31 +24,70 @@
   "variants": [
     {
       "example": "default",
-      "viewportRef": "landscape",
+      "viewportRef": "portrait",
       "styleRef": "ink@1",
+      "lane": "free-scene",
       "status": "pass",
-      "bundleHash": "86cb75c5e88dbbe770b3082ac886ff3f48431ff8569ffd8a890b27e5fc061908",
-      "compileMs": 23,
-      "goldenPath": "reports/component-library/stage@1/landscape-ink@1.png",
+      "bundleHash": "7460512ca69110bf6641c1ee22079816181ab4ec9870dbbb37bb43fa183fa613",
+      "variantHash": "9f45aa7a176068771dc07f43217e87b468a7c334271890a219e13af7e2e82f20",
+      "compileMs": 36,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/stage@1/landscape-ink@1.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/stage@1/portrait-ink@1.key-00.png",
+          "sha256": "6217d138b7a056be67016c077788b0b6261dd440fa79b328321f361cd2eb7f96",
+          "bytes": 12670,
+          "width": 1080,
+          "height": 1920
+        }
+      ],
+      "goldenPath": "reports/component-library/stage@1/portrait-ink@1.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0068,
+        "nearBlank": false,
+        "motionObserved": "static"
+      },
+      "artifactPath": "artifacts/stage@1/portrait-ink@1.json"
     },
     {
       "example": "default",
-      "viewportRef": "portrait",
+      "viewportRef": "landscape",
       "styleRef": "ink@1",
+      "lane": "free-scene",
       "status": "pass",
-      "bundleHash": "7460512ca69110bf6641c1ee22079816181ab4ec9870dbbb37bb43fa183fa613",
-      "compileMs": 23,
-      "goldenPath": "reports/component-library/stage@1/portrait-ink@1.png",
+      "bundleHash": "86cb75c5e88dbbe770b3082ac886ff3f48431ff8569ffd8a890b27e5fc061908",
+      "variantHash": "e3c3d7fa297844249af672a6a988083849170f38a3af6e63a4dd12c6469fbf10",
+      "compileMs": 32,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/stage@1/portrait-ink@1.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/stage@1/landscape-ink@1.key-00.png",
+          "sha256": "33efa644e0d164e29bdee190fa8e325be24781cb3de879bd6da667f53c8e8308",
+          "bytes": 10727,
+          "width": 1920,
+          "height": 1080
+        }
+      ],
+      "goldenPath": "reports/component-library/stage@1/landscape-ink@1.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0127,
+        "nearBlank": false,
+        "motionObserved": "static"
+      },
+      "artifactPath": "artifacts/stage@1/landscape-ink@1.json"
     }
   ],
   "automatedVerdict": "pass",
-  "humanVisualCheck": {
-    "status": "pending",
-    "goldenDir": "reports/component-library/stage@1/",
-    "note": "Honest pending, not a pass: the machine matrix is recorded above, the golden keyframes exist locally under reports/ (gitignored), and NO human or agent has judged the pixels yet. Visual acceptance is a separate, unclaimed step."
+  "visualReview": {
+    "status": "reviewed-pass",
+    "reviewer": "agent",
+    "actor": "zcode agent (GLM-5.4) — 2026-12-05 delivery-audit R-09 review",
+    "note": "评审辅助图由 scripts/component-library-review-aids.mts 从证据生成并校验哈希：_montage.png = 每变体中间关键帧，_strips.png = 每变体 5 帧运动条（首帧→末帧）。结论绑定到 artifacts/<ref>/*.json 记录的全部证据 sha256。已查看：_montage（前一/两次全量运行；证据静态且自那以后未变）+ 全分辨率 landscape key-01。 舞台底：深色整幅矩形+一条 16px 细线；横版细线位于 y=880。曾被我自己的“空白帧”检查误判（步长采样刚好漏掉细线），像素检查已改为全像素墨量统计，细线场景如实通过。无文字、静态。",
+    "at": "2026-12-05T06:51:50Z",
+    "noteOnPending": "unreviewed/stale is NOT a pass: evidence exists (sha256 per image in each variant), nobody has judged THESE pixels. Record a conclusion in component-library/visual-verdicts.json bound to those sha256s."
   }
 }

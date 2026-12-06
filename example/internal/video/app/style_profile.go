@@ -86,6 +86,25 @@ func (s StyleProfile) Hash() string {
 	return hex.EncodeToString(sum[:])
 }
 
+// Equal reports whether two profiles carry the same tokens — by VALUE. The
+// struct must never be compared with ==: Motion.Tempo is a pointer, so ==
+// compares its ADDRESS, and a profile that went through a JSON clone, an
+// HTTP body or a database row never equals its own origin (delivery audit
+// r3, T3-03: a Tempo style stopped matching its own compiled variants in
+// the automatic lookup). The canonical hash is the identity both lanes
+// already share; a profile that cannot be hashed equals nothing.
+func (s StyleProfile) Equal(other StyleProfile) bool {
+	a, b := s.Hash(), other.Hash()
+	return a != "" && a == b
+}
+
+// Constrains reports whether a profile narrows a style-sensitive lookup at
+// all: the zero profile carries no token and matches every style (it is the
+// "this scene states no style" value, not a profile to compare against).
+func (s StyleProfile) Constrains() bool {
+	return !s.Equal(StyleProfile{})
+}
+
 // NodeStyleRef surfaces the tovideo node style this profile maps to (the
 // explicit native-Role ↔ StyleRef mapping the audit demanded; empty strings
 // mean the profile carries no node style mapping yet).

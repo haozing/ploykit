@@ -123,6 +123,13 @@ func (r *LayoutRegistry) Refs() []string {
 // guard). Absolute/native-only specs lower exactly as before.
 func LowerScene(ctx context.Context, spec SceneSpec, elements *ElementRegistry,
 	layouts *LayoutRegistry, variants SourceRepository, ws string, store storagex.Store) (*IR, error) {
+	return LowerSceneOpts(ctx, spec, elements, layouts, variants, ws, store, lowerOptions{})
+}
+
+// LowerSceneOpts is LowerScene with the lowering's injected dependencies
+// (the motion registry the service wires).
+func LowerSceneOpts(ctx context.Context, spec SceneSpec, elements *ElementRegistry,
+	layouts *LayoutRegistry, variants SourceRepository, ws string, store storagex.Store, opts lowerOptions) (*IR, error) {
 	clone, err := spec.Clone()
 	if err != nil {
 		return nil, irInvalid(&ValidationError{Field: "scene", Msg: err.Error()})
@@ -170,18 +177,24 @@ func LowerScene(ctx context.Context, spec SceneSpec, elements *ElementRegistry,
 			if berr != nil {
 				return nil, &ValidationError{Field: fmt.Sprintf("elements[%d]", i), Msg: berr.Error()}
 			}
+			// Every part of a composite inherits the composite's window and
+			// motion: a badge that shows [30, 90) shows both its lines there
+			// (delivery audit R-14 — the window used to be dropped, so the
+			// parts were visible for the whole film).
 			expanded = append(expanded, SceneElement{
-				ID:        id,
-				Type:      el.Type,
-				Role:      el.Role,
-				Content:   bag,
-				Placement: PlacementSpec{Mode: "absolute", X: el.X, Y: el.Y, W: el.W, H: el.H, Z: el.Z},
-				Motion:    se.Motion,
+				ID:         id,
+				Type:       el.Type,
+				Role:       el.Role,
+				Content:    bag,
+				Placement:  PlacementSpec{Mode: "absolute", X: el.X, Y: el.Y, W: el.W, H: el.H, Z: el.Z},
+				StartFrame: se.StartFrame,
+				EndFrame:   se.EndFrame,
+				Motion:     se.Motion,
 			})
 		}
 	}
 	clone.Elements = expanded
-	return lowerSceneDefault(ctx, clone, variants, ws, store)
+	return lowerScene(ctx, clone, variants, ws, store, opts)
 }
 
 // isBuiltinElementType reports whether the kind lowers through the native
@@ -213,13 +226,23 @@ func validateSceneContents(spec *SceneSpec, elements *ElementRegistry) error {
 	return nil
 }
 
-// applySceneLayouts groups elements by Placement.Mode and hands each
-// non-absolute group to its LayoutDefinition. Group order follows first
-// appearance (deterministic output ordering), elements within a group keep
-// their spec order.
+// applySceneLayouts groups elements AND component instances by
+// Placement.Mode and hands each non-absolute group to its LayoutDefinition.
+// Group order follows first appearance (deterministic output ordering);
+// within a group the elements keep their spec order and the component
+// instances follow in theirs.
+//
+// Components take part as proxies (delivery audit R-14: they used to be
+// invisible to layouts, so an author still had to hand-place every embed).
+// A layout that returns a proxy places that instance: the returned placement
+// is the SLOT BOX, stored back on the instance; the lowering then centres the
+// variant's native viewport in it (a layout never re-fits a node). A layout
+// that drops a proxy — the builtin card layouts render whole cards and have
+// no slots — is refused by name instead of silently losing the component.
 func applySceneLayouts(spec *SceneSpec, layouts *LayoutRegistry) ([]SceneElement, error) {
 	modeOrder := []string{}
 	groups := map[string][]SceneElement{}
+	proxies := map[string]int{} // proxy id → index into spec.Components
 	kept := []SceneElement{}
 	for i := range spec.Elements {
 		se := spec.Elements[i]
@@ -232,6 +255,28 @@ func applySceneLayouts(spec *SceneSpec, layouts *LayoutRegistry) ([]SceneElement
 			modeOrder = append(modeOrder, mode)
 		}
 		groups[mode] = append(groups[mode], se)
+	}
+	for i := range spec.Components {
+		ci := spec.Components[i]
+		if ci.Placement == nil || ci.Placement.Mode == "" || ci.Placement.Mode == "absolute" {
+			continue
+		}
+		mode := ci.Placement.Mode
+		if _, seen := groups[mode]; !seen {
+			modeOrder = append(modeOrder, mode)
+		}
+		// The instance's own X/Y anchor the slot: a layout that only picks a
+		// column centres the native viewport on them; one that sizes the slot
+		// replaces them (the lowering centres in what came back).
+		slot := *ci.Placement
+		if slot.X == 0 && slot.Y == 0 {
+			slot.X, slot.Y = ci.X, ci.Y
+		}
+		if slot.Z == 0 {
+			slot.Z = ci.Z
+		}
+		groups[mode] = append(groups[mode], SceneElement{ID: ci.ID, Type: ElementNode, Placement: slot})
+		proxies[ci.ID] = i
 	}
 	out := kept
 	for _, mode := range modeOrder {
@@ -249,6 +294,28 @@ func applySceneLayouts(spec *SceneSpec, layouts *LayoutRegistry) ([]SceneElement
 		if err != nil {
 			return nil, &ValidationError{Field: "elements.placement.mode", Msg: fmt.Sprintf("layout %q: %v", mode, err)}
 		}
+		laidByID := make(map[string]PlacementSpec, len(laid))
+		for _, l := range laid {
+			laidByID[l.ID] = l.Placement
+		}
+		placed := make([]SceneElement, 0, len(laid))
+		for _, l := range laid {
+			idx, isProxy := proxies[l.ID]
+			if !isProxy {
+				placed = append(placed, l)
+				continue
+			}
+			*spec.Components[idx].Placement = l.Placement
+		}
+		for _, g := range group {
+			if idx, isProxy := proxies[g.ID]; isProxy {
+				if _, cameBack := laidByID[g.ID]; !cameBack {
+					return nil, &ValidationError{Field: fmt.Sprintf("components[%d].placement.mode", idx),
+						Msg: fmt.Sprintf("layout %q does not place component instances (it renders a whole card with no slots); give the component an absolute placement or a slot layout", mode)}
+				}
+			}
+		}
+		laid = placed
 		// Layout tokens as the generic layout input (delivery audit P1-06):
 		// StyleProfile.Layout.SafeMargin constrains the LAYOUT-COMPUTED
 		// geometry — machine-derived placement must honor the author's safe
@@ -306,7 +373,7 @@ func (TwoLineBadgeDefinition) Lower(content json.RawMessage, placement Placement
 		{Type: "text", Text: c.Line1, Color: color, FontSize: 44,
 			X: placement.X, Y: placement.Y, W: placement.W, H: placement.H / 2, Z: placement.Z, Role: "title"},
 		{Type: "text", Text: c.Line2, Color: color, FontSize: 30,
-			X: placement.X, Y: placement.Y + placement.H / 2, W: placement.W, H: placement.H / 2, Z: placement.Z, Role: "label"},
+			X: placement.X, Y: placement.Y + placement.H/2, W: placement.W, H: placement.H / 2, Z: placement.Z, Role: "label"},
 	}, nil
 }
 

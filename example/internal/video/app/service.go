@@ -296,6 +296,7 @@ type ProjectService struct {
 	words   *WordService
 	catalog *CatalogService
 	renders *RenderService
+	reviews *ReviewService
 
 	// 剧本→视频生成器（2026-11 批次）：合成器/分卡摘要/目录数据源由
 	// scriptgen/template 包经 WithScriptComposer / WithTemplateCatalog
@@ -317,6 +318,14 @@ type ProjectService struct {
 	// (absolute-only, builtin kinds) — behaviorally identical for T10 specs.
 	sceneElements *ElementRegistry
 	sceneLayouts  *LayoutRegistry
+	// motionRecipes is the trusted motion registry the SceneSpec lowering
+	// expands Enter/Exit recipe names through (delivery audit R-08; nil =
+	// only fadeIn/fadeOut lower, every other name is a capability error).
+	motionRecipes MotionRecipes
+	// tempoAnalyzer is the optional beat-analysis provider (energy-v1 or
+	// remote; delivery audit R-11). nil = AnalyzeTempo answers
+	// E_BEAT_ANALYSIS_UNAVAILABLE and the manual beat map is unaffected.
+	tempoAnalyzer TempoAnalyzer
 }
 
 // WithSceneRegistries installs the sealed registries (composition-root
@@ -1132,13 +1141,10 @@ func (s *ProjectService) CanAccessProject(ctx context.Context, p *webx.Principal
 	return true, nil
 }
 
-// Projector lazily constructs the preview projector (PreviewResolver).
+// ProjectHTML projects one IR through the shared snapshot projection (the
+// self-contained document every capture lane photographs — SnapshotHTML).
 func (s *ProjectService) ProjectHTML(ctx context.Context, ir *IR) ([]byte, error) {
-	projector := NewProjector(PreviewResolver{})
-	if s.ports.Store != nil {
-		projector = projector.WithNodes(&NodePackageLoader{Store: s.ports.Store})
-	}
-	return projector.HTML(ctx, ir, "")
+	return SnapshotHTML(ctx, s.ports.Store, ir)
 }
 
 // --- façade delegations (Task 17: bodies live in the split services) ---

@@ -3,37 +3,47 @@ package videoapp
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
 
 // fakeManifestStore extends noopStorageStore with a readable in-memory object
 // map: Replace reads the variant's manifest.json out of storage to fill
 // frameCount/FPS from the artifact itself, so the fake must serve real
-// manifest bytes at the variant's manifestKey.
+// manifest bytes at the variant's manifestKey. It is goroutine-safe (the
+// concurrent-replay tests drive one store from many goroutines) and carries
+// fault-injection hooks for the publish-ordering tests (delivery audit R-01):
+// failOnce fails the FIRST Put of a key ending with the given suffix and then
+// heals (the "storage outage, later recovered" shape); failAlways never
+// heals.
 type fakeManifestStore struct {
 	noopStorageStore
-	objects map[string][]byte
+	mu         sync.Mutex
+	objects    map[string][]byte
+	failOnce   map[string]error // key suffix → error, one shot
+	failAlways map[string]error // key suffix → error
 }
 
 func (s *fakeManifestStore) Open(_ context.Context, key string) (io.ReadCloser, storagexObject, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	data, ok := s.objects[key]
 	if !ok {
-		return nil, storagexObject{}, errors.New("fakeManifestStore: object missing: " + key)
+		return nil, storagexObject{}, fmt.Errorf("fakeManifestStore: object missing: %s: %w", key, fs.ErrNotExist)
 	}
-	return io.NopCloser(bytes.NewReader(data)), storagexObject{Key: key}, nil
+	return io.NopCloser(bytes.NewReader(data)), storagexObject{Key: key, Size: int64(len(data))}, nil
 }
 
 // Put lands the bytes in the object map (the go-ir persist lane's snapshot +
@@ -43,19 +53,87 @@ func (s *fakeManifestStore) Put(_ context.Context, key, _ string, r io.Reader) (
 	if err != nil {
 		return storagexObject{}, err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for suffix, ferr := range s.failAlways {
+		if strings.HasSuffix(key, suffix) {
+			return storagexObject{}, ferr
+		}
+	}
+	for suffix, ferr := range s.failOnce {
+		if strings.HasSuffix(key, suffix) {
+			delete(s.failOnce, suffix)
+			return storagexObject{}, ferr
+		}
+	}
 	s.objects[key] = data
 	return storagexObject{Key: key, Size: int64(len(data))}, nil
 }
 
-// putManifest writes a minimal valid NodePackage v9 manifest at the given key
-// (the shape loadManifestBytes accepts: versions, background, content-
-// addressed keys, positive frameCount/frameRate/viewport) with the caller's
-// frameCount/fps/viewport pinned. The events argument is the PUBLIC event
-// window set the compiled artifact declares (Task 7: Replace cross-checks the
-// variant row's event snapshot against this manifest truth, so a fixture
-// manifest must mirror its variant's Events or the swap fails closed —
-// exactly what a hand-forged row deserves).
-func (s *fakeManifestStore) putManifest(key string, wsID string, bundleHash string, frameCount, fps int, vp Viewport, events map[string]NodeEventWindow) {
+// failNext arms the one-shot fault for the next Put whose key ends with
+// suffix.
+func (s *fakeManifestStore) failNext(suffix string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failOnce == nil {
+		s.failOnce = map[string]error{}
+	}
+	s.failOnce[suffix] = err
+}
+
+// failAlwaysSet arms a permanent fault for every Put whose key ends with suffix.
+func (s *fakeManifestStore) failForever(suffix string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failAlways == nil {
+		s.failAlways = map[string]error{}
+	}
+	s.failAlways[suffix] = err
+}
+
+// heal clears every armed fault.
+func (s *fakeManifestStore) heal() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failOnce, s.failAlways = nil, nil
+}
+
+// drop removes one object (the "object vanished" replay scenario).
+func (s *fakeManifestStore) drop(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.objects, key)
+}
+
+// object returns a copy of one stored object (nil when absent).
+func (s *fakeManifestStore) object(key string) []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]byte(nil), s.objects[key]...)
+}
+
+// putObject writes one object directly (test setup for binding objects).
+func (s *fakeManifestStore) putObject(key string, data []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.objects[key] = append([]byte(nil), data...)
+}
+
+// has reports whether the key has an object.
+func (s *fakeManifestStore) has(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.objects[key]
+	return ok
+}
+
+// nodeManifestJSON builds one valid NodePackage v9 manifest document (the
+// shape loadManifestBytes accepts) that agrees with a variant row's artifact
+// identity: content-addressed keys, the caller's bundle hash twin,
+// frameCount/fps/viewport and PUBLIC event windows. A trailing `true` declares
+// the artifact a beat-locked loop (delivery audit R-05: the manifest is the
+// artifact-boundary declaration; absent = an ordinary, tempo-agnostic node).
+func nodeManifestJSON(key, wsID, bundleHash, bundleBytesSHA256 string, frameCount, fps int, vp Viewport, events map[string]NodeEventWindow, beatLocked ...bool) []byte {
 	manifestEvents := map[string]any{}
 	for name, w := range events {
 		manifestEvents[name] = map[string]any{"start": w.Start, "end": w.End}
@@ -67,7 +145,7 @@ func (s *fakeManifestStore) putManifest(key string, wsID string, bundleHash stri
 		"manifestKey":       key,
 		"bundleKey":         "video/" + wsID + "/nodes/" + bundleHash + ".bundle.json",
 		"bundleHash":        bundleHash,
-		"bundleBytesSha256": remediationNodeHash,
+		"bundleBytesSha256": bundleBytesSHA256,
 		"nodeId":            "fixture-node",
 		"background":        "page",
 		"viewport":          map[string]any{"width": vp.Width, "height": vp.Height},
@@ -78,12 +156,76 @@ func (s *fakeManifestStore) putManifest(key string, wsID string, bundleHash stri
 		"fontFamilies":      []string{},
 		"anchors":           []string{},
 		"events":            manifestEvents,
+		"beatLocked":        len(beatLocked) > 0 && beatLocked[0],
 	}
 	b, err := json.Marshal(manifest)
 	if err != nil {
-		panic("putManifest: " + err.Error())
+		panic("nodeManifestJSON: " + err.Error())
 	}
-	s.objects[key] = b
+	return b
+}
+
+// putManifest writes a minimal valid NodePackage v9 manifest at the given key
+// (the shape loadManifestBytes accepts: versions, background, content-
+// addressed keys, positive frameCount/frameRate/viewport) with the caller's
+// frameCount/fps/viewport pinned. The events argument is the PUBLIC event
+// window set the compiled artifact declares (Task 7: Replace cross-checks the
+// variant row's event snapshot against this manifest truth, so a fixture
+// manifest must mirror its variant's Events or the swap fails closed —
+// exactly what a hand-forged row deserves).
+func (s *fakeManifestStore) putManifest(key string, wsID string, bundleHash string, frameCount, fps int, vp Viewport, events map[string]NodeEventWindow, beatLocked ...bool) {
+	s.objects[key] = nodeManifestJSON(key, wsID, bundleHash, remediationNodeHash, frameCount, fps, vp, events, beatLocked...)
+}
+
+// compiledNodeOptions tunes the node-bundle compile double (zero values are
+// the healthy shape).
+type compiledNodeOptions struct {
+	// events are the artifact's PUBLIC event windows (carried on the row).
+	events map[string]NodeEventWindow
+	// degraded lands on the compile (capability checks read it).
+	degraded []string
+	// bundle overrides the bundle document (default: a tiny artifact).
+	bundle []byte
+	// assets/fonts become the compile's tenant bindings (their objects must
+	// exist in the store — see putBinding).
+	assets []NodeAssetBinding
+	fonts  []NodeFontBinding
+}
+
+// compiledNodeFor is the CONSISTENT node-bundle compile double the publish
+// pipeline accepts: the bundle's semantic + raw hashes ARE the reported hash
+// twin and the manifest document agrees with them. The service re-derives
+// both at the persistence boundary and reads the pair back before a row may
+// leave draft (delivery audit R-01), so a fixture whose bundleHash is an
+// unrelated constant is refused — as it should be.
+func compiledNodeFor(derived ComponentVariant, frameCount int, opts compiledNodeOptions) *CompiledVariant {
+	bundle := opts.bundle
+	if len(bundle) == 0 {
+		bundle = []byte(`{"artifact":{"protocol":"9"}}`)
+	}
+	semantic, err := SemanticBundleHash(bundle)
+	if err != nil {
+		panic("compiledNodeFor: " + err.Error())
+	}
+	raw := nodeSHA256Hex(bundle)
+	manifestKey, _ := NodeBundleKeys(derived.WorkspaceID, semantic)
+	events := opts.events
+	if events == nil {
+		events = map[string]NodeEventWindow{}
+	}
+	return &CompiledVariant{
+		SourceHash:    derived.SourceHash,
+		VariantHash:   derived.VariantHash,
+		ArtifactKind:  ArtifactKindNodeBundle,
+		BundleHash:    semantic,
+		BundleSHA256:  raw,
+		BundleBytes:   bundle,
+		ManifestBytes: nodeManifestJSON(manifestKey, derived.WorkspaceID, semantic, raw, frameCount, derived.FPS, derived.Viewport, events),
+		Events:        events,
+		Degraded:      opts.degraded,
+		Assets:        opts.assets,
+		Fonts:         opts.fonts,
+	}
 }
 
 // ctxBackground is the tests' context source (named to keep call sites short).
@@ -97,26 +239,52 @@ type pgxTx = pgx.Tx
 
 // fakeComponentCompiler is the ComponentCompiler double for the service
 // tests: it returns the plan-shaped CompiledVariant the tests pin, or a
-// configured error.
+// configured error. calls counts Compile invocations (the replay lane must
+// not compile when a final row's objects are intact).
 type fakeComponentCompiler struct {
+	mu       sync.Mutex
 	called   bool
+	calls    int
 	compiled *CompiledVariant
 	err      error
+	// onCall, when set, replaces the canned result for that call index
+	// (1-based) — tamper tests make the "recompile" disagree.
+	onCall func(call int) (*CompiledVariant, error)
 }
 
 func (f *fakeComponentCompiler) Compile(_ context.Context, _ ComponentSource, _ StyleProfile,
 	_ Viewport, _ int) (*CompiledVariant, error) {
+	f.mu.Lock()
 	f.called = true
+	f.calls++
+	call, onCall := f.calls, f.onCall
+	f.mu.Unlock()
+	if onCall != nil {
+		return onCall(call)
+	}
 	if f.err != nil {
 		return nil, f.err
 	}
 	return f.compiled, nil
 }
 
+// callCount reads the compile counter goroutine-safely.
+func (f *fakeComponentCompiler) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
 // fakeSourceRepo is the in-memory SourceRepository double (per the
 // component_registry.go contract: workspace-scoped, ErrNotFound on misses).
+// It mirrors the PostgreSQL store's transition semantics EXACTLY — including
+// the different-verdict refusal the real store applies — through the shared
+// videoapp.ReviewVerdictEqual, so a unit test can no longer pass where the
+// database would refuse (delivery audit R-01: the old double skipped that
+// branch and TestCreateVariantIsIdempotent passed vacuously). Goroutine-safe.
 type fakeSourceRepo struct {
-	sources  map[string]*ComponentSource // key: ws|hash
+	mu       sync.Mutex
+	sources  map[string]*ComponentSource  // key: ws|hash
 	variants map[string]*ComponentVariant // key: ws|hash
 }
 
@@ -128,6 +296,8 @@ func newFakeSourceRepo() *fakeSourceRepo {
 }
 
 func (r *fakeSourceRepo) PutSource(_ context.Context, src *ComponentSource) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	stored := *src
 	if stored.SourceHash == "" {
 		if err := stored.ComputeSourceHash(); err != nil {
@@ -149,6 +319,8 @@ func (r *fakeSourceRepo) PutSource(_ context.Context, src *ComponentSource) erro
 }
 
 func (r *fakeSourceRepo) Source(_ context.Context, wsID, hash string) (*ComponentSource, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if src, ok := r.sources[wsID+"|"+hash]; ok {
 		out := *src
 		return &out, nil
@@ -157,6 +329,8 @@ func (r *fakeSourceRepo) Source(_ context.Context, wsID, hash string) (*Componen
 }
 
 func (r *fakeSourceRepo) PutVariant(_ context.Context, v *ComponentVariant) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	stored := *v
 	if stored.VariantHash == "" {
 		if err := stored.ComputeVariantHash(); err != nil {
@@ -191,34 +365,101 @@ func (r *fakeSourceRepo) PutVariant(_ context.Context, v *ComponentVariant) erro
 
 // ReviewAndPublish mirrors the PG store's guarded transition: draft →
 // published/rejected per the verdict; a replay whose row already carries the
-// same status returns the STORED row (the DB truth, not the caller's
-// memory); anything else is an error.
+// same status AND the same business verdict (ReviewVerdictEqual — timestamps
+// excluded) returns the STORED row (the DB truth, not the caller's memory);
+// a different verdict on a final row is refused, exactly like the database;
+// a draft verdict with a report refreshes a row that is still draft.
 func (r *fakeSourceRepo) ReviewAndPublish(_ context.Context, wsID, variantHash string,
 	status string, review json.RawMessage, overrideReason string) (*ComponentVariant, error) {
+	row, _, err := r.ReviewAndPublishApplied(context.Background(), wsID, variantHash, status, review, overrideReason)
+	return row, err
+}
+
+// ReviewAndPublishApplied is the optional strength the real PostgreSQL store
+// offers (videoapp.ReviewTransitionRepository): applied says whether THIS
+// call moved the row — the service audits a transition exactly once by it.
+func (r *fakeSourceRepo) ReviewAndPublishApplied(_ context.Context, wsID, variantHash string,
+	status string, review json.RawMessage, overrideReason string) (*ComponentVariant, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	stored, ok := r.variants[wsID+"|"+variantHash]
 	if !ok {
-		return nil, ErrNotFound
+		return nil, false, ErrNotFound
 	}
 	switch status {
 	case VariantStatusDraft:
+		// Mirrors the PostgreSQL store: a draft, or a pre-gate published row
+		// (no conclusion on its report), takes the refreshed report; reviewed
+		// rows are untouched.
+		if len(review) > 0 && (stored.Status == VariantStatusDraft ||
+			(stored.Status == VariantStatusPublished && !ReviewHasVisual(stored.Review))) {
+			stored.Review = append(json.RawMessage(nil), review...)
+		}
 		out := *stored
-		return &out, nil
+		return &out, false, nil
 	case VariantStatusPublished, VariantStatusRejected:
 	default:
-		return nil, errors.New("fakeSourceRepo: unknown review status " + status)
+		return nil, false, errors.New("fakeSourceRepo: unknown review status " + status)
 	}
-	if stored.Status == VariantStatusDraft {
+	if status == VariantStatusPublished {
+		// The structural half of the visual publication gate, exactly as the
+		// PostgreSQL store enforces it.
+		if err := ReviewAllowsPublish(review); err != nil {
+			return nil, false, fmt.Errorf("fakeSourceRepo: variant %s cannot be published: %w", variantHash, err)
+		}
+	}
+	// Mirrors the PostgreSQL statements (delivery audit r3, T3-02): every
+	// transition is ONE conditional step on the row AS STORED — the mutex
+	// plays the part the single UPDATE plays there — and a step whose
+	// condition no longer holds is classified through the shared rule, never
+	// forced. A visual conclusion only lands on a row still carrying the
+	// evidence it was drawn on.
+	expected, err := ReviewConclusionDigest(review)
+	if err != nil {
+		return nil, false, err
+	}
+	onDrawnEvidence := expected == "" || storedEvidenceDigest(stored.Review) == expected
+	switch {
+	case stored.Status == VariantStatusDraft && onDrawnEvidence:
 		stored.Status = status
-		stored.Review = review
+		stored.Review = append(json.RawMessage(nil), review...)
 		stored.ReviewOverrideReason = overrideReason
-	} else if stored.Status != status {
-		return nil, errors.New("fakeSourceRepo: variant already " + stored.Status)
+	case stored.Status == VariantStatusPublished && !ReviewHasVisual(stored.Review) && onDrawnEvidence:
+		// A pre-gate row (published before the visual gate, no conclusion on
+		// its report) takes its first review in place — PASS annotates it,
+		// FAIL rejects it — on the same automated verdict when it carries one.
+		if len(stored.Review) > 0 && !ReviewAutomatedEqual(review, stored.Review) {
+			return nil, false, fmt.Errorf("%w: variant %s was published with a different automated verdict; a visual conclusion cannot replace it",
+				ErrReviewVerdictConflict, variantHash)
+		}
+		stored.Status = status
+		stored.Review = append(json.RawMessage(nil), review...)
+		if status == VariantStatusRejected {
+			stored.ReviewOverrideReason = ""
+		} else if overrideReason != "" {
+			stored.ReviewOverrideReason = overrideReason
+		}
+	default:
+		row, err := ClassifyReviewMiss(review, stored, status, overrideReason)
+		return row, false, err
 	}
 	out := *stored
-	return &out, nil
+	return &out, true, nil
+}
+
+// storedEvidenceDigest is the evidence digest of a stored report ("" when it
+// carries none) — what a visual conclusion must still find on the row.
+func storedEvidenceDigest(raw json.RawMessage) string {
+	var r ReviewReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return ""
+	}
+	return r.EvidenceDigest
 }
 
 func (r *fakeSourceRepo) Variant(_ context.Context, wsID, id string) (*ComponentVariant, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	for key, v := range r.variants {
 		if strings.HasPrefix(key, wsID+"|") && v.ID == id {
 			out := *v
@@ -229,6 +470,8 @@ func (r *fakeSourceRepo) Variant(_ context.Context, wsID, id string) (*Component
 }
 
 func (r *fakeSourceRepo) VariantByHash(_ context.Context, wsID, hash string) (*ComponentVariant, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if v, ok := r.variants[wsID+"|"+hash]; ok {
 		out := *v
 		return &out, nil
@@ -236,8 +479,10 @@ func (r *fakeSourceRepo) VariantByHash(_ context.Context, wsID, hash string) (*C
 	return nil, ErrNotFound
 }
 
-// recordingAuditor captures audit calls.
+// recordingAuditor captures audit calls (goroutine-safe: concurrent-replay
+// tests share one).
 type recordingAuditor struct {
+	mu      sync.Mutex
 	actions []string
 }
 
@@ -247,7 +492,15 @@ func (a *recordingAuditor) RecordTx(_ context.Context, _ pgx.Tx, _ *string, _, _
 
 func (a *recordingAuditor) Record(_ context.Context, wsID *string, _ string, action, _, _ string, _ map[string]any) {
 	_ = wsID
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.actions = append(a.actions, action)
+}
+
+func (a *recordingAuditor) recorded() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]string(nil), a.actions...)
 }
 
 // noopStorageStore is a storagex.Store double that records keys.
@@ -264,15 +517,20 @@ func (s *noopStorageStore) Open(_ context.Context, _ string) (io.ReadCloser, sto
 	return nil, storagexObject{}, errors.New("noopStorageStore: Open not supported")
 }
 
-func (s *noopStorageStore) List(_ context.Context, _ string) ([]storagexObject, error) { return nil, nil }
-func (s *noopStorageStore) Delete(_ context.Context, _ string) error                   { return nil }
-func (s *noopStorageStore) DeleteMulti(_ context.Context, _ ...string) error           { return nil }
-func (s *noopStorageStore) URL(key string) string                                      { return "/" + key }
+func (s *noopStorageStore) List(_ context.Context, _ string) ([]storagexObject, error) {
+	return nil, nil
+}
+func (s *noopStorageStore) Delete(_ context.Context, _ string) error         { return nil }
+func (s *noopStorageStore) DeleteMulti(_ context.Context, _ ...string) error { return nil }
+func (s *noopStorageStore) URL(key string) string                            { return "/" + key }
 func (s *noopStorageStore) Presign(_ context.Context, key string, _ time.Duration) (string, error) {
 	return "/" + key, nil
 }
 
-func newComponentService(repo SourceRepository, compiler ComponentCompiler, store *noopStorageStore, audit *recordingAuditor) *ComponentService {
+// newComponentService accepts any storagex.Store double: the recording-only
+// noopStorageStore for the paths that never read an object back, and the
+// fault-injecting fakeManifestStore for the publish-ordering paths.
+func newComponentService(repo SourceRepository, compiler ComponentCompiler, store storagex.Store, audit *recordingAuditor) *ComponentService {
 	return NewComponentService(repo, compiler, store, audit)
 }
 
@@ -299,111 +557,100 @@ func nodeComponentSource() ComponentSource {
 	return src
 }
 
-// TestCreateVariantPersistsSourceAndPublishedVariant covers the healthy
-// compile lane end to end: the review gate runs BEFORE persistence, the row
-// lands in its FINAL state (published — the compile-verification check makes
-// the aggregate a PASS), the response is the repository's row, and the
-// audit/storage side effects are all present.
-func TestCreateVariantPersistsSourceAndPublishedVariant(t *testing.T) {
-	repo := newFakeSourceRepo()
-	// The fake compiler returns the identity the Go formulas derive from the
-	// same inputs: the service must trust-but-verify via the double hash.
-	src := nodeComponentSource()
-	style := midnightStyle()
-	vp := Viewport{Width: 1080, Height: 1920}
-	derived := variantFor(src, style, vp, 30)
-	bundleHash := remediationNodeHash
-	compiled := &CompiledVariant{
-		ArtifactKind:  ArtifactKindNodeBundle,
-		SourceHash:    derived.SourceHash,
-		VariantHash:   derived.VariantHash,
-		BundleHash:    bundleHash,
-		BundleBytes:   []byte(`{"artifact":{}}`),
-		BundleSHA256:  nodeSHA256Hex([]byte(`{"artifact":{}}`)),
-		ManifestBytes: []byte(`{"manifestVersion":"1"}`),
-		Events:        map[string]NodeEventWindow{"enter": {Start: 0, End: 12}},
+// newReviewedFixture wires the standard node-bundle content with the
+// evidence reviewer double (real PNG evidence in the fake store).
+func newReviewedFixture(t *testing.T, opts compiledNodeOptions, reviewer *fakeEvidenceReviewer) (*publishFixture, *fakeEvidenceReviewer) {
+	t.Helper()
+	f := newPortraitFixture(t, opts)
+	if reviewer == nil {
+		reviewer = &fakeEvidenceReviewer{store: f.store}
 	}
-	compiler := &fakeComponentCompiler{compiled: compiled}
-	store := &noopStorageStore{}
-	audit := &recordingAuditor{}
-	svc := newComponentService(repo, compiler, store, audit)
-	p := &webx.Principal{UserID: "u1", WorkspaceID: src.WorkspaceID}
+	if reviewer.store == nil {
+		reviewer.store = f.store
+	}
+	f.svc = newComponentService(f.repo, f.compiler, f.store, f.audit).WithReviewer(reviewer)
+	return f, reviewer
+}
 
-	out, err := svc.CreateVariant(ctxBackground(), p, src, style, vp, 30)
-	if err != nil {
-		t.Fatalf("CreateVariant: %v", err)
-	}
-	if !compiler.called {
-		t.Fatal("compiler was not invoked")
-	}
-	if out.ID == "" || out.VariantHash != derived.VariantHash {
-		t.Fatalf("persisted variant identity mismatch: %+v", out)
-	}
-	if out.Status != VariantStatusPublished {
-		t.Fatalf("a clean compile must publish (review ran pre-persistence with the compile-verification check), got %q", out.Status)
-	}
-	if len(out.Review) == 0 {
-		t.Fatal("published variant must carry its review report")
-	}
+// evidenceDigestOf reads the evidence digest off a variant row's report.
+func evidenceDigestOf(t *testing.T, v *ComponentVariant) string {
+	t.Helper()
 	var report ReviewReport
-	if err := json.Unmarshal(out.Review, &report); err != nil {
-		t.Fatalf("review report unmarshal: %v", err)
+	require.NoError(t, json.Unmarshal(v.Review, &report))
+	return report.EvidenceDigest
+}
+
+// visualPass submits a passing HUMAN review bound to the variant's current
+// evidence (override accepts an automated warn).
+func visualPass(t *testing.T, svc *ComponentService, p *webx.Principal, v *ComponentVariant, override string) (*ComponentVariant, error) {
+	t.Helper()
+	return svc.SubmitVisualReview(ctxBackground(), p, v.ID, VisualReviewInput{
+		Decision:       "pass",
+		Note:           "looked at the contact sheet and the motion strip: layout, text and motion are as intended",
+		EvidenceDigest: evidenceDigestOf(t, v),
+		OverrideReason: override,
+	})
+}
+
+// TestCompilePersistsSourceAndDraftWithEvidence covers the healthy compile
+// lane end to end under the visual gate: source + variant rows land, the
+// artifact pair is written and verified, the evidence is collected and rides
+// on the report with its digest — and the row is DRAFT, because nobody has
+// looked at it yet (delivery audit R-02: a compile never publishes).
+func TestCompilePersistsSourceAndDraftWithEvidence(t *testing.T) {
+	f, reviewer := newReviewedFixture(t, compiledNodeOptions{}, nil)
+
+	out, err := f.create(t)
+	require.NoError(t, err)
+	require.True(t, f.compiler.called)
+	require.NotEmpty(t, out.ID)
+	require.Equal(t, f.derived.VariantHash, out.VariantHash)
+	require.Equal(t, VariantStatusDraft, out.Status, "a compile leaves the row draft until a visual review lands")
+
+	var report ReviewReport
+	require.NoError(t, json.Unmarshal(out.Review, &report))
+	require.Equal(t, ReviewPass, report.Status, "automated + evidence checks are clean")
+	require.Nil(t, report.Visual, "no human/Agent conclusion exists yet")
+	require.NotEmpty(t, report.Images)
+	require.NotEmpty(t, report.EvidenceDigest)
+	require.Equal(t, 1, reviewer.callCount())
+	for name, key := range report.Images {
+		require.True(t, strings.HasPrefix(key, ReviewEvidencePrefix(f.src.WorkspaceID, EvidenceKindVariant, out.VariantHash)),
+			"evidence %s must sit under this variant's tenant prefix", name)
 	}
-	if report.Status != ReviewPass {
-		t.Fatalf("review status = %q, want pass", report.Status)
-	}
-	// The DB row itself must carry the final state (not just the response).
-	storedRow, err := repo.VariantByHash(ctxBackground(), src.WorkspaceID, derived.VariantHash)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if storedRow.Status != VariantStatusPublished || len(storedRow.Review) == 0 {
-		t.Fatalf("stored row must be published with its report, got status=%q review=%d bytes",
-			storedRow.Status, len(storedRow.Review))
-	}
-	if out.BundleHash != bundleHash || out.BundleKey == "" || out.ManifestKey == "" {
-		t.Fatalf("variant must carry the compiled artifact keys: %+v", out)
-	}
-	// Asset registration: bundle + manifest written under the workspace prefix.
-	if len(store.puts) != 2 {
-		t.Fatalf("want bundle+manifest persisted to storage, got %v", store.puts)
-	}
-	for _, key := range store.puts {
-		if !strings.HasPrefix(key, "video/"+src.WorkspaceID+"/") {
-			t.Fatalf("storage key %s escapes the workspace prefix", key)
-		}
-	}
-	// Audit: exactly one variant-created event.
-	if len(audit.actions) != 1 || audit.actions[0] != AuditComponentVariantCreated {
-		t.Fatalf("audit actions = %v, want [AuditComponentVariantCreated]", audit.actions)
+	// The published row's artifacts AND evidence verify against the row.
+	storedRow := f.storedRow(t)
+	require.NoError(t, f.svc.verifyArtifacts(ctxBackground(), storedRow))
+	require.NoError(t, VerifyEvidence(ctxBackground(), f.store, storedRow))
+	// Nothing may publish on this report: the structural gate refuses it.
+	require.Error(t, ReviewAllowsPublish(storedRow.Review))
+	require.False(t, storedRow.VisuallyVerified())
+
+	if actions := f.audit.recorded(); len(actions) != 1 || actions[0] != AuditComponentVariantCreated {
+		t.Fatalf("audit actions = %v, want exactly one creation (nothing was published)", actions)
 	}
 }
 
 // TestCreateVariantReviewReportLineageUsesStoredHash pins the stored-source
-// lineage fix: AggregateChecks must see the source identity the row will
-// carry (the computed hash), so a caller who omits sourceHash is not
-// misreported as broken lineage.
+// lineage fix: the report sees the source identity the row carries (the
+// computed hash), so a caller who omits sourceHash is not misreported as
+// broken lineage.
 func TestCreateVariantReviewReportLineageUsesStoredHash(t *testing.T) {
 	repo := newFakeSourceRepo()
 	src := nodeComponentSource()
 	src.SourceHash = "" // callers may omit it — the Go derivation fills it
 	style := midnightStyle()
 	vp := Viewport{Width: 1080, Height: 1920}
-	compiler := &fakeComponentCompiler{compiled: &CompiledVariant{
-		ArtifactKind:  ArtifactKindNodeBundle,
-		BundleHash:    remediationNodeHash,
-		BundleBytes:   []byte(`{"artifact":{}}`),
-		BundleSHA256:  nodeSHA256Hex([]byte(`{"artifact":{}}`)),
-		ManifestBytes: []byte(`{"manifestVersion":"1"}`),
-		Events:        map[string]NodeEventWindow{},
-	}}
-	svc := newComponentService(repo, compiler, &noopStorageStore{}, &recordingAuditor{})
+	derived := variantFor(src, style, vp, 30)
+	compiled := compiledNodeFor(derived, 90, compiledNodeOptions{})
+	store := &fakeManifestStore{objects: map[string][]byte{}}
+	svc := newComponentService(repo, &fakeComponentCompiler{compiled: compiled}, store, &recordingAuditor{})
 	p := &webx.Principal{UserID: "u1", WorkspaceID: src.WorkspaceID}
 	out, err := svc.CreateVariant(ctxBackground(), p, src, style, vp, 30)
 	if err != nil {
 		t.Fatalf("CreateVariant: %v", err)
 	}
-	if out.Status != VariantStatusPublished {
+	if out.Status != VariantStatusDraft {
 		t.Fatalf("status=%q", out.Status)
 	}
 	var report ReviewReport
@@ -412,6 +659,9 @@ func TestCreateVariantReviewReportLineageUsesStoredHash(t *testing.T) {
 	}
 	if report.SourceHash == "" {
 		t.Fatal("report must carry the computed source hash")
+	}
+	if report.SourceHash != out.SourceHash {
+		t.Fatalf("report lineage hash %s must be the stored row's %s", report.SourceHash, out.SourceHash)
 	}
 	for _, c := range report.Checks {
 		if c.Status == ReviewFail {
@@ -422,153 +672,47 @@ func TestCreateVariantReviewReportLineageUsesStoredHash(t *testing.T) {
 
 // TestCreateVariantFailPersistsRejected: a compile whose Degraded list
 // carries a non-goal capability aggregates to FAIL — the variant persists as
-// REJECTED (not draft), the report explains why, and the caller gets the
-// structured 422.
+// REJECTED before any evidence work, the report explains why, and the caller
+// gets the structured 422. Its artifacts are still written (the rejected row
+// must be inspectable).
 func TestCreateVariantFailPersistsRejected(t *testing.T) {
-	repo := newFakeSourceRepo()
-	src := nodeComponentSource()
-	style := midnightStyle()
-	vp := Viewport{Width: 1080, Height: 1920}
-	identity := variantFor(src, style, vp, 30)
-	compiler := &fakeComponentCompiler{compiled: &CompiledVariant{
-		ArtifactKind:  ArtifactKindNodeBundle,
-		SourceHash:    identity.SourceHash,
-		VariantHash:   identity.VariantHash,
-		BundleHash:    remediationNodeHash,
-		BundleBytes:   []byte(`{"artifact":{}}`),
-		BundleSHA256:  nodeSHA256Hex([]byte(`{"artifact":{}}`)),
-		ManifestBytes: []byte(`{"manifestVersion":"1"}`),
-		Events:        map[string]NodeEventWindow{},
-		Degraded:      []string{"video-playback"}, // non-goal → CAPABILITY_NON_GOAL FAIL
-	}}
-	svc := newComponentService(repo, compiler, &noopStorageStore{}, &recordingAuditor{})
-	p := &webx.Principal{UserID: "u1", WorkspaceID: src.WorkspaceID}
-	out, err := svc.CreateVariant(ctxBackground(), p, src, style, vp, 30)
-	if !errors.Is(err, ErrVariantReviewFailed) {
-		t.Fatalf("want ErrVariantReviewFailed, got %v", err)
-	}
-	if out == nil || out.Status != VariantStatusRejected {
-		t.Fatalf("FAIL must persist as rejected, got %+v", out)
-	}
+	f, reviewer := newReviewedFixture(t, compiledNodeOptions{degraded: []string{"video-playback"}}, nil)
+
+	out, err := f.create(t)
+	require.ErrorIs(t, err, ErrVariantReviewFailed)
+	require.NotNil(t, out)
+	require.Equal(t, VariantStatusRejected, out.Status)
 	var report ReviewReport
-	if err := json.Unmarshal(out.Review, &report); err != nil {
-		t.Fatal(err)
-	}
-	if report.Status != ReviewFail {
-		t.Fatalf("report status=%q, want fail", report.Status)
-	}
-	storedRow, err := repo.VariantByHash(ctxBackground(), src.WorkspaceID, identity.VariantHash)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if storedRow.Status != VariantStatusRejected {
-		t.Fatalf("stored row status=%q, want rejected", storedRow.Status)
+	require.NoError(t, json.Unmarshal(out.Review, &report))
+	require.Equal(t, ReviewFail, report.Status)
+	require.Equal(t, VariantStatusRejected, f.storedRow(t).Status)
+	require.True(t, f.store.has(f.bundleKey) && f.store.has(f.manifestKey),
+		"a rejected row's artifacts must still be inspectable")
+	require.Equal(t, 0, reviewer.callCount(), "a FAIL is recorded before any evidence work")
+	if actions := f.audit.recorded(); len(actions) != 1 || actions[0] != AuditComponentVariantCreated {
+		t.Fatalf("a rejected variant records only its creation, got %v", actions)
 	}
 }
 
-// TestCreateVariantWarnOverrideSemantics: a WARN verdict (benign degradation)
-// stays draft without a reason; with CreateVariantWithOverride the variant
-// publishes AND the reason persists on the row.
-func TestCreateVariantWarnOverrideSemantics(t *testing.T) {
-	style := midnightStyle()
-	vp := Viewport{Width: 1080, Height: 1920}
-	newSvc := func(degraded []string) (*fakeSourceRepo, *ComponentService, ComponentSource) {
-		repo := newFakeSourceRepo()
-		src := nodeComponentSource()
-		identity := variantFor(src, style, vp, 30)
-		compiler := &fakeComponentCompiler{compiled: &CompiledVariant{
-			ArtifactKind:  ArtifactKindNodeBundle,
-			SourceHash:    identity.SourceHash,
-			VariantHash:   identity.VariantHash,
-			BundleHash:    remediationNodeHash,
-			BundleBytes:   []byte(`{"artifact":{}}`),
-			BundleSHA256:  nodeSHA256Hex([]byte(`{"artifact":{}}`)),
-			ManifestBytes: []byte(`{"manifestVersion":"1"}`),
-			Events:        map[string]NodeEventWindow{},
-			Degraded:      degraded, // benign → CAPABILITY_DEGRADED WARN
-		}}
-		svc := newComponentService(repo, compiler, &noopStorageStore{}, &recordingAuditor{})
-		return repo, svc, src
-	}
-	p := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
-
-	// WARN without an override: draft, report persisted, no error.
-	repo, svc, src := newSvc([]string{"fonts.subset"})
-	out, err := svc.CreateVariant(ctxBackground(), p, src, style, vp, 30)
-	if err != nil {
-		t.Fatalf("WARN without override must not error (draft holds), got %v", err)
-	}
-	if out.Status != VariantStatusDraft {
-		t.Fatalf("WARN without reason must stay draft, got %q", out.Status)
-	}
-	storedRow, err := repo.VariantByHash(ctxBackground(), p.WorkspaceID, out.VariantHash)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if storedRow.Status != VariantStatusDraft || len(storedRow.Review) == 0 {
-		t.Fatalf("stored draft row must carry its WARN report, status=%q review=%d",
-			storedRow.Status, len(storedRow.Review))
-	}
-
-	// WARN with an override: published + reason persisted.
-	repo2, svc2, src2 := newSvc([]string{"fonts.subset"})
-	out2, err := svc2.CreateVariantWithOverride(ctxBackground(), p, src2, style, vp, 30,
-		"accepting the subset degradation for this campaign")
-	if err != nil {
-		t.Fatalf("WARN override publish: %v", err)
-	}
-	if out2.Status != VariantStatusPublished {
-		t.Fatalf("accepted WARN must publish, got %q", out2.Status)
-	}
-	if out2.ReviewOverrideReason != "accepting the subset degradation for this campaign" {
-		t.Fatalf("override reason lost: %q", out2.ReviewOverrideReason)
-	}
-	storedRow2, err := repo2.VariantByHash(ctxBackground(), p.WorkspaceID, out2.VariantHash)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if storedRow2.Status != VariantStatusPublished ||
-		storedRow2.ReviewOverrideReason != "accepting the subset degradation for this campaign" {
-		t.Fatalf("DB row must carry published+reason, got %q / %q",
-			storedRow2.Status, storedRow2.ReviewOverrideReason)
-	}
-}
-
-// TestCreateVariantIsIdempotent covers the replay lane: the same content
-// compiled twice is one stored identity, the second response re-reads the
-// DATABASE row (the stored verdict, not the second call's memory), and
-// status/review do not fork.
+// TestCreateVariantIsIdempotent covers the replay of a DRAFT row: the same
+// content compiled twice is one stored identity, the second response is the
+// stored row with the evidence the first compile collected (the reviewer does
+// not run again), and status/review do not fork.
 func TestCreateVariantIsIdempotent(t *testing.T) {
-	repo := newFakeSourceRepo()
-	src := nodeComponentSource()
-	style := midnightStyle()
-	vp := Viewport{Width: 1080, Height: 1920}
-	identity := variantFor(src, style, vp, 30)
-	compiler := &fakeComponentCompiler{compiled: &CompiledVariant{
-		ArtifactKind:  ArtifactKindNodeBundle,
-		SourceHash:    identity.SourceHash,
-		VariantHash:   identity.VariantHash,
-		BundleHash:    remediationNodeHash,
-		BundleBytes:   []byte(`{"artifact":{}}`),
-		BundleSHA256:  nodeSHA256Hex([]byte(`{"artifact":{}}`)),
-		ManifestBytes: []byte(`{"manifestVersion":"1"}`),
-		Events:        map[string]NodeEventWindow{"enter": {Start: 0, End: 12}},
-	}}
-	svc := newComponentService(repo, compiler, &noopStorageStore{}, &recordingAuditor{})
-	p := &webx.Principal{UserID: "u1", WorkspaceID: src.WorkspaceID}
-	first, err := svc.CreateVariant(ctxBackground(), p, src, style, vp, 30)
-	if err != nil {
-		t.Fatalf("first CreateVariant: %v", err)
-	}
-	second, err := svc.CreateVariant(ctxBackground(), p, src, style, vp, 30)
-	if err != nil {
-		t.Fatalf("second CreateVariant: %v", err)
-	}
-	if first.ID != second.ID || first.VariantHash != second.VariantHash {
-		t.Fatalf("replay must reuse the persisted identity: %s vs %s", first.ID, second.ID)
-	}
-	if first.Status != second.Status || first.Status != VariantStatusPublished {
-		t.Fatalf("replay must report the same persisted verdict: %q vs %q", first.Status, second.Status)
+	f, reviewer := newReviewedFixture(t, compiledNodeOptions{}, nil)
+
+	first, err := f.create(t)
+	require.NoError(t, err)
+	second, err := f.create(t)
+	require.NoError(t, err)
+	require.Equal(t, first.ID, second.ID)
+	require.Equal(t, first.VariantHash, second.VariantHash)
+	require.Equal(t, VariantStatusDraft, first.Status)
+	require.Equal(t, string(first.Review), string(second.Review), "replay must return the STORED review (evidence included)")
+	require.Equal(t, 1, reviewer.callCount(), "evidence already on the row is not photographed again")
+	require.Len(t, f.repo.variants, 1)
+	if actions := f.audit.recorded(); len(actions) != 1 {
+		t.Fatalf("a replay must not re-audit, got %v", actions)
 	}
 }
 
@@ -614,34 +758,60 @@ func TestCreateVariantRefusesForeignWorkspace(t *testing.T) {
 	}
 }
 
-func TestCreateVariantGoIRPersistsSnapshotAndManifest(t *testing.T) {
-	// P1-02: the go-ir lane now persists. A compiler that returns the full
-	// snapshot + hash twin must produce a row carrying the snapshot AND two
-	// storage objects at the GoIRVariantKeys shapes (.ir.json + .variant.json).
-	repo := newFakeSourceRepo()
-	store := &fakeManifestStore{objects: map[string][]byte{}}
-	snapshot := json.RawMessage(`{"schemaVersion":1,"meta":{"fps":30,"width":1080,"height":1920,"durationSec":3},"elements":[{"id":"tpl_cover_01_bg","type":"shape","color":"#000","x":0,"y":0,"w":1080,"h":1920,"z":0}]}`)
+var goIRFixtureSnapshot = json.RawMessage(`{"schemaVersion":1,"meta":{"fps":30,"width":1080,"height":1920,"durationSec":3},"elements":[{"id":"tpl_cover_01_bg","type":"shape","color":"#000","x":0,"y":0,"w":1080,"h":1920,"z":0}]}`)
+
+// compiledGoIRFor is the consistent go-ir compile double: the snapshot's
+// semantic + raw hashes ARE the reported twin and the manifest document is a
+// real ComponentVariantManifest agreeing with them (the sidecar is metadata,
+// never a second copy of the snapshot).
+func compiledGoIRFor(derived ComponentVariant, snapshot json.RawMessage) *CompiledVariant {
 	semantic, err := SemanticBundleHash(snapshot)
 	if err != nil {
-		t.Fatal(err)
+		panic("compiledGoIRFor: " + err.Error())
 	}
-	sum := sha256.Sum256(snapshot)
+	raw := nodeSHA256Hex(snapshot)
+	manifest, err := json.Marshal(ComponentVariantManifest{
+		ManifestVersion:   ManifestVersionV1,
+		ArtifactKind:      ArtifactKindGoIR,
+		SourceHash:        derived.SourceHash,
+		VariantHash:       derived.VariantHash,
+		BundleHash:        semantic,
+		BundleBytesSHA256: raw,
+		Viewport:          derived.Viewport,
+		FPS:               derived.FPS,
+		Events:            map[string]NodeEventWindow{},
+		Theme:             derived.Style.Name,
+	})
+	if err != nil {
+		panic("compiledGoIRFor: " + err.Error())
+	}
+	return &CompiledVariant{
+		ArtifactKind:  ArtifactKindGoIR,
+		SourceHash:    derived.SourceHash,
+		VariantHash:   derived.VariantHash,
+		BundleHash:    semantic,
+		BundleSHA256:  raw,
+		BundleBytes:   append([]byte(nil), snapshot...),
+		ManifestBytes: manifest,
+		IRSnapshot:    append([]byte(nil), snapshot...),
+		Events:        map[string]NodeEventWindow{},
+		Degraded:      []string{},
+	}
+}
+
+func TestCreateVariantGoIRPersistsSnapshotAndManifest(t *testing.T) {
+	// P1-02: the go-ir lane persists. A compiler that returns the full
+	// snapshot + hash twin must produce a row carrying the snapshot AND two
+	// storage objects at the GoIRVariantKeys shapes (.ir.json + .variant.json).
+	// R-01 adds: the .variant.json sidecar is a ComponentVariantManifest that
+	// agrees with the row — not the IR snapshot under a second name.
+	repo := newFakeSourceRepo()
+	store := &fakeManifestStore{objects: map[string][]byte{}}
+	snapshot := goIRFixtureSnapshot
 	src := validComponentSource()
-	compiler := &fakeComponentCompiler{compiled: func() *CompiledVariant {
-		derived := variantFor(src, midnightStyle(), Viewport{Width: 1080, Height: 1920}, 30)
-		return &CompiledVariant{
-			ArtifactKind:  ArtifactKindGoIR,
-			SourceHash:    derived.SourceHash,
-			VariantHash:   derived.VariantHash,
-			BundleHash:    semantic,
-			BundleSHA256:  hex.EncodeToString(sum[:]),
-			BundleBytes:   snapshot,
-			ManifestBytes: []byte(`{"manifestVersion":"1","artifactKind":"go-ir","theme":"midnight"}`),
-			IRSnapshot:    snapshot,
-			Events:        map[string]NodeEventWindow{},
-			Degraded:      []string{},
-		}
-	}()}
+	derived := variantFor(src, midnightStyle(), Viewport{Width: 1080, Height: 1920}, 30)
+	compiled := compiledGoIRFor(derived, snapshot)
+	compiler := &fakeComponentCompiler{compiled: compiled}
 	svc := NewComponentService(repo, compiler, store, &recordingAuditor{})
 	p := &webx.Principal{UserID: "u1", WorkspaceID: src.WorkspaceID}
 	v, err := svc.CreateVariant(ctxBackground(), p, src, midnightStyle(),
@@ -649,18 +819,31 @@ func TestCreateVariantGoIRPersistsSnapshotAndManifest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("go-ir CreateVariant: %v", err)
 	}
-	if v.ArtifactKind != ArtifactKindGoIR || v.BundleHash != semantic || v.BundleBytesSHA256 != hex.EncodeToString(sum[:]) {
+	if v.Status != VariantStatusDraft {
+		t.Fatalf("a clean go-ir compile leaves the row draft (nobody has looked at it), got %q", v.Status)
+	}
+	semantic, raw := compiled.BundleHash, compiled.BundleSHA256
+	if v.ArtifactKind != ArtifactKindGoIR || v.BundleHash != semantic || v.BundleBytesSHA256 != raw {
 		t.Fatalf("row identity = kind %q hashes %s/%s", v.ArtifactKind, v.BundleHash, v.BundleBytesSHA256)
 	}
 	irKey, manifestKey := GoIRVariantKeys(src.WorkspaceID, v.VariantHash)
 	if v.BundleKey != irKey || v.ManifestKey != manifestKey {
 		t.Fatalf("row keys %s/%s are not the go-ir shapes %s/%s", v.BundleKey, v.ManifestKey, irKey, manifestKey)
 	}
-	if stored, ok := store.objects[irKey]; !ok || string(stored) != string(snapshot) {
+	if stored := store.object(irKey); string(stored) != string(snapshot) {
 		t.Fatalf("IR snapshot not stored verbatim at %s", irKey)
 	}
-	if _, ok := store.objects[manifestKey]; !ok {
-		t.Fatalf(".variant.json manifest not stored at %s", manifestKey)
+	// The sidecar decodes as variant metadata and names the row's identity.
+	var manifest ComponentVariantManifest
+	if err := json.Unmarshal(store.object(manifestKey), &manifest); err != nil {
+		t.Fatalf(".variant.json at %s is not a ComponentVariantManifest: %v", manifestKey, err)
+	}
+	if manifest.ArtifactKind != ArtifactKindGoIR || manifest.VariantHash != v.VariantHash ||
+		manifest.BundleHash != semantic || manifest.BundleBytesSHA256 != raw {
+		t.Fatalf("sidecar disagrees with the row: %+v", manifest)
+	}
+	if manifest.Theme != midnightStyle().Name {
+		t.Fatalf("sidecar must name the theme the snapshot renders under, got %q", manifest.Theme)
 	}
 	if len(repo.variants) == 0 {
 		t.Fatal("the variant row must persist")
@@ -827,7 +1010,7 @@ func publishedNodeVariant(id string) ComponentVariant {
 	v := variantFor(src, midnightStyle(), Viewport{Width: 960, Height: 540}, 30)
 	v.ID = id
 	v.SourceID = "src-fixture-" + id
-	v.Status = VariantStatusPublished
+	markVisuallyVerified(&v)
 	v.ArtifactKind = ArtifactKindNodeBundle
 	// Per-id artifact hash: the manifest store is content-addressed by
 	// bundleHash, so two fixtures sharing the fixed hash would overwrite each
@@ -968,7 +1151,7 @@ func TestReplaceGatesOnPublishedStatus(t *testing.T) {
 // (Task 10 — until then a structured error), never the embedded-node path.
 func TestReplaceRejectsGoIRVariantIntoNodeRef(t *testing.T) {
 	goIR := variant("goirV")
-	goIR.Status = VariantStatusPublished
+	markVisuallyVerified(&goIR)
 	goIR.ArtifactKind = ArtifactKindGoIR
 	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
 	svc, repo, _, _ := newComponentServiceWithVariants(pr, goIR)
@@ -1079,94 +1262,476 @@ func TestReplaceRejectsForgedEventSnapshot(t *testing.T) {
 	}
 }
 
-// ---- P0-04: evidence reviewer in the publish chain -------------------------
+// ---- visual review gate (delivery audit R-02) ------------------------------
 
-// fakeEvidenceReviewer 返回调用方预置的报告（评审接线的行为钉）。
+// fakeEvidenceReviewer is the EvidenceReviewer double: it writes REAL PNG
+// evidence for the variant into the store and returns a report bound to it —
+// the shape the production GoReviewer produces. The knobs model the lanes
+// that matter to the service: no evidence (capture bridge offline), an
+// infrastructure failure, near-uniform captures, and an automated verdict.
 type fakeEvidenceReviewer struct {
-	report *ReviewReport
-	err    error
+	store    *fakeManifestStore
+	mu       sync.Mutex
+	calls    int
+	usedWS   []string
+	offline  bool         // bridge missing: WARN, no images
+	infraErr error        // capture failure: (nil, err) — never a verdict
+	blank    bool         // near-uniform captures: WARN on the report
+	status   ReviewStatus // automated verdict override ("" = the aggregate)
 }
 
-func (f *fakeEvidenceReviewer) ReviewComponent(context.Context, ComponentSource, ComponentVariant) (*ReviewReport, error) {
-	return f.report, f.err
+func (f *fakeEvidenceReviewer) ReviewComponent(_ context.Context, ws string, v *ComponentVariant) (*ReviewReport, error) {
+	f.mu.Lock()
+	f.calls++
+	f.usedWS = append(f.usedWS, ws)
+	f.mu.Unlock()
+	if f.infraErr != nil {
+		return nil, f.infraErr
+	}
+	checks := AggregateChecks(ComponentSource{SourceHash: v.SourceHash}, *v, nil, nil)
+	report := &ReviewReport{
+		SourceHash: v.SourceHash, VariantHash: v.VariantHash,
+		Checks: checks, Images: map[string]string{}, ImageHashes: map[string]string{},
+	}
+	if f.offline {
+		report.Checks = append(report.Checks, ReviewCheck{
+			Code: "VISUAL_EVIDENCE_UNAVAILABLE", Status: ReviewWarn, Message: "capture bridge offline",
+		})
+	} else {
+		prefix := ReviewEvidencePrefix(ws, EvidenceKindVariant, v.VariantHash)
+		for i, name := range []string{"contact-sheet", "motion-strip", "key-00"} {
+			png := fixtureEvidencePNG(uint8(30 + i*40))
+			f.store.putObject(prefix+name+".png", png)
+			report.Images[name] = prefix + name + ".png"
+			report.ImageHashes[name] = nodeSHA256Hex(png)
+		}
+		report.EvidenceDigest = EvidenceDigestOf(report.Images, report.ImageHashes)
+		if f.blank {
+			report.Checks = append(report.Checks, ReviewCheck{
+				Code: "VISUAL_EVIDENCE_BLANK", Status: ReviewWarn, Message: "every probe frame is near-uniform",
+			})
+		}
+	}
+	if f.status != "" {
+		report.Status = f.status
+	} else {
+		report.Status = AggregateStatus(report.Checks)
+	}
+	report.CreatedAt = time.Now()
+	return report, nil
 }
 
-// newReviewerTestService 组一个带 fake compiler/repo 的服务（对齐既有
-// fixture 的 workspace：ws-components），并挂调用方指定的评审员。
-// P1-02：go-ir 车道现在要求 snapshot 哈希孪生自洽——fixture 给出真实
-// 一致的 `{}` 快照（canonical hash == bytes sha），让编译门通过、评审链
-// 被真正走到（这些测试钉的是评审链，不是编译门）。
-func newReviewerTestService(reviewer ComponentReviewer) (*ComponentService, *webx.Principal) {
-	svc := newComponentService(newFakeSourceRepo(), &fakeComponentCompiler{
-		compiled: func() *CompiledVariant {
-			snapshot := json.RawMessage(`{}`)
-			semantic, herr := SemanticBundleHash(snapshot)
-			if herr != nil {
-				panic(herr)
-			}
-			sum := sha256.Sum256(snapshot)
-			return &CompiledVariant{
-				// source/variant hash 留空：createVariant 的交叉验证只在
-				// 非空时比对，Go 侧 DeriveVariant 的真值身份照常落库。
-				ArtifactKind: ArtifactKindGoIR,
-				BundleHash:   semantic,
-				BundleSHA256: hex.EncodeToString(sum[:]),
-				BundleBytes:  snapshot,
-				IRSnapshot:   snapshot,
-				Degraded:     []string{},
-			}
-		}(),
-	}, &noopStorageStore{}, &recordingAuditor{}).WithReviewer(reviewer)
-	return svc, &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+func (f *fakeEvidenceReviewer) ReviewScene(context.Context, string, string, *IR, *SceneSpec) (*ReviewReport, error) {
+	return nil, errors.New("fakeEvidenceReviewer: scene lane not used here")
 }
 
-// 真 Reviewer 覆盖纯函数聚合：evidence FAIL 压过编译 AUTOMATED_PASS，
-// 变体 rejected 且持久化的报告是 EVIDENCE 报告（非纯聚合）。
-func TestEvidenceReviewerReplacesAggregateVerdict(t *testing.T) {
-	svc, p := newReviewerTestService(&fakeEvidenceReviewer{report: &ReviewReport{
-		Status: ReviewFail,
-		Checks: []ReviewCheck{{Code: "TEXT_OVERFLOW", Status: ReviewFail, Message: "visual"}},
-	}})
-	src := validComponentSource()
-	src.WorkspaceID = p.WorkspaceID
-	v, err := svc.CreateVariant(ctxBackground(), p, src, midnightStyle(),
-		Viewport{Width: 960, Height: 540}, 30)
-	// a-pub 语义：FAIL→rejected 落库 + 422 E_VIDEO_VARIANT_REVIEW_FAILED
-	// 返回——行存在且状态 rejected，err 只是指向报告的哨兵。
+func (f *fakeEvidenceReviewer) ReviewRender(context.Context, string, string, string, float64) (*ReviewReport, error) {
+	return nil, errors.New("fakeEvidenceReviewer: render lane not used here")
+}
+
+func (f *fakeEvidenceReviewer) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
+func (f *fakeEvidenceReviewer) workspaces() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.usedWS...)
+}
+
+// TestVisualReviewPublishesBoundToEvidence is the gate's happy path: the
+// compile leaves a draft with evidence; a human conclusion bound to that
+// evidence publishes the row, the conclusion (who, when, what was seen, on
+// which digest) is on the stored report, and the audit names the transition.
+func TestVisualReviewPublishesBoundToEvidence(t *testing.T) {
+	f, reviewer := newReviewedFixture(t, compiledNodeOptions{}, nil)
+	draft, err := f.create(t)
+	require.NoError(t, err)
+	require.Equal(t, VariantStatusDraft, draft.Status)
+	require.Equal(t, []string{f.src.WorkspaceID}, reviewer.workspaces(), "the reviewer is told the workspace explicitly")
+
+	published, err := visualPass(t, f.svc, f.p, draft, "")
+	require.NoError(t, err)
+	require.Equal(t, draft.ID, published.ID)
+	require.Equal(t, VariantStatusPublished, published.Status)
+
+	var report ReviewReport
+	require.NoError(t, json.Unmarshal(published.Review, &report))
+	require.NotNil(t, report.Visual)
+	require.Equal(t, ReviewPass, report.Visual.Decision)
+	require.Equal(t, VisualReviewerHuman, report.Visual.Reviewer)
+	require.Equal(t, f.p.UserID, report.Visual.Actor)
+	require.NotEmpty(t, report.Visual.Note)
+	require.Equal(t, report.EvidenceDigest, report.Visual.EvidenceDigest)
+	require.Equal(t, evidenceDigestOf(t, draft), report.EvidenceDigest, "publishing never re-collects the evidence")
+	require.NoError(t, ReviewAllowsPublish(published.Review))
+	require.True(t, published.VisuallyVerified())
+
+	stored := f.storedRow(t)
+	require.Equal(t, VariantStatusPublished, stored.Status)
+	require.NoError(t, VerifyEvidence(ctxBackground(), f.store, stored))
+	require.Equal(t, []string{AuditComponentVariantCreated, AuditComponentVariantPublished}, f.audit.recorded())
+}
+
+// TestVisualReviewRefusesStaleDigest: a conclusion drawn on OTHER evidence
+// (the digest does not match the row's) is refused and changes nothing.
+func TestVisualReviewRefusesStaleDigest(t *testing.T) {
+	f, _ := newReviewedFixture(t, compiledNodeOptions{}, nil)
+	draft, err := f.create(t)
+	require.NoError(t, err)
+
+	_, err = f.svc.SubmitVisualReview(ctxBackground(), f.p, draft.ID, VisualReviewInput{
+		Decision: "pass", Note: "looked", EvidenceDigest: remediationNodeHash,
+	})
+	require.ErrorIs(t, err, ErrReviewEvidenceStale)
+	var we *webx.Error
+	require.True(t, errors.As(err, &we) && we.Status == 409, "stale evidence is a conflict: %v", err)
+	require.Equal(t, VariantStatusDraft, f.storedRow(t).Status)
+	require.Equal(t, []string{AuditComponentVariantCreated}, f.audit.recorded())
+}
+
+// TestVisualReviewFailsClosedOnMissingEvidence: with the capture bridge
+// offline the compile says so and leaves a draft WITHOUT evidence; no
+// conclusion — and no override reason — can publish it.
+func TestVisualReviewFailsClosedOnMissingEvidence(t *testing.T) {
+	f, _ := newReviewedFixture(t, compiledNodeOptions{}, &fakeEvidenceReviewer{offline: true})
+	draft, err := f.create(t)
+	require.NoError(t, err)
+	require.Equal(t, VariantStatusDraft, draft.Status)
+	var report ReviewReport
+	require.NoError(t, json.Unmarshal(draft.Review, &report))
+	require.Empty(t, report.Images)
+	require.Equal(t, ReviewWarn, report.Status)
+
+	_, err = f.svc.SubmitVisualReview(ctxBackground(), f.p, draft.ID, VisualReviewInput{
+		Decision: "pass", Note: "looks fine", OverrideReason: "accept the risk",
+	})
+	require.ErrorIs(t, err, ErrReviewEvidenceMissing)
+	var we *webx.Error
+	require.True(t, errors.As(err, &we) && we.Status == 422, "missing evidence is a 422: %v", err)
+	require.Equal(t, VariantStatusDraft, f.storedRow(t).Status)
+
+	// Without a reviewer at all the compile says the same thing.
+	bare := newPortraitFixture(t, compiledNodeOptions{})
+	bare.svc = newComponentService(bare.repo, bare.compiler, bare.store, bare.audit) // no reviewer wired
+	out, err := bare.create(t)
+	require.NoError(t, err)
+	require.Equal(t, VariantStatusDraft, out.Status)
+	require.Contains(t, string(out.Review), "VISUAL_EVIDENCE_UNAVAILABLE")
+	_, err = bare.svc.SubmitVisualReview(ctxBackground(), bare.p, out.ID, VisualReviewInput{Decision: "pass", Note: "looks fine"})
+	require.ErrorIs(t, err, ErrReviewEvidenceMissing)
+}
+
+// TestRefreshEvidenceRecollectsForADraft: the bridge comes back; a draft's
+// evidence is collected on request and the row becomes reviewable.
+func TestRefreshEvidenceRecollectsForADraft(t *testing.T) {
+	f, reviewer := newReviewedFixture(t, compiledNodeOptions{}, &fakeEvidenceReviewer{offline: true})
+	draft, err := f.create(t)
+	require.NoError(t, err)
+	require.Empty(t, mustReportOf(t, draft).Images)
+
+	reviewer.offline = false
+	refreshed, err := f.svc.RefreshEvidence(ctxBackground(), f.p, draft.ID)
+	require.NoError(t, err)
+	require.Equal(t, VariantStatusDraft, refreshed.Status)
+	require.NotEmpty(t, mustReportOf(t, refreshed).Images)
+	require.NoError(t, VerifyEvidence(ctxBackground(), f.store, refreshed))
+
+	published, err := visualPass(t, f.svc, f.p, refreshed, "")
+	require.NoError(t, err)
+	require.Equal(t, VariantStatusPublished, published.Status)
+
+	// A final row's evidence is immutable.
+	_, err = f.svc.RefreshEvidence(ctxBackground(), f.p, published.ID)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "review failed")
-	require.NotNil(t, v, "the rejected row must still be returned for inspection")
-	require.Equal(t, VariantStatusRejected, v.Status, "visual FAIL must reject the variant")
+	require.Equal(t, VariantStatusPublished, f.storedRow(t).Status)
+}
+
+func mustReportOf(t *testing.T, v *ComponentVariant) *ReviewReport {
+	t.Helper()
 	var report ReviewReport
 	require.NoError(t, json.Unmarshal(v.Review, &report))
-	require.Equal(t, "TEXT_OVERFLOW", report.Checks[len(report.Checks)-1].Code,
-		"the persisted report must be the EVIDENCE report, not the pure aggregate")
-
-	// WARN 路径：无理由 draft、有理由 published + 理由持久化。
-	svc2, p2 := newReviewerTestService(&fakeEvidenceReviewer{report: &ReviewReport{
-		Status: ReviewWarn,
-		Checks: []ReviewCheck{{Code: "VISUAL_EVIDENCE_DEFERRED", Status: ReviewWarn}},
-	}})
-	src2 := validComponentSource()
-	src2.WorkspaceID = p2.WorkspaceID
-	v2, err := svc2.CreateVariant(ctxBackground(), p2, src2, midnightStyle(), Viewport{Width: 960, Height: 540}, 30)
-	require.NoError(t, err)
-	require.Equal(t, VariantStatusDraft, v2.Status)
-	src3 := validComponentSource()
-	src3.WorkspaceID = p2.WorkspaceID
-	src3.Inputs = json.RawMessage(`{"title":"不同输入避免同 hash 重放"}`)
-	v3, err := svc2.CreateVariantWithOverride(ctxBackground(), p2, src3, midnightStyle(), Viewport{Width: 960, Height: 540}, 30, "confirmed visually")
-	require.NoError(t, err)
-	require.Equal(t, VariantStatusPublished, v3.Status)
-	require.Equal(t, "confirmed visually", v3.ReviewOverrideReason)
+	return &report
 }
 
-// reviewer 失败 = 编译失败（fail-closed，绝不静默薄化 verdict）。
-func TestEvidenceReviewerFailureFailsCompile(t *testing.T) {
-	svc, p := newReviewerTestService(&fakeEvidenceReviewer{err: context.DeadlineExceeded})
-	src := validComponentSource()
-	src.WorkspaceID = p.WorkspaceID
-	_, err := svc.CreateVariant(ctxBackground(), p, src, midnightStyle(), Viewport{Width: 960, Height: 540}, 30)
+// TestVisualReviewFailRejects: a failing conclusion rejects the row with its
+// note on the report; the verdict is final (a later pass is refused).
+func TestVisualReviewFailRejects(t *testing.T) {
+	f, _ := newReviewedFixture(t, compiledNodeOptions{}, nil)
+	draft, err := f.create(t)
+	require.NoError(t, err)
+
+	rejected, err := f.svc.SubmitVisualReview(ctxBackground(), f.p, draft.ID, VisualReviewInput{
+		Decision: "fail", Note: "the title overflows the safe area on the last frame",
+		EvidenceDigest: evidenceDigestOf(t, draft), Reviewer: "agent",
+	})
+	require.ErrorIs(t, err, ErrVariantReviewFailed)
+	require.Equal(t, VariantStatusRejected, rejected.Status)
+	var report ReviewReport
+	require.NoError(t, json.Unmarshal(rejected.Review, &report))
+	require.NotNil(t, report.Visual)
+	require.Equal(t, ReviewFail, report.Visual.Decision)
+	require.Equal(t, VisualReviewerAgent, report.Visual.Reviewer)
+	require.Contains(t, report.Visual.Note, "overflows the safe area")
+	require.Equal(t, []string{AuditComponentVariantCreated, AuditComponentVariantRejected}, f.audit.recorded())
+
+	_, err = visualPass(t, f.svc, f.p, rejected, "")
+	require.ErrorIs(t, err, ErrVariantAlreadyReviewed)
+	require.Equal(t, VariantStatusRejected, f.storedRow(t).Status)
+}
+
+// TestVisualReviewWarnRequiresOverrideReason: an automated WARN publishes
+// only with a written reason, given WITH the conclusion that accepts it; the
+// reason is persisted next to the report.
+func TestVisualReviewWarnRequiresOverrideReason(t *testing.T) {
+	f, _ := newReviewedFixture(t, compiledNodeOptions{degraded: []string{"fonts.subset"}}, nil)
+	draft, err := f.create(t)
+	require.NoError(t, err)
+	require.Equal(t, ReviewWarn, mustReportOf(t, draft).Status)
+
+	_, err = visualPass(t, f.svc, f.p, draft, "")
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "evidence review")
+	var we *webx.Error
+	require.True(t, errors.As(err, &we) && we.Code == "E_VIDEO_REVIEW_OVERRIDE_REQUIRED", "want the override-required refusal, got %v", err)
+	require.Equal(t, VariantStatusDraft, f.storedRow(t).Status)
+
+	published, err := visualPass(t, f.svc, f.p, draft, "subset degradation accepted for this campaign")
+	require.NoError(t, err)
+	require.Equal(t, VariantStatusPublished, published.Status)
+	require.Equal(t, "subset degradation accepted for this campaign", published.ReviewOverrideReason)
+	require.Equal(t, "subset degradation accepted for this campaign", f.storedRow(t).ReviewOverrideReason)
+}
+
+// TestVisualReviewCannotRescueAutomatedFail: a FAIL recorded at compile is
+// final before anyone can look — no conclusion overrides it.
+func TestVisualReviewCannotRescueAutomatedFail(t *testing.T) {
+	f, _ := newReviewedFixture(t, compiledNodeOptions{degraded: []string{"video-playback"}}, nil)
+	rejected, err := f.create(t)
+	require.ErrorIs(t, err, ErrVariantReviewFailed)
+	_, err = visualPass(t, f.svc, f.p, rejected, "please")
+	require.ErrorIs(t, err, ErrVariantAlreadyReviewed)
+	require.Equal(t, VariantStatusRejected, f.storedRow(t).Status)
+}
+
+// TestVisualReviewInputValidation pins the written-conclusion contract.
+func TestVisualReviewInputValidation(t *testing.T) {
+	f, _ := newReviewedFixture(t, compiledNodeOptions{}, nil)
+	draft, err := f.create(t)
+	require.NoError(t, err)
+	digest := evidenceDigestOf(t, draft)
+	cases := map[string]VisualReviewInput{
+		"warn is not a conclusion": {Decision: "warn", Note: "meh", EvidenceDigest: digest},
+		"no decision":              {Decision: "", Note: "looked", EvidenceDigest: digest},
+		"empty note":               {Decision: "pass", Note: "   ", EvidenceDigest: digest},
+		"no digest":                {Decision: "pass", Note: "looked", EvidenceDigest: ""},
+		"malformed digest":         {Decision: "pass", Note: "looked", EvidenceDigest: "deadbeef"},
+		"unknown reviewer":         {Decision: "pass", Note: "looked", EvidenceDigest: digest, Reviewer: "robot"},
+		"note too long":            {Decision: "pass", Note: strings.Repeat("长", maxReviewNoteRunes+1), EvidenceDigest: digest},
+	}
+	for name, in := range cases {
+		_, err := f.svc.SubmitVisualReview(ctxBackground(), f.p, draft.ID, in)
+		require.Error(t, err, name)
+		var we *webx.Error
+		require.True(t, errors.As(err, &we) && we.Code == "E_VIDEO_REVIEW_INVALID", "%s: want E_VIDEO_REVIEW_INVALID, got %v", name, err)
+	}
+	require.Equal(t, VariantStatusDraft, f.storedRow(t).Status, "an invalid submission changes nothing")
+
+	// Defaults and normalization: PASS + surrounding whitespace + no reviewer.
+	published, err := f.svc.SubmitVisualReview(ctxBackground(), f.p, draft.ID, VisualReviewInput{
+		Decision: " PASS ", Note: "  fine  ", EvidenceDigest: "  " + digest + " ",
+	})
+	require.NoError(t, err)
+	require.Equal(t, VariantStatusPublished, published.Status)
+	report := mustReportOf(t, published)
+	require.Equal(t, "fine", report.Visual.Note)
+	require.Equal(t, VisualReviewerHuman, report.Visual.Reviewer)
+}
+
+// TestVisualReviewVerifiesEvidenceBytes: the conclusion must be about
+// evidence that is still whole — substituted, damaged, undecodable or
+// vanished images refuse the review.
+func TestVisualReviewVerifiesEvidenceBytes(t *testing.T) {
+	damage := map[string]func(f *publishFixture, v *ComponentVariant){
+		"object deleted": func(f *publishFixture, v *ComponentVariant) {
+			f.store.drop(mustReportOf(t, v).Images["contact-sheet"])
+		},
+		"bytes substituted": func(f *publishFixture, v *ComponentVariant) {
+			f.store.putObject(mustReportOf(t, v).Images["motion-strip"], fixtureEvidencePNG(200))
+		},
+		"not a png": func(f *publishFixture, v *ComponentVariant) {
+			f.store.putObject(mustReportOf(t, v).Images["key-00"], []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`))
+		},
+	}
+	for name, apply := range damage {
+		t.Run(name, func(t *testing.T) {
+			f, _ := newReviewedFixture(t, compiledNodeOptions{}, nil)
+			draft, err := f.create(t)
+			require.NoError(t, err)
+			apply(f, draft)
+			_, err = visualPass(t, f.svc, f.p, draft, "")
+			require.Error(t, err)
+			require.NotErrorIs(t, err, ErrReviewEvidenceStale, "damaged evidence is not a stale-digest conflict: %v", err)
+			require.Equal(t, VariantStatusDraft, f.storedRow(t).Status)
+		})
+	}
+}
+
+// TestVisualReviewTenantIsolation: a foreign variant id is a miss — no
+// state change, no evidence read.
+func TestVisualReviewTenantIsolation(t *testing.T) {
+	f, _ := newReviewedFixture(t, compiledNodeOptions{}, nil)
+	draft, err := f.create(t)
+	require.NoError(t, err)
+	alien := &webx.Principal{UserID: "u2", WorkspaceID: "ws-other"}
+	_, reviewErr := f.svc.SubmitVisualReview(ctxBackground(), alien, draft.ID, VisualReviewInput{
+		Decision: "fail", Note: "sabotage", EvidenceDigest: evidenceDigestOf(t, draft)})
+	_, evidenceErr := f.svc.VariantEvidence(ctxBackground(), alien, draft.ID)
+	_, getErr := f.svc.GetVariant(ctxBackground(), alien, draft.ID)
+	for _, err := range []error{reviewErr, evidenceErr, getErr} {
+		require.ErrorIs(t, err, ErrVariantNotFound)
+	}
+	require.Equal(t, VariantStatusDraft, f.storedRow(t).Status)
+}
+
+// TestReviewerInfrastructureFailureKeepsDraft: a capture failure is an
+// error, not a verdict — the row stays draft with its artifacts whole, and
+// the retry collects the evidence.
+func TestReviewerInfrastructureFailureKeepsDraft(t *testing.T) {
+	f, reviewer := newReviewedFixture(t, compiledNodeOptions{}, nil)
+	reviewer.infraErr = context.DeadlineExceeded
+	_, err := f.create(t)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	row := f.storedRow(t)
+	require.Equal(t, VariantStatusDraft, row.Status)
+	require.NoError(t, f.svc.verifyArtifacts(ctxBackground(), row), "the artifacts were verified before the capture ran")
+
+	reviewer.infraErr = nil
+	draft, err := f.create(t)
+	require.NoError(t, err)
+	require.NotEmpty(t, mustReportOf(t, draft).Images)
+	require.Equal(t, []string{AuditComponentVariantCreated}, f.audit.recorded())
+}
+
+// TestPreGatePublishedRowIsUnusableUntilReviewed: a row published before the
+// gate existed (no visual verdict) is not embeddable and not available; a
+// passing review on freshly collected evidence makes it usable; a failing
+// one rejects it.
+func TestPreGatePublishedRowIsUnusableUntilReviewed(t *testing.T) {
+	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
+	// A pre-gate row the way the pipeline leaves a real one: a VERIFIED
+	// artifact pair in storage (a visual PASS re-verifies it — delivery audit
+	// r3, T3-01 — so the stand-in fixture hashes no longer carry this test),
+	// status published, and a report nobody ever concluded on.
+	f := newPublishFixture(t, Viewport{Width: 960, Height: 540}, compiledNodeOptions{
+		events: map[string]NodeEventWindow{"enter": {Start: 0, End: 12}},
+	})
+	svc := f.svc.WithProjectMutator(pr)
+	reviewer := f.reviewer
+	owner := f.p
+	draft, err := f.create(t)
+	require.NoError(t, err)
+	preGate := *draft
+	preGate.Status = VariantStatusPublished
+	preGate.Review = nil // published by a pre-gate compile: nobody ever looked
+	storeVariants(f.repo, preGate)
+	legacy := f.storedRow(t)
+
+	require.False(t, legacy.VisuallyVerified())
+	_, err = svc.Replace(ctxBackground(), owner, "project", "hero", legacy.ID, intp(4))
+	require.ErrorIs(t, err, ErrVariantNotVisuallyVerified)
+	require.Zero(t, pr.mutated)
+
+	// A pre-gate row has no evidence: it is collected by its own step (no
+	// status change), the reviewer looks, and only then concludes.
+	row, err := svc.GetVariant(ctxBackground(), owner, legacy.ID)
+	require.NoError(t, err)
+	_, err = svc.SubmitVisualReview(ctxBackground(), owner, legacy.ID, VisualReviewInput{
+		Decision: "pass", Note: "looks fine", EvidenceDigest: remediationNodeHash})
+	require.ErrorIs(t, err, ErrReviewEvidenceMissing, "nobody may conclude before the evidence exists")
+	row, err = svc.RefreshEvidence(ctxBackground(), owner, legacy.ID)
+	require.NoError(t, err)
+	require.Equal(t, VariantStatusPublished, row.Status, "collecting evidence changes no status")
+	require.False(t, row.VisuallyVerified())
+	require.NotEmpty(t, mustReportOf(t, row).Images)
+	published, err := visualPass(t, svc, owner, row, "")
+	require.NoError(t, err)
+	require.Equal(t, VariantStatusPublished, published.Status)
+	require.True(t, published.VisuallyVerified())
+	// Photographed twice: once by the compile (evidence the pre-gate row
+	// never had — it went with the report), once by the explicit refresh. The
+	// conclusion itself never brings evidence into existence.
+	require.Equal(t, 2, reviewer.callCount())
+
+	if _, err := svc.Replace(ctxBackground(), owner, "project", "hero", legacy.ID, intp(4)); err != nil {
+		t.Fatalf("replace after the visual review: %v", err)
+	}
+
+	// A pre-gate row that FAILS its look is rejected (staying published after
+	// a failing look is the hole the gate closes).
+	legacy2 := publishedNodeVariant("legacy-fail")
+	legacy2.Review = nil
+	storeVariants(f.repo, legacy2)
+	f.store.putManifest(legacy2.ManifestKey, legacy2.WorkspaceID, legacy2.BundleHash, 90, 30, legacy2.Viewport, legacy2.Events)
+	row2, err := svc.RefreshEvidence(ctxBackground(), owner, legacy2.ID)
+	require.NoError(t, err)
+	rejected, err := svc.SubmitVisualReview(ctxBackground(), owner, legacy2.ID, VisualReviewInput{
+		Decision: "fail", Note: "broken layout", EvidenceDigest: evidenceDigestOf(t, row2),
+	})
+	require.ErrorIs(t, err, ErrVariantReviewFailed)
+	require.Equal(t, VariantStatusRejected, rejected.Status)
+}
+
+// TestReplaceGatesOnVisualReview: the embed gate refuses an unreviewed
+// published row even though its status says published.
+func TestReplaceGatesOnVisualReview(t *testing.T) {
+	unreviewed := publishedNodeVariant("unreviewed")
+	unreviewed.Review = nil
+	pr := &fakeMutatingProject{ir: fakeProjectIR(), version: 4}
+	svc, repo, store, _ := newComponentServiceWithVariants(pr, unreviewed)
+	storeVariants(repo, unreviewed)
+	store.putManifest(unreviewed.ManifestKey, unreviewed.WorkspaceID, unreviewed.BundleHash, 90, 30, unreviewed.Viewport, unreviewed.Events)
+	owner := &webx.Principal{UserID: "u1", WorkspaceID: "ws-components"}
+	_, err := svc.Replace(ctxBackground(), owner, "project", "hero", unreviewed.ID, intp(4))
+	require.ErrorIs(t, err, ErrVariantNotVisuallyVerified)
+	require.Zero(t, pr.mutated)
+}
+
+// TestVariantEvidenceReturnsVerifiedImages: the review surfaces get exactly
+// the images the gate verifies.
+func TestVariantEvidenceReturnsVerifiedImages(t *testing.T) {
+	f, _ := newReviewedFixture(t, compiledNodeOptions{}, nil)
+	draft, err := f.create(t)
+	require.NoError(t, err)
+	images, err := f.svc.VariantEvidence(ctxBackground(), f.p, draft.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, images)
+	for _, img := range images {
+		require.NotEmpty(t, img.PNG)
+		require.Equal(t, nodeSHA256Hex(img.PNG), img.SHA256)
+		require.Equal(t, EvidenceKindVariant, func() string { _, kind, _, _ := EvidenceOwner(img.Key); return kind }())
+	}
+}
+
+// TestVisualReviewResubmissionIsIdempotent: submitting the very same
+// conclusion again (double click, retry, concurrent reviewers agreeing)
+// returns the stored row; a DIFFERENT conclusion is the conflict.
+func TestVisualReviewResubmissionIsIdempotent(t *testing.T) {
+	f, _ := newReviewedFixture(t, compiledNodeOptions{}, nil)
+	draft, err := f.create(t)
+	require.NoError(t, err)
+
+	first, err := visualPass(t, f.svc, f.p, draft, "")
+	require.NoError(t, err)
+	again, err := visualPass(t, f.svc, f.p, draft, "")
+	require.NoError(t, err, "the same conclusion resubmitted is a replay, not a conflict")
+	require.Equal(t, first.ID, again.ID)
+	require.Equal(t, string(first.Review), string(again.Review), "the first conclusion's timestamp is kept")
+	require.Equal(t, []string{AuditComponentVariantCreated, AuditComponentVariantPublished}, f.audit.recorded())
+
+	_, err = f.svc.SubmitVisualReview(ctxBackground(), f.p, draft.ID, VisualReviewInput{
+		Decision: "pass", Note: "a different observation", EvidenceDigest: evidenceDigestOf(t, first),
+	})
+	require.ErrorIs(t, err, ErrVariantAlreadyReviewed, "a different conclusion is a conflict")
 }

@@ -17,18 +17,27 @@ import (
 	"math"
 	"net/http"
 	"os/exec"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
-	videoapp "myproduct/internal/video/app"
 	"github.com/haozing/ploykit/platform/webx"
+	videoapp "myproduct/internal/video/app"
 )
 
-// AnalysisProvider is the pluggable analysis port (videoapp-side contract
-// mirrored here): audio storage key → TempoMap draft.
+// AnalysisProvider is the pluggable analysis port: audio input → TempoMap
+// draft whose segment StartFrame values are VIDEO frames at `fps`.
+//
+// The fps parameter is load-bearing (delivery audit R-11, found by the real
+// estimator's end-to-end test): energy-v1 detects onsets on a 22050 Hz
+// sample grid and used to publish that grid's indices as StartFrame — the
+// first segment "started" at sample 9728, which the app read as video frame
+// 9728 and refused (beyond a 300-frame timeline). The adapter now converts;
+// the remote provider receives the fps and must answer in it.
 type AnalysisProvider interface {
-	Analyze(ctx context.Context, audioKey string) (*videoapp.TempoMap, error)
+	Analyze(ctx context.Context, audioKey string, fps int) (*videoapp.TempoMap, error)
 }
 
 // analysis constants (plan Task 14 Step 3).
@@ -48,31 +57,75 @@ const (
 // positive-energy-flux onset detector feeds a 60–200 BPM autocorrelation
 // scorer, the first strong onset fixes the phase, and silence gaps split
 // TempoSegments.
+//
+// Decoding is capped at maxSeconds. The cap used to be silent: a longer
+// track yielded a map of its head with nothing saying so (delivery audit
+// R-11). The map now carries the fact — Truncated + AnalyzedSeconds — and
+// the review gate WARNs on it.
 type EnergyV1Analyzer struct {
 	FFMpegPath string
+	// decodeSeconds caps the decoded span (0 = maxSeconds). Tests lower it.
+	decodeSeconds int
 }
 
-// Analyze implements AnalysisProvider.
-func (a *EnergyV1Analyzer) Analyze(ctx context.Context, audioKey string) (*videoapp.TempoMap, error) {
+// Analyze implements AnalysisProvider. audioKey is whatever ffmpeg accepts
+// as an input — on the app side the service materializes the storage object
+// to a temp file and passes that path (a storage key is not a path on any
+// backend).
+func (a *EnergyV1Analyzer) Analyze(ctx context.Context, audioKey string, fps int) (*videoapp.TempoMap, error) {
 	if audioKey == "" {
 		return nil, fmt.Errorf("beat: audio key is required")
+	}
+	if fps <= 0 {
+		return nil, fmt.Errorf("beat: fps must be > 0 (the map's StartFrame values are video frames at this rate)")
 	}
 	if a.FFMpegPath == "" {
 		return nil, fmt.Errorf("beat: ffmpeg path is required for energy-v1 analysis")
 	}
-	pcm, err := a.decodePCM(ctx, audioKey)
+	pcm, sourceSeconds, err := a.decodePCM(ctx, audioKey)
 	if err != nil {
 		return nil, err
 	}
-	return a.analyzePCM(pcm)
+	limit := float64(a.decodeLimit())
+	analyzed := float64(len(pcm)) / sampleRate
+	// Truncated when the source is known to outlast the cap, or — with no
+	// declared duration — when the decode stopped exactly at the cap (the
+	// conservative reading: the tail is unknown, so say so).
+	truncated := sourceSeconds > limit+0.05 || (sourceSeconds == 0 && analyzed >= limit-0.05)
+	return a.analyzePCM(pcm, truncated, analyzed, fps)
+}
+
+func (a *EnergyV1Analyzer) decodeLimit() int {
+	if a.decodeSeconds > 0 {
+		return a.decodeSeconds
+	}
+	return maxSeconds
+}
+
+// ffmpegDurationRe matches the source duration line ffmpeg prints on stderr
+// ("  Duration: 00:03:45.23, start: …"); "Duration: N/A" does not match.
+var ffmpegDurationRe = regexp.MustCompile(`Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)`)
+
+// ffmpegDuration reads the source duration out of ffmpeg's stderr; ok=false
+// when ffmpeg printed none.
+func ffmpegDuration(stderr string) (seconds float64, ok bool) {
+	m := ffmpegDurationRe.FindStringSubmatch(stderr)
+	if m == nil {
+		return 0, false
+	}
+	h, _ := strconv.Atoi(m[1])
+	min, _ := strconv.Atoi(m[2])
+	sec, _ := strconv.ParseFloat(m[3], 64)
+	return float64(h)*3600 + float64(min)*60 + sec, true
 }
 
 // decodePCM runs ffmpeg (argv slice, never a shell string) and reads at most
-// maxSeconds of mono f32le samples.
-func (a *EnergyV1Analyzer) decodePCM(ctx context.Context, audioKey string) ([]float32, error) {
+// decodeLimit seconds of mono f32le samples. sourceSeconds is the duration
+// ffmpeg reported for the input (0 = not reported).
+func (a *EnergyV1Analyzer) decodePCM(ctx context.Context, audioKey string) (pcm []float32, sourceSeconds float64, err error) {
 	cmd := exec.CommandContext(ctx, a.FFMpegPath,
-		"-hide_banner", "-loglevel", "error",
-		"-t", fmt.Sprintf("%d", maxSeconds),
+		"-hide_banner", "-nostats",
+		"-t", fmt.Sprintf("%d", a.decodeLimit()),
 		"-i", audioKey,
 		"-vn", "-ac", "1", "-ar", fmt.Sprintf("%d", sampleRate),
 		"-f", "f32le", "-acodec", "pcm_f32le", "pipe:1",
@@ -82,18 +135,19 @@ func (a *EnergyV1Analyzer) decodePCM(ctx context.Context, audioKey string) ([]fl
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
+		msg := lastFFmpegLine(stderr.String())
 		if msg == "" {
 			msg = err.Error()
 		}
-		return nil, fmt.Errorf("beat: ffmpeg decode failed: %s", msg)
+		return nil, 0, fmt.Errorf("beat: ffmpeg decode failed: %s", msg)
 	}
+	sourceSeconds, _ = ffmpegDuration(stderr.String())
 	b := out.Bytes()
 	n := len(b) / 4
 	if n == 0 {
-		return nil, fmt.Errorf("beat: audio decoded to zero samples (empty or silent input)")
+		return nil, 0, fmt.Errorf("beat: audio decoded to zero samples (empty or silent input)")
 	}
-	pcm := make([]float32, n)
+	pcm = make([]float32, n)
 	buf := b
 	for i := range pcm {
 		bits := uint32(buf[i*4]) | uint32(buf[i*4+1])<<8 | uint32(buf[i*4+2])<<16 | uint32(buf[i*4+3])<<24
@@ -102,11 +156,18 @@ func (a *EnergyV1Analyzer) decodePCM(ctx context.Context, audioKey string) ([]fl
 			pcm[i] = 0
 		}
 	}
-	return pcm, nil
+	return pcm, sourceSeconds, nil
+}
+
+// lastFFmpegLine keeps ffmpeg's error out of its informational stderr (the
+// duration probe needs the info log; an error is printed last, unindented).
+func lastFFmpegLine(stderr string) string {
+	lines := strings.Split(strings.TrimSpace(stderr), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
 }
 
 // analyzePCM runs the estimator over decoded samples.
-func (a *EnergyV1Analyzer) analyzePCM(pcm []float32) (*videoapp.TempoMap, error) {
+func (a *EnergyV1Analyzer) analyzePCM(pcm []float32, truncated bool, analyzedSeconds float64, fps int) (*videoapp.TempoMap, error) {
 	frames, flux := energyFlux(pcm)
 	if len(frames) < 4 {
 		return nil, fmt.Errorf("beat: audio too short for tempo estimation (%d windows)", len(frames))
@@ -117,14 +178,16 @@ func (a *EnergyV1Analyzer) analyzePCM(pcm []float32) (*videoapp.TempoMap, error)
 	}
 	bpm, score := autocorrelateBPM(onsets, len(frames))
 	phase := onsets[0] // first strong onset fixes the downbeat
-	segments := splitSegments(onsets, flux, phase, bpm)
+	segments := splitSegments(onsets, flux, phase, bpm, fps)
 	confidence := estimateConfidence(score, len(onsets))
 
 	return &videoapp.TempoMap{
-		Segments:     segments,
-		AnalysisMode: "energy-v1",
-		Estimated:    true,
-		Confidence:   confidence,
+		Segments:        segments,
+		AnalysisMode:    "energy-v1",
+		Estimated:       true,
+		Confidence:      confidence,
+		Truncated:       truncated,
+		AnalyzedSeconds: math.Round(analyzedSeconds*100) / 100,
 	}, nil
 }
 
@@ -299,12 +362,14 @@ func mostCommonInterval(intervals []int) int {
 }
 
 // splitSegments cuts the timeline at silence/long-gap boundaries (>= 2s of
-// onset silence) so each TempoSegment carries one tempo regime.
-func splitSegments(onsets []int, flux []float64, phaseWindow int, bpm float64) []videoapp.TempoSegment {
-	// StartFrame is in FRAMES: the first onset window × hopSize lands on the
-	// first click (±1 hop).
-	phaseFrame := phaseWindow * hopSize
-	segments := []videoapp.TempoSegment{{ID: "seg-1", StartFrame: phaseFrame, BPM: bpm, BeatsPerBar: 4}}
+// onset silence) so each TempoSegment carries one tempo regime. StartFrame
+// values are VIDEO frames at fps (see AnalysisProvider): the onset's sample
+// index lands on the first click (±1 hop).
+func splitSegments(onsets []int, flux []float64, phaseWindow int, bpm float64, fps int) []videoapp.TempoSegment {
+	last := -1
+	segments := []videoapp.TempoSegment{{
+		ID: "seg-1", StartFrame: bumpFrame(samplesToVideoFrame(phaseWindow*hopSize, fps), &last), BPM: bpm, BeatsPerBar: 4,
+	}}
 	gapWindows := 2 * sampleRate / hopSize // 2 seconds of silence
 	silence := 0
 	segIndex := 1
@@ -319,7 +384,7 @@ func splitSegments(onsets []int, flux []float64, phaseWindow int, bpm float64) [
 		if silence >= 2 {
 			segments = append(segments, videoapp.TempoSegment{
 				ID:          fmt.Sprintf("seg-%d", segIndex+1),
-				StartFrame:  onsets[i] * hopSize,
+				StartFrame:  bumpFrame(samplesToVideoFrame(onsets[i]*hopSize, fps), &last),
 				BPM:         bpm,
 				BeatsPerBar: 4,
 			})
@@ -328,6 +393,22 @@ func splitSegments(onsets []int, flux []float64, phaseWindow int, bpm float64) [
 		}
 	}
 	return segments
+}
+
+// samplesToVideoFrame converts a 22050 Hz sample index to a video frame at fps.
+func samplesToVideoFrame(samples, fps int) int {
+	return int(math.Round(float64(samples) / sampleRate * float64(fps)))
+}
+
+// bumpFrame keeps starts strictly increasing after the conversion: two
+// onsets inside one video frame would collide (the app refuses overlapping
+// segments), so the later one moves one frame on.
+func bumpFrame(frame int, last *int) int {
+	if frame <= *last {
+		frame = *last + 1
+	}
+	*last = frame
+	return frame
 }
 
 // estimateConfidence folds the autocorrelation score and onset density into
@@ -346,15 +427,18 @@ type RemoteAnalyzer struct {
 }
 
 // Analyze implements AnalysisProvider.
-func (r *RemoteAnalyzer) Analyze(ctx context.Context, audioKey string) (*videoapp.TempoMap, error) {
+func (r *RemoteAnalyzer) Analyze(ctx context.Context, audioKey string, fps int) (*videoapp.TempoMap, error) {
 	if r.BaseURL == "" || audioKey == "" {
 		return nil, fmt.Errorf("beat: remote analyzer needs a base URL and an audio key")
+	}
+	if fps <= 0 {
+		return nil, fmt.Errorf("beat: fps must be > 0 (the service must answer StartFrame in video frames at this rate)")
 	}
 	client := r.Client
 	if client == nil {
 		client = &http.Client{Timeout: remoteTimeout}
 	}
-	body, _ := json.Marshal(map[string]string{"audio_key": audioKey})
+	body, _ := json.Marshal(map[string]any{"audio_key": audioKey, "fps": fps})
 	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(r.BaseURL, "/")+"/analyze", bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("beat: remote request: %w", err)
@@ -386,16 +470,40 @@ func (r *RemoteAnalyzer) Analyze(ctx context.Context, audioKey string) (*videoap
 	if err := json.Unmarshal(payload, &tm); err != nil {
 		return nil, fmt.Errorf("beat: remote response is not a TempoMap: %w", err)
 	}
-	if len(tm.Segments) == 0 {
-		return nil, fmt.Errorf("beat: remote response carries no segments")
-	}
-	for i := range tm.Segments {
-		seg := &tm.Segments[i]
-		if seg.BPM <= 0 || seg.BeatsPerBar <= 0 || seg.StartFrame < 0 {
-			return nil, fmt.Errorf("beat: remote segment %d has invalid bounds", i)
-		}
-	}
 	tm.AnalysisMode = "remote"
 	tm.Estimated = true
+	// The provider and the app service share ONE map contract (delivery audit
+	// r3, T3-09): duplicate ids, unsorted/overlapping segments, out-of-range
+	// confidence and the label rules are refused here, before the map is
+	// handed to the service at all.
+	if verr := tm.ValidateAggregate(); verr != nil {
+		return nil, webx.NewError(502, "E_BEAT_ANALYSIS_INVALID",
+			"beat analysis service returned an invalid map: "+verr.Error())
+	}
 	return &tm, nil
+}
+
+// --- the app port (videoapp.TempoAnalyzer) ----------------------------------
+
+var (
+	_ videoapp.TempoAnalyzer = (*EnergyV1Analyzer)(nil)
+	_ videoapp.TempoAnalyzer = (*RemoteAnalyzer)(nil)
+)
+
+// AnalyzeStored adapts the local estimator to the app's port: it needs the
+// materialized local copy — a storage key is not a path on any backend — and
+// answers StartFrame in video frames at the project's fps.
+func (a *EnergyV1Analyzer) AnalyzeStored(ctx context.Context, audio videoapp.StoredAudio) (*videoapp.TempoMap, error) {
+	if audio.Path == "" {
+		return nil, webx.NewError(503, "E_BEAT_ANALYSIS_UNAVAILABLE",
+			"the local beat estimator needs the audio materialized to a file (storage is not wired)")
+	}
+	return a.Analyze(ctx, audio.Path, audio.FPS)
+}
+
+// AnalyzeStored adapts the remote provider to the app's port: the service
+// receives the storage key, fetches the object itself and must answer
+// StartFrame in video frames at the given fps.
+func (r *RemoteAnalyzer) AnalyzeStored(ctx context.Context, audio videoapp.StoredAudio) (*videoapp.TempoMap, error) {
+	return r.Analyze(ctx, audio.Key, audio.FPS)
 }

@@ -67,15 +67,15 @@ func assertBudgetCode(t *testing.T, err error, field string) {
 func TestEnforceProjectedBudget_HTMLAxis(t *testing.T) {
 	// At the 128MiB document budget: passes (the verdict is a strict >).
 	require.NoError(t, EnforceProjectedBudget(int(DefaultNodeBudgets.MaxProjectedHTML),
-		0, DefaultNodeBudgets))
+		0, 0, DefaultNodeBudgets))
 	// One byte over: the structured 400 family.
 	assertBudgetCode(t, EnforceProjectedBudget(int(DefaultNodeBudgets.MaxProjectedHTML)+1,
-		0, DefaultNodeBudgets), "projected_html")
+		0, 0, DefaultNodeBudgets), "projected_html")
 }
 
 func TestEnforceProjectedBudget_InlineAssetAxis(t *testing.T) {
-	require.NoError(t, EnforceProjectedBudget(0, DefaultNodeBudgets.MaxInlineAssetBytes, DefaultNodeBudgets))
-	assertBudgetCode(t, EnforceProjectedBudget(0, DefaultNodeBudgets.MaxInlineAssetBytes+1, DefaultNodeBudgets),
+	require.NoError(t, EnforceProjectedBudget(0, DefaultNodeBudgets.MaxInlineAssetBytes, 0, DefaultNodeBudgets))
+	assertBudgetCode(t, EnforceProjectedBudget(0, DefaultNodeBudgets.MaxInlineAssetBytes+1, 0, DefaultNodeBudgets),
 		"inline_assets")
 }
 
@@ -83,7 +83,10 @@ func TestEnforceProjectedBudget_InlineAssetAxis(t *testing.T) {
 // HTML() assembly: fake image assets inline enough data-URI bytes that the
 // final document exceeds the 128MiB projected_html budget, so HTML must FAIL
 // with the structured error and return no document. This is the projector-
-// layer rejection the HTTP face translates to a 400 response.
+// layer rejection the HTTP face translates to a 400 response. (R-10: the
+// rejection now arrives through the cumulative early gate — the third asset
+// crosses the line and nothing further is inlined; the final
+// EnforceProjectedBudget stays as the last word.)
 func TestProjector_EnforcesProjectedHTMLBudget(t *testing.T) {
 	// ~45MiB of base64 text per asset, three assets ⇒ >128MiB document.
 	chunk := strings.Repeat("A", 45<<20)
@@ -96,9 +99,9 @@ func TestProjector_EnforcesProjectedHTMLBudget(t *testing.T) {
 // budget + inline over budget ⇒ only the inline_assets axis fires (the
 // detail names the axis, so an operator sees which knob is exceeded).
 func TestProjector_InlineAssetAxisPrecision(t *testing.T) {
-	assertBudgetCode(t, EnforceProjectedBudget(1024, DefaultNodeBudgets.MaxInlineAssetBytes+1024, DefaultNodeBudgets),
+	assertBudgetCode(t, EnforceProjectedBudget(1024, DefaultNodeBudgets.MaxInlineAssetBytes+1024, 0, DefaultNodeBudgets),
 		"inline_assets")
-	err := EnforceProjectedBudget(1024, DefaultNodeBudgets.MaxInlineAssetBytes+1024, DefaultNodeBudgets)
+	err := EnforceProjectedBudget(1024, DefaultNodeBudgets.MaxInlineAssetBytes+1024, 0, DefaultNodeBudgets)
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "projected_html", "html axis is under budget; only the inline axis fires")
 }

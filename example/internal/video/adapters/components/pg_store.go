@@ -262,95 +262,176 @@ func (s *PGStore) PutVariant(ctx context.Context, v *videoapp.ComponentVariant) 
 }
 
 // ReviewAndPublish applies the review verdict to one stored variant row
-// (workspace + variantHash addressing) behind a status precondition:
+// (workspace + variantHash addressing). Every transition is ONE conditional
+// statement — the database is the only arbiter of "who moved the row": two
+// service instances share none of the in-process identity locks, so a
+// read-then-write decided in Go let both of them record a "first" visual
+// conclusion on the same pre-gate row (delivery audit r3, T3-02, reproduced
+// on two independent connections). The statements:
 //
 //   - status published: guarded UPDATE draft → published, writing the report
 //     and (for an accepted WARN) the override reason;
 //   - status rejected: guarded UPDATE draft → rejected, writing the report;
-//   - status draft: a no-op verdict (PutVariant already wrote the row) — the
-//     stored row is returned as-is;
-//   - any other status value is refused (the caller may only move rows to
-//     published/rejected, never re-draft them).
+//   - status draft: refreshes the report of a row that is not finally
+//     reviewed (a draft's report is not immutable — nothing was published on
+//     it; this is how a replay attaches regenerated checks to a row whose
+//     first attempt stopped before the transition). A terminal row is
+//     returned untouched;
+//   - a pre-gate row (published, no conclusion on its report) takes its FIRST
+//     visual conclusion in place — PASS annotates it, FAIL rejects it — each
+//     behind "still published AND still no conclusion".
 //
-// Idempotency contract (delivery audit P0-01): a replay of the same compile
-// finds the row ALREADY in the verdict's state — published/rejected with the
-// same report — and is a no-op that returns the row re-read FROM THE
-// DATABASE (VariantByHash), never the caller's in-memory copy. A row in the
-// verdict's state but with a DIFFERENT review payload means the caller is
-// reusing a content hash under a changed verdict (identity forgery or a
-// gate-rule change) and is refused instead of silently overwritten. A
-// missing row is ErrNotFound.
+// The condition of a transition that carries a visual conclusion also pins
+// the row's evidence digest to the one the conclusion was drawn on: an
+// evidence refresh that landed between the caller's read and this statement
+// makes the conclusion stale, never the verdict of images nobody saw.
+//
+// A statement that matched no row means somebody else moved it first. The
+// row is re-read and classified (videoapp.ClassifyReviewMiss) — the row
+// carries this very verdict → returned as stored (idempotent replay,
+// ReviewVerdictEqual: timestamps are not verdict, R-01); another final
+// verdict → an error wrapping ErrReviewVerdictConflict; still unreviewed but
+// its report moved → an error wrapping ErrReviewReportChanged. Nothing is
+// ever overwritten. A missing row is ErrNotFound.
+//
+// Whether THIS call's statement moved the row is the one fact the returned
+// row cannot carry (a replay answers the same row): ReviewAndPublishApplied
+// states it.
 func (s *PGStore) ReviewAndPublish(ctx context.Context, workspaceID, variantHash string,
 	status string, review json.RawMessage, overrideReason string) (*videoapp.ComponentVariant, error) {
+	row, _, err := s.ReviewAndPublishApplied(ctx, workspaceID, variantHash, status, review, overrideReason)
+	return row, err
+}
+
+// ReviewAndPublishApplied is ReviewAndPublish stating whether this call's
+// statement moved the row (videoapp.ReviewTransitionRepository). An
+// idempotent replay answers the stored row with applied=false, so the audit
+// trail of one transition is written once — by whoever's statement matched —
+// whatever the callers' clocks read (two instances released together can
+// mint the same timestamp).
+func (s *PGStore) ReviewAndPublishApplied(ctx context.Context, workspaceID, variantHash string,
+	status string, review json.RawMessage, overrideReason string) (*videoapp.ComponentVariant, bool, error) {
 	switch status {
 	case videoapp.VariantStatusPublished, videoapp.VariantStatusRejected, videoapp.VariantStatusDraft:
 	default:
-		return nil, fmt.Errorf("components: review transition to unknown status %q", status)
+		return nil, false, fmt.Errorf("components: review transition to unknown status %q", status)
 	}
 	if status == videoapp.VariantStatusDraft {
-		// Nothing to transition: the upsert wrote the draft row already.
-		return s.VariantByHash(ctx, workspaceID, variantHash)
+		if len(review) > 0 {
+			// The report of a row that is not finally reviewed is refreshable:
+			// a draft, or a row published before the visual gate (no conclusion
+			// on its report — it takes its evidence this way). Reviewed rows
+			// keep their immutable verdict (the WHERE makes it a no-op).
+			if _, err := s.pool.Exec(ctx, `
+				UPDATE video_component_variant
+				SET review = $3
+				WHERE workspace_id = $1 AND variant_hash = $2
+				  AND (status = 'draft'
+				       OR (status = 'published' AND (review IS NULL OR review->'visual' IS NULL)))`,
+				workspaceID, variantHash, nullableJSON(review)); err != nil {
+				return nil, false, fmt.Errorf("components: refresh review: %w", err)
+			}
+		}
+		row, err := s.VariantByHash(ctx, workspaceID, variantHash)
+		return row, false, err
 	}
+	if status == videoapp.VariantStatusPublished {
+		// The structural half of the visual publication gate (delivery audit
+		// R-02): a row may only say `published` for a report that carries
+		// evidence AND a passing human/Agent conclusion bound to it. Enforced
+		// here — the one place the status changes — so no caller can publish
+		// on a bare schema aggregate.
+		if err := videoapp.ReviewAllowsPublish(review); err != nil {
+			return nil, false, fmt.Errorf("components: variant %s cannot be published: %w", variantHash, err)
+		}
+	}
+	// A visual conclusion must find the row on the evidence it was drawn on.
+	// Transitions without one (the compile lane's automated FAIL, an evidence
+	// failure) carry no such claim and keep the plain status precondition.
+	expectedDigest, err := videoapp.ReviewConclusionDigest(review)
+	if err != nil {
+		return nil, false, fmt.Errorf("components: variant %s review is not a review report: %w", variantHash, err)
+	}
+	const onDrawnEvidence = `AND ($%d::text = '' OR review->>'evidenceDigest' IS NOT DISTINCT FROM $%d::text)`
+
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE video_component_variant
 		SET status = $3, review = $4, review_override_reason = $5
-		WHERE workspace_id = $1 AND variant_hash = $2 AND status = 'draft'`,
-		workspaceID, variantHash, status, nullableJSON(review), overrideReason)
+		WHERE workspace_id = $1 AND variant_hash = $2 AND status = 'draft'
+		`+fmt.Sprintf(onDrawnEvidence, 6, 6),
+		workspaceID, variantHash, status, nullableJSON(review), overrideReason, expectedDigest)
 	if err != nil {
-		return nil, fmt.Errorf("components: review+publish: %w", err)
+		return nil, false, fmt.Errorf("components: review+publish: %w", err)
+	}
+	if tag.RowsAffected() > 0 {
+		row, err := s.VariantByHash(ctx, workspaceID, variantHash)
+		return row, true, err
+	}
+
+	// Not a draft anymore: a pre-gate row takes its first visual review here,
+	// or the row is missing / already moved (refuse).
+	stored, err := s.VariantByHash(ctx, workspaceID, variantHash)
+	if err != nil {
+		return nil, false, err
+	}
+	if stored.Status != videoapp.VariantStatusPublished || videoapp.ReviewHasVisual(stored.Review) {
+		return s.classifyReviewMiss(review, stored, status, overrideReason)
+	}
+	// A pre-gate row: whatever report it carries, the incoming one must carry
+	// the SAME automated verdict — a conclusion may never replace the verdict
+	// the row shipped with.
+	if len(stored.Review) > 0 && !videoapp.ReviewAutomatedEqual(review, stored.Review) {
+		return nil, false, fmt.Errorf("%w: variant %s was published with a different automated verdict; a visual conclusion cannot replace it",
+			videoapp.ErrReviewVerdictConflict, variantHash)
+	}
+	if status == videoapp.VariantStatusPublished {
+		// Annotate the first conclusion in place.
+		tag, err = s.pool.Exec(ctx, `
+			UPDATE video_component_variant
+			SET review = $3,
+			    review_override_reason = CASE WHEN $4 <> '' THEN $4 ELSE review_override_reason END
+			WHERE workspace_id = $1 AND variant_hash = $2 AND status = 'published'
+			  AND (review IS NULL OR review->'visual' IS NULL)
+			`+fmt.Sprintf(onDrawnEvidence, 5, 5),
+			workspaceID, variantHash, nullableJSON(review), overrideReason, expectedDigest)
+		if err != nil {
+			return nil, false, fmt.Errorf("components: annotate pre-gate review: %w", err)
+		}
+	} else {
+		// A pre-gate published row FAILING its first visual review becomes
+		// rejected (staying published after a failing look is the exact hole
+		// the gate closes).
+		tag, err = s.pool.Exec(ctx, `
+			UPDATE video_component_variant
+			SET status = $3, review = $4, review_override_reason = ''
+			WHERE workspace_id = $1 AND variant_hash = $2 AND status = 'published'
+			  AND (review IS NULL OR review->'visual' IS NULL)
+			`+fmt.Sprintf(onDrawnEvidence, 5, 5),
+			workspaceID, variantHash, status, nullableJSON(review), expectedDigest)
+		if err != nil {
+			return nil, false, fmt.Errorf("components: reject pre-gate variant: %w", err)
+		}
 	}
 	if tag.RowsAffected() == 0 {
-		// Not a draft anymore: either the verdict already landed (idempotent
-		// replay — verify the stored state matches and return the DB row) or
-		// the row is missing / in a conflicting state (refuse).
-		stored, err := s.VariantByHash(ctx, workspaceID, variantHash)
+		// Another instance concluded (or refreshed the evidence) between the
+		// read and the statement: say what the row holds now, never overwrite.
+		current, err := s.VariantByHash(ctx, workspaceID, variantHash)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if stored.Status != status {
-			return nil, fmt.Errorf("components: variant %s is %s, cannot apply %s (a verdict is never overwritten)",
-				variantHash, stored.Status, status)
-		}
-		if len(review) > 0 && len(stored.Review) > 0 &&
-			!bytesEqualJSON(review, stored.Review) {
-			return nil, fmt.Errorf("components: variant %s already carries a different review report; the stored verdict is immutable",
-				variantHash)
-		}
-		if status == videoapp.VariantStatusPublished && overrideReason != "" && stored.ReviewOverrideReason == "" {
-			return nil, fmt.Errorf("components: variant %s was published without the override reason this call claims",
-				variantHash)
-		}
-		return stored, nil
+		return s.classifyReviewMiss(review, current, status, overrideReason)
 	}
-	return s.VariantByHash(ctx, workspaceID, variantHash)
+	row, err := s.VariantByHash(ctx, workspaceID, variantHash)
+	return row, true, err
 }
 
-// bytesEqualJSON compares two JSON payloads semantically (canonical marshal
-// then byte equality) so an idempotent replay whose report re-serialized with
-// different key order still matches the stored verdict.
-func bytesEqualJSON(a, b json.RawMessage) bool {
-	if len(a) == 0 || len(b) == 0 {
-		return len(a) == len(b)
-	}
-	return jsonBytesEqual(a, b)
-}
-
-// jsonBytesEqual does a semantic JSON comparison via encoding/json
-// canonicalization (marshal of the decoded value sorts map keys).
-func jsonBytesEqual(a, b json.RawMessage) bool {
-	var av, bv any
-	if err := json.Unmarshal(a, &av); err != nil {
-		return false
-	}
-	if err := json.Unmarshal(b, &bv); err != nil {
-		return false
-	}
-	ab, errA := json.Marshal(av)
-	bb, errB := json.Marshal(bv)
-	if errA != nil || errB != nil {
-		return false
-	}
-	return string(ab) == string(bb)
+// classifyReviewMiss explains a conditional transition that matched no row.
+// The rule itself lives in the app package (ClassifyReviewMiss): the
+// PostgreSQL adapter and the service doubles answer a lost race identically.
+func (s *PGStore) classifyReviewMiss(review json.RawMessage, stored *videoapp.ComponentVariant,
+	status, overrideReason string) (*videoapp.ComponentVariant, bool, error) {
+	row, err := videoapp.ClassifyReviewMiss(review, stored, status, overrideReason)
+	return row, false, err
 }
 
 // Variant reads one variant by (workspaceID, id). Misses — including a row
@@ -411,19 +492,19 @@ func scanVariant(row pgx.Row, workspaceID, what string) (*videoapp.ComponentVari
 // hydrateVariantRow carries one scanned variant row's raw columns into the
 // shared decoder (scanVariant and ListVariants use the same JSON shapes).
 type hydrateVariantRow struct {
-	id, sourceID, sourceHash, wsID          string
-	styleJSON, viewportJSON                 []byte
-	fps                                     int
-	consumerProfile, artifactKind           string
-	irSnapshot                              []byte
-	variantHash                             string
-	manifestKey, bundleKey                  string
-	bundleHash, bundleBytesSha256           string
-	eventsJSON, degradedJSON                []byte
-	assetsJSON, fontsJSON                   []byte
-	status                                  string
-	review                                  []byte
-	reviewOverrideReason                    string
+	id, sourceID, sourceHash, wsID string
+	styleJSON, viewportJSON        []byte
+	fps                            int
+	consumerProfile, artifactKind  string
+	irSnapshot                     []byte
+	variantHash                    string
+	manifestKey, bundleKey         string
+	bundleHash, bundleBytesSha256  string
+	eventsJSON, degradedJSON       []byte
+	assetsJSON, fontsJSON          []byte
+	status                         string
+	review                         []byte
+	reviewOverrideReason           string
 }
 
 func hydrateVariant(r hydrateVariantRow) (*videoapp.ComponentVariant, error) {

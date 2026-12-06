@@ -98,16 +98,16 @@ func batch6Cases() []batch6Case {
 // documents the "words/effects 保留 5s 内的部分或全部保留由渲染时长上限自然截断"
 // decision per case instead of hiding it in code.
 type batch6TruncLog struct {
-	OrigDurationSec float64 `json:"orig_duration_sec"`
-	OrigFrames      int     `json:"orig_frames"`
-	NewFrames       int     `json:"new_frames"`
-	WordsOrig       int     `json:"words_orig"`
-	WordsKept       int     `json:"words_kept"`
-	EffectsKept     int     `json:"effects_kept"`
-	ElementsOrig    int     `json:"elements_orig"`
-	WindowsClamped  int     `json:"windows_clamped"`
-	WindowsDropped  int     `json:"windows_dropped"`
-	AudioDropped    bool    `json:"audio_dropped"`
+	OrigDurationSec float64  `json:"orig_duration_sec"`
+	OrigFrames      int      `json:"orig_frames"`
+	NewFrames       int      `json:"new_frames"`
+	WordsOrig       int      `json:"words_orig"`
+	WordsKept       int      `json:"words_kept"`
+	EffectsKept     int      `json:"effects_kept"`
+	ElementsOrig    int      `json:"elements_orig"`
+	WindowsClamped  int      `json:"windows_clamped"`
+	WindowsDropped  int      `json:"windows_dropped"`
+	AudioDropped    bool     `json:"audio_dropped"`
 	Notes           []string `json:"notes,omitempty"`
 }
 
@@ -311,19 +311,19 @@ type batch6DecodeVerifyResult struct {
 }
 
 type batch6CaseResult struct {
-	CaseID       string             `json:"case_id"`
-	IRFile       string             `json:"ir_file"`
-	Status       string             `json:"status"` // pass | fail | skip
-	FailReasons  []string           `json:"fail_reasons,omitempty"`
-	Notes        []string           `json:"notes,omitempty"`
-	Truncation   *batch6TruncLog    `json:"truncation,omitempty"`
-	Geometry     *batch6Geometry    `json:"geometry,omitempty"`
-	FFProbe      *batch6Probe       `json:"ffprobe,omitempty"`
+	CaseID       string                    `json:"case_id"`
+	IRFile       string                    `json:"ir_file"`
+	Status       string                    `json:"status"` // pass | fail | skip
+	FailReasons  []string                  `json:"fail_reasons,omitempty"`
+	Notes        []string                  `json:"notes,omitempty"`
+	Truncation   *batch6TruncLog           `json:"truncation,omitempty"`
+	Geometry     *batch6Geometry           `json:"geometry,omitempty"`
+	FFProbe      *batch6Probe              `json:"ffprobe,omitempty"`
 	DecodeVerify *batch6DecodeVerifyResult `json:"decode_verify,omitempty"`
-	Audio        *batch6Audio       `json:"audio,omitempty"`
-	DurationMS   int64              `json:"duration_ms"`
-	Artifact     string             `json:"artifact,omitempty"`
-	Bytes        int64              `json:"bytes,omitempty"`
+	Audio        *batch6Audio              `json:"audio,omitempty"`
+	DurationMS   int64                     `json:"duration_ms"`
+	Artifact     string                    `json:"artifact,omitempty"`
+	Bytes        int64                     `json:"bytes,omitempty"`
 }
 
 type batch6Geometry struct {
@@ -332,24 +332,24 @@ type batch6Geometry struct {
 }
 
 type batch6Probe struct {
-	Tool      string          `json:"tool"`
-	Duration  float64         `json:"duration"`
-	NBFrames  int             `json:"nb_frames"`
-	Width     int             `json:"width"`
-	Height    int             `json:"height"`
-	FPS       float64         `json:"fps"`
-	HasFTYP   bool            `json:"has_ftyp"`
-	Streams   []batch6Stream  `json:"streams,omitempty"`
-	RawOutput string          `json:"raw_output,omitempty"`
+	Tool      string         `json:"tool"`
+	Duration  float64        `json:"duration"`
+	NBFrames  int            `json:"nb_frames"`
+	Width     int            `json:"width"`
+	Height    int            `json:"height"`
+	FPS       float64        `json:"fps"`
+	HasFTYP   bool           `json:"has_ftyp"`
+	Streams   []batch6Stream `json:"streams,omitempty"`
+	RawOutput string         `json:"raw_output,omitempty"`
 }
 
 type batch6Report struct {
-	Layer    string             `json:"layer"`
-	RunID    string             `json:"run_id"`
-	Method   string             `json:"method"`
-	Env      []string           `json:"env"`
-	Cases    []batch6CaseResult `json:"cases"`
-	Totals   struct {
+	Layer  string             `json:"layer"`
+	RunID  string             `json:"run_id"`
+	Method string             `json:"method"`
+	Env    []string           `json:"env"`
+	Cases  []batch6CaseResult `json:"cases"`
+	Totals struct {
 		Pass int `json:"pass"`
 		Fail int `json:"fail"`
 		Skip int `json:"skip"`

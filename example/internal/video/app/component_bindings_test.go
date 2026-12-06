@@ -183,9 +183,9 @@ func TestAssetBindingsFlowThroughSceneSpecLowering(t *testing.T) {
 	store.putManifest(v.ManifestKey, v.WorkspaceID, v.BundleHash, 90, 30, v.Viewport, v.Events)
 
 	spec := &SceneSpec{
-		Meta:   Meta{FPS: 30, Width: 1080, Height: 1920, DurationSec: 6},
-		Script: "绑定流转：单个组件实例嵌入。",
-		Beats:  &TempoMap{Segments: []TempoSegment{{ID: "seg-1", StartFrame: 0, BPM: 120, BeatsPerBar: 4}}},
+		Meta:     Meta{FPS: 30, Width: 1080, Height: 1920, DurationSec: 6},
+		Script:   "绑定流转：单个组件实例嵌入。",
+		Beats:    &TempoMap{Segments: []TempoSegment{{ID: "seg-1", StartFrame: 0, BPM: 120, BeatsPerBar: 4}}},
 		Elements: []SceneElement{},
 		Components: []ComponentInstance{{
 			ID: "comp-1", VariantID: v.ID,
@@ -247,30 +247,32 @@ func TestAssetBindingsValidateOnVariantRow(t *testing.T) {
 
 // TestCompiledVariantBindingsReachVariantRow pins the CreateVariant face:
 // the compile lane's bindings land on the persisted row (the fake compiler
-// returns them; the row re-read from the repo carries them).
+// returns them; the row re-read from the repo carries them). Since R-01 the
+// publish lane also reads the bound objects back before the row may leave
+// draft — the fixture therefore lands them in the store.
 func TestCompiledVariantBindingsReachVariantRow(t *testing.T) {
 	repo := newFakeSourceRepo()
 	src := nodeComponentSource()
 	style := midnightStyle()
 	vp := Viewport{Width: 1080, Height: 1920}
 	identity := variantFor(src, style, vp, 30)
-	compiler := &fakeComponentCompiler{compiled: &CompiledVariant{
-		ArtifactKind:  ArtifactKindNodeBundle,
-		SourceHash:    identity.SourceHash,
-		VariantHash:   identity.VariantHash,
-		BundleHash:    remediationNodeHash,
-		BundleBytes:   []byte(`{"artifact":{}}`),
-		BundleSHA256:  nodeSHA256Hex([]byte(`{"artifact":{}}`)),
-		ManifestBytes: []byte(`{"manifestVersion":"1"}`),
-		Events:        map[string]NodeEventWindow{"enter": {Start: 0, End: 12}},
-		Assets:        []NodeAssetBinding{assetBindingA()},
-		Fonts:         []NodeFontBinding{fontBindingBrand()},
-	}}
-	svc := newComponentService(repo, compiler, &noopStorageStore{}, &recordingAuditor{})
+	compiled := compiledNodeFor(identity, 90, compiledNodeOptions{
+		events: map[string]NodeEventWindow{"enter": {Start: 0, End: 12}},
+		assets: []NodeAssetBinding{assetBindingA()},
+		fonts:  []NodeFontBinding{fontBindingBrand()},
+	})
+	compiler := &fakeComponentCompiler{compiled: compiled}
+	store := &fakeManifestStore{objects: map[string][]byte{}}
+	store.putObject(assetBindingA().Key, bindingPNG)
+	store.putObject(fontBindingBrand().Key, bindingWOFF)
+	svc := newComponentService(repo, compiler, store, &recordingAuditor{})
 	p := &webx.Principal{UserID: "u1", WorkspaceID: src.WorkspaceID}
 	out, err := svc.CreateVariant(ctxBackground(), p, src, style, vp, 30)
 	if err != nil {
 		t.Fatalf("CreateVariant: %v", err)
+	}
+	if out.Status != VariantStatusDraft {
+		t.Fatalf("a clean compile with verified bindings leaves a draft (nobody has looked at it), got %q", out.Status)
 	}
 	if len(out.Assets) != 1 || out.Assets[0].AssetID != "bg" {
 		t.Fatalf("response must carry the compile bindings, got %+v", out.Assets)
@@ -286,7 +288,8 @@ func TestCompiledVariantBindingsReachVariantRow(t *testing.T) {
 
 // TestCompiledVariantBindingsValidateBeforePersist: the compile lane cannot
 // smuggle a malformed binding past CreateVariant — the service validates the
-// binding shape against the tenant boundary before anything persists.
+// binding shape against the tenant boundary before anything persists (no row
+// AND no object).
 func TestCompiledVariantBindingsValidateBeforePersist(t *testing.T) {
 	repo := newFakeSourceRepo()
 	src := nodeComponentSource()
@@ -295,18 +298,10 @@ func TestCompiledVariantBindingsValidateBeforePersist(t *testing.T) {
 	identity := variantFor(src, style, vp, 30)
 	foreign := assetBindingA()
 	foreign.Key = "video/ws-other/nodes/x/assets/bg.png"
-	compiler := &fakeComponentCompiler{compiled: &CompiledVariant{
-		ArtifactKind:  ArtifactKindNodeBundle,
-		SourceHash:    identity.SourceHash,
-		VariantHash:   identity.VariantHash,
-		BundleHash:    remediationNodeHash,
-		BundleBytes:   []byte(`{"artifact":{}}`),
-		BundleSHA256:  nodeSHA256Hex([]byte(`{"artifact":{}}`)),
-		ManifestBytes: []byte(`{"manifestVersion":"1"}`),
-		Events:        map[string]NodeEventWindow{},
-		Assets:        []NodeAssetBinding{foreign},
-	}}
-	svc := newComponentService(repo, compiler, &noopStorageStore{}, &recordingAuditor{})
+	compiled := compiledNodeFor(identity, 90, compiledNodeOptions{assets: []NodeAssetBinding{foreign}})
+	compiler := &fakeComponentCompiler{compiled: compiled}
+	store := &fakeManifestStore{objects: map[string][]byte{}}
+	svc := newComponentService(repo, compiler, store, &recordingAuditor{})
 	p := &webx.Principal{UserID: "u1", WorkspaceID: src.WorkspaceID}
 	_, err := svc.CreateVariant(ctxBackground(), p, src, style, vp, 30)
 	if err == nil || !strings.Contains(err.Error(), "tenant") {
@@ -314,6 +309,9 @@ func TestCompiledVariantBindingsValidateBeforePersist(t *testing.T) {
 	}
 	if len(repo.variants) != 0 {
 		t.Fatalf("no row may exist after the binding refusal, got %d", len(repo.variants))
+	}
+	if n := len(store.objects); n != 0 {
+		t.Fatalf("no object may be written after the binding refusal, got %d", n)
 	}
 }
 

@@ -20,10 +20,10 @@ const (
 // type (shape|text|image|node) and its box, plus the window the effect is
 // pinned to. The box is what relative points ("+80") resolve against.
 type Placement struct {
-	ID           string
-	Type         string
-	X, Y         float64
-	Start, End   int // inclusive window in frames; End >= Start
+	ID         string
+	Type       string
+	X, Y       float64
+	Start, End int // inclusive window in frames; End >= Start
 }
 
 // Expansion is what expanding one effect onto one element produces: the
@@ -80,11 +80,11 @@ func Expand(e *Effect, phase Phase, p Placement, overrides map[string]float64) (
 			at = p.End - span + s.At
 		}
 		an := videoapp.ElementAnimation{
-			ID:            fmt.Sprintf("%s_%s_%d", e.Name, p.ID, i),
-			Type:          s.Atom,
+			ID:             fmt.Sprintf("%s_%s_%d", e.Name, p.ID, i),
+			Type:           s.Atom,
 			DurationFrames: s.Duration,
-			Easing:        s.Easing,
-			AtFrame:       &at,
+			Easing:         s.Easing,
+			AtFrame:        &at,
 		}
 		if s.From != nil {
 			an.From = &videoapp.Point{X: place(s.From.X, p.X, s.From.XRel), Y: place(s.From.Y, p.Y, s.From.YRel)}
@@ -172,4 +172,3 @@ func (r *Registry) Menu() []Menu {
 	}
 	return out
 }
-

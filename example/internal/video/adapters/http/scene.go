@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	videoapp "myproduct/internal/video/app"
 	"github.com/haozing/ploykit/platform/webx"
+	videoapp "myproduct/internal/video/app"
 )
 
 // Scene authoring surface (remediation plan Task 10). Both routes share the
@@ -46,7 +46,7 @@ func (d Deps) handleRecomposeScene(w http.ResponseWriter, r *http.Request, p *we
 		return
 	}
 	webx.WriteJSON(w, http.StatusOK, map[string]any{
-		"ir":           ir,
+		"ir":            ir,
 		"source_status": string(videoapp.SourceSynced),
 	})
 }

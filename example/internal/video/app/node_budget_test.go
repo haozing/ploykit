@@ -3,6 +3,10 @@ package videoapp
 import (
 	"strings"
 	"testing"
+
+	"github.com/haozing/ploykit/platform/webx"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // plan Task 16 Step 1 原文测试：33 个节点必须拒（DefaultNodeBudgets
@@ -30,25 +34,44 @@ func TestProjectorRejectsAggregateNodeBudget(t *testing.T) {
 	}
 }
 
-// 元素预算：重 bundle（大 FrameCount）累计超 5000 拒。
-func TestNodeBudgetElementsAxis(t *testing.T) {
+// R-10：时长不是元素数。旧实现按 "10 + FrameCount/10" 给每个 node 记元素，
+// 12 个 4500 帧的循环被当成 5520 个元素拒掉；写入期的元素轴现在只数 IR
+// 自己搭出来的 DOM，包内部的场景交给投影器（它手里才有已校验的 bundle）。
+func TestNodeBudget_DurationIsNotChargedAsElements(t *testing.T) {
 	ir := validIRWithNode(1080, 1920, 30)
 	base := ir.Elements[0]
 	ir.Elements = nil
-	// 每节点计 10 + FrameCount/10 → 4500/10+10 = 460/节点；12 个 = 5520 > 5000。
 	for i := 0; i < 12; i++ {
 		el := base
 		el.ID = "heavy-" + string(rune('a'+i))
 		el.Node.FrameCount = 4500
 		ir.Elements = append(ir.Elements, el)
 	}
-	err := CheckNodeBudget(ir, DefaultNodeBudgets)
-	if err == nil {
-		t.Fatal("5520 declared elements must fail")
+	require.NoError(t, CheckNodeBudget(ir, DefaultNodeBudgets),
+		"12 long loops are 12 mount points, not 5520 elements")
+}
+
+// 写入期的计数对 IR 能决定的部分是精确的：文档骨架 + 每个元素自己的
+// DOM + 效果宿主；差一个就拒。
+func TestNodeBudget_WriteTimeCountIsExactForTheIR(t *testing.T) {
+	ir := validIR()
+	ir.Elements = []Element{
+		// 1 + 3 word spans + 1 clip wrapper
+		{ID: "t", Type: ElementText, Text: "one two three", TextReveal: &TextReveal{Style: "rise"}, Clip: &Clip{W: 10, H: 10}},
+		// 1
+		{ID: "s", Type: ElementShape},
 	}
-	if !strings.Contains(err.Error(), "elements") {
-		t.Fatalf("error must name the elements axis: %v", err)
-	}
+	ir.Effects = []Effect{{ID: "fx", Type: "counter", AtFrame: intp(0)}} // 1 host div
+	exact := documentChromeDOM + 5 + 1 + 1
+	b := DefaultNodeBudgets
+	b.MaxElements = exact
+	require.NoError(t, CheckNodeBudget(ir, b))
+	b.MaxElements = exact - 1
+	err := CheckNodeBudget(ir, b)
+	var we *webx.Error
+	require.ErrorAs(t, err, &we)
+	assert.Equal(t, "E_VIDEO_NODE_BUDGET_EXCEEDED", we.Code)
+	assert.Contains(t, we.Message, "elements")
 }
 
 // 零节点 IR 全过（预算只管节点图）。

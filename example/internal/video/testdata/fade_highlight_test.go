@@ -32,9 +32,10 @@
 //     visible result is exactly the fadeIn curve.
 //
 // Artifacts (§7.0 retention):
-//   testdata/fade-highlight/TEXT-HIGHLIGHT/{output.mp4,frame-*.png}
-//   testdata/fade-highlight/TEXT-HIGHLIGHT-DARK/{output.mp4,frame-*.png}
-//   testdata/fade-highlight/FADE/{output.mp4,frame-*.png}
+//
+//	testdata/fade-highlight/TEXT-HIGHLIGHT/{output.mp4,frame-*.png}
+//	testdata/fade-highlight/TEXT-HIGHLIGHT-DARK/{output.mp4,frame-*.png}
+//	testdata/fade-highlight/FADE/{output.mp4,frame-*.png}
 //
 // Run:
 //
@@ -164,14 +165,14 @@ func fhFadeIR(t *testing.T) *videoapp.IR {
 			StartFrame: fhIntPtr(30),
 			Animations: []videoapp.ElementAnimation{{
 				ID: "an_fadein", Type: "fadeIn", DurationFrames: 2 * fhFPS,
-				StartAnchor: &videoapp.Anchor{Text: "爆款", Occurrence: 0},
+				StartAnchor:  &videoapp.Anchor{Text: "爆款", Occurrence: 0},
 				ResolvedFrom: &videoapp.ResolvedFrom{WordIndex: 1, Reason: videoapp.AnchorExact},
 			}}},
 		videoapp.Element{ID: "el_out", Type: videoapp.ElementShape, Color: fhFadeEl,
 			X: 1480, Y: 600, W: 240, H: 200, Z: 3,
 			Animations: []videoapp.ElementAnimation{{
 				ID: "an_fadeout", Type: "fadeOut", DurationFrames: 1 * fhFPS,
-				StartAnchor: &videoapp.Anchor{Text: "收官", Occurrence: 0},
+				StartAnchor:  &videoapp.Anchor{Text: "收官", Occurrence: 0},
 				ResolvedFrom: &videoapp.ResolvedFrom{WordIndex: 2, Reason: videoapp.AnchorExact},
 			}}},
 	)
@@ -368,9 +369,9 @@ func TestFadeHighlight(t *testing.T) {
 			// (t=2.0, progress .5 on power2.out ≈ 0.75 — well past halfway) is
 			// a blend strictly between bg and element means; post (t=4.5) is
 			// the full element color.
-			f0 := imgs["frame-f0.png"]  // t=0.5
-			f1 := imgs["frame-f1.png"]  // t=2.0
-			f2 := imgs["frame-f2.png"]  // t=4.5
+			f0 := imgs["frame-f0.png"] // t=0.5
+			f1 := imgs["frame-f1.png"] // t=2.0
+			f2 := imgs["frame-f2.png"] // t=4.5
 			preBG := fhNearShare(f0, fhFadeInRect, bgR, bgG, bgB, 20)
 			postEl := fhNearShare(f2, fhFadeInRect, elR, elG, elB, 60)
 			if preBG < 0.95 {

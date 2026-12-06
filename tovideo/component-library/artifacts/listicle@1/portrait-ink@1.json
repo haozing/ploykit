@@ -1,0 +1,272 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "listicle@1",
+  "kind": "native",
+  "lane": "native",
+  "source": "native/listicle.json",
+  "example": "default",
+  "viewportRef": "portrait",
+  "styleRef": "ink@1",
+  "viewport": {
+    "ref": "portrait",
+    "width": 1080,
+    "height": 1920
+  },
+  "fps": 30,
+  "theme": "ink",
+  "sourceHash": "25c81143c9dc1049730bd8040e9cd91d357a68427be7bbae2ffcaa45f33ab9e2",
+  "variantHash": "f0c95a452ba8954f674fc25704ef4a9bcb51ff81a0997c60ec5e49da144fcad4",
+  "bundleHash": "566990870f28301419c9f60573df716c50f1a10c43faa37a1e203d3287d46093",
+  "bundleBytesSha256": "566990870f28301419c9f60573df716c50f1a10c43faa37a1e203d3287d46093",
+  "compileMs": 2254,
+  "evidenceMs": 2241,
+  "review": {
+    "sourceHash": "25c81143c9dc1049730bd8040e9cd91d357a68427be7bbae2ffcaa45f33ab9e2",
+    "variantHash": "f0c95a452ba8954f674fc25704ef4a9bcb51ff81a0997c60ec5e49da144fcad4",
+    "status": "pass",
+    "checks": [
+      {
+        "code": "AUTOMATED_PASS",
+        "status": "pass",
+        "message": "compile identity verified (Go double-hash cross-check) and automated checks found no capability or lineage issues"
+      }
+    ],
+    "images": {
+      "contact-sheet": "video/library/review/variants/f0c95a452ba8954f674fc25704ef4a9bcb51ff81a0997c60ec5e49da144fcad4/contact-sheet.png",
+      "key-00": "video/library/review/variants/f0c95a452ba8954f674fc25704ef4a9bcb51ff81a0997c60ec5e49da144fcad4/key-00.png",
+      "key-01": "video/library/review/variants/f0c95a452ba8954f674fc25704ef4a9bcb51ff81a0997c60ec5e49da144fcad4/key-01.png",
+      "key-02": "video/library/review/variants/f0c95a452ba8954f674fc25704ef4a9bcb51ff81a0997c60ec5e49da144fcad4/key-02.png",
+      "motion-strip": "video/library/review/variants/f0c95a452ba8954f674fc25704ef4a9bcb51ff81a0997c60ec5e49da144fcad4/motion-strip.png"
+    },
+    "imageHashes": {
+      "contact-sheet": "653dbfe4c19581022a714ebe614ed3f370508400e1f1c178afa7113a5da48c4b",
+      "key-00": "6592f1dc29bb50c7bc12cfef084cf0af7a0ab9120e90dbe9434f63793c6538cc",
+      "key-01": "6592f1dc29bb50c7bc12cfef084cf0af7a0ab9120e90dbe9434f63793c6538cc",
+      "key-02": "6592f1dc29bb50c7bc12cfef084cf0af7a0ab9120e90dbe9434f63793c6538cc",
+      "motion-strip": "4a39158a66215f0397e51e6456f6ff83e17d470956262d2783778fef76abdfe9"
+    },
+    "evidenceDigest": "d77e4e563c1e7116b7aae72626e3ae0251850ddc6bc3212e1e90241e9ae640b1",
+    "createdAt": "2026-12-05T23:28:48.3849751+08:00"
+  },
+  "snapshot": {
+    "effects": null,
+    "elements": [
+      {
+        "color": "#FAF6EF",
+        "endFrame": 89,
+        "h": 1920,
+        "id": "tpl_listicle_01_bg",
+        "role": "background",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 1080,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "fontSize": 96,
+        "h": 116,
+        "id": "tpl_listicle_01_num",
+        "role": "data",
+        "startFrame": 0,
+        "text": "01",
+        "type": "text",
+        "w": 240,
+        "x": 96,
+        "y": 160,
+        "z": 20
+      },
+      {
+        "color": "#1F1B16",
+        "endFrame": 89,
+        "fontSize": 64,
+        "h": 84,
+        "id": "tpl_listicle_01_title",
+        "role": "title",
+        "startFrame": 0,
+        "text": "清单标题",
+        "type": "text",
+        "w": 638,
+        "x": 346,
+        "y": 176,
+        "z": 10
+      },
+      {
+        "color": "#6B6459",
+        "endFrame": 89,
+        "h": 4,
+        "id": "tpl_listicle_01_divider",
+        "role": "decoration",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 888,
+        "x": 96,
+        "y": 360,
+        "z": 10
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "h": 10,
+        "id": "tpl_listicle_01_dash_1",
+        "role": "accent",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 56,
+        "x": 96,
+        "y": 470,
+        "z": 20
+      },
+      {
+        "color": "#1F1B16",
+        "endFrame": 89,
+        "fontSize": 30,
+        "h": 42,
+        "id": "tpl_listicle_01_item_1",
+        "role": "body",
+        "startFrame": 0,
+        "text": "第一条内容要点",
+        "type": "text",
+        "w": 798,
+        "x": 186,
+        "y": 430,
+        "z": 10
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "h": 10,
+        "id": "tpl_listicle_01_dash_2",
+        "role": "accent",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 56,
+        "x": 96,
+        "y": 620,
+        "z": 20
+      },
+      {
+        "color": "#1F1B16",
+        "endFrame": 89,
+        "fontSize": 30,
+        "h": 42,
+        "id": "tpl_listicle_01_item_2",
+        "role": "body",
+        "startFrame": 0,
+        "text": "第二条内容要点",
+        "type": "text",
+        "w": 798,
+        "x": 186,
+        "y": 580,
+        "z": 10
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "h": 10,
+        "id": "tpl_listicle_01_dash_3",
+        "role": "accent",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 56,
+        "x": 96,
+        "y": 770,
+        "z": 20
+      },
+      {
+        "color": "#1F1B16",
+        "endFrame": 89,
+        "fontSize": 30,
+        "h": 42,
+        "id": "tpl_listicle_01_item_3",
+        "role": "body",
+        "startFrame": 0,
+        "text": "第三条内容要点",
+        "type": "text",
+        "w": 798,
+        "x": 186,
+        "y": 730,
+        "z": 10
+      }
+    ],
+    "meta": {
+      "durationSec": 3,
+      "fps": 30,
+      "height": 1920,
+      "width": 1080
+    },
+    "schemaVersion": 1,
+    "script": "",
+    "words": null
+  },
+  "sidecar": {
+    "manifestVersion": "1",
+    "artifactKind": "go-ir",
+    "sourceHash": "25c81143c9dc1049730bd8040e9cd91d357a68427be7bbae2ffcaa45f33ab9e2",
+    "variantHash": "f0c95a452ba8954f674fc25704ef4a9bcb51ff81a0997c60ec5e49da144fcad4",
+    "bundleHash": "566990870f28301419c9f60573df716c50f1a10c43faa37a1e203d3287d46093",
+    "bundleBytesSha256": "566990870f28301419c9f60573df716c50f1a10c43faa37a1e203d3287d46093",
+    "viewport": {
+      "width": 1080,
+      "height": 1920
+    },
+    "fps": 30,
+    "theme": "ink"
+  },
+  "golden": {
+    "status": "rendered",
+    "evidence": [
+      {
+        "name": "contact-sheet",
+        "path": "reports/component-library/listicle@1/portrait-ink@1.contact-sheet.png",
+        "sha256": "653dbfe4c19581022a714ebe614ed3f370508400e1f1c178afa7113a5da48c4b",
+        "bytes": 159635,
+        "width": 3240,
+        "height": 1920
+      },
+      {
+        "name": "key-00",
+        "path": "reports/component-library/listicle@1/portrait-ink@1.key-00.png",
+        "sha256": "6592f1dc29bb50c7bc12cfef084cf0af7a0ab9120e90dbe9434f63793c6538cc",
+        "bytes": 38115,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/listicle@1/portrait-ink@1.key-01.png",
+        "sha256": "6592f1dc29bb50c7bc12cfef084cf0af7a0ab9120e90dbe9434f63793c6538cc",
+        "bytes": 38115,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/listicle@1/portrait-ink@1.key-02.png",
+        "sha256": "6592f1dc29bb50c7bc12cfef084cf0af7a0ab9120e90dbe9434f63793c6538cc",
+        "bytes": 38115,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/listicle@1/portrait-ink@1.motion-strip.png",
+        "sha256": "4a39158a66215f0397e51e6456f6ff83e17d470956262d2783778fef76abdfe9",
+        "bytes": 27875,
+        "width": 2188,
+        "height": 480
+      }
+    ],
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": null,
+      "nearBlank": false,
+      "meanFrameDelta": 0,
+      "motionObserved": "static"
+    },
+    "policy": " the Go host's own review evidence (GoReviewer): contact sheet, motion strip and key frames, produced through the capture bridge"
+  }
+}

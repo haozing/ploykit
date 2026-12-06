@@ -1,6 +1,6 @@
 # 视频组件架构整改：closeout 执行记录
 
-日期：2026-12-03
+日期：2026-12-03（**当前状态以文末「第三轮交付审计（r3）修复现状」为准**；正文各 Task 是当时的执行记录，数值与结论反映其记录时点，不构成对当前工作区状态的声明。）
 
 本文是《视频组件架构整改计划》（`docs/superpowers/plans/2026-12-03-video-component-architecture-remediation.md`）的配套 closeout，按其 §22.3 逐任务记录执行证据（commit SHA / 修改文件 / 失败测试证据 / 通过命令与结果 / 审查结论 / 是否引入新降级 / 回滚方式 / 未决问题）。验收结论只写"通过 / 未通过 + 证据"，禁止"基本完成""理论上可以"。文档随任务推进持续追加。
 
@@ -332,3 +332,155 @@ plan Task 1 Step 1（建立独立 worktree 并记录兼容基线）由编排者�
 | 测试 | 三个接线测试：evidence FAIL→rejected（持久化报告 = EVIDENCE 报告非纯聚合，a-pub 的 422 语义）；evidence WARN 无理由 draft / 有理由 published+理由持久化；reviewer 失败 = 编译错误含 "evidence review"。全部走真 fake compiler/repo（hash 字段留空走 Go 身份真值） |
 | 调试要点 | createVariant 的 identity 交叉验证（a-pub 加）只在 compiled hash 非空时比对——fake 留空即可走 Go 真值；同 source 重复编译触发 identity replay（回读首行）——WARN+override 测试需不同 inputs 避免同 hash |
 | 未决 | GoReviewer 的场景/成片证据调用点（场景 Recompose 时拍 contact sheet、成品评审按 render 行触发）是下一段接线；组件视觉证据在嵌入项目场景评审时采集（组件车道 = DEFERRED WARN 显式声明） |
+
+## 交付审计 2026-12-05 整改终态（R-01…R-17，分支 `video-component-remediation`）
+
+本节是 closeout 的**最终验收状态**，取代上文各波次记录里"未勾选 / 待"的状态描述；逐条对应
+`tovideo/docs/video-component-delivery-audit-2026-12-05.md`。所有改动在工作区，**未提交**（用户未要求提交）。
+
+### 逐项
+
+| 项 | 审计指认 | 修复 | 验证 |
+|---|---|---|---|
+| R-01 P0 | published 先于 artifact 可用，失败后不能幂等恢复 | 行先落 draft → 工件写入并读回校验（`verifyArtifacts`）→ 守卫转移 `ReviewAndPublish`；终态行重放只修对象；`ReviewVerdictEqual`（时间戳不算结论）；按变体身份加锁串行化持久化段 | 真 PG `adapters/components/service_publish_db_test.go`（存储失败恢复、并发编译/评审、损坏对象、Replace 恢复） |
+| R-02+R-15 | 无生产 Reviewer、WARN 无法合法放行、Reviewer 端口/租户/证据授权不一致 | **编译永不发布**：`EvidenceReviewer` 拍独立预览（`PreviewIR`→`SnapshotHTML`→contact sheet / motion strip / 关键帧），唯一发布通道 `SubmitVisualReview`（结论绑定 `evidenceDigest`，WARN 须带 `overrideReason`）；结构门禁 `ReviewAllowsPublish` + 字节门禁 `VerifyEvidence`；`CanAccessKey` 按所属行授权证据；`StoredFrameExtractor` 把存储对象物化给抽帧桥；编译 480s / 评审 180s 超时档 | `app/component_publish_test.go`、真 HTTP `component_review_e2e_db_test.go`、真 MCP 传输 e2e、`review_test.go` |
+| R-03 | Tempo-only 的普通 bar/beat moment 报 `beats.bpm must be > 0` | 普通 moment 走 `TempoMap.Frame`，NodeEvent/Word 走 `momentFrameAt` | `TestTempoOrdinaryMomentUsesTempoMap` |
+| R-04 | 自动选组件选到无关 Definition | `ComponentInstance.definitionRef`/`sourceId`：查找限定在一个定义内，多来源歧义即拒绝，显式 variantId 与 definitionRef 交叉校验 | `scene_spec_test.go` |
+| R-05 | 非 loop 组件被强制 Tempo 身份 | `NodeDefinition.beatLocked` → manifest `beatLocked`（**仅声明为 true 时写入**，普通包的清单字节不变），只有声明者要求 segment 身份 | Go `TestOrdinaryComponentReusedAcrossTempo`；TS `node-package.test.ts`、free-scene `package-parity` |
+| R-06+R-17 | 导出缺资产/字体/预览字节；导入 MIME、绑定 SHA、preview 完整性缺口 | 导出携带资产/字体/证据字节并重新哈希；导入还原证据（标 `EVIDENCE_IMPORTED` WARN）、MIME 谎言拒绝、绑定 SHA 取已验证字节；go-ir sidecar 是真 `ComponentVariantManifest` | `component_bundle_*_test.go`（真实导出→导入→重编译→发布→嵌入往返） |
+| R-07 | native 目录声明双比例但编译器拒绝横屏 | 清单原生条目只声明 portrait + `unsupportedViewports`（带原因）；编译器 definitionRef↔templateKey 交叉校验 | `componentlibrary` 测试、矩阵 |
+| R-08 | Motion 配方只在 compose 展开 | `videoapp.MotionRecipes` 端口注入 lowering（popIn = scaleIn + fadeIn），未知/无注册表即能力错误；组合根接线 | `scene_spec_test.go` |
+| R-09 | 组件库矩阵：golden 不入结论、native 无真编译、无持久化证据、无诚实的视觉验收 | 见下节「组件库验收矩阵终态」 | 全矩阵 124/124；视觉 21 通过 / 0 未通过（字阶整改后复审）；`--strict` 通过 |
+| R-10 | DOM 预算是时长代理；DataURIResolver 无上限整读 | 真实递归 DOM 计数（`dom_count.go`：按 `timeline-builder.js` 与 `node-consumer.js` 的建树分支逐节点计，写入期下界 + 投影期权威）；`DataURIResolver` 流式编码并在 allowance 处截断；投影内累计提前拒绝 | `dom_count_test.go`（含与真 JS 引擎对拍的词/字拆分）、`projector_budget_test.go` |
+| R-11 | 编译超时档、WARN override、节拍分析生产装配缺口 | 超时档与 override 入口随 R-02；`AnalyzeTempo` 应用服务（草稿 / 采纳）、`POST /api/video/tempo/analyze`、MCP `video_analyze_tempo`、组合根接线（energy-v1 / 远程）、120s 档；`TempoMap.truncated` + `analyzedSeconds`（ffmpeg 时长探测）→ 评审 WARN `TEMPO_ESTIMATE_TRUNCATED`。**真估算器 e2e 抓出单位 bug**：适配器把 22050Hz 采样点序号当 `startFrame` 发布，端口改为携带 fps 并换算成视频帧 | `tempo_analysis_test.go`（真库）、`TestE2E_TempoAnalyze_RealEstimator`（真 ffmpeg + 真 HTTP）、`TestEnergyV1_TruncationIsRecorded` |
+| R-12 | 真实 DB 全套红、发布服务级幂等未覆盖 | 测试基建统一 `pgmigrate`、夹具修正、全包同库可复跑；R-01 的服务级真库测试 | 各包 `TEST_DATABASE_URL` 车道 |
+| R-13 | Studio 仍是 JSON 工作台 | 定义 schema 驱动的输入表单 + 风格/视口选择；证据图直接显示；视觉评审面板（说明、通过/不通过、重采证据、WARN 放行理由必填）；SceneSpec 内容/布局/风格/动效分区表单与 JSON 双向同步；plan/adopt/替换自动带页面已加载的项目版本；目录卡片显示自动评审、视觉结论与已接受的警告 | `VideoComponentsPage.test.tsx`（11）+ `VideoComponentsPage.review.test.tsx`（5） |
+| R-14 | 复合元素不继承窗口；Components 不参与 slot/layout；Replace 把 synced 翻成 custom | 复合元素的每个组成部分继承 `startFrame/endFrame` 与 motion；`ComponentInstance.placement` 让组件并入注册版式（以原生视口居中于槽位，放不下即校验错误；无槽位的整卡版式按名拒绝）；`MutateComponent`：spec 授权的项目上替换改 spec 的 `variantId` 并同事务重降层，行保持 synced | `layout_components_test.go`（4）、`component_swap_db_test.go`（真库 2） |
+| R-16 | 目录双真源；文档漂移 | 目录从冻结 manifest 生成（`cmd/app/componentlibrary` + go:generate + 漂移测试）；`FindLibraryDir` 相对路径修复（漂移门此前一直静默跳过）；`api-index.md` / `api-conventions.md` 补组件与 SceneSpec 工作流；README / PRD 对齐 | `TestMirrorMatchesFrozenLibrary`（已用变更 manifest 证明会变红）、`TestNativeExamplesCompile`、`check_docs_language.py` |
+
+### 组件库验收矩阵终态
+
+- 脚本 `tovideo/scripts/verify-component-library.mts`：node / free-scene 走 TS 编译器，native 每格经
+  `example/cmd/app/nativematrix`（`go run -tags capx`）跑 Go 宿主真管线并出证据；golden 失败即变体失败；
+  每变体一组证据，sha256 入库；像素检查（全像素墨量为 0 = 空白帧）；`--only` 只清所选条目；评审辅助图 `_montage.png` / `_strips.png`
+  （`scripts/component-library-review-aids.mts`，生成时校验哈希）。
+- **机器矩阵 124/124**；**视觉验收 21 通过 / 0 未通过 / 0 stale / 0 未评审**（`component-library/visual-verdicts.json`，每条写明看了哪些材料）。
+- 视觉评审抓到并修掉的真缺陷（此前矩阵从未渲染过 native，全部不可见）：
+  原生模板换行把 em dash 当半宽 → 首行溢出被浏览器二次折行（cover / feature 单字孤行、quote 署名压到引文上）——换行模型改为实测字宽
+  （Noto Sans SC / 微软雅黑，fontTools 实测）+ 词完整 + 禁则挤下，并以 12×5000 随机用例对实测字宽做性质测试；
+  `quote.long.json` 超出模板容量（最多 4 行）根本无法编译——样例改到容量内，并加 `TestNativeExamplesCompile` 快速守卫；
+  endcard CTA 文案贴色块左缘 → 居中并留内边距；TS 测量层折行无禁则（行首出现「、」）；numbered-steps 的强调记号先于卡片出现。
+- **首轮视觉是 10 通过 / 11 未通过**：11 个 node 条目在 Style 基准字阶下字号 16–24px，1080p 画布上手机不可读。
+  字阶整改的决策与依据见下一节。
+
+### 字阶整改（2026-12-05，用户授权"按项目决策"后落地）
+
+- **决策**：node 组件的字阶走 StyleProfile 既有的 `typography.scale`，取 **2.0**。依据是项目既有裁定：原生侧一直把该 token 当
+  `Theme.FontScale`（`native_style.go`，且规定改 scale 必须重排、不做逐元素缩放）；node Style 的基准字阶 16–48px 是 540p 设计网格尺寸，
+  库变体是 1080p 画布，1080 / 540 = 2 → 96 / 64 / 48 / 40 / 32px，落在原生六卡已通过验收的 30–110px 区间。
+  "排版随视口缩放"与"半分辨率编译再 2× 嵌入"都与 R-14 的"布局只定位节点、组件永不缩放嵌入"冲突，排除。
+- **样式分两代**：`ink@1` / `midnight@1`（scale 1.0）继续给原生六卡与自由视觉条目；新增 `ink@2` / `midnight@2`（同一套视觉 token，
+  scale 2.0）给 12 个 node 条目。不能直接改 `ink@1` 的 scale——原生车道消费同一个 token，会把已通过验收的六张卡一起放大。
+  token 参与 profile 哈希，改字阶产生的是新变体。
+- **编译器**：`NodeContext.typeScale`（可选，(0,4]）在 Style 展开之后、测量之前乘到全部文字角色；省略或 1 时编译结果逐字节不变；
+  子实例继承；只有设置时才进 context 哈希。`compileComponent` 从 profile 传入，生产链路 `compile-component.mts` 同样生效，Go 侧无改动。
+  模板每轮展开都拿到解析后的角色表 `textStyles`，pack 的定框与角色阶梯以它为准（`explainer-pack/src/fit.ts`）。
+- **随之修正的模板**：`bar-chart` 的标签带与逐字符预留跟随 caption 角色（≤18px 保持参考值）；`question-hook` 在截断反馈轮按真实字高重排
+  （最小组合仍装不下照 `overflow: reject` 拒绝）；`key-message` 的适配阶梯不再用写死的手写风字号判断测量。
+- **重跑矩阵并逐条目复审**（每个 node 条目最终运行的拼图 + 运动条，有疑点的看全分辨率）又抓到四类问题并修掉：
+  ① 五个定义有元素没被动效点名、第 0 帧先于容器出现（question-hook 下划线、claim-evidence 下划线与来源线、comparison 的标题/要点/分隔线、
+  flow-diagram 的标签与连接线、key-message 的说明文字）——各随所属元素入场，连接线在上游卡片后 `draw`；
+  `explainer-pack/tests/motion-coverage.test.ts` 对库的全部 node 源做静态 + 编译产物两层检查；
+  ② 孤字成行（字阶放大后每行字数变少）——测量层折行加入"孤字不成行"；
+  ③ claim-evidence 的对勾按比例行居中、落在单行证据下方约 150px——改为以文字块为中心；
+  ④ 以上都有测试，关键测试做了"改回旧行为即变红"的反证。
+- **如实记录的限制**：`bar-chart@2` 的 12 柱压力样例在 32px caption 下"十一月 / 十二月"按模板契约省略成"十…"
+  （12 × 3 字 × 32px = 1152px > 1080px，物理放不下；默认 4 柱样例不受影响）。这些行为修复**没有升 Definition 版本**
+  （同一未发布分支，与此前 numbered-steps 的 mark-in 修复同一先例；升版本会连带改跨语言钉死的哈希向量与库清单）——对外发布前是一次需要显式决定的事。
+
+### 最终验证
+
+以下为 2026-12-05 整改收尾时在当前工作区实际执行的结果（本机：Windows、Go 1.27、Chrome 真身、scratch 库 `ploykit_audit_scratch`）。
+**字阶整改轮之后整张表重跑过一遍**，结果如下（唯一一次失败是 DB 车道首跑的 PG 连接抖动，见该行）：
+
+| 门禁 | 结果 |
+|---|---|
+| 根模块 `go build` / `go vet`（默认与 `-tags capx`） | 通过 |
+| 根模块 `go test ./...`（含 `internal/arch` 架构门禁） | 通过：86 个含测试的包全 ok，0 失败 |
+| example `go build` / `go vet`（默认与 `-tags capx`） | 通过 |
+| example `go test ./...`（无 DB） | 通过 |
+| example DB 车道 `go test ./internal/video/... ./cmd/app/... -count=1`（多包并行共享一个库） | 14/14 包通过。首跑 13/14：`adapters/components` 的 `TestServiceCreateVariant_ConcurrentReplay_RealPG` 在 60s 处遇到 PG 连接被远端关闭（`wsarecv: An existing connection was forcibly closed`，环境抖动），原样重跑即 14/14 |
+| example capx 车道 `go test -tags capx ./internal/video/... -count=1`（真 Chrome 实渲 + DB） | 12/12 包通过 |
+| `python tools/check_api.py` | 190 ↔ 190，零漂移 |
+| `python tools/check_docs_language.py` | 30 docs + 85 platform files English-clean |
+| `git diff --check` | 通过 |
+| example 前端 `vitest` / `tsc --noEmit` / `vite build` | 39 测试通过 / 通过 / 通过 |
+| tovideo `npm run build` + `npm test`（全部 workspace） | 通过（node-compiler 656 测试、free-scene 228 含 `package-parity`、explainer-pack 45 等 12 个 workspace，含 smoke） |
+| 组件库矩阵 `verify-component-library.mts --strict` | 机器 124/124；视觉 21 通过 / 0 未通过 / 0 stale / 0 未评审；范围 20 基线 + 1 已批扩展；非零条件全部不触发，退出码 0。`--strict` 是完整重渲：证据哈希与绑定结论的一轮逐字节一致 |
+| `-race` | **未跑**（本机 Go 1.27 下 ThreadSanitizer error 87） |
+
+收尾时全量验证抓到并已修的三处（都属"单包绿、整车道红"或"此前从未真正跑过"）：
+
+- **回滚测试在共享库上直接 Down**：`TestMigration1012UpDownUp` / `1014` / `1013` 在 `go test ./internal/video/...` 多包并行时抽走组件表与绑定列，
+  同库的 http / mcp 包读到 `column "assets" does not exist`。三个用例改跑在一次性独立 schema 里（search_path 指向新 schema，共享 schema 不动）。
+- **原生模板换行兜底断点**：性质测试 200×5000 例抓到 "QQæmaW" 以 5.3em 出现在 5em 行里（兜底分支在宽度上限处断，而不是在仍放得下的最晚处断）。
+- **架构门禁**：新增的包级错误哨兵补进 `reviewedVideoAppPackageVars`；矩阵的 native 辅助进程从 `adapters/` 移到 `cmd/app/nativematrix`
+  （门禁禁止 adapters 引入 render 包——它自己装配截图运行时，属于组合根）。
+
+### 未决与需决策
+
+已关闭（2026-12-05 字阶整改轮）：
+
+1. **node 组件字阶** —— 已决策并落地，见「字阶整改」；12 个 node 条目按最终证据复审全部通过。
+2. **`chart@1` 范围扩展** —— 已批准：manifest `scope.approvedExtensions`（持久，带日期与依据）∪ `--approve-scope`（单次运行）；
+   `--strict` 在存在未批准扩展时同样失败。库规模记为 20 基线 + 1 已批扩展 = 21，基线数字不回改。
+3. **视觉评审的覆盖边界** —— 首轮有几条没看运动条；本轮 12 个 node 条目每个都看了最终运行的拼图 + 运动条（有疑点的另看全分辨率），
+   原生六卡与自由视觉三个的证据与首轮逐字节相同。
+
+仍然开放：
+
+1. `-race` 在本机 Go 1.27 下不可用（ThreadSanitizer error 87），race 门禁未跑。
+2. **全部改动未提交**（用户未要求提交）。
+3. **行为修复未升 Definition 版本**（question-hook@2 / claim-evidence@2 / comparison@3 / flow-diagram@3 / key-message@4 的动效与定框）：
+   同一未发布分支内的修复，与此前 numbered-steps 的 mark-in 修复同一先例；对外发布前需要显式决定是否升版本
+   （升版本会连带改跨语言钉死的哈希向量与库清单）。
+4. `bar-chart@2` 12 柱压力样例的三字类目在 1080p 字阶下被省略（物理放不下），已记为已知限制。
+5. `tovideo` 的 `npm run typecheck` 在 `node-pack-sdk` 有一条先于本轮存在的报错（`tests/trusted-pack-workflow.test.ts:76` TS2532），
+   不在本轮范围，未改；`npm run build` 与 `npm test` 均通过。
+
+## 第三轮交付审计（r3，2026-12-05）修复现状
+
+**本节是当前状态的唯一声明处。** 上文各 Task 是当时的执行记录；r3 复核复现了 R-01 / R-02 / R-14 相邻缺口，那些条目在下面按**新证据**重新关闭，不沿用旧结论。全部修改在工作区（分支 `video-component-remediation`，未提交）。
+
+| ID | 级别 | 状态 | 修复与证据 |
+|---|---|---|---|
+| T3-01 | P0 | 关闭 | PASS 结论落库前复核整个 artifact 集合（bundle/manifest/IR snapshot/sidecar/租户绑定）；缺失 → 409 `E_VIDEO_VARIANT_ARTIFACTS_UNAVAILABLE`，行留 draft。真实 PG 故障/恢复矩阵 5 例 + 目录 bundle 探测（`component_review_gate_test.go`、`service_review_gate_db_test.go`、`component_catalog.go`）。r3 复现的 R-01 缺口在此重新关闭 |
+| T3-02 | P1 | 关闭 | pre-gate 首次视觉结论改为**条件 UPDATE**（证据摘要 + `review IS NULL` 前置），跨实例竞争由数据库仲裁；共享 `ClassifyReviewMiss`；审计 exactly-once 经 `ReviewAndPublishApplied` 的 `applied` 返回（创建期 id 由服务铸造）。6 个跨实例真实 PG 测试（`service_review_race_db_test.go`，含 rendezvous 复现审计竞态） |
+| T3-03 | P1 | 关闭 | `StyleProfile.Equal`（canonical 哈希）用于自动变体匹配；`==`/`!=` 由 AST 门禁禁止（`style_profile_value_test.go`）；真实 PG 读回按值相等（`style_profile_value_db_test.go`） |
+| T3-04 | P1 | 关闭 | synced 项目的变体替换在行锁内比较 incumbent 与 target 的 viewport/FPS（400 `E_VIDEO_VARIANT_VIEWPORT_MISMATCH` / `E_VIDEO_VARIANT_FPS_MISMATCH`）；定义约束由 lowering 的 `checkInstanceDefinition` 执行。真实 PG 测试含恢复/回滚（`component_swap_db_test.go`）。r3 复现的 R-14 缺口在此重新关闭 |
+| T3-05 | P1 | 关闭 | 原生编译把 StyleProfile 的 visual/typography token 合成到内置主题（`Theme.OverlayTokens`），字重/行高逐元素落地（`ApplyNativeTextStyle`），字阶驱动重排版；不可渲染组合拒绝。像素证据：真实 Chrome 读背景/下划线/标题墨量、字重与字阶（`native_style_tokens_render_test.go`，capx lane） |
+| T3-06 | P1 | 关闭 | 原生双画布：同一模板 portrait 1080×1920 原样、landscape 1920×1080 换画布重排（`native.go` canvasFor；`layout.go` landscape/vh/vhAt；feature 横版图左文右）。六个 manifest 条目声明 portrait+landscape 且无 unsupported；Go 镜像重生成；模板/编译测试 + 真实矩阵 44 个 native 格（全库 146 格）。R-07 的“声明即能力”原则保留：形状只有两块画布，其他视口仍拒绝 |
+| T3-13 | P1 | 关闭（advisory 语义） | 场景/成品评审是**建议性**报告，不是发布门：`video_review_report`（迁移 1015）持久化租户/项目版本/source_hash/证据摘要；HTTP `POST/GET /api/video/projects/{id}/scene/review`、`POST/GET /api/video/renders/{id}/review` + MCP 四个工具调用同一服务；场景评审拍 lowering 后的 IR（真实 Chrome），成品评审抽 succeeded MP4 的早/中/晚帧。真实 HTTP e2e（含跨租户 404 与未成功渲染 409）与 MCP e2e（生成/读回/409 错误文本）；真实 Chrome/MP4 证据测试 `advisory_review_render_test.go`（capx lane） |
+| T3-07 | P2 | 关闭 | `StoredFrameExtractor` 新增独立视频预算 `MaxProbeVideoBytes`（8 GiB）：可信元数据提前拒绝 + 流式上限兜底 + 超限清理；包预算把 preview 的真实解码字节计入 128MiB 总额并限制条目数（64）。单测覆盖元数据拒绝/流式越界/预算内成功与清理 |
+| T3-08 | P2 | 关闭 | 真实浏览器对拍门禁 `dom_parity_capx_test.go`：canonical 原生文档在首/中/末帧、静态缓存开/关下 `document.querySelectorAll('*').length` == 模型；node 文档按 worst-frame 口径（每帧 ≤ 模型且峰值实际达成）。JS DOM 结构变化会直接失败 |
+| T3-09 | P2 | 关闭 | `TempoMap.ValidateAggregate` 成为 provider / draft / adopt 的共享入口：远程适配器 502 `E_BEAT_ANALYSIS_INVALID`，draft 返回前 502，adopt 在 Mutate 闭包内按项目帧域复核（400 字段错误）。单测 + 真实 PG 测试 + 远程适配器表驱动 |
+| T3-10 | P1 | 关闭 | ① node 带类型 inputSchema 从定义注册表导出（`scripts/export-input-schemas.mts` → `schemas.json`），Go 镜像嵌入并在矩阵里逐条目对活注册表做漂移检查；② Studio 表单支持对象（JSON 编辑器）、数值/布尔数组与结构化数组；③ Source JSON 与表单是同一写穿状态（粘贴 Source 重建表单）；④ pre-gate published 行可补视觉结论；⑤ 目录发布 `variantId` 并可直接选择；⑥ 前端识别 `E_VIDEO_REVIEW_EVIDENCE_STALE`。生产 Catalog 驱动的 8 个 UI 测试（`VideoComponentsPage.production.test.tsx`） |
+| T3-11 | P2 | 关闭 | 性能报告 schema @3 分三类成本：参考渲染（resvg 帧）、预览证据（native 抓图 `evidenceMs`）、完整 MP4（读 L3 验收批真实出片报告 5250 帧 / 90.5ms 每帧）；静态缓存 on/off 由 `cmd/app/cachecost` 在真实浏览器上 A/B 测量；显式预算（MP4 ≤250ms/帧、预览证据 ≤2000ms/图、参考渲染 ≤3000ms/帧）随报告落盘 |
+| T3-12 | P2 | 关闭 | 全库 stale `E_REVIEW_EVIDENCE_STALE` 清零（后端码为 `E_VIDEO_REVIEW_EVIDENCE_STALE`）；OpenAPI bundle `preview` 补齐 variantHash/sha256/dataBase64 与预算说明；C4 追踪矩阵改为符号锚点并追加 r3 现状段（行号会漂移，以符号检索为准）；PRD 验收行更新为 146 格 + advisory 评审 UC；README 更新双画布/token/typed schema/性能报告；本 closeout 顶部标注“当前状态以本节为准” |
+
+### 验证记录（2026-12-05，未提交工作区）
+
+- 组件库矩阵：`npx tsx scripts/verify-component-library.mts` → **146/146**（native 44 / node+free-scene 102），146 goldens；`--strict` 完整重渲：146/146，视觉 21 通过 / 0 未通过 / 0 stale / 0 未评审，退出码 0（证据哈希与结论跨重渲逐字节一致）。
+- 性能报告（同一次 `--strict` 运行）：参考渲染 1099.1ms/帧、预览证据 466.4ms/图、完整 MP4 90.5ms/帧（L3 报告 5250 帧）；预算全部通过；静态缓存 A/B 3607ms vs 3644ms（30 帧，差异在噪声内）。
+- 根模块（`make` 在本机 shell 不可用，按 Makefile 等价执行）：`python tools/check_api.py`、`go build ./...`、`go vet ./...`、`go test ./...` 全部通过（退出码 0）。
+- example：`go test ./...`（无 DB）通过；`TEST_DATABASE_URL=… go test -p 1 ./...` **退出码 0**（含真实 PG 的 advisory 评审、tempo 非法图、synced 替换、StyleProfile 读回、评审竞态/门禁、迁移回滚 1012/1013/1014 已按新链顶 1015 更新）；`go build/vet -tags capx ./...` 通过；capx 定向 6 例（真实 Chrome 像素 token、场景/成品证据、DOM 对拍）通过。
+- 前端：`tsc --noEmit` 通过；example/web `vitest run` 8 文件 **47 测试**通过（新增生产 Catalog 8 例，含 fixture 即真实 schemas.json 的自检）；`packages/ui` `vitest run` 93 文件 **977 测试**通过。
+- tovideo：`npm test`（10 个 workspace）全部通过，共 **623 测试**。
+- 契约/语言/空白：`python tools/check_api.py` 194↔194；`python tools/check_docs_language.py` OK；`git diff --check` 无空白错误。
+- 环境说明：DB lane 在本机并行负载下偶发 PG 连接被重置（`wsarecv`），重跑即绿，属环境抖动而非断言失败；`-race` 在本机不可用（ThreadSanitizer error 87），与既往记录一致。
+
+### 如实记录的限制
+
+- `feature@1` 横版的“图左文右”分支由几何测试覆盖，但库内样例不带 imageKey，因此**没有该分支的像素证据**（矩阵不虚构素材）。
+- 静态缓存 A/B 在 30 帧小文档上差异接近 0（本机）；缓存的价值在大文档/长片，该测量只证明“无回退”，不宣称加速幅度。
+- 场景/成品评审是 advisory：报告持久化并可读回，但不进入任何状态机；若未来要变成发布门，需要单独的产品决策与状态机改造（r3 明确接受 advisory 语义）。

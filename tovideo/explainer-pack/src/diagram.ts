@@ -104,7 +104,7 @@ export function flowDiagramDefinition(): NodeDefinition {
     name: 'flow-diagram',
     version: '3',
     description: 'Hand-drawn vertical flow of ink cards joined by connectors.',
-    accepts: { elements: ['path', 'text'], relations: ['connect'], motions: ['fade-in'], instances: false },
+    accepts: { elements: ['path', 'text'], relations: ['connect'], motions: ['fade-in', 'draw'], instances: false },
     inputs: {
       properties: {
         steps: { type: 'array', required: true, items: { type: 'string', maxLength: 28 }, minItems: 2, maxItems: 4 },
@@ -144,9 +144,15 @@ export function flowDiagramDefinition(): NodeDefinition {
           from: { ref: `node-${index + 1}` },
           to: { ref: `node-${index + 2}` },
         })),
-        motions: steps.map((_step, index) => ({
-          id: `node-${index + 1}-in`, preset: 'fade-in', target: `node-${index + 1}`,
-        })),
+        // A label fades with its card and a connector is drawn once the card
+        // it leaves is in: neither may be visible from frame 0, ahead of the
+        // cards (2026-12-05 type-scale review, motion strips).
+        motions: steps.flatMap((_step, index) => [
+          { id: `node-${index + 1}-in`, preset: 'fade-in', target: [`node-${index + 1}`, `node-${index + 1}-label`] },
+          ...(index < steps.length - 1
+            ? [{ id: `edge-${index + 1}-in`, preset: 'draw', target: `edge-${index + 1}`, after: [`node-${index + 1}.enter.end`] }]
+            : []),
+        ]),
       });
     },
   };
@@ -234,8 +240,13 @@ export function comparisonDefinition(): NodeDefinition {
         layout: { mode: 'free', padding: 0 },
         children,
         motions: [
-          { id: 'left-in', preset: 'fade-in', target: 'left-panel' },
-          { id: 'right-in', preset: 'fade-in', target: 'right-panel' },
+          // A panel's contents ride with it: an element no motion names is
+          // visible from frame 0, i.e. before its panel fades in (caught on
+          // the motion strips in the 2026-12-05 type-scale review — titles,
+          // bullets and the divider all appeared ahead of their panels).
+          { id: 'left-in', preset: 'fade-in', target: children.filter((child) => child.id.startsWith('left-')).map((child) => child.id) },
+          { id: 'right-in', preset: 'fade-in', target: children.filter((child) => child.id.startsWith('right-')).map((child) => child.id) },
+          { id: 'divider-in', preset: 'fade-in', target: 'divider' },
         ],
       });
     },

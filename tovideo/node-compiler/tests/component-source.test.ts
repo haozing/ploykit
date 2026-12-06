@@ -221,6 +221,42 @@ describe('compileComponent: one source, two styles, no cross-pollution', () => {
     expect(replay.bundleText).toBe(ink.bundleText);
   }, 120_000);
 
+  it("feeds the profile's typography.scale to the compiler as the type scale: a rescale is a new variant, never a re-fit", async () => {
+    const source = validateComponentSource({
+      ...vectorSource,
+      inputs: { title: 'Agent 创作', subtitle: '组件变体' },
+    });
+    const profile = (scale: number): StyleProfileShape => normalizeStyleProfile({
+      ...vectorStyle,
+      typography: { ...vectorStyle.typography, scale },
+    });
+    // hero-title with a title and a subtitle uses the display and body roles:
+    // 48 / 24 at the default style's bare sizes.
+    const sizesOf = (text: string): number[] => {
+      const found = new Set<number>();
+      const walk = (value: unknown): void => {
+        if (Array.isArray(value)) { value.forEach(walk); return; }
+        if (value !== null && typeof value === 'object') {
+          const record = value as Record<string, unknown>;
+          if (typeof record.fontSize === 'number') found.add(record.fontSize);
+          Object.values(record).forEach(walk);
+        }
+      };
+      walk(JSON.parse(text));
+      return [...found].sort((a, b) => a - b);
+    };
+
+    // An absent scale (the profile's zero value) compiles the bare roles.
+    const bare = await compileComponent(source, profile(0), { width: 1080, height: 1920 }, 30);
+    expect(sizesOf(bare.bundleText)).toEqual([24, 48]);
+
+    const doubled = await compileComponent(source, profile(2), { width: 1080, height: 1920 }, 30);
+    expect(sizesOf(doubled.bundleText)).toEqual([48, 96]);
+    expect(doubled.variantHash).not.toBe(bare.variantHash);
+    expect(doubled.styleHash).not.toBe(bare.styleHash);
+    expect(doubled.sourceHash).toBe(bare.sourceHash);
+  }, 120_000);
+
   it('refuses native sources with the structured Task-10-pending error and never calls the node lane', async () => {
     const source = validateComponentSource({ ...vectorSource, kind: 'native' });
     await expect(compileComponent(source, normalizeStyleProfile(vectorStyle), { width: 1080, height: 1920 }, 30))

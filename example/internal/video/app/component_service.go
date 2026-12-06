@@ -1,14 +1,11 @@
 package videoapp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"strings"
-	"time"
 
 	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
@@ -18,8 +15,20 @@ import (
 // 5 and 6: authoring is an auditable data write, not a render — it consumes
 // no render quota).
 const (
-	// AuditComponentVariantCreated fires once per compiled variant.
+	// AuditComponentVariantCreated fires once per compiled variant — on the
+	// call that inserted the row (replays of the same identity never repeat
+	// it; delivery audit R-01).
 	AuditComponentVariantCreated = "video.component.variant.created"
+	// AuditComponentVariantPublished fires when an EXISTING draft row moves to
+	// published through the compile lane (the WARN override replay). A row
+	// published by its own creating call is covered by the created record,
+	// whose meta carries status=published.
+	AuditComponentVariantPublished = "video.component.variant.published"
+	// AuditComponentVariantRejected fires when an EXISTING draft row moves to
+	// rejected through the compile lane (a re-review that turned a held WARN
+	// into a FAIL). Same rule as published: the creating call's record covers
+	// a row that was born rejected.
+	AuditComponentVariantRejected = "video.component.variant.rejected"
 	// AuditComponentReplaced fires when Replace points an embedded node
 	// element at a new published variant.
 	AuditComponentReplaced = "video.component.replaced"
@@ -105,23 +114,25 @@ type ComponentService struct {
 	store    storagex.Store
 	audit    Auditor
 	projects ProjectMutator
-	// reviewer (delivery-audit P0-04): the REAL evidence reviewer — when
-	// wired, its report REPLACES the pure-function aggregate in the verdict
-	// (real pixels rank above schema checks; a reviewer failure fails the
-	// compile). Nil = pure-function gate only (tests / not-yet-wired faces).
-	reviewer ComponentReviewer
+	// reviewer (delivery-audit R-02): the visual-evidence reviewer. Wired =
+	// every compile photographs the persisted variant and the report carries
+	// the evidence; nil = no evidence can be produced, so nothing can ever
+	// publish (the structural gate refuses a report without evidence — the
+	// old "nil reviewer ⇒ published on a schema aggregate" hole).
+	reviewer EvidenceReviewer
+	// locks serializes the persistence section of createVariant per variant
+	// identity (workspace + variantHash): concurrent compiles of ONE content
+	// re-read the row under the lock, so exactly one of them lands the row and
+	// applies the verdict, and the audit trail records each state change once
+	// (delivery audit R-01). The compile itself runs outside the lock.
+	locks identityLocks
 }
 
-// ComponentReviewer is the evidence-review port the compile lane consults
-// (satisfied by *adapters/review.GoReviewer). Kept narrow: the compile lane
-// only needs the component verdict.
-type ComponentReviewer interface {
-	ReviewComponent(ctx context.Context, source ComponentSource, variant ComponentVariant) (*ReviewReport, error)
-}
-
-// WithReviewer wires the evidence reviewer (composition root). Nil is
-// rejected — wiring an absent reviewer is a bug, not an option.
-func (s *ComponentService) WithReviewer(r ComponentReviewer) *ComponentService {
+// WithReviewer wires the visual-evidence reviewer (composition root;
+// satisfied by *adapters/review.GoReviewer). Nil is rejected — wiring an
+// absent reviewer is a bug, not an option: without one no variant can pass
+// the visual publication gate.
+func (s *ComponentService) WithReviewer(r EvidenceReviewer) *ComponentService {
 	if r != nil {
 		s.reviewer = r
 	}
@@ -163,284 +174,6 @@ func (s *ComponentService) WithProjectMutator(m ProjectMutator) *ComponentServic
 // recorded on the row — the caller sees the refusal and the why in one place.
 var ErrVariantReviewFailed = webx.NewError(422, "E_VIDEO_VARIANT_REVIEW_FAILED",
 	"component variant review failed; the variant is persisted as rejected (see its review report)")
-
-// CreateVariant runs the author-time compile pipeline for one
-// source × style × viewport × fps (plan Task 5 Step 3):
-//
-//  1. tenancy — the acting principal's workspace must equal the source's
-//     (a source row is workspace-scoped; compiling it into another
-//     workspace's storage would be a tenant boundary violation);
-//  2. compile — through the ComponentCompiler port (degradations surface as
-//     E_COMPONENT_COMPILER_UNAVAILABLE; the go-ir lane refuses until Task 10);
-//  3. double-hash verification — the persisted identity is ALWAYS the Go
-//     side's own DeriveVariant result, cross-checked against what the
-//     compiler reported (the compiler never defines identity);
-//  4. review BEFORE persistence — the report (lineage + capability checks +
-//     the explicit compile-verification verdict) and the resulting status are
-//     fully computed before the first DB write, so the row lands ONCE in its
-//     final state: PASS → published, accepted-WARN → published with the
-//     override reason persisted, FAIL → rejected, WARN without override →
-//     draft. The response object and the database can no longer diverge
-//     (delivery audit P0-01: the old order wrote the row first and the
-//     verdict after — the DB never saw the final state);
-//  5. idempotent persistence — source first (content-addressed upsert; the
-//     FIRST row wins and its stored ID is adopted), then the variant row
-//     keyed by (workspace, variantHash); replays of the same content reuse
-//     the stored rows and ReviewAndPublish's status precondition decides
-//     whether the verdict still has to be applied or is already recorded
-//     (the returned variant is then re-read from the DB, never reconstructed
-//     from memory);
-//  6. asset registration — the manifest/bundle pair lands in storagex under
-//     the workspace prefix at the content-derived keys (the node-bundle lane
-//     refuses BEFORE any DB write when the storage port is not wired — a
-//     variant whose artifact cannot be stored must not even look created,
-//     delivery audit P1-01);
-//  7. audit — one video.component.variant.created record.
-func (s *ComponentService) CreateVariant(ctx context.Context, p *webx.Principal,
-	source ComponentSource, style StyleProfile, viewport Viewport, fps int) (*ComponentVariant, error) {
-	return s.createVariant(ctx, p, source, style, viewport, fps, "")
-}
-
-// CreateVariantWithOverride is CreateVariant plus the review override lane:
-// a non-empty overrideReason accepts a WARN verdict and publishes with the
-// reason persisted on the row (accepted-risk acknowledgement). FAIL ignores
-// the reason (prose cannot fix a FAIL). The HTTP/MCP faces may expose it
-// behind their own authorization; passing it from a plain compile is an
-// explicit operator decision, never a default.
-func (s *ComponentService) CreateVariantWithOverride(ctx context.Context, p *webx.Principal,
-	source ComponentSource, style StyleProfile, viewport Viewport, fps int, overrideReason string) (*ComponentVariant, error) {
-	return s.createVariant(ctx, p, source, style, viewport, fps, overrideReason)
-}
-
-func (s *ComponentService) createVariant(ctx context.Context, p *webx.Principal,
-	source ComponentSource, style StyleProfile, viewport Viewport, fps int, overrideReason string) (*ComponentVariant, error) {
-	if p == nil || p.WorkspaceID == "" {
-		return nil, ErrForbidden
-	}
-	if source.WorkspaceID != p.WorkspaceID {
-		// Do not echo the foreign workspace id back; the shared sentinel
-		// keeps the denial indistinguishable from any other 403.
-		return nil, ErrForbidden
-	}
-	if s.compiler == nil {
-		return nil, fmt.Errorf("%w (no compiler wired)", errComponentCompilerUnavailable())
-	}
-	if viewport.Width > MaxCanvasDim || viewport.Height > MaxCanvasDim ||
-		viewport.Width*viewport.Height > MaxCanvasPixels {
-		return nil, renderParamInvalid("viewport",
-			fmt.Sprintf("viewport must stay within %dx%d and %d pixels", MaxCanvasDim, MaxCanvasDim, MaxCanvasPixels))
-	}
-
-	// Compile. The adapter has already run the Go identity derivation and
-	// cross-checked the CLI verdict; this service verifies once more (trust
-	// but verify at the persistence boundary too).
-	compiled, err := s.compiler.Compile(ctx, source, style, viewport, fps)
-	if err != nil {
-		return nil, err
-	}
-
-	// Identity: recompute HERE. Whatever the compiler reported, the persisted
-	// hash comes from the Go formulas.
-	derived, err := DeriveVariant(source, style, viewport, fps)
-	if err != nil {
-		return nil, fmt.Errorf("create variant: %w", err)
-	}
-	if compiled.SourceHash != "" && compiled.SourceHash != derived.SourceHash {
-		return nil, fmt.Errorf("create variant: compiler sourceHash %s disagrees with the Go identity %s",
-			compiled.SourceHash, derived.SourceHash)
-	}
-	if compiled.VariantHash != "" && compiled.VariantHash != derived.VariantHash {
-		return nil, fmt.Errorf("create variant: compiler variantHash %s disagrees with the Go identity %s",
-			compiled.VariantHash, derived.VariantHash)
-	}
-	if compiled.ArtifactKind != derived.ArtifactKind {
-		return nil, fmt.Errorf("create variant: compiler artifactKind %q disagrees with the derived lane %q",
-			compiled.ArtifactKind, derived.ArtifactKind)
-	}
-
-	// P1-01: a node-bundle variant whose storage port is missing can never
-	// become an embeddable artifact — refuse BEFORE any DB write instead of
-	// creating a plausible-looking row that Replace/Catalog/SceneSpec all
-	// reject downstream ("created but unusable" was the audit's finding).
-	// P1-02 extends the gate to go-ir: its snapshot + manifest land in
-	// storagex too, so a missing storage port is the same refusal.
-	if s.store == nil && (derived.ArtifactKind == ArtifactKindNodeBundle || derived.ArtifactKind == ArtifactKindGoIR) {
-		return nil, webx.NewError(503, "E_NOT_CONFIGURED",
-			"component compile: storage port not wired; artifacts cannot be persisted")
-	}
-
-	// Artifact fields from the verified compile (node-bundle lane: the keys
-	// derive from the verified bundle hash; go-ir keys were derived by
-	// DeriveVariant itself). P1-02: the go-ir lane's hash twin is REQUIRED —
-	// bundleHash = the snapshot's semantic canonical-JSON hash,
-	// bundleBytesSha256 = its raw-byte sha256 (the same pair
-	// verifyVariantArtifact re-checks on import); a compile that arrives
-	// without it is refused, never persisted hash-less.
-	if derived.ArtifactKind == ArtifactKindNodeBundle {
-		manifestKey, bundleKey := NodeBundleKeys(derived.WorkspaceID, compiled.BundleHash)
-		derived.BundleHash = compiled.BundleHash
-		derived.BundleBytesSHA256 = compiled.BundleSHA256
-		derived.ManifestKey = manifestKey
-		derived.BundleKey = bundleKey
-	} else {
-		if len(compiled.IRSnapshot) == 0 {
-			return nil, fmt.Errorf("create variant: the go-ir compile carried no IR snapshot")
-		}
-		if !isHexSHA256(compiled.BundleHash) || !isHexSHA256(compiled.BundleSHA256) {
-			return nil, fmt.Errorf("create variant: go-ir compile carried no snapshot hash twin (bundleHash/bundleBytesSha256)")
-		}
-		semantic, herr := SemanticBundleHash(compiled.IRSnapshot)
-		if herr != nil {
-			return nil, fmt.Errorf("create variant: IR snapshot is not valid JSON: %w", herr)
-		}
-		if semantic != compiled.BundleHash {
-			return nil, fmt.Errorf("create variant: IR snapshot semantic hash %s disagrees with the compile's %s", semantic, compiled.BundleHash)
-		}
-		derived.IRSnapshot = compiled.IRSnapshot
-		derived.BundleHash = compiled.BundleHash
-		derived.BundleBytesSHA256 = compiled.BundleSHA256
-	}
-	derived.Events = compiled.Events
-	if derived.Events == nil {
-		derived.Events = map[string]NodeEventWindow{}
-	}
-	derived.Degraded = compiled.Degraded
-	// P1-03: the compile lane's tenant bindings ride the variant row — the
-	// truth Replace/SceneSpec lowering copy into NodeRefs. They are validated
-	// against this workspace's boundary below (the row-shape Validate that
-	// runs once the source identity is resolved), so a malformed binding
-	// never persists, not even into a draft row.
-	derived.Assets = compiled.Assets
-	derived.Fonts = compiled.Fonts
-
-	// 4. review BEFORE persistence: checks run against the STORED source
-	// identity (the row's hash — an omitted caller sourceHash must not read
-	// as broken lineage) and the finalized artifact fields.
-	stored := source
-	if err := stored.ComputeSourceHash(); err != nil {
-		return nil, fmt.Errorf("create variant: stored source hash: %w", err)
-	}
-	checks := AggregateChecks(stored, derived, nil, nil)
-	report := &ReviewReport{
-		SourceHash:  stored.SourceHash,
-		VariantHash: derived.VariantHash,
-		Status:      AggregateStatus(checks),
-		Checks:      checks,
-		Images:      map[string]string{},
-		CreatedAt:   time.Now(),
-	}
-	// P0-04: the evidence reviewer's verdict REPLACES the pure aggregate
-	// when wired — real evidence ranks above schema checks. A reviewer
-	// failure fails the compile (fail-closed, never a silent thinning).
-	if s.reviewer != nil {
-		evidence, rerr := s.reviewer.ReviewComponent(ctx, stored, derived)
-		if rerr != nil {
-			return nil, fmt.Errorf("create variant: evidence review: %w", rerr)
-		}
-		report = evidence
-	}
-	derived.Review = mustMarshalReview(report)
-	override := strings.TrimSpace(overrideReason)
-	switch report.Status {
-	case ReviewPass:
-		derived.Status = VariantStatusPublished
-	case ReviewWarn:
-		if override != "" {
-			// Accepted-risk publish: the reason is persisted next to the
-			// report so the audit trail carries WHY a warned variant shipped.
-			derived.Status = VariantStatusPublished
-			derived.ReviewOverrideReason = override
-		} else {
-			// WARN at compile (degraded capabilities) stays draft: the row
-			// records WHY (review column), Replace's published gate keeps
-			// diagnostics-only variants out of projects until an override
-			// lands through this lane.
-			derived.Status = VariantStatusDraft
-		}
-	default: // ReviewFail — prose cannot fix a FAIL; persist as rejected.
-		derived.Status = VariantStatusRejected
-	}
-
-	// 5. persist: source row first (content-addressed, idempotent; adopt the
-	// stored ID), then the variant row with its FINAL status and report.
-	if err := s.repo.PutSource(ctx, &stored); err != nil {
-		return nil, fmt.Errorf("create variant: put source: %w", err)
-	}
-	derived.SourceID = stored.ID
-	// P1-03: the row-shape gate (now including the tenant binding lists —
-	// shape + tenant prefix + unique ids) runs BEFORE the first variant-row
-	// write, so a compile lane that produced a malformed binding fails the
-	// compile instead of persisting a poisoned row.
-	if err := derived.Validate(); err != nil {
-		return nil, fmt.Errorf("create variant: compiled variant invalid: %w", err)
-	}
-
-	// 5b. variant row: identity upsert keeps the first row (PutVariant never
-	// touches status/review on replay); the review verdict moves through the
-	// guarded ReviewAndPublish transition, which returns the row AS STORED —
-	// the response is the database's state, never this call's memory.
-	if err := s.repo.PutVariant(ctx, &derived); err != nil {
-		return nil, fmt.Errorf("create variant: put variant: %w", err)
-	}
-	final, err := s.repo.ReviewAndPublish(ctx, derived.WorkspaceID, derived.VariantHash,
-		derived.Status, derived.Review, derived.ReviewOverrideReason)
-	if err != nil {
-		return nil, fmt.Errorf("create variant: review+publish: %w", err)
-	}
-
-	// 6. asset registration (idempotent: content-addressed keys mean a replay
-	// writes nothing new). A storage failure after the DB rows landed surfaces
-	// as an error — the row exists but is unusable until the objects are
-	// there; the next replay of the same content repairs it without forking
-	// identity (PutVariant keeps the row; the guarded transition re-applies).
-	// P1-02: the go-ir lane persists its pair too — the .ir.json snapshot at
-	// BundleKey and the .variant.json manifest at ManifestKey (the
-	// GoIRVariantKeys shapes DeriveVariant derived), so export/lowering read
-	// storage truth instead of trusting the row's inline copy alone.
-	if s.store != nil {
-		switch final.ArtifactKind {
-		case ArtifactKindNodeBundle:
-			if _, err := s.store.Put(ctx, final.BundleKey, "application/json", bytes.NewReader(compiled.BundleBytes)); err != nil {
-				return nil, fmt.Errorf("create variant: store bundle: %w", err)
-			}
-			if _, err := s.store.Put(ctx, final.ManifestKey, "application/json", bytes.NewReader(compiled.ManifestBytes)); err != nil {
-				return nil, fmt.Errorf("create variant: store manifest: %w", err)
-			}
-		case ArtifactKindGoIR:
-			if _, err := s.store.Put(ctx, final.BundleKey, "application/json", bytes.NewReader(compiled.IRSnapshot)); err != nil {
-				return nil, fmt.Errorf("create variant: store IR snapshot: %w", err)
-			}
-			manifestBytes := compiled.ManifestBytes
-			if len(manifestBytes) == 0 {
-				// A compiler lane that skipped the sidecar still gets a
-				// coherent manifest from the verified row (never a missing
-				// document at the manifest key — export and lowering open it).
-				manifestBytes = mustMarshalVariantManifest(*final)
-			}
-			if _, err := s.store.Put(ctx, final.ManifestKey, "application/json", bytes.NewReader(manifestBytes)); err != nil {
-				return nil, fmt.Errorf("create variant: store variant manifest: %w", err)
-			}
-		}
-	}
-
-	// 7. audit.
-	if s.audit != nil {
-		s.audit.Record(ctx, &p.WorkspaceID, p.UserID, AuditComponentVariantCreated,
-			"video_component_variant", final.VariantHash, map[string]any{
-				"sourceHash":   final.SourceHash,
-				"variantHash":  final.VariantHash,
-				"artifactKind": final.ArtifactKind,
-				"bundleHash":   final.BundleHash,
-				"status":       final.Status,
-				"degraded":     strings.Join(final.Degraded, ","),
-				"reviewStatus": string(report.Status),
-			})
-	}
-	if final.Status == VariantStatusRejected {
-		return final, ErrVariantReviewFailed
-	}
-	return final, nil
-}
 
 // errComponentCompilerUnavailable returns a fresh structured degradation
 // error (webx errors are values; sharing one instance across call sites is
@@ -600,6 +333,12 @@ func (s *ComponentService) replaceVariant(ctx context.Context, p *webx.Principal
 	if v.Status != VariantStatusPublished {
 		return 0, ErrVariantNotEmbeddable
 	}
+	// Visual gate (delivery audit R-02): a published row that never passed a
+	// visual review (it predates the gate) is not embeddable either — the
+	// catalog reports the same row as unavailable, with this remedy.
+	if !v.VisuallyVerified() {
+		return 0, ErrVariantNotVisuallyVerified
+	}
 	if v.ArtifactKind != ArtifactKindNodeBundle {
 		return 0, ErrVariantNotNodeBundle
 	}
@@ -656,7 +395,19 @@ func (s *ComponentService) replaceVariant(ctx context.Context, p *webx.Principal
 			Msg: fmt.Sprintf("variant %s bindings fail verification: %v", v.ID, err)})
 	}
 
-	newVersion, _, err := s.projects.Mutate(ctx, p, projectID, expectedVersion, func(ir *IR) error {
+	// Delivery audit R-14: on a spec-authored (synced) project the swap is
+	// applied to the SceneSpec and the scene is re-lowered in the same
+	// transaction, so the row stays synced (the generic Mutate would flip it
+	// to custom while the spec still named the old variant). IR-only
+	// projects take fn through the plain Mutate, as before.
+	mutate := s.projects.Mutate
+	if cm, ok := s.projects.(ComponentMutator); ok {
+		mutate = func(mctx context.Context, mp *webx.Principal, mProjectID string, mExpected *int, mFn func(ir *IR) error) (int, []AnchorResolution, error) {
+			version, merr := cm.MutateComponent(mctx, mp, mProjectID, mExpected, elementID, variantID, mFn)
+			return version, nil, merr
+		}
+	}
+	newVersion, _, err := mutate(ctx, p, projectID, expectedVersion, func(ir *IR) error {
 		idx := -1
 		for i := range ir.Elements {
 			if ir.Elements[i].ID == elementID {

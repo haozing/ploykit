@@ -148,8 +148,8 @@ func TestCarryAudio_ExtendsFilmForLongerVoice(t *testing.T) {
 		Audio: &Audio{Voice: &AudioTrack{Key: "video/ws/a/voice.mp3", DurationSec: 20}},
 	}
 	composed := &IR{
-		Meta:      Meta{FPS: 30, Width: 1080, Height: 1920, DurationSec: 10}, // 300 frames
-		Elements:  []Element{{ID: "bg", EndFrame: &last}},
+		Meta:     Meta{FPS: 30, Width: 1080, Height: 1920, DurationSec: 10}, // 300 frames
+		Elements: []Element{{ID: "bg", EndFrame: &last}},
 	}
 	carryAudio(oldIR, composed)
 

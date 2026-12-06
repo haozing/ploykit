@@ -37,10 +37,11 @@
 // gap profile), seek-drift (settle diff), mean ink RGB vs params.color.
 //
 // Artifacts (§7.0 retention):
-//   testdata/counter/VS-C01-COUNTER/output.mp4          — the 5s counter clip
-//   testdata/counter/VS-C01-COUNTER/frame-t{1,3,4.8,4.9}.png — MP4 extractions
-//   testdata/counter/VS-C01-COUNTER/thumb-1s.jpg        — ExtractThumbnail out
-//   testdata/counter-l2-report.json                     — verdict table
+//
+//	testdata/counter/VS-C01-COUNTER/output.mp4          — the 5s counter clip
+//	testdata/counter/VS-C01-COUNTER/frame-t{1,3,4.8,4.9}.png — MP4 extractions
+//	testdata/counter/VS-C01-COUNTER/thumb-1s.jpg        — ExtractThumbnail out
+//	testdata/counter-l2-report.json                     — verdict table
 //
 // Run:
 //
@@ -154,7 +155,7 @@ type inkStats struct {
 	InkPx    int     `json:"ink_px"`
 	TotalPx  int     `json:"total_px"`
 	InkRatio float64 `json:"ink_ratio"`
-	BBox     [4]int  `json:"bbox"` // x0,y0,x1,y1 of ink within the region (-1 when empty)
+	BBox     [4]int  `json:"bbox"`     // x0,y0,x1,y1 of ink within the region (-1 when empty)
 	MeanRGB  [3]int  `json:"mean_rgb"` // mean RGB of ink pixels (color fidelity obs.)
 }
 
@@ -277,45 +278,45 @@ func columnGaps(t *testing.T, pngPath string) (inkSpan [2]int, gaps [][2]int) {
 // ---- report model ----
 
 type thumbResult struct {
-	OK        bool   `json:"ok"`
-	Bytes     int    `json:"bytes"`
-	Format    string `json:"format,omitempty"`
-	Width     int    `json:"width,omitempty"`
-	Height    int    `json:"height,omitempty"`
-	Err       string `json:"err,omitempty"`
+	OK     bool   `json:"ok"`
+	Bytes  int    `json:"bytes"`
+	Format string `json:"format,omitempty"`
+	Width  int    `json:"width,omitempty"`
+	Height int    `json:"height,omitempty"`
+	Err    string `json:"err,omitempty"`
 }
 
 type inkSample struct {
-	AtSec   float64  `json:"at_sec"`
-	File    string   `json:"file"`
-	Stats   inkStats `json:"stats"`
-	Pass    bool     `json:"pass"`
-	Detail  string   `json:"detail,omitempty"`
+	AtSec  float64  `json:"at_sec"`
+	File   string   `json:"file"`
+	Stats  inkStats `json:"stats"`
+	Pass   bool     `json:"pass"`
+	Detail string   `json:"detail,omitempty"`
 }
 
 type counterCaseResult struct {
-	CaseID           string            `json:"case_id"`
-	Status           string            `json:"status"` // pass | fail | skip
-	FailReasons      []string          `json:"fail_reasons,omitempty"`
-	Notes            []string          `json:"notes,omitempty"`
-	IRValidate       string            `json:"ir_validate"`
-	AnchorResolution string            `json:"anchor_resolution"`
-	FramesRendered   int               `json:"frames_rendered"`
-	InkSamples       []inkSample       `json:"ink_samples,omitempty"`
-	RollDiffPx       int               `json:"roll_diff_px,omitempty"`
-	SettleDiffPx     int               `json:"settle_diff_px,omitempty"`
-	MP4Check         *caseResult       `json:"mp4_check,omitempty"`
-	Thumbnail        *thumbResult      `json:"thumbnail,omitempty"`
-	Artifacts        []string          `json:"artifacts,omitempty"`
-	DurationMS       int64             `json:"duration_ms"`
+	CaseID           string       `json:"case_id"`
+	Status           string       `json:"status"` // pass | fail | skip
+	FailReasons      []string     `json:"fail_reasons,omitempty"`
+	Notes            []string     `json:"notes,omitempty"`
+	IRValidate       string       `json:"ir_validate"`
+	AnchorResolution string       `json:"anchor_resolution"`
+	FramesRendered   int          `json:"frames_rendered"`
+	InkSamples       []inkSample  `json:"ink_samples,omitempty"`
+	RollDiffPx       int          `json:"roll_diff_px,omitempty"`
+	SettleDiffPx     int          `json:"settle_diff_px,omitempty"`
+	MP4Check         *caseResult  `json:"mp4_check,omitempty"`
+	Thumbnail        *thumbResult `json:"thumbnail,omitempty"`
+	Artifacts        []string     `json:"artifacts,omitempty"`
+	DurationMS       int64        `json:"duration_ms"`
 }
 
 type counterReport struct {
-	Layer    string              `json:"layer"`
-	RunID    string              `json:"run_id"`
-	Env      []string            `json:"env"`
-	Cases    []counterCaseResult `json:"cases"`
-	Totals   struct {
+	Layer  string              `json:"layer"`
+	RunID  string              `json:"run_id"`
+	Env    []string            `json:"env"`
+	Cases  []counterCaseResult `json:"cases"`
+	Totals struct {
 		Pass int `json:"pass"`
 		Fail int `json:"fail"`
 		Skip int `json:"skip"`

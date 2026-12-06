@@ -64,28 +64,112 @@ func escapeKeyPath(key string) string {
 
 // DataURIResolver inlines object bytes as data: URIs (render path: the
 // document must not touch the network — §4.4.5). loader is storagex.Open.
+//
+// The read is STREAMED against an allowance (delivery audit R-10): bytes are
+// base64-encoded as they arrive and an object is refused the moment it would
+// outgrow what the document may still take. It used to be read whole into
+// memory first, so a multi-gigabyte object — or a run of large ones — was
+// fully allocated before any budget verdict ran.
 type DataURIResolver struct {
 	Loader func(ctx context.Context, key string) (io.ReadCloser, storagex.Object, error)
+}
+
+// inlineAllowance is the room one resolver call may fill and the budget axis
+// that room belongs to. It rides the context the projector hands to
+// AssetResolver.URL (withInlineAllowance); a resolver called without one
+// gets the whole inline budget — still a bound, where there was none.
+type inlineAllowance struct {
+	remaining int64
+	axis      string
+}
+
+type inlineAllowanceKey struct{}
+
+func withInlineAllowance(ctx context.Context, a inlineAllowance) context.Context {
+	return context.WithValue(ctx, inlineAllowanceKey{}, a)
+}
+
+func inlineAllowanceOf(ctx context.Context) inlineAllowance {
+	if a, ok := ctx.Value(inlineAllowanceKey{}).(inlineAllowance); ok {
+		return a
+	}
+	return inlineAllowance{remaining: DefaultNodeBudgets.MaxInlineAssetBytes, axis: "inline_assets"}
 }
 
 func (r DataURIResolver) URL(ctx context.Context, key string) (string, error) {
 	if r.Loader == nil {
 		return "", fmt.Errorf("video: data resolver loader not wired")
 	}
+	allowance := inlineAllowanceOf(ctx)
+	if allowance.remaining < 0 {
+		allowance.remaining = 0
+	}
 	body, obj, err := r.Loader(ctx, key)
 	if err != nil {
 		return "", fmt.Errorf("preload %s: %w", key, err)
 	}
 	defer body.Close()
-	var buf bytes.Buffer
-	if _, err := buf.ReadFrom(body); err != nil {
-		return "", err
-	}
 	media := obj.ContentType
 	if media == "" {
 		media = "application/octet-stream"
 	}
-	return "data:" + media + ";base64," + base64.StdEncoding.EncodeToString(buf.Bytes()), nil
+	// A declared size over the allowance is refused before a byte is read.
+	if obj.Size > allowance.remaining {
+		return "", r.overBudget(key, allowance, fmt.Sprintf("object is %d bytes", obj.Size))
+	}
+	var out strings.Builder
+	out.WriteString("data:" + media + ";base64,")
+	if obj.Size > 0 {
+		// Exact pre-size: a known length never reallocates the encoded copy.
+		out.Grow(base64.StdEncoding.EncodedLen(int(obj.Size)))
+	}
+	encoder := base64.NewEncoder(base64.StdEncoding, &out)
+	// One byte past the allowance is the overflow signal; nothing beyond it
+	// is ever pulled from the store.
+	read, err := io.Copy(encoder, io.LimitReader(body, allowance.remaining+1))
+	if closeErr := encoder.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return "", fmt.Errorf("preload %s: %w", key, err)
+	}
+	if read > allowance.remaining {
+		return "", r.overBudget(key, allowance, fmt.Sprintf("object is over %d bytes", allowance.remaining))
+	}
+	return out.String(), nil
+}
+
+// overBudget reports an object the document cannot hold. It is the budget
+// family (E_VIDEO_NODE_BUDGET_EXCEEDED) with the axis the allowance came
+// from — the document is too big, not the store broken.
+func (r DataURIResolver) overBudget(key string, a inlineAllowance, size string) error {
+	return fmt.Errorf("preload %s: %w", key,
+		errNodeBudgetExceeded(a.axis, fmt.Sprintf("%s, over the %d left in the budget", size, a.remaining)))
+}
+
+// inlineURL resolves one key through the resolver and charges the result to
+// the running inline total — the cumulative early gate (R-10). The resolver
+// sees, on its context, whichever byte axis has less room left and streams
+// against that number; the charge is verified again here because a resolver
+// may inline without reading the context. Only inline bytes are counted
+// against the document axis: everything else the final document adds
+// (scripts, IR JSON, template) makes it larger, so an object refused here
+// could never have passed EnforceProjectedBudget.
+func (p *Projector) inlineURL(ctx context.Context, key string, inline *int64) (string, error) {
+	b := DefaultNodeBudgets
+	room := inlineAllowance{remaining: b.MaxInlineAssetBytes - *inline, axis: "inline_assets"}
+	if htmlRoom := b.MaxProjectedHTML - *inline; htmlRoom < room.remaining {
+		room = inlineAllowance{remaining: htmlRoom, axis: "projected_html"}
+	}
+	u, err := p.assets.URL(withInlineAllowance(ctx, room), key)
+	if err != nil {
+		return "", err
+	}
+	*inline += dataURIPayloadBytes(u)
+	if err := inlineVerdict(*inline, b); err != nil {
+		return "", err
+	}
+	return u, nil
 }
 
 // withDeclaredMime replaces the media type of a data: URI with the type the
@@ -302,16 +386,21 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 	// time truth of the MaxInlineAssetBytes axis (P1-07: the submit-time
 	// proxy cannot see these; only the resolver's output can). Preview
 	// resolver URLs contribute nothing (they are references, not bytes).
+	//
+	// domElements is the authoritative DOM element count (R-10): the chrome,
+	// every element's own DOM and the effect hosts up front, then each loaded
+	// package's interior. It is what the element budget is enforced on.
 	elements := make([]map[string]any, 0, len(ir.Elements))
 	inlineAssetBytes := int64(0)
+	domElements := documentChromeDOM + irElementsDOM(ir)
+	nodeFonts := false
 	for _, el := range ir.Elements {
 		m := elementMap(el)
 		if el.Type == ElementImage && el.Src != "" {
-			u, uerr := p.assets.URL(ctx, el.Src)
+			u, uerr := p.inlineURL(ctx, el.Src, &inlineAssetBytes)
 			if uerr != nil {
 				return nil, uerr
 			}
-			inlineAssetBytes += dataURIPayloadBytes(u)
 			m["src"] = u
 		}
 		if el.Type == ElementNode {
@@ -335,6 +424,25 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 			if lerr != nil {
 				return nil, fmt.Errorf("load node %q: %w", el.ID, lerr)
 			}
+			// The package's scene joins the count here, where the verified
+			// bundle is in hand — and the projection stops the moment the
+			// element budget is outgrown: no further package is loaded, no
+			// further asset is read.
+			bound := map[string]bool{}
+			for _, binding := range el.Node.Assets {
+				bound[binding.AssetID] = true
+			}
+			interior, derr := nodeBundleDOM(&pkg.Bundle, bound, true, pkg.Manifest.Background)
+			if derr != nil {
+				return nil, fmt.Errorf("count node %q: %w", el.ID, derr)
+			}
+			domElements += interior
+			if len(el.Node.Fonts) > 0 {
+				nodeFonts = true // the consumer's shared <style id="node-consumer-fonts">
+			}
+			if domElements > DefaultNodeBudgets.MaxElements {
+				return nil, errElementsExceeded(domElements, DefaultNodeBudgets)
+			}
 			assets := map[string]string{}
 			// The asset's type is a VERIFIED declaration: the loader already
 			// refused the package unless the manifest's mimeType agrees with the
@@ -348,20 +456,18 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 				declaredMime[asset.AssetID] = asset.MimeType
 			}
 			for _, binding := range el.Node.Assets {
-				u, uerr := p.assets.URL(ctx, binding.Key)
+				u, uerr := p.inlineURL(ctx, binding.Key, &inlineAssetBytes)
 				if uerr != nil {
 					return nil, uerr
 				}
-				inlineAssetBytes += dataURIPayloadBytes(u)
 				assets[binding.AssetID] = withDeclaredMime(u, declaredMime[binding.AssetID])
 			}
 			fonts := make([]map[string]string, 0, len(el.Node.Fonts))
 			for _, binding := range el.Node.Fonts {
-				u, uerr := p.assets.URL(ctx, binding.Key)
+				u, uerr := p.inlineURL(ctx, binding.Key, &inlineAssetBytes)
 				if uerr != nil {
 					return nil, uerr
 				}
-				inlineAssetBytes += dataURIPayloadBytes(u)
 				fonts = append(fonts, map[string]string{
 					// key is the registration identity: the fixed consumer
 					// dedupes @font-face rules across every mounted node by it
@@ -415,13 +521,16 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 		return nil, err
 	}
 
-	brandCSS, err := p.brandFontCSS(ctx, ir)
+	brandCSS, err := p.brandFontCSS(ctx, ir, &inlineAssetBytes)
 	if err != nil {
 		return nil, err
 	}
-	// Brand fonts inline as data URIs on the render path — they carry
-	// projection-time bytes like every other inlined asset (P1-07).
-	inlineAssetBytes += brandFontDataURIBytes(brandCSS)
+	if nodeFonts {
+		domElements++
+	}
+	if domElements > DefaultNodeBudgets.MaxElements {
+		return nil, errElementsExceeded(domElements, DefaultNodeBudgets)
+	}
 
 	tpl := template.Must(template.New("player").Parse(playerTemplate))
 	var out bytes.Buffer
@@ -437,12 +546,14 @@ func (p *Projector) HTML(ctx context.Context, ir *IR, _ string) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	// P1-07 authoritative hard gate: the final document bytes now exist, so
-	// the two axes with projection-time truth are enforced on the EXACT
-	// values instead of the submit-time proxies. Runs after Validate's
-	// CheckNodeBudget (ir.go) — a document that slipped through both proxies
-	// is still rejected here, before the HTML reaches a renderer.
-	if err := EnforceProjectedBudget(out.Len(), inlineAssetBytes, DefaultNodeBudgets); err != nil {
+	// The authoritative hard gate (P1-07, R-10): the final document bytes
+	// now exist, so every axis is enforced on EXACT values — document bytes,
+	// inline data-URI bytes and the DOM element count of the document the
+	// builder and the node consumer build from it. Runs after Validate's
+	// CheckNodeBudget (ir.go), whose element axis is a lower bound — a
+	// document that slipped through it is still rejected here, before the
+	// HTML reaches a renderer.
+	if err := EnforceProjectedBudget(out.Len(), inlineAssetBytes, domElements, DefaultNodeBudgets); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil
@@ -461,25 +572,6 @@ func dataURIPayloadBytes(u string) int64 {
 	return int64(len(u))
 }
 
-// brandFontDataURIBytes charges the brand-font block's data URI payloads the
-// same way (the @font-face src:url(data:...) bytes live in the document).
-func brandFontDataURIBytes(css string) int64 {
-	total := int64(0)
-	for {
-		idx := strings.Index(css, "url(data:")
-		if idx < 0 {
-			return total
-		}
-		css = css[idx+len("url("):]
-		end := strings.Index(css, ")")
-		if end < 0 {
-			return total
-		}
-		total += int64(end)
-		css = css[end:]
-	}
-}
-
 // brandFontCSS renders the @font-face rules for ir.FontAssets (2026-11-17,
 // brand fonts in the IR). Each Key goes through the SAME AssetResolver as
 // image src — preview gets the authorized /api/video/files URL, render gets
@@ -490,13 +582,13 @@ func brandFontDataURIBytes(css string) int64 {
 // below carries no injection surface. font-display:block mirrors the subset
 // rule: the player's fonts.ready gate (already in timeline-builder.js)
 // covers these faces for free — same @font-face mechanism, same gate.
-func (p *Projector) brandFontCSS(ctx context.Context, ir *IR) (string, error) {
+func (p *Projector) brandFontCSS(ctx context.Context, ir *IR, inline *int64) (string, error) {
 	if len(ir.FontAssets) == 0 {
 		return "", nil // legacy IR: no block, byte-identical document
 	}
 	var b strings.Builder
 	for _, fa := range ir.FontAssets {
-		u, err := p.assets.URL(ctx, fa.Key)
+		u, err := p.inlineURL(ctx, fa.Key, inline)
 		if err != nil {
 			return "", fmt.Errorf("brand font %s: %w", fa.Family, err)
 		}

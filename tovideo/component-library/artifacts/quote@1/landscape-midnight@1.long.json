@@ -1,0 +1,190 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "quote@1",
+  "kind": "native",
+  "lane": "native",
+  "source": "native/quote.long.json",
+  "example": "long-text",
+  "viewportRef": "landscape",
+  "styleRef": "midnight@1",
+  "viewport": {
+    "ref": "landscape",
+    "width": 1920,
+    "height": 1080
+  },
+  "fps": 30,
+  "theme": "midnight",
+  "sourceHash": "6a307150439688d6fe953f7513a64ec90efda654e6107fb0b5601927072b2a5f",
+  "variantHash": "3eadc75a33f86f7baecde3141ea7fff61eb195b5d6823c3d87d14f1d736b7167",
+  "bundleHash": "a0d981cc3bbd03e7172d3c4cdf06dfda28e59a78bcad9e0c0c29f5499c7fa7c2",
+  "bundleBytesSha256": "a0d981cc3bbd03e7172d3c4cdf06dfda28e59a78bcad9e0c0c29f5499c7fa7c2",
+  "compileMs": 2434,
+  "evidenceMs": 2415,
+  "review": {
+    "sourceHash": "6a307150439688d6fe953f7513a64ec90efda654e6107fb0b5601927072b2a5f",
+    "variantHash": "3eadc75a33f86f7baecde3141ea7fff61eb195b5d6823c3d87d14f1d736b7167",
+    "status": "pass",
+    "checks": [
+      {
+        "code": "AUTOMATED_PASS",
+        "status": "pass",
+        "message": "compile identity verified (Go double-hash cross-check) and automated checks found no capability or lineage issues"
+      }
+    ],
+    "images": {
+      "contact-sheet": "video/library/review/variants/3eadc75a33f86f7baecde3141ea7fff61eb195b5d6823c3d87d14f1d736b7167/contact-sheet.png",
+      "key-00": "video/library/review/variants/3eadc75a33f86f7baecde3141ea7fff61eb195b5d6823c3d87d14f1d736b7167/key-00.png",
+      "key-01": "video/library/review/variants/3eadc75a33f86f7baecde3141ea7fff61eb195b5d6823c3d87d14f1d736b7167/key-01.png",
+      "key-02": "video/library/review/variants/3eadc75a33f86f7baecde3141ea7fff61eb195b5d6823c3d87d14f1d736b7167/key-02.png",
+      "motion-strip": "video/library/review/variants/3eadc75a33f86f7baecde3141ea7fff61eb195b5d6823c3d87d14f1d736b7167/motion-strip.png"
+    },
+    "imageHashes": {
+      "contact-sheet": "e1ef7cb71ab4385a95b4d88106e92a863a0ce054ad5c2aba4b6fa600cd8b7d56",
+      "key-00": "274216ec83b9a53150b38a2223585387b6e2c95d6b805da6be4fe5dfc875cd5b",
+      "key-01": "274216ec83b9a53150b38a2223585387b6e2c95d6b805da6be4fe5dfc875cd5b",
+      "key-02": "274216ec83b9a53150b38a2223585387b6e2c95d6b805da6be4fe5dfc875cd5b",
+      "motion-strip": "2adb8d2b201230454129c36070b09112ee0b336b05666abcbf72a5e92895a911"
+    },
+    "evidenceDigest": "72af981f06ea5ef67edd89db1a0ef10efa2ff998ae1930038cb284a46430efb5",
+    "createdAt": "2026-12-05T23:30:45.6866694+08:00"
+  },
+  "snapshot": {
+    "effects": null,
+    "elements": [
+      {
+        "color": "#0E1A2B",
+        "endFrame": 89,
+        "h": 1080,
+        "id": "tpl_quote_01_bg",
+        "role": "background",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 1920,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      {
+        "color": "#3EC1D3",
+        "endFrame": 89,
+        "fontSize": 140,
+        "h": 98,
+        "id": "tpl_quote_01_mark",
+        "role": "accent",
+        "startFrame": 0,
+        "text": "“",
+        "type": "text",
+        "w": 200,
+        "x": 96,
+        "y": 330,
+        "z": 20
+      },
+      {
+        "color": "#F5F8FC",
+        "endFrame": 89,
+        "fontSize": 68,
+        "h": 204,
+        "id": "tpl_quote_01_quote",
+        "role": "body",
+        "startFrame": 0,
+        "text": "长引言要在一屏读完：每个变体的证据都可复算，评审未\n完成就如实标注 pending，绝不拿通过率冒充验收。",
+        "type": "text",
+        "w": 1728,
+        "x": 96,
+        "y": 452,
+        "z": 10
+      },
+      {
+        "color": "#8FA3BC",
+        "endFrame": 89,
+        "fontSize": 34,
+        "h": 48,
+        "id": "tpl_quote_01_signature",
+        "role": "muted",
+        "startFrame": 0,
+        "text": "交付审计小组 · 2026 年 12 月",
+        "type": "text",
+        "w": 1728,
+        "x": 96,
+        "y": 704,
+        "z": 10
+      }
+    ],
+    "meta": {
+      "durationSec": 3,
+      "fps": 30,
+      "height": 1080,
+      "width": 1920
+    },
+    "schemaVersion": 1,
+    "script": "",
+    "words": null
+  },
+  "sidecar": {
+    "manifestVersion": "1",
+    "artifactKind": "go-ir",
+    "sourceHash": "6a307150439688d6fe953f7513a64ec90efda654e6107fb0b5601927072b2a5f",
+    "variantHash": "3eadc75a33f86f7baecde3141ea7fff61eb195b5d6823c3d87d14f1d736b7167",
+    "bundleHash": "a0d981cc3bbd03e7172d3c4cdf06dfda28e59a78bcad9e0c0c29f5499c7fa7c2",
+    "bundleBytesSha256": "a0d981cc3bbd03e7172d3c4cdf06dfda28e59a78bcad9e0c0c29f5499c7fa7c2",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "fps": 30,
+    "theme": "midnight"
+  },
+  "golden": {
+    "status": "rendered",
+    "evidence": [
+      {
+        "name": "contact-sheet",
+        "path": "reports/component-library/quote@1/landscape-midnight@1.long.contact-sheet.png",
+        "sha256": "e1ef7cb71ab4385a95b4d88106e92a863a0ce054ad5c2aba4b6fa600cd8b7d56",
+        "bytes": 222382,
+        "width": 5760,
+        "height": 1080
+      },
+      {
+        "name": "key-00",
+        "path": "reports/component-library/quote@1/landscape-midnight@1.long.key-00.png",
+        "sha256": "274216ec83b9a53150b38a2223585387b6e2c95d6b805da6be4fe5dfc875cd5b",
+        "bytes": 92580,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/quote@1/landscape-midnight@1.long.key-01.png",
+        "sha256": "274216ec83b9a53150b38a2223585387b6e2c95d6b805da6be4fe5dfc875cd5b",
+        "bytes": 92580,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/quote@1/landscape-midnight@1.long.key-02.png",
+        "sha256": "274216ec83b9a53150b38a2223585387b6e2c95d6b805da6be4fe5dfc875cd5b",
+        "bytes": 92580,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/quote@1/landscape-midnight@1.long.motion-strip.png",
+        "sha256": "2adb8d2b201230454129c36070b09112ee0b336b05666abcbf72a5e92895a911",
+        "bytes": 45031,
+        "width": 3868,
+        "height": 270
+      }
+    ],
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": null,
+      "nearBlank": false,
+      "meanFrameDelta": 0,
+      "motionObserved": "static"
+    },
+    "policy": " the Go host's own review evidence (GoReviewer): contact sheet, motion strip and key frames, produced through the capture bridge"
+  }
+}

@@ -142,10 +142,10 @@ func l3SamplePoints(c l3Case, ir *videoapp.IR) ([]struct {
 // ---- luminance stats for extracted frames (existence-level, no golden) ----
 
 type l3LumStats struct {
-	MeanLum     float64 `json:"mean_lum"`      // 0-255
-	StdLum      float64 `json:"std_lum"`       // population stddev — the "ink" signal
-	DarkRatio   float64 `json:"dark_ratio"`    // lum < 64
-	BrightRatio float64 `json:"bright_ratio"`  // lum > 232
+	MeanLum     float64 `json:"mean_lum"`     // 0-255
+	StdLum      float64 `json:"std_lum"`      // population stddev — the "ink" signal
+	DarkRatio   float64 `json:"dark_ratio"`   // lum < 64
+	BrightRatio float64 `json:"bright_ratio"` // lum > 232
 	Pixels      int     `json:"pixels"`
 }
 
@@ -315,43 +315,43 @@ type l3SampleReport struct {
 }
 
 type l3Pairwise struct {
-	Pair           string  `json:"pair"` // "start-middle"
-	MeanLumDelta   float64 `json:"mean_lum_delta"`
-	StdLumDelta    float64 `json:"std_lum_delta"`
+	Pair         string  `json:"pair"` // "start-middle"
+	MeanLumDelta float64 `json:"mean_lum_delta"`
+	StdLumDelta  float64 `json:"std_lum_delta"`
 }
 
 type l3CaseReport struct {
-	CaseID          string                    `json:"case_id"`
-	IRFile          string                    `json:"ir_file"`
-	RecordedAt      string                    `json:"recorded_at"`
-	Status          string                    `json:"status"` // pass | fail
-	FailReasons     []string                  `json:"fail_reasons,omitempty"`
-	Notes           []string                  `json:"notes,omitempty"`
-	Spec            map[string]any            `json:"spec"`
-	DurationFrames  int                       `json:"duration_frames_planned"`
-	FFProbe         *batch6Probe              `json:"ffprobe,omitempty"`
-	CountPackets    int                       `json:"nb_read_packets,omitempty"`
-	Audio           *audioProbe               `json:"audio,omitempty"`
-	DecodeVerify    *batch6DecodeVerifyResult `json:"decode_verify,omitempty"`
-	Samples         []l3SampleReport          `json:"samples"`
-	Pairwise        []l3Pairwise              `json:"pairwise_deltas"`
-	RenderMS        int64                     `json:"render_ms"`
-	MSPerFrame      float64                   `json:"render_ms_per_frame"`
-	TotalMS         int64                     `json:"total_ms"`
-	MP4Bytes        int64                     `json:"mp4_bytes"`
-	VideoOnlyBytes  int64                     `json:"video_only_bytes,omitempty"`
-	VoiceBytes      int64                     `json:"voice_bytes,omitempty"`
-	BitrateKbps     float64                   `json:"mp4_bitrate_kbps"`
-	ImagesServed    int                       `json:"images_served"`
-	Artifact        string                    `json:"artifact,omitempty"`
+	CaseID         string                    `json:"case_id"`
+	IRFile         string                    `json:"ir_file"`
+	RecordedAt     string                    `json:"recorded_at"`
+	Status         string                    `json:"status"` // pass | fail
+	FailReasons    []string                  `json:"fail_reasons,omitempty"`
+	Notes          []string                  `json:"notes,omitempty"`
+	Spec           map[string]any            `json:"spec"`
+	DurationFrames int                       `json:"duration_frames_planned"`
+	FFProbe        *batch6Probe              `json:"ffprobe,omitempty"`
+	CountPackets   int                       `json:"nb_read_packets,omitempty"`
+	Audio          *audioProbe               `json:"audio,omitempty"`
+	DecodeVerify   *batch6DecodeVerifyResult `json:"decode_verify,omitempty"`
+	Samples        []l3SampleReport          `json:"samples"`
+	Pairwise       []l3Pairwise              `json:"pairwise_deltas"`
+	RenderMS       int64                     `json:"render_ms"`
+	MSPerFrame     float64                   `json:"render_ms_per_frame"`
+	TotalMS        int64                     `json:"total_ms"`
+	MP4Bytes       int64                     `json:"mp4_bytes"`
+	VideoOnlyBytes int64                     `json:"video_only_bytes,omitempty"`
+	VoiceBytes     int64                     `json:"voice_bytes,omitempty"`
+	BitrateKbps    float64                   `json:"mp4_bitrate_kbps"`
+	ImagesServed   int                       `json:"images_served"`
+	Artifact       string                    `json:"artifact,omitempty"`
 }
 
 type l3FullReport struct {
-	Layer  string          `json:"layer"`
-	RunID  string          `json:"run_id"`
-	Method string          `json:"method"`
-	Env    []string        `json:"env"`
-	Cases  []l3CaseReport  `json:"cases"`
+	Layer  string         `json:"layer"`
+	RunID  string         `json:"run_id"`
+	Method string         `json:"method"`
+	Env    []string       `json:"env"`
+	Cases  []l3CaseReport `json:"cases"`
 	Totals struct {
 		Pass int `json:"pass"`
 		Fail int `json:"fail"`
@@ -410,8 +410,8 @@ func l3RunCase(t *testing.T, c l3Case) {
 	if testing.Short() {
 		t.Skip("L3-full drives real full-length Chrome renders; skipped in -short mode")
 	}
-	chrome := chromePath(t)   // skips when no chrome-family browser (l2_encode_test.go helper)
-	ffmpeg := ffmpegPath(t)   // skips when ffmpeg missing
+	chrome := chromePath(t) // skips when no chrome-family browser (l2_encode_test.go helper)
+	ffmpeg := ffmpegPath(t) // skips when ffmpeg missing
 	ffprobe := ffprobePath()
 	ctx := context.Background()
 
@@ -467,8 +467,13 @@ func l3RunCase(t *testing.T, c l3Case) {
 	}
 
 	entry := l3CaseReport{
-		CaseID:     c.CaseID,
-		IRFile:     func() string { if c.IRFile == "" { return "(in-code c01IR() — l1_render_test.go degraded projection; el_product image removed, recorded conversion)" }; return "ir/" + c.IRFile }(),
+		CaseID: c.CaseID,
+		IRFile: func() string {
+			if c.IRFile == "" {
+				return "(in-code c01IR() — l1_render_test.go degraded projection; el_product image removed, recorded conversion)"
+			}
+			return "ir/" + c.IRFile
+		}(),
 		RecordedAt: time.Now().Format(time.RFC3339),
 		Spec: map[string]any{
 			"width": c.W, "height": c.H, "fps": c.FPS,

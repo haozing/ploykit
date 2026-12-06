@@ -191,6 +191,13 @@ type nodePackageManifestV9 struct {
 	FontFamilies []string                `json:"fontFamilies"`
 	Anchors      []string                `json:"anchors"`
 	Events       map[string]nodeWindowV9 `json:"events"`
+	// BeatLocked is the artifact-boundary declaration that this node is a
+	// beat-locked loop (delivery audit R-05): the Definition declared it and
+	// the compiler carried it here. Only such an artifact must be embedded at
+	// its compiled tempo; an ordinary component (a title, a chart) is
+	// reusable under any tempo segment. Optional — manifests compiled before
+	// the declaration existed omit it and read as ordinary.
+	BeatLocked bool `json:"beatLocked,omitempty"`
 }
 
 func strictDecodeJSON(data []byte, target any, what string) error {

@@ -48,12 +48,12 @@ type musicVisualScene struct {
 		PhaseFrame int     `json:"phaseFrame"`
 	} `json:"beats"`
 	Elements []struct {
-		ID      string          `json:"id"`
-		Package string          `json:"package"`
-		X       float64         `json:"x"`
-		Y       float64         `json:"y"`
-		W       float64         `json:"w"`
-		H       float64         `json:"h"`
+		ID      string           `json:"id"`
+		Package string           `json:"package"`
+		X       float64          `json:"x"`
+		Y       float64          `json:"y"`
+		W       float64          `json:"w"`
+		H       float64          `json:"h"`
 		AtBeat  videoapp.BeatRef `json:"atBeat"`
 	} `json:"elements"`
 }

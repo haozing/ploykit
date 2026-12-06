@@ -177,8 +177,10 @@ func (a *AssetService) ListAssets(ctx context.Context, p *webxPrincipal, project
 // through /api/video/files (F-AUTH-01/F-TRA-01). Layered authorization:
 // (1) workspace membership is the handler's first gate; (2) THIS check is the
 // second — the key must trace to a registered ownership credential: a
-// video_asset row (uploads and TTS voice scratch), or a video_render row
-// (outputs and thumbnails share the render id namespace).
+// video_asset row (uploads and TTS voice scratch), a video_render row
+// (outputs and thumbnails share the render id namespace), or — for review
+// evidence — the subject row the evidence was collected for (a component
+// variant, a project or a render of the caller's workspace).
 func (a *AssetService) CanAccessKey(ctx context.Context, p *webxPrincipal, key string) (bool, error) {
 	if a.svc.pool == nil {
 		return false, nil
@@ -199,11 +201,48 @@ func (a *AssetService) CanAccessKey(ctx context.Context, p *webxPrincipal, key s
 			}
 		}
 	}
+	// Review evidence (delivery audit R-02 / R-15 #3):
+	// video/<ws>/review/<kind>/<id>/<name>.png. The ownership credential is
+	// the SUBJECT row — a component variant, a project or a render of the
+	// caller's workspace. A tenant prefix alone was never a credential (the
+	// audit's finding: evidence keys had no authorization record, so the file
+	// route refused the very images a review is supposed to show).
+	if ws, kind, id, ok := EvidenceOwner(key); ok && ws == p.WorkspaceID {
+		return a.reviewSubjectExists(ctx, ws, kind, id)
+	}
 	// Assets (uploads + TTS voice scratch): registered video_asset rows.
 	var n int
 	if err := a.svc.pool.QueryRow(ctx,
 		`SELECT count(*) FROM video_asset WHERE key=$1 AND workspace_id=$2`,
 		key, p.WorkspaceID).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+// reviewSubjectExists reports whether the row a piece of review evidence
+// belongs to exists in the workspace: the evidence of a subject the caller's
+// workspace does not own is indistinguishable from a missing object.
+func (a *AssetService) reviewSubjectExists(ctx context.Context, ws, kind, id string) (bool, error) {
+	var query string
+	switch kind {
+	case EvidenceKindVariant:
+		query = `SELECT count(*) FROM video_component_variant WHERE workspace_id=$1 AND variant_hash=$2`
+	case EvidenceKindProject:
+		if !uuidShape(id) {
+			return false, nil
+		}
+		query = `SELECT count(*) FROM video_project WHERE workspace_id=$1 AND id=$2`
+	case EvidenceKindRender:
+		if !uuidShape(id) {
+			return false, nil
+		}
+		query = `SELECT count(*) FROM video_render WHERE workspace_id=$1 AND id=$2`
+	default:
+		return false, nil
+	}
+	var n int
+	if err := a.svc.pool.QueryRow(ctx, query, ws, id).Scan(&n); err != nil {
 		return false, err
 	}
 	return n > 0, nil

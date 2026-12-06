@@ -363,6 +363,47 @@ func TestVerifyBundleBytesCumulativeCap(t *testing.T) {
 	require.Contains(t, err.Error(), "total cap")
 }
 
+// Evidence previews are decoded payloads too (delivery audit r3, T3-07):
+// their bytes count against the SAME cumulative package budget. All items are
+// individually legal (<= 16 MiB) and the total exceeds 128 MiB.
+func TestVerifyBundleBytesCountsPreviewPayloads(t *testing.T) {
+	raw := make([]byte, maxEvidenceImageBytes) // 16 MiB of zeros
+	enc := base64.StdEncoding.EncodeToString(raw)
+	in := &ComponentBundle{BundleVersion: BundleVersion}
+	for i := 0; i < 9; i++ { // 144 MiB > 128 MiB cap
+		in.Preview = append(in.Preview, BundledPreview{
+			Kind: fmt.Sprintf("key-%02d", i), DataBase64: enc,
+		})
+	}
+	err := verifyBundleBytes(in)
+	require.Error(t, err, "preview payloads must be part of the cumulative budget")
+	require.Contains(t, err.Error(), "total cap")
+	require.Contains(t, err.Error(), "preview[8]")
+}
+
+// And a package cannot smuggle unbounded WORK through a huge image count:
+// the count is its own bound (each item is decoded and stored).
+func TestVerifyBundleBytesBoundsPreviewCount(t *testing.T) {
+	enc := base64.StdEncoding.EncodeToString([]byte{0x89, 'P', 'N', 'G'})
+	in := &ComponentBundle{BundleVersion: BundleVersion}
+	for i := 0; i < maxBundlePreviewItems+1; i++ {
+		in.Preview = append(in.Preview, BundledPreview{Kind: "contact-sheet", DataBase64: enc})
+	}
+	err := verifyBundleBytes(in)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "evidence images")
+}
+
+// Per-item cap stays the planner's 16 MiB on this lane as well.
+func TestVerifyBundleBytesPerPreviewCap(t *testing.T) {
+	raw := make([]byte, maxEvidenceImageBytes+1)
+	in := &ComponentBundle{BundleVersion: BundleVersion,
+		Preview: []BundledPreview{{Kind: "contact-sheet", DataBase64: base64.StdEncoding.EncodeToString(raw)}}}
+	err := verifyBundleBytes(in)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "16 MiB")
+}
+
 // 信封校验：v1 包（无 artifacts）拒绝——逐变体文档是必需形状。
 func TestImportRejectsMissingPerVariantArtifact(t *testing.T) {
 	_, err := importBundleCase(t, "ws-b", func(in *ComponentBundle) {
@@ -445,14 +486,24 @@ func TestImportGoIRRoundTripUsesVariantsKeys(t *testing.T) {
 	require.NoError(t, derr)
 	require.Equal(t, ArtifactKindGoIR, irVariant.ArtifactKind)
 	irVariant.ID = ""
-	irVariant.Status = VariantStatusPublished
 	irVariant.WorkspaceID = "ws-src"
+	markVisuallyVerified(&irVariant)
 	irVariant.BundleHash = sem
 	irVariant.BundleBytesSHA256 = fmt.Sprintf("%x", rawSum)
 	in.Variants = append(in.Variants, irVariant)
+	// A real package carries the go-ir SIDE CAR — a ComponentVariantManifest
+	// naming the artifact's identity twin (delivery audit R-06: it used to be
+	// a second copy of the snapshot).
+	sidecar, merr := json.Marshal(ComponentVariantManifest{
+		ManifestVersion: ManifestVersionV1, ArtifactKind: ArtifactKindGoIR,
+		SourceHash: irVariant.SourceHash, VariantHash: irVariant.VariantHash,
+		BundleHash: sem, BundleBytesSHA256: fmt.Sprintf("%x", rawSum),
+		Viewport: irVariant.Viewport, FPS: irVariant.FPS, Theme: midnightStyle().Name,
+	})
+	require.NoError(t, merr)
 	in.Artifacts = append(in.Artifacts, VariantArtifact{
 		VariantHash: irVariant.VariantHash,
-		Manifest:    []byte(`{"manifestVersion":"1","artifactKind":"go-ir"}`),
+		Manifest:    sidecar,
 		Bundle:      irDoc,
 	})
 
@@ -479,6 +530,25 @@ func TestImportGoIRRoundTripUsesVariantsKeys(t *testing.T) {
 	require.NotContains(t, store.puts, wrongManifest)
 	require.NotContains(t, store.puts, wrongBundle)
 	require.Equal(t, irDoc, store.objects[irKey], "IR snapshot bytes must land verbatim")
+
+	// R-06: the imported sidecar is a ComponentVariantManifest that names the
+	// IMPORTED identity (the re-anchored variant hash), never the IR.
+	var imported ComponentVariantManifest
+	require.NoError(t, json.Unmarshal(store.objects[manifestKey], &imported), ".variant.json must be the variant manifest")
+	require.Equal(t, ArtifactKindGoIR, imported.ArtifactKind)
+	require.Equal(t, irOut.VariantHash, imported.VariantHash, "the sidecar names the imported variant, not the sender's")
+	require.Equal(t, sem, imported.BundleHash)
+	require.Equal(t, fmt.Sprintf("%x", rawSum), imported.BundleBytesSHA256)
+	require.Equal(t, midnightStyle().Name, imported.Theme)
+	require.NotEqual(t, irDoc, store.objects[manifestKey])
+
+	// A package whose "manifest" is really a second copy of the snapshot is
+	// refused (the old exporter's shape).
+	in.Artifacts[1].Manifest = irDoc
+	_, err = NewComponentImporter(newFakeSourceRepo(), &recordingManifestStore{fakeManifestStore: fakeManifestStore{objects: map[string][]byte{}}}).
+		ImportBundle(context.Background(), p, in)
+	require.Error(t, err, "a go-ir package must carry a real sidecar")
+	require.Contains(t, err.Error(), "variant manifest disagrees with the row's artifact identity")
 }
 
 // go-ir snapshot 哈希漂移同样拒绝。
@@ -534,6 +604,14 @@ func TestExportGoIRInlinesSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, bundle.Artifacts, 1)
 	require.Equal(t, irDoc, []byte(bundle.Artifacts[0].Bundle), "snapshot must be inlined verbatim")
+	// The manifest slot is the sidecar (derived from the row when the stored
+	// object is missing), never a second copy of the snapshot (R-06).
+	var sidecar ComponentVariantManifest
+	require.NoError(t, json.Unmarshal(bundle.Artifacts[0].Manifest, &sidecar))
+	require.Equal(t, derived.VariantHash, sidecar.VariantHash)
+	require.Equal(t, derived.BundleHash, sidecar.BundleHash)
+	require.Equal(t, derived.BundleBytesSHA256, sidecar.BundleBytesSHA256)
+	require.NotEqual(t, irDoc, []byte(bundle.Artifacts[0].Manifest))
 }
 
 // 导出：node-bundle 变体读回存储真值并复算（export 是最后能发现

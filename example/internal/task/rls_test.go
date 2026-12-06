@@ -4,9 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
-	"regexp"
-	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -51,7 +48,7 @@ func newRLSEnv(t *testing.T) *rlsEnv {
 	t.Cleanup(admin.Close)
 
 	require.NoError(t, pgmigrate.Up(ctx, admin.Pool(), migrations.FS, "."), "框架迁移链")
-	require.NoError(t, applyProductMigrations(ctx, t, admin.Pool()), "产品迁移链 1001+")
+	require.NoError(t, pgmigrate.Up(ctx, admin.Pool(), os.DirFS("../../cmd/app/migrations"), "."), "产品迁移链 1001+")
 	ensureRlsRole(ctx, t, admin.Pool())
 
 	appPool := mustRlsAppPool(ctx, t, dsn)
@@ -73,50 +70,6 @@ func newRLSEnv(t *testing.T) *rlsEnv {
 		_, _ = admin.Pool().Exec(cctx, `DELETE FROM "user" WHERE id = $1`, e.userID)
 	})
 	return e
-}
-
-var prodMigrationRe = regexp.MustCompile(`^(\d{3,})_[a-z0-9_]+\.up\.sql$`)
-
-func applyProductMigrations(ctx context.Context, t *testing.T, pool *pgxpool.Pool) error {
-	t.Helper()
-	const dir = "../../cmd/app/migrations"
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", dir, err)
-	}
-	var names []string
-	for _, e := range entries {
-		if !e.IsDir() && prodMigrationRe.MatchString(e.Name()) {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		version := prodMigrationRe.FindStringSubmatch(name)[1]
-		var applied bool
-		if err := pool.QueryRow(ctx,
-			`SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
-			return err
-		}
-		if applied {
-			continue
-		}
-		body, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			return fmt.Errorf("read %s: %w", name, err)
-		}
-		script := fmt.Sprintf("BEGIN;\n%s\nINSERT INTO schema_migrations(version) VALUES ('%s');\nCOMMIT;", string(body), version)
-		conn, err := pool.Acquire(ctx)
-		if err != nil {
-			return err
-		}
-		_, execErr := conn.Conn().PgConn().Exec(ctx, script).ReadAll()
-		conn.Release()
-		if execErr != nil {
-			return fmt.Errorf("apply %s: %w", name, execErr)
-		}
-	}
-	return nil
 }
 
 func ensureRlsRole(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {

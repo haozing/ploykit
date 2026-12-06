@@ -23,10 +23,10 @@ type Synthesizer interface {
 // is a storagex key; when the vendor returns inline bytes instead
 // (AudioData), the service persists them via Ports.Store and fills the key.
 type VoiceResult struct {
-	AudioKey    string   `json:"audio_key"`
-	DurationSec float64  `json:"duration_sec"`
-	Words       []Word   `json:"words"`
-	AudioData   []byte   `json:"-"`
+	AudioKey    string  `json:"audio_key"`
+	DurationSec float64 `json:"duration_sec"`
+	Words       []Word  `json:"words"`
+	AudioData   []byte  `json:"-"`
 }
 
 // Aligner forces timestamps onto an already-uploaded audio track (WhisperX

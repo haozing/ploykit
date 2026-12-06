@@ -97,6 +97,11 @@ func Mount(mux webx.Router, d Deps, wsMW func(http.Handler) http.Handler) {
 	mux.Handle("POST /api/video/renders/{id}/cancel", wsMW(renderPerm(webx.P(d.handleCancelRender))))
 	mux.Handle("GET /api/video/projects/{id}/renders", wsMW(read(webx.P(d.handleListRenders))))
 	mux.Handle("GET /api/video/renders/{id}", wsMW(read(webx.P(d.handleGetRender))))
+	// Advisory render review (delivery audit r3, T3-13): generation photographs
+	// the encoded MP4 (a write: it runs the extractor and stores evidence);
+	// the read returns the newest persisted report. Never a publish gate.
+	mux.Handle("POST /api/video/renders/{id}/review", wsMW(write(webx.P(d.handleReviewRender))))
+	mux.Handle("GET /api/video/renders/{id}/review", wsMW(read(webx.P(d.handleGetRenderReview))))
 	mux.Handle("POST /api/video/assets", wsMW(write(webx.P(d.handleUploadAsset))))
 	// Stage 3.7: the controlled HTTP entry for node packages. Same
 	// write-permission gate as asset upload; the handler owns multipart
@@ -114,12 +119,34 @@ func Mount(mux webx.Router, d Deps, wsMW func(http.Handler) http.Handler) {
 	mux.Handle("POST /api/video/components/compile", wsMW(write(webx.P(d.handleCompileComponent))))
 	mux.Handle("GET /api/video/components/{variantID}/export", wsMW(read(webx.P(d.handleExportComponent))))
 	mux.Handle("POST /api/video/components/import", wsMW(write(webx.P(d.handleImportComponent))))
+	// Visual review surface (delivery audit R-02): the only publish lane.
+	// Reading a variant and its evidence needs video:read (it is the input
+	// of a review anyone in the workspace may submit); collecting evidence
+	// runs the capture bridge and concluding changes the row — video:write.
+	// (The variant resource lives under its own segment: a nested
+	// /components/variants/{id} would be ambiguous with
+	// /components/{variantID}/export in the mux.)
+	mux.Handle("GET /api/video/component-variants/{variantID}", wsMW(read(webx.P(d.handleGetComponentVariant))))
+	mux.Handle("GET /api/video/component-variants/{variantID}/review/evidence", wsMW(read(webx.P(d.handleGetVariantEvidence))))
+	mux.Handle("POST /api/video/component-variants/{variantID}/review/evidence", wsMW(write(webx.P(d.handleRefreshVariantEvidence))))
+	mux.Handle("POST /api/video/component-variants/{variantID}/review", wsMW(write(webx.P(d.handleReviewComponentVariant))))
 	// Remediation Task 10: the SceneSpec authoring surface. Both routes ride
 	// the VIDEO_COMPONENTS_V2 gate (plan §23.1: default off until the
 	// acceptance run flips it — the handlers answer 503 E_FEATURE_DISABLED)
 	// and the same video:write chain as the other IR mutations.
 	mux.Handle("POST /api/video/projects/{id}/scene", wsMW(write(webx.P(d.handleRecomposeScene))))
 	mux.Handle("POST /api/video/projects/{id}/scene/adopt", wsMW(write(webx.P(d.handleAdoptScene))))
+	// Advisory scene review (delivery audit r3, T3-13): generation photographs
+	// the project's CURRENT lowered IR through the capture bridge and persists
+	// the report; the read returns the newest one. Advisory by design — a FAIL
+	// never blocks recompose or render.
+	mux.Handle("POST /api/video/projects/{id}/scene/review", wsMW(write(webx.P(d.handleReviewScene))))
+	mux.Handle("GET /api/video/projects/{id}/scene/review", wsMW(read(webx.P(d.handleGetSceneReview))))
+	// Tempo analysis (delivery audit R-11): the optional beat-analysis lane
+	// (energy-v1 / remote). Same video:write chain — it runs an analyzer and
+	// may write the estimate into the project's IR. Own prefix so the
+	// composition root can give it a request-timeout tier of its own.
+	mux.Handle("POST /api/video/tempo/analyze", wsMW(write(webx.P(d.handleAnalyzeTempo))))
 	mux.Handle("GET /api/video/files/{key...}", wsMW(read(webx.P(d.handleFile))))
 	// 剧本→视频生成器（2026-11 批次）：模板/主题目录 + 一键合成 IR。
 	mux.Handle("GET /api/video/templates", wsMW(read(webx.P(d.handleVideoTemplates))))

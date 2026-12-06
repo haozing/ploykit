@@ -2,6 +2,7 @@ package videoapp
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -184,3 +185,110 @@ func TestIRTempoPriority(t *testing.T) {
 }
 
 func strp(s string) *string { return &s }
+
+// Delivery audit R-03: an ORDINARY (bar/beat) moment under a tempo map is a
+// pure tempo position — it resolves through TempoMap.Frame. It used to fall
+// through to the legacy grid: on a Tempo-only IR that failed with
+// "beats.bpm must be > 0" (the audit's repro: frame=0, want 60), and with
+// both documents present it answered with the OLD grid's frame.
+func TestTempoOrdinaryMomentUsesTempoMap(t *testing.T) {
+	ir := validIRWithNode(1080, 1920, 30)
+	ir.Beats = nil // Tempo-only: there is no legacy grid to fall back to
+	ir.Tempo = &TempoMap{
+		Segments: []TempoSegment{{ID: "a", StartFrame: 0, BPM: 120, BeatsPerBar: 4}},
+		Moments:  []BeatMoment{{ID: "hit", Bar: 1, Beat: 0}},
+	}
+	got, err := BeatFrame(ir, &BeatRef{Moment: "hit"})
+	if err != nil || got != 60 {
+		t.Fatalf("tempo-only ordinary moment: frame=%d err=%v, want 60", got, err)
+	}
+	// OffsetFrames rides on the resolved position and clamps at zero.
+	if got, err = BeatFrame(ir, &BeatRef{Moment: "hit", OffsetFrames: 7}); err != nil || got != 67 {
+		t.Fatalf("offset: frame=%d err=%v, want 67", got, err)
+	}
+	if got, err = BeatFrame(ir, &BeatRef{Moment: "hit", OffsetFrames: -100}); err != nil || got != 0 {
+		t.Fatalf("clamped offset: frame=%d err=%v, want 0", got, err)
+	}
+
+	// Both documents present: the tempo map wins. The legacy grid (150 BPM)
+	// would answer 48 for the same bar — the resolution must not read it.
+	ir.Beats = &BeatGrid{BPM: 150, Bars: 8, Moments: []BeatMoment{{ID: "hit", Bar: 1, Beat: 0}}}
+	if got, err = BeatFrame(ir, &BeatRef{Moment: "hit"}); err != nil || got != 60 {
+		t.Fatalf("tempo must take priority over the legacy grid: frame=%d err=%v, want 60 (legacy grid would say 48)", got, err)
+	}
+
+	// Multi-segment: an ordinary moment past the first segment resolves in the
+	// later segment's tempo and meter.
+	ir.Tempo = &TempoMap{
+		Segments: []TempoSegment{
+			{ID: "a", StartFrame: 0, BPM: 120, BeatsPerBar: 4},
+			{ID: "b", StartFrame: 120, BPM: 150, BeatsPerBar: 4},
+		},
+		Moments: []BeatMoment{{ID: "drop", Bar: 3, Beat: 0}},
+	}
+	if got, err = BeatFrame(ir, &BeatRef{Moment: "drop"}); err != nil || got != 120+144 {
+		t.Fatalf("multi-segment ordinary moment: frame=%d err=%v, want 264 (segment b: 120 + 12 beats @150)", got, err)
+	}
+	ir.Tempo.Segments[1].BeatsPerBar = 3
+	ir.Tempo.Moments[0] = BeatMoment{ID: "drop", Bar: 2, Beat: 1}
+	if got, err = BeatFrame(ir, &BeatRef{Moment: "drop"}); err != nil || got != 120+84 {
+		t.Fatalf("3/4 segment ordinary moment: frame=%d err=%v, want 204 (120 + 7 beats @150)", got, err)
+	}
+
+	// IR-scoped moments still take the shared resolver (a word moment reads
+	// the word table, never the tempo math).
+	ir.Tempo.Moments = append(ir.Tempo.Moments, BeatMoment{ID: "say", Word: &Anchor{Text: "春天"}})
+	ir.Words = []Word{{Text: "春天", Start: 1.5}}
+	if got, err = BeatFrame(ir, &BeatRef{Moment: "say"}); err != nil || got != 45 {
+		t.Fatalf("word moment under tempo: frame=%d err=%v, want 45 (1.5s @30)", got, err)
+	}
+
+	// End to end: an animation anchored on the ordinary tempo moment gets its
+	// flat AtFrame from the tempo map.
+	ir.Elements[0].Animations = []ElementAnimation{{ID: "in", Type: "fadeIn", DurationFrames: 12, AtBeat: &BeatRef{Moment: "drop"}}}
+	if err := ResolveBeats(ir); err != nil {
+		t.Fatalf("ResolveBeats: %v", err)
+	}
+	if at := ir.Elements[0].Animations[0].AtFrame; at == nil || *at != 204 {
+		t.Fatalf("animation anchored on an ordinary tempo moment resolved to %v, want 204", at)
+	}
+}
+
+// TestTempoMapValidateAggregate: the DRAFT-time gate catches the whole-map
+// defects the old per-segment checks let through (delivery audit r3, T3-09).
+func TestTempoMapValidateAggregate(t *testing.T) {
+	valid := func(segs ...TempoSegment) *TempoMap {
+		return &TempoMap{Segments: segs, Estimated: true, AnalysisMode: "energy-v1", Confidence: 0.5}
+	}
+	seg := func(id string, start int, bpm float64) TempoSegment {
+		return TempoSegment{ID: id, StartFrame: start, BPM: bpm, BeatsPerBar: 4}
+	}
+	cases := map[string]struct {
+		m    *TempoMap
+		want string
+	}{
+		"valid":            {valid(seg("a", 0, 120), seg("b", 120, 150)), ""},
+		"duplicate id":     {valid(seg("a", 0, 120), seg("a", 60, 120)), "appears twice"},
+		"unsorted":         {valid(seg("b", 120, 120), seg("a", 0, 120)), "sorted"},
+		"overlap":          {valid(seg("a", 0, 120), seg("b", 0, 150)), "overlap"},
+		"bpm zero":         {valid(seg("a", 0, 0)), "bpm"},
+		"negative start":   {valid(seg("a", -1, 120)), "startFrame"},
+		"confidence range": {(&TempoMap{Segments: []TempoSegment{seg("a", 0, 120)}, Estimated: true, AnalysisMode: "x", Confidence: 1.5}), "confidence"},
+		"estimate label":   {(&TempoMap{Segments: []TempoSegment{seg("a", 0, 120)}, Estimated: true}), "analysisMode"},
+		"no segments":      {&TempoMap{}, "at least one segment"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := tc.m.ValidateAggregate()
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("valid map refused: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+}

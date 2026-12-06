@@ -51,12 +51,22 @@ func catalogDefs() []ComponentDefinition {
 // row records (mustMarshalReview output).
 func reviewReportRaw(t *testing.T, status ReviewStatus, failing ...ReviewCheck) json.RawMessage {
 	t.Helper()
-	b, err := json.Marshal(ReviewReport{
+	report := ReviewReport{
 		Status:    status,
 		Checks:    failing,
 		Images:    map[string]string{},
 		CreatedAt: time.Now(),
-	})
+	}
+	if status != ReviewFail {
+		// A pass/warn report on a PUBLISHED row has passed its visual review
+		// (delivery audit R-02): evidence + a conclusion bound to its digest.
+		images := map[string]string{"contact-sheet": ReviewEvidenceKey("ws", EvidenceKindVariant, "vh", "contact-sheet")}
+		hashes := map[string]string{"contact-sheet": nodeSHA256Hex([]byte("sheet"))}
+		digest := EvidenceDigestOf(images, hashes)
+		report.Images, report.ImageHashes, report.EvidenceDigest = images, hashes, digest
+		report.Visual = &VisualVerdict{Decision: ReviewPass, Note: "reviewed", Reviewer: VisualReviewerHuman, Actor: "u1", EvidenceDigest: digest}
+	}
+	b, err := json.Marshal(report)
 	require.NoError(t, err)
 	return b
 }
@@ -124,6 +134,7 @@ func TestCatalogJoinsDeclarationWithVariantRows(t *testing.T) {
 	require.True(t, joined.Available)
 	require.Len(t, joined.Variants, 1, "declared entry absorbs its variant rows")
 	require.True(t, joined.Variants[0].Available)
+	require.NotEmpty(t, joined.Variants[0].VariantID, "the catalog publishes the row id the Studio selects (T3-10)")
 	require.Empty(t, joined.Reason)
 
 	orphan := byRef["ghost@9"]
@@ -188,8 +199,9 @@ func TestCatalogStorageIntegrityFlaggedOnManifest(t *testing.T) {
 	present := catalogRow("ws", "cover@1", ComponentNative, VariantStatusPublished)
 	repo := &fakeListingRepo{rows: []CatalogVariantRow{missing, present}}
 	store := &fakeManifestStore{objects: map[string][]byte{}}
-	// 只有 present 的 manifest 在存储里。
+	// 只有 present 的 artifact pair 在存储里。
 	store.objects[present.Variant.ManifestKey] = []byte(`{"manifestVersion":"1"}`)
+	store.objects[present.Variant.BundleKey] = []byte(`{"artifact":{"protocolVersion":"9"}}`)
 
 	catalog := NewComponentCataloger(repo, nil).WithStore(store)
 	entries, err := catalog.Catalog(context.Background(), "ws")
@@ -201,26 +213,57 @@ func TestCatalogStorageIntegrityFlaggedOnManifest(t *testing.T) {
 	bad := byRef["hero-title@1"]
 	require.False(t, bad.Available, "manifest key must Open for an available variant")
 	require.False(t, bad.Variants[0].Available)
-	require.Contains(t, bad.Variants[0].Reason, "unreadable in storage")
+	require.Contains(t, bad.Variants[0].Reason, "manifest unreadable in storage")
 
 	good := byRef["cover@1"]
-	require.True(t, good.Available, "openable manifest keeps the variant available")
+	require.True(t, good.Available, "an openable artifact pair keeps the variant available")
 	require.Empty(t, good.Reason)
 }
 
-// 已发布但行里没有任何 artifact key（缺 artifact）→ 不可用，即使 store
-// 未接线（key 存在性是行级真值，不依赖存储）。
-func TestCatalogPublishedWithoutArtifactKeyUnavailable(t *testing.T) {
-	row := catalogRow("ws", "hero-title@1", ComponentNode, VariantStatusPublished)
-	row.Variant.ManifestKey = ""
-	row.Variant.BundleKey = ""
-	repo := &fakeListingRepo{rows: []CatalogVariantRow{row}}
-	catalog := NewComponentCataloger(repo, nil)
+// 目录探测的是 pair 的两个对象（delivery audit r3，T3-01）：manifest 还在、
+// bundle 被删的已发布行同样不可用——目录不能把一个加载不出 bundle 的变体
+// 报成可用。探测只到 Open（存在性），不拉字节。
+func TestCatalogStorageIntegrityFlaggedOnBundle(t *testing.T) {
+	noBundle := catalogRow("ws", "hero-title@1", ComponentNode, VariantStatusPublished)
+	repo := &fakeListingRepo{rows: []CatalogVariantRow{noBundle}}
+	store := &fakeManifestStore{objects: map[string][]byte{}}
+	store.objects[noBundle.Variant.ManifestKey] = []byte(`{"manifestVersion":"1"}`)
+
+	catalog := NewComponentCataloger(repo, nil).WithStore(store)
 	entries, err := catalog.Catalog(context.Background(), "ws")
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 	require.False(t, entries[0].Available)
-	require.Contains(t, entries[0].Variants[0].Reason, "no compiled artifact manifest key")
+	require.Contains(t, entries[0].Variants[0].Reason, "bundle unreadable in storage")
+
+	// The object comes back (a repair): the line is available again.
+	store.objects[noBundle.Variant.BundleKey] = []byte(`{"artifact":{"protocolVersion":"9"}}`)
+	entries, err = catalog.Catalog(context.Background(), "ws")
+	require.NoError(t, err)
+	require.True(t, entries[0].Available)
+}
+
+// 已发布但行里没有任何 artifact key（缺 artifact）→ 不可用，即使 store
+// 未接线（key 存在性是行级真值，不依赖存储）。manifest 与 bundle 任一缺失
+// 都算：pair 少一半就没有可嵌入的东西。
+func TestCatalogPublishedWithoutArtifactKeyUnavailable(t *testing.T) {
+	for name, clear := range map[string]func(*ComponentVariant){
+		"manifest key": func(v *ComponentVariant) { v.ManifestKey = "" },
+		"bundle key":   func(v *ComponentVariant) { v.BundleKey = "" },
+		"both":         func(v *ComponentVariant) { v.ManifestKey, v.BundleKey = "", "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			row := catalogRow("ws", "hero-title@1", ComponentNode, VariantStatusPublished)
+			clear(&row.Variant)
+			repo := &fakeListingRepo{rows: []CatalogVariantRow{row}}
+			catalog := NewComponentCataloger(repo, nil)
+			entries, err := catalog.Catalog(context.Background(), "ws")
+			require.NoError(t, err)
+			require.Len(t, entries, 1)
+			require.False(t, entries[0].Available)
+			require.Contains(t, entries[0].Variants[0].Reason, "no compiled artifact key")
+		})
+	}
 }
 
 // 面级接线：ComponentService.NewCataloger 必须把 definitions + store 带进
@@ -251,4 +294,57 @@ func TestCatalogCorruptReviewReportFailsClosed(t *testing.T) {
 	require.Len(t, entries, 1)
 	require.False(t, entries[0].Available)
 	require.Contains(t, entries[0].Variants[0].Reason, "review report unreadable")
+}
+
+// delivery audit R-02: published alone is not "available" — a row published
+// without a visual review (it predates the gate) is reported unusable, with
+// the remedy, until a passing conclusion lands.
+func TestCatalogPublishedWithoutVisualReviewUnavailable(t *testing.T) {
+	row := catalogRow("ws", "hero-title@1", ComponentNode, VariantStatusPublished)
+	row.Variant.Review = nil // pre-gate row: published, nobody ever looked
+	repo := &fakeListingRepo{rows: []CatalogVariantRow{row}}
+	catalog := NewComponentCataloger(repo, nil)
+	entries, err := catalog.Catalog(context.Background(), "ws")
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.False(t, entries[0].Available)
+	v := entries[0].Variants[0]
+	require.False(t, v.Available)
+	require.Empty(t, v.VisualReview, "no conclusion exists")
+	require.Contains(t, v.Reason, "without a visual review")
+	require.Contains(t, v.Reason, "submit one")
+
+	// A published row that FAILED its visual review is unusable too.
+	failed := catalogRow("ws", "hero-title@1", ComponentNode, VariantStatusPublished)
+	failed.Variant.Status = VariantStatusRejected
+	repo = &fakeListingRepo{rows: []CatalogVariantRow{failed}}
+	entries, err = NewComponentCataloger(repo, nil).Catalog(context.Background(), "ws")
+	require.NoError(t, err)
+	require.False(t, entries[0].Available)
+	require.Contains(t, entries[0].Variants[0].Reason, "variant is rejected")
+}
+
+// The catalog card can show the conclusion and the accepted-risk reason.
+func TestCatalogExposesVisualReviewAndOverrideReason(t *testing.T) {
+	reviewed := catalogRow("ws", "hero-title@1", ComponentNode, VariantStatusPublished)
+	warned := catalogRow("ws", "cover@1", ComponentNative, VariantStatusPublished)
+	warned = withReview(warned, reviewReportRaw(t, ReviewWarn, ReviewCheck{
+		Code: "CAPABILITY_DEGRADED", Status: ReviewWarn, Message: "compile degraded: font-x",
+	}))
+	warned.Variant.ReviewOverrideReason = "accepted-risk: badge font swap"
+	repo := &fakeListingRepo{rows: []CatalogVariantRow{reviewed, warned}}
+	entries, err := NewComponentCataloger(repo, nil).Catalog(context.Background(), "ws")
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	byRef := map[string]CatalogEntry{}
+	for _, e := range entries {
+		byRef[e.Definition.Ref] = e
+	}
+	require.Equal(t, "pass", byRef["hero-title@1"].Variants[0].VisualReview)
+	require.Empty(t, byRef["hero-title@1"].Variants[0].ReviewOverrideReason)
+	warnLine := byRef["cover@1"].Variants[0]
+	require.True(t, warnLine.Available)
+	require.Equal(t, "pass", warnLine.VisualReview)
+	require.Equal(t, "warn", warnLine.ReviewStatus)
+	require.Equal(t, "accepted-risk: badge font swap", warnLine.ReviewOverrideReason)
 }

@@ -101,6 +101,23 @@ describe('node package export', () => {
     expect(parseBundle(pkg.bundleText)).toEqual(bundle);
   });
 
+  // Delivery audit R-05 (beat-lock declaration), corrected by the free-scene
+  // package-parity failure: the key is written only for a declared loop. An
+  // ordinary package keeps the exact manifest bytes it had before the field
+  // existed, so the reference builder and its copies stay byte-identical.
+  it('writes beatLocked only when the Definition declared a beat-locked loop', async () => {
+    const bundle = await compileBundle();
+    const ordinary = buildNodePackage({ bundle, workspace: 'ws-demo' });
+    expect('beatLocked' in ordinary.manifest).toBe(false);
+    expect(ordinary.manifestText).not.toContain('beatLocked');
+    const declared = buildNodePackage({ bundle, workspace: 'ws-demo', beatLocked: true });
+    expect(declared.manifest.beatLocked).toBe(true);
+    expect(JSON.parse(declared.manifestText).beatLocked).toBe(true);
+    // The declaration changes the manifest only: identity is the bundle's.
+    expect(declared.bundleHash).toBe(ordinary.bundleHash);
+    expect(declared.bundleBytesSha256).toBe(ordinary.bundleBytesSha256);
+  });
+
   it('rejects workspace ids that could escape the storage prefix', () => {
     expect(() => buildNodePackage({ bundle: { artifact: {} as never, children: [] }, workspace: '../evil' })).toThrow(/invalid workspace/u);
   });

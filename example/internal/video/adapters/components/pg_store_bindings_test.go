@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/haozing/ploykit/platform/pgmigrate"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -26,7 +26,7 @@ func tableExistsPub(t *testing.T, pool *pgxpool.Pool, table string) bool {
 	t.Helper()
 	var exists bool
 	require.NoError(t, pool.QueryRow(context.Background(),
-		`SELECT to_regclass($1) IS NOT NULL`, "public."+table).Scan(&exists))
+		`SELECT to_regclass($1) IS NOT NULL`, table).Scan(&exists))
 	return exists
 }
 
@@ -144,7 +144,7 @@ func TestPGStore_VariantBindingTenantGate(t *testing.T) {
 // through them. Same harness as TestMigration1012UpDownUp (full-stem keys,
 // production-faithful).
 func TestMigration1014UpDownUp(t *testing.T) {
-	pool, wsMain, _ := newComponentsEnv(t)
+	pool, wsMain := newRollbackEnv(t)
 	ctx := context.Background()
 
 	colExists := func(t *testing.T, col string) bool {
@@ -152,7 +152,7 @@ func TestMigration1014UpDownUp(t *testing.T) {
 		var exists bool
 		require.NoError(t, pool.QueryRow(ctx,
 			`SELECT EXISTS(SELECT 1 FROM information_schema.columns
-			  WHERE table_name='video_component_variant' AND column_name=$1)`, col).Scan(&exists))
+			  WHERE table_schema=current_schema() AND table_name='video_component_variant' AND column_name=$1)`, col).Scan(&exists))
 		return exists
 	}
 	require.True(t, colExists(t, "assets"), "1014 up added the assets column")
@@ -160,11 +160,12 @@ func TestMigration1014UpDownUp(t *testing.T) {
 
 	migrator := pgmigrate.New(pool, productMigrationsFS(), ".")
 
-	// DOWN: roll back 1014 (the chain tip). The variant table survives; the
+	// DOWN: roll back the 1015 review-report table and then 1014 (the chain
+	// tip moved when r3 T3-13 added 1015). The variant table survives; the
 	// binding columns go.
-	rolled, err := migrator.Down(ctx, 1)
+	rolled, err := migrator.Down(ctx, 2)
 	require.NoError(t, err)
-	require.Equal(t, []string{"1014_video_variant_bindings"}, rolled)
+	require.Equal(t, []string{"1015_video_review_report", "1014_video_variant_bindings"}, rolled)
 	assert.False(t, colExists(t, "assets"))
 	assert.False(t, colExists(t, "fonts"))
 	assert.True(t, tableExistsPub(t, pool, "video_component_variant"), "down keeps the variant table")
@@ -172,7 +173,7 @@ func TestMigration1014UpDownUp(t *testing.T) {
 	// UP again: the columns return and the schema is functional end to end.
 	applied, err := migrator.Up(ctx, 0)
 	require.NoError(t, err)
-	require.Equal(t, []string{"1014_video_variant_bindings"}, applied)
+	require.Equal(t, []string{"1014_video_variant_bindings", "1015_video_review_report"}, applied)
 	require.True(t, colExists(t, "assets"))
 	require.True(t, colExists(t, "fonts"))
 

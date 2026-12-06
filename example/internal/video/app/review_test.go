@@ -109,6 +109,19 @@ func TestCheckTempoEstimate(t *testing.T) {
 	if len(checks) != 1 || checks[0].Status != ReviewWarn || checks[0].Code != "TEMPO_ESTIMATE" {
 		t.Fatalf("estimate must still warn: %+v", checks)
 	}
+	// 交付审计 R-11：只分析了长轨前段的估算，截断是独立的一条 WARN。
+	spec.Beats.Truncated = true
+	spec.Beats.AnalyzedSeconds = 600
+	checks = CheckTempoEstimate(&spec)
+	if len(checks) != 2 || checks[1].Code != "TEMPO_ESTIMATE_TRUNCATED" || checks[1].Status != ReviewWarn {
+		t.Fatalf("a truncated analysis must add its own WARN: %+v", checks)
+	}
+	// 手写谱不可能"被截断"：校验拒绝这个组合。
+	spec.Beats.Estimated = false
+	spec.Beats.AnalysisMode = ""
+	if err := spec.Beats.validate(3600); err == nil {
+		t.Fatal("a manual map must not be marked truncated")
+	}
 }
 
 // IR 地面检查：空文本 WARN、无 src 图像 FAIL、越界锚 FAIL。

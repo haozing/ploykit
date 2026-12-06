@@ -1,0 +1,201 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "cover@1",
+  "kind": "native",
+  "lane": "native",
+  "source": "native/cover.json",
+  "example": "default",
+  "viewportRef": "landscape",
+  "styleRef": "midnight@1",
+  "viewport": {
+    "ref": "landscape",
+    "width": 1920,
+    "height": 1080
+  },
+  "fps": 30,
+  "theme": "midnight",
+  "sourceHash": "313c82cc6e7ba2056c5ba08bfaddfe5edde7750a0f3152554911e4901f7dfc9f",
+  "variantHash": "3b69ef1c13a0d213032ab96b3688a176a701c94f95d39dd733dec624bf2c001f",
+  "bundleHash": "a4f2670a636bac8b9747f5799aa9e890086a25f5d9cdc2054790f4e0666d0019",
+  "bundleBytesSha256": "a4f2670a636bac8b9747f5799aa9e890086a25f5d9cdc2054790f4e0666d0019",
+  "compileMs": 2506,
+  "evidenceMs": 2490,
+  "review": {
+    "sourceHash": "313c82cc6e7ba2056c5ba08bfaddfe5edde7750a0f3152554911e4901f7dfc9f",
+    "variantHash": "3b69ef1c13a0d213032ab96b3688a176a701c94f95d39dd733dec624bf2c001f",
+    "status": "pass",
+    "checks": [
+      {
+        "code": "AUTOMATED_PASS",
+        "status": "pass",
+        "message": "compile identity verified (Go double-hash cross-check) and automated checks found no capability or lineage issues"
+      }
+    ],
+    "images": {
+      "contact-sheet": "video/library/review/variants/3b69ef1c13a0d213032ab96b3688a176a701c94f95d39dd733dec624bf2c001f/contact-sheet.png",
+      "key-00": "video/library/review/variants/3b69ef1c13a0d213032ab96b3688a176a701c94f95d39dd733dec624bf2c001f/key-00.png",
+      "key-01": "video/library/review/variants/3b69ef1c13a0d213032ab96b3688a176a701c94f95d39dd733dec624bf2c001f/key-01.png",
+      "key-02": "video/library/review/variants/3b69ef1c13a0d213032ab96b3688a176a701c94f95d39dd733dec624bf2c001f/key-02.png",
+      "motion-strip": "video/library/review/variants/3b69ef1c13a0d213032ab96b3688a176a701c94f95d39dd733dec624bf2c001f/motion-strip.png"
+    },
+    "imageHashes": {
+      "contact-sheet": "f32565910e4607408ac8f6803720ddc16475a08e2e45028119552b6bd80c0445",
+      "key-00": "0b759ecd0b07dff8eaacc0d20ce98b4c48a48a48ba9e6a93fb8fcf36d98abc23",
+      "key-01": "0b759ecd0b07dff8eaacc0d20ce98b4c48a48a48ba9e6a93fb8fcf36d98abc23",
+      "key-02": "0b759ecd0b07dff8eaacc0d20ce98b4c48a48a48ba9e6a93fb8fcf36d98abc23",
+      "motion-strip": "5d026d16d8354878660d2c1530849269f7cbc75712faed215442e3aabbcfb476"
+    },
+    "evidenceDigest": "ae4fc9f6d8eec87e633b52ca8cef0d4e39960ccb87ecf611e4df14a8337160a6",
+    "createdAt": "2026-12-05T23:28:33.7488112+08:00"
+  },
+  "snapshot": {
+    "effects": null,
+    "elements": [
+      {
+        "color": "#0E1A2B",
+        "endFrame": 89,
+        "h": 1080,
+        "id": "tpl_cover_01_bg",
+        "role": "background",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 1920,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      {
+        "color": "#F5F8FC",
+        "endFrame": 89,
+        "fontSize": 110,
+        "h": 144,
+        "id": "tpl_cover_01_title",
+        "role": "title",
+        "startFrame": 0,
+        "text": "大标题文案",
+        "type": "text",
+        "w": 1728,
+        "x": 96,
+        "y": 254,
+        "z": 10
+      },
+      {
+        "color": "#3EC1D3",
+        "endFrame": 89,
+        "h": 12,
+        "id": "tpl_cover_01_underline",
+        "role": "accent",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 280,
+        "x": 96,
+        "y": 422,
+        "z": 20
+      },
+      {
+        "color": "#8FA3BC",
+        "endFrame": 89,
+        "fontSize": 40,
+        "h": 56,
+        "id": "tpl_cover_01_subtitle",
+        "role": "body",
+        "startFrame": 0,
+        "text": "副标题说明文字",
+        "type": "text",
+        "w": 1200,
+        "x": 96,
+        "y": 490,
+        "z": 10
+      },
+      {
+        "color": "#3EC1D3",
+        "endFrame": 89,
+        "h": 16,
+        "id": "tpl_cover_01_dot_1",
+        "role": "decoration",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 16,
+        "x": 952,
+        "y": 936,
+        "z": 20
+      }
+    ],
+    "meta": {
+      "durationSec": 3,
+      "fps": 30,
+      "height": 1080,
+      "width": 1920
+    },
+    "schemaVersion": 1,
+    "script": "",
+    "words": null
+  },
+  "sidecar": {
+    "manifestVersion": "1",
+    "artifactKind": "go-ir",
+    "sourceHash": "313c82cc6e7ba2056c5ba08bfaddfe5edde7750a0f3152554911e4901f7dfc9f",
+    "variantHash": "3b69ef1c13a0d213032ab96b3688a176a701c94f95d39dd733dec624bf2c001f",
+    "bundleHash": "a4f2670a636bac8b9747f5799aa9e890086a25f5d9cdc2054790f4e0666d0019",
+    "bundleBytesSha256": "a4f2670a636bac8b9747f5799aa9e890086a25f5d9cdc2054790f4e0666d0019",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "fps": 30,
+    "theme": "midnight"
+  },
+  "golden": {
+    "status": "rendered",
+    "evidence": [
+      {
+        "name": "contact-sheet",
+        "path": "reports/component-library/cover@1/landscape-midnight@1.contact-sheet.png",
+        "sha256": "f32565910e4607408ac8f6803720ddc16475a08e2e45028119552b6bd80c0445",
+        "bytes": 159493,
+        "width": 5760,
+        "height": 1080
+      },
+      {
+        "name": "key-00",
+        "path": "reports/component-library/cover@1/landscape-midnight@1.key-00.png",
+        "sha256": "0b759ecd0b07dff8eaacc0d20ce98b4c48a48a48ba9e6a93fb8fcf36d98abc23",
+        "bytes": 35755,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/cover@1/landscape-midnight@1.key-01.png",
+        "sha256": "0b759ecd0b07dff8eaacc0d20ce98b4c48a48a48ba9e6a93fb8fcf36d98abc23",
+        "bytes": 35755,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/cover@1/landscape-midnight@1.key-02.png",
+        "sha256": "0b759ecd0b07dff8eaacc0d20ce98b4c48a48a48ba9e6a93fb8fcf36d98abc23",
+        "bytes": 35755,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/cover@1/landscape-midnight@1.motion-strip.png",
+        "sha256": "5d026d16d8354878660d2c1530849269f7cbc75712faed215442e3aabbcfb476",
+        "bytes": 29182,
+        "width": 3868,
+        "height": 270
+      }
+    ],
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": null,
+      "nearBlank": false,
+      "meanFrameDelta": 0,
+      "motionObserved": "static"
+    },
+    "policy": " the Go host's own review evidence (GoReviewer): contact sheet, motion strip and key frames, produced through the capture bridge"
+  }
+}

@@ -105,6 +105,43 @@ func ResolveNativeStyle(profile StyleProfile, role string) (ResolvedNativeStyle,
 	}, nil
 }
 
+// styleWeightValue parses a CSS weight token into the numeric IR field, with
+// the same 100–900 rule ApplyNativeStyle enforces.
+func styleWeightValue(weight string) (float64, error) {
+	value, err := strconv.ParseFloat(strings.TrimSpace(weight), 64)
+	if err != nil || value < 100 || value > 900 {
+		return 0, &ValidationError{Field: "style.typography.weight", Msg: fmt.Sprintf("weight %q must parse to a CSS weight 100–900", weight)}
+	}
+	return value, nil
+}
+
+// ApplyNativeTextStyle writes the profile's TYPOGRAPHY tokens that a native
+// template can honor without re-deriving its baked geometry (delivery audit
+// r3, T3-05): font weight and line height, on UNSET fields only (an element
+// that names its own always wins). FontSize is the template's: token Scale
+// re-derives it through the themed layout (template renderer fs()), never a
+// per-element multiply. FontFamily is deliberately NOT applied here: the
+// native templates' line-breaking model is calibrated on the theme's CJK
+// font chain (template/width.go), so an arbitrary family would re-wrap text
+// nobody measured — a family change is a template/measurement change.
+// A profile with no tokens is a no-op (legacy compiles byte-identical).
+func ApplyNativeTextStyle(profile StyleProfile, element *Element) error {
+	if !profile.profileHasTokens() {
+		return nil
+	}
+	if element.FontWeight == 0 && profile.Typography.Weight != "" {
+		weight, err := styleWeightValue(profile.Typography.Weight)
+		if err != nil {
+			return err
+		}
+		element.FontWeight = weight
+	}
+	if element.LineHeight == 0 && profile.Typography.LineHeight > 0 {
+		element.LineHeight = profile.Typography.LineHeight
+	}
+	return nil
+}
+
 // ApplyNativeStyle writes the profile's tokens onto UNSET fields of one
 // element. Explicit fields are never touched (the override guarantee); the
 // stroke pair is never single-sidedly applied (a color without its width is a

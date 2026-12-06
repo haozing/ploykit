@@ -1,5 +1,5 @@
 {
-  "reviewSchema": "component-library-review@1",
+  "reviewSchema": "component-library-review@2",
   "definitionRef": "question-hook@2",
   "kind": "node",
   "source": "nodes/question-hook/source.json",
@@ -12,9 +12,10 @@
       "portrait",
       "landscape"
     ],
+    "unsupportedViewports": [],
     "styles": [
-      "ink@1",
-      "midnight@1"
+      "ink@2",
+      "midnight@2"
     ]
   },
   "checks": {
@@ -23,102 +24,450 @@
     "definitionRegistered": true,
     "registryVersionMatches": true,
     "manifestPinMatchesSource": true,
+    "inputSchemaExported": true,
     "publicEventsDeclared": true
   },
   "variants": [
     {
       "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "428f1d09b2a34ff88919514e53098c2ef2b7208ce5d184ad148b94b41b6b56d6",
-      "compileMs": 3382,
-      "goldenPath": "reports/component-library/question-hook@2/portrait-ink@1.png",
+      "bundleHash": "088dd500814cfdb62fe739a13e5c32ccf286ad2e46c81883b6a2a67d073204c1",
+      "variantHash": "9dab40bae385a71f4b9341a6a3f3d615afc4c9c3b54805b0d8ac127be667a5f4",
+      "compileMs": 4902,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/question-hook@2/portrait-ink@1.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/question-hook@2/landscape-midnight@2.key-00.png",
+          "sha256": "c708e4e46dfd8592529f71da77835b08f33df8b38819f27433fa26bfa02761a7",
+          "bytes": 10497,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/question-hook@2/landscape-midnight@2.key-01.png",
+          "sha256": "02095da9012d6f7fe4d965af182420b09456a8b3ac5739348431d9f78466b614",
+          "bytes": 32459,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/question-hook@2/landscape-midnight@2.key-02.png",
+          "sha256": "02095da9012d6f7fe4d965af182420b09456a8b3ac5739348431d9f78466b614",
+          "bytes": 32459,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/question-hook@2/landscape-midnight@2.motion-strip.png",
+          "sha256": "805ef5f4b80963486dffeaed07d36c2309df695e52beacd1f67edfa614ee8849",
+          "bytes": 16163,
+          "width": 2416,
+          "height": 270
+        }
+      ],
+      "goldenPath": "reports/component-library/question-hook@2/landscape-midnight@2.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6435,
+        "nearBlank": false,
+        "meanFrameDelta": 19.89,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/question-hook@2/landscape-midnight@2.json"
     },
     {
       "example": "default",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
+      "styleRef": "ink@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "23d1cf765e7d8119d70fd605ce06024901092d37bfc249a2e2d320d4a2724a98",
-      "compileMs": 3378,
-      "goldenPath": "reports/component-library/question-hook@2/landscape-ink@1.png",
+      "bundleHash": "a3a74ad01ec6371560ee2d664e0bc5ef91362b3576fbbcc3d2485d476c32ddd5",
+      "variantHash": "c1cfc8034afd6f0a199e745602f0d66ec303c632c93cc2096393da031e42639a",
+      "compileMs": 4919,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/question-hook@2/landscape-ink@1.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/question-hook@2/landscape-ink@2.key-00.png",
+          "sha256": "205add7f062789a32a1b7143d8dafc4f7de3246ac803d298655d27a188a0f44a",
+          "bytes": 10492,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/question-hook@2/landscape-ink@2.key-01.png",
+          "sha256": "1ee8a3690bb1f281431f449b9e32eac0cebfc3c6097180f30291e4dbbb685508",
+          "bytes": 32358,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/question-hook@2/landscape-ink@2.key-02.png",
+          "sha256": "1ee8a3690bb1f281431f449b9e32eac0cebfc3c6097180f30291e4dbbb685508",
+          "bytes": 32358,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/question-hook@2/landscape-ink@2.motion-strip.png",
+          "sha256": "f3c6c5589568a2fd58f776571498106604302e03fcb14b825043860bf6149069",
+          "bytes": 15907,
+          "width": 2416,
+          "height": 270
+        }
+      ],
+      "goldenPath": "reports/component-library/question-hook@2/landscape-ink@2.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0325,
+        "nearBlank": false,
+        "meanFrameDelta": 11.2,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/question-hook@2/landscape-ink@2.json"
     },
     {
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
+      "styleRef": "ink@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "49ccf5c741b59f3136187392823c6740019de220fa87a3631acd795cf9c2bdb2",
-      "compileMs": 3401,
-      "goldenPath": "reports/component-library/question-hook@2/portrait-midnight@1.png",
+      "bundleHash": "952b909ce092d39a28d6701adaf289b92011bc4c52a65920d57cca0fff6b9716",
+      "variantHash": "99a173f0ad672efbe80d53c07d30311e790fb4774495cff78883e10607fdcbfb",
+      "compileMs": 5043,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/question-hook@2/portrait-midnight@1.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/question-hook@2/portrait-ink@2.key-00.png",
+          "sha256": "1b3c1c07fdd6c85bba2558de4efbae01c56d5666d4df6b8eba882d4aefc3c01b",
+          "bytes": 12337,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/question-hook@2/portrait-ink@2.key-01.png",
+          "sha256": "cadaf3ed0e5dde59faf1b1838d277040ae02eac245cff16efd5dbe0502423c85",
+          "bytes": 38139,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/question-hook@2/portrait-ink@2.key-02.png",
+          "sha256": "cadaf3ed0e5dde59faf1b1838d277040ae02eac245cff16efd5dbe0502423c85",
+          "bytes": 38139,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/question-hook@2/portrait-ink@2.motion-strip.png",
+          "sha256": "30f91acdf9944bd91703584d9e42a4db5e448692f8e78b1c22689a57f1a96dfc",
+          "bytes": 38101,
+          "width": 2416,
+          "height": 853
+        }
+      ],
+      "goldenPath": "reports/component-library/question-hook@2/portrait-ink@2.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0483,
+        "nearBlank": false,
+        "meanFrameDelta": 8.73,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/question-hook@2/portrait-ink@2.json"
     },
     {
       "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "a7111a22f319b91dbc297cbaf290168576a087658e76418e9e3d8b76c37e645e",
-      "compileMs": 3438,
-      "goldenPath": "reports/component-library/question-hook@2/landscape-midnight@1.png",
+      "bundleHash": "12924c2f662f5be705e86ddf7e08f32b3ac3c277c4cdc2e2dac02a93b9ad2cdd",
+      "variantHash": "1142e852fceef869ef28808ea753fb29fb22a20e8cfc1966414c43a759632aba",
+      "compileMs": 5053,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/question-hook@2/landscape-midnight@1.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/question-hook@2/portrait-midnight@2.key-00.png",
+          "sha256": "a767d6cc6c199232afb49164fd3f604c1c27e20f1cc5f02204c771abe0869e60",
+          "bytes": 12342,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/question-hook@2/portrait-midnight@2.key-01.png",
+          "sha256": "be12ba6404e7c0f7ae77b17b2b9593654c7d31d46fca08fa8092b292a87bfcdb",
+          "bytes": 37484,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/question-hook@2/portrait-midnight@2.key-02.png",
+          "sha256": "be12ba6404e7c0f7ae77b17b2b9593654c7d31d46fca08fa8092b292a87bfcdb",
+          "bytes": 37484,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/question-hook@2/portrait-midnight@2.motion-strip.png",
+          "sha256": "c86048bf0020afa78025f59baaba1719587a21093cd7131df13b2d14611934df",
+          "bytes": 37596,
+          "width": 2416,
+          "height": 853
+        }
+      ],
+      "goldenPath": "reports/component-library/question-hook@2/portrait-midnight@2.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6582,
+        "nearBlank": false,
+        "meanFrameDelta": 18.82,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/question-hook@2/portrait-midnight@2.json"
     },
     {
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
+      "styleRef": "ink@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "bdd37394329dde935b1d4427012c885aca419185dbc38785106c803aeae1fde3",
-      "compileMs": 33273,
-      "goldenPath": "reports/component-library/question-hook@2/portrait-midnight@1.long.png",
+      "bundleHash": "650e602a7865cdecde0d8b329d40deba48694c0ad1d283b99cdf32e9469e945c",
+      "variantHash": "3bf5b813ff1e52a6fff8893709ae90d12443fc06d7c3df6ef0e93b4d1e2f0ec0",
+      "compileMs": 48648,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/question-hook@2/portrait-midnight@1.long.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/question-hook@2/portrait-ink@2.long.key-00.png",
+          "sha256": "1b3c1c07fdd6c85bba2558de4efbae01c56d5666d4df6b8eba882d4aefc3c01b",
+          "bytes": 12337,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/question-hook@2/portrait-ink@2.long.key-01.png",
+          "sha256": "381fbb61e54ccda13ec63af5f3da4259fcf8deb4e1aae06fed81149935a35df9",
+          "bytes": 129091,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/question-hook@2/portrait-ink@2.long.key-02.png",
+          "sha256": "381fbb61e54ccda13ec63af5f3da4259fcf8deb4e1aae06fed81149935a35df9",
+          "bytes": 129091,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/question-hook@2/portrait-ink@2.long.motion-strip.png",
+          "sha256": "e06e048533b73321656922051bf5a36ad5a62a8cdbca57c33a3683d9c58e7f93",
+          "bytes": 100064,
+          "width": 2416,
+          "height": 853
+        }
+      ],
+      "goldenPath": "reports/component-library/question-hook@2/portrait-ink@2.long.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0913,
+        "nearBlank": false,
+        "meanFrameDelta": 15.34,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/question-hook@2/portrait-ink@2.long.json"
     },
     {
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
+      "styleRef": "midnight@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "c2f7d6c26c67faf66c143357ef1ab7adbc08aa386154b31d1fc37b181edf6bfb",
-      "compileMs": 33261,
-      "goldenPath": "reports/component-library/question-hook@2/portrait-ink@1.long.png",
+      "bundleHash": "d418151c8226f2e080ab0b2b48ebc8ce7c2703403f646ad607262ad92d3f51ee",
+      "variantHash": "9c1e07f82802e0381b34a589fbf332bdc336696b2ee5a7f0ae9954f314aded99",
+      "compileMs": 48983,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/question-hook@2/portrait-ink@1.long.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/question-hook@2/portrait-midnight@2.long.key-00.png",
+          "sha256": "a767d6cc6c199232afb49164fd3f604c1c27e20f1cc5f02204c771abe0869e60",
+          "bytes": 12342,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/question-hook@2/portrait-midnight@2.long.key-01.png",
+          "sha256": "fde13bb2a219d13d864ae9371d29e23f85218d1e0cc8a5c455bb5c0e755446ca",
+          "bytes": 131656,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/question-hook@2/portrait-midnight@2.long.key-02.png",
+          "sha256": "fde13bb2a219d13d864ae9371d29e23f85218d1e0cc8a5c455bb5c0e755446ca",
+          "bytes": 131656,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/question-hook@2/portrait-midnight@2.long.motion-strip.png",
+          "sha256": "638d84730ed4713196d9a8f620942033d568c9bafaf7a0c829bf24e2c1ad36b5",
+          "bytes": 98790,
+          "width": 2416,
+          "height": 853
+        }
+      ],
+      "goldenPath": "reports/component-library/question-hook@2/portrait-midnight@2.long.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6582,
+        "nearBlank": false,
+        "meanFrameDelta": 26.63,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/question-hook@2/portrait-midnight@2.long.json"
     },
     {
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
+      "styleRef": "ink@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "f84908e488ea5f12676a737e0f3fdc593d28e40c1714d2339d0559cc8f6241b2",
-      "compileMs": 31176,
-      "goldenPath": "reports/component-library/question-hook@2/landscape-ink@1.long.png",
+      "bundleHash": "4a817d5eb7184b9cfe28fe52be4bc542db4107c1dd0626f6e84f497f0ded8798",
+      "variantHash": "d192e5dd220b3bfe208aef5467784bcb26892009066d62a97c0669d2bfa44bfe",
+      "compileMs": 66189,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/question-hook@2/landscape-ink@1.long.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/question-hook@2/landscape-ink@2.long.key-00.png",
+          "sha256": "205add7f062789a32a1b7143d8dafc4f7de3246ac803d298655d27a188a0f44a",
+          "bytes": 10492,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/question-hook@2/landscape-ink@2.long.key-01.png",
+          "sha256": "eb8a0dd5ea5347dd69996babe60ad00726edc9b7d0bcf608144ef28d7656b151",
+          "bytes": 103683,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/question-hook@2/landscape-ink@2.long.key-02.png",
+          "sha256": "eb8a0dd5ea5347dd69996babe60ad00726edc9b7d0bcf608144ef28d7656b151",
+          "bytes": 103683,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/question-hook@2/landscape-ink@2.long.motion-strip.png",
+          "sha256": "d1c4e27370c190b24f0605fcf9467086d7d2bc64cd4e1df3fbb1904f693e9208",
+          "bytes": 38869,
+          "width": 2416,
+          "height": 270
+        }
+      ],
+      "goldenPath": "reports/component-library/question-hook@2/landscape-ink@2.long.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0668,
+        "nearBlank": false,
+        "meanFrameDelta": 17.13,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/question-hook@2/landscape-ink@2.long.json"
     },
     {
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
+      "styleRef": "midnight@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "6d4fb5ad0fccb6a92caf3d25389254a3fefa255c9b191237187c11edd273de28",
-      "compileMs": 31808,
-      "goldenPath": "reports/component-library/question-hook@2/landscape-midnight@1.long.png",
+      "bundleHash": "d2b48ed9d02bbf47be467b9f4af9770ba4d5926c4a3ecc8896cbebad3841eb82",
+      "variantHash": "c6b230ded850c46b4f9e5dae515ba901ac1b58fc2cfb19f026a2be7e84ed1da9",
+      "compileMs": 66422,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/question-hook@2/landscape-midnight@1.long.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/question-hook@2/landscape-midnight@2.long.key-00.png",
+          "sha256": "c708e4e46dfd8592529f71da77835b08f33df8b38819f27433fa26bfa02761a7",
+          "bytes": 10497,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/question-hook@2/landscape-midnight@2.long.key-01.png",
+          "sha256": "1e9ae4ed15ea74b343f92134d82b82978fe6617669fd89929ef67b94df884264",
+          "bytes": 105621,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/question-hook@2/landscape-midnight@2.long.key-02.png",
+          "sha256": "1e9ae4ed15ea74b343f92134d82b82978fe6617669fd89929ef67b94df884264",
+          "bytes": 105621,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/question-hook@2/landscape-midnight@2.long.motion-strip.png",
+          "sha256": "7dee9c6859615ab86dde9daeb20a671474aff62d9e1b4dbd4cb29121001184fc",
+          "bytes": 38757,
+          "width": 2416,
+          "height": 270
+        }
+      ],
+      "goldenPath": "reports/component-library/question-hook@2/landscape-midnight@2.long.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6435,
+        "nearBlank": false,
+        "meanFrameDelta": 26.71,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/question-hook@2/landscape-midnight@2.long.json"
     }
   ],
   "automatedVerdict": "pass",
-  "humanVisualCheck": {
-    "status": "pending",
-    "goldenDir": "reports/component-library/question-hook@2/",
-    "note": "Honest pending, not a pass: the machine matrix is recorded above, the golden keyframes exist locally under reports/ (gitignored), and NO human or agent has judged the pixels yet. Visual acceptance is a separate, unclaimed step."
+  "visualReview": {
+    "status": "reviewed-pass",
+    "reviewer": "agent",
+    "actor": "zcode agent (GLM-5.4) — 2026-12-05 type-scale re-review (ink@2 / midnight@2)",
+    "note": "最终运行：_montage + _strips。问题 display 96px、上下文 body 48px。长文竖版按真实字高重排为 6 行问题 + 4 行上下文（×2 字阶下比例带装不下，截断反馈轮重排），禁则生效（“问，”不被拆到行首），末行“语气？”；默认样例单行问题，下划线位于 46% 比例带底部（模板既有版式）。首版运行的运动条显示下划线没挂动效、第 0 帧先于卡片出现——已并入 question-in 滑入，最终首帧为空。",
+    "at": "2026-12-05T12:00:29Z",
+    "noteOnPending": "unreviewed/stale is NOT a pass: evidence exists (sha256 per image in each variant), nobody has judged THESE pixels. Record a conclusion in component-library/visual-verdicts.json bound to those sha256s."
   }
 }

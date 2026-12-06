@@ -126,21 +126,21 @@ func NewCompiler(store storagex.Store, cfg Config) *Compiler {
 
 // cliReview is the subset of review.json the adapter validates.
 type cliReview struct {
-	ReviewVersion   string                            `json:"reviewVersion"`
-	Status          string                            `json:"status"`
-	SourceHash      string                            `json:"sourceHash"`
-	VariantHash     string                            `json:"variantHash"`
-	StyleHash       string                            `json:"styleHash"`
-	NodeID          string                            `json:"nodeId"`
-	BundleHash      string                            `json:"bundleHash"`
-	BundleBytesSHA  string                            `json:"bundleBytesSha256"`
-	ManifestKey     string                            `json:"manifestKey"`
-	BundleKey       string                            `json:"bundleKey"`
+	ReviewVersion   string                              `json:"reviewVersion"`
+	Status          string                              `json:"status"`
+	SourceHash      string                              `json:"sourceHash"`
+	VariantHash     string                              `json:"variantHash"`
+	StyleHash       string                              `json:"styleHash"`
+	NodeID          string                              `json:"nodeId"`
+	BundleHash      string                              `json:"bundleHash"`
+	BundleBytesSHA  string                              `json:"bundleBytesSha256"`
+	ManifestKey     string                              `json:"manifestKey"`
+	BundleKey       string                              `json:"bundleKey"`
 	Events          map[string]videoapp.NodeEventWindow `json:"events"`
-	Degraded        []string                          `json:"degraded"`
-	ConsumerProfile string                            `json:"consumerProfile"`
-	Failure         *cliFailure                       `json:"failure"`
-	Reasons         []json.RawMessage                 `json:"reasons"`
+	Degraded        []string                            `json:"degraded"`
+	ConsumerProfile string                              `json:"consumerProfile"`
+	Failure         *cliFailure                         `json:"failure"`
+	Reasons         []json.RawMessage                   `json:"reasons"`
 }
 
 type cliFailure struct {
@@ -239,7 +239,13 @@ func (c *Compiler) compileNativeVariant(ctx context.Context, source videoapp.Com
 	if err != nil {
 		return nil, fmt.Errorf("tovideo adapter: IR snapshot is not valid JSON: %w", err)
 	}
-	manifestBytes, err := nativeVariantManifest(derived, semantic, themeKey)
+	// The raw sha is an input of the sidecar (the hash twin a consumer
+	// verifies the snapshot against) — it must exist BEFORE the manifest is
+	// built. It used to be computed afterwards, so every native sidecar
+	// shipped with an empty bundleBytesSha256 (delivery audit R-06; the
+	// publish lane's read-back verification now refuses such a pair).
+	rawSHA := nodeSHA256Adapter(snapshot)
+	manifestBytes, err := nativeVariantManifest(derived, semantic, rawSHA, themeKey)
 	if err != nil {
 		return nil, err
 	}
@@ -248,8 +254,8 @@ func (c *Compiler) compileNativeVariant(ctx context.Context, source videoapp.Com
 		VariantHash:   derived.VariantHash,
 		ArtifactKind:  derived.ArtifactKind,
 		BundleHash:    semantic,
-		BundleSHA256:  nodeSHA256Adapter(snapshot),
-		BundleBytes:   snapshot,   // go-ir: the "bundle" IS the snapshot (import lane parity)
+		BundleSHA256:  rawSHA,
+		BundleBytes:   snapshot, // go-ir: the "bundle" IS the snapshot (import lane parity)
 		ManifestBytes: manifestBytes,
 		IRSnapshot:    snapshot,
 		Events:        map[string]videoapp.NodeEventWindow{},

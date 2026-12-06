@@ -30,10 +30,11 @@
 // count / duration ±1 frame / silent).
 //
 // Artifacts (§7.0 retention):
-//   testdata/x4/ELEMENT-HIGHLIGHT/output.mp4 + frame-t*.png
-//   testdata/x4/OVERLAY-HIGHLIGHT/output.mp4  + frame-t*.png
-//   testdata/x4/ELEMENT-PULSE/output.mp4      + frame-t*.png
-//   testdata/x4-l2-report.json                — verdict table
+//
+//	testdata/x4/ELEMENT-HIGHLIGHT/output.mp4 + frame-t*.png
+//	testdata/x4/OVERLAY-HIGHLIGHT/output.mp4  + frame-t*.png
+//	testdata/x4/ELEMENT-PULSE/output.mp4      + frame-t*.png
+//	testdata/x4-l2-report.json                — verdict table
 //
 // Run:
 //

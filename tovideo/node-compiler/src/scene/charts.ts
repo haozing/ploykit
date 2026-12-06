@@ -1,17 +1,21 @@
 import type { ChildIntent, NodeIntent, PathIntent } from '../contract/intent.js';
 import type { JsonValue } from '../contract/json.js';
 import type { SpatialPoint } from '../contract/spatial.js';
-import type { Paint } from '../contract/style.js';
+import type { Paint, TextStyleName, TextStyleRole } from '../contract/style.js';
 import { COLOR_TOKENS } from '../contract/vocabulary.js';
 import { INTENT_SPEC_VERSION } from '../contract/version.js';
 import type { NodeDefinition } from './definitions.js';
 
 /** Shared chart padding; every chart keeps this much room on all four sides. */
 const CHART_PADDING = 8;
-/** Bottom band reserved for category labels when the caller supplies them. */
+/**
+ * Band reserved above the plot for value labels and below it for category
+ * labels: one line of the REFERENCE caption (18px, the hand-drawn styles). A
+ * larger caption takes a taller band — see `captionMetrics`.
+ */
 const LABEL_BAND = 24;
-/** Top band reserved for value labels when `showValues` is on. */
-const VALUE_BAND = 24;
+/** The caption em the label band and the per-character reservation were tuned for. */
+const REFERENCE_CAPTION_EM = 18;
 /** Chart entrance animations always finish on this frame. */
 const CHART_END_FRAME = 24;
 
@@ -28,14 +32,33 @@ function stringArray(value: JsonValue | undefined): string[] | undefined {
   return Array.isArray(value) ? (value as string[]) : undefined;
 }
 
+type TemplateTextStyles = Readonly<Record<TextStyleName, TextStyleRole>>;
+
 /**
- * Category labels get exactly one line in the 24px label band. A wide bar does
- * not make a long label safe: the caption's line box is ~18x1.4 = 25.2px, so a
- * second line would be clipped by the band regardless of bar width. Reserve
- * one caption em per character and ellipsize before wrapping can happen.
+ * The caption the chart labels with, as the style resolves it. The bands and
+ * the per-character reservation were tuned for an 18px caption (the hand-drawn
+ * styles): that is the REFERENCE, kept for every caption up to it so nothing
+ * compiled before changes. A larger caption — the style's own roles, or the
+ * host's type scale on a 1080p canvas — takes a band that holds its whole line
+ * box and reserves its own em per character; a caption left at the old numbers
+ * is clipped by the band and wraps inside the bar.
  */
-function fitCategoryLabel(label: string, barWidth: number): string {
-  const maxChars = Math.max(1, Math.floor(barWidth / 18));
+function captionMetrics(textStyles: TemplateTextStyles | undefined): { em: number; band: number } {
+  const caption = textStyles?.caption;
+  if (caption === undefined || caption.fontSize <= REFERENCE_CAPTION_EM) {
+    return { em: REFERENCE_CAPTION_EM, band: LABEL_BAND };
+  }
+  return { em: caption.fontSize, band: Math.ceil(caption.fontSize * caption.lineHeight) };
+}
+
+/**
+ * Category labels get exactly one line in the label band. A wide bar does
+ * not make a long label safe: a second line would be clipped by the band
+ * regardless of bar width. Reserve one caption em per character and ellipsize
+ * before wrapping can happen.
+ */
+function fitCategoryLabel(label: string, barWidth: number, em: number): string {
+  const maxChars = Math.max(1, Math.floor(barWidth / em));
   const chars = [...label];
   if (chars.length <= maxChars) return label;
   return `${chars.slice(0, Math.max(1, maxChars - 1)).join('')}…`;
@@ -91,18 +114,21 @@ export function barChartDefinition(): NodeDefinition {
       anchors: ['left', 'right', 'top', 'bottom', 'center'],
       events: ['enter'],
     },
-    template: ({ instanceId, inputs, viewport }) => {
+    template: ({ instanceId, inputs, viewport, textStyles }) => {
       const values = numberArray(inputs.values);
       const labels = stringArray(inputs.labels);
       const showValues = inputs.showValues === true;
       const accent = (typeof inputs.accent === 'string' ? inputs.accent : 'accent') as Paint;
+      // Both label bands hold one caption line: they follow the caption the
+      // style resolves, never an em the template assumes.
+      const caption = captionMetrics(textStyles);
 
       if (values.length === 0) {
         throw chartError('DEFINITION_INPUT_ARITY', 'bar-chart requires at least one value.');
       }
 
-      const labelBand = labels !== undefined ? LABEL_BAND : 0;
-      const valueBand = showValues ? VALUE_BAND : 0;
+      const labelBand = labels !== undefined ? caption.band : 0;
+      const valueBand = showValues ? caption.band : 0;
       const plot = {
         x: CHART_PADDING,
         y: CHART_PADDING + valueBand,
@@ -165,7 +191,7 @@ export function barChartDefinition(): NodeDefinition {
           categoryLabels.push({
             id: `bar-label-${index}`,
             type: 'text',
-            text: fitCategoryLabel(labels[index] as string, barWidth),
+            text: fitCategoryLabel(labels[index] as string, barWidth, caption.em),
             frame: {
               x: plot.x + index * barWidth,
               y: viewport.height - CHART_PADDING - labelBand,

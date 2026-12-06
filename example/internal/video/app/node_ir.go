@@ -23,21 +23,21 @@ const ElementNode = "node"
 // RestoreVariant flow writes these fields; it derives them from the verified
 // variant row, never from client input.
 type NodeRef struct {
-	ManifestKey       string             `json:"manifestKey"`
-	BundleKey         string             `json:"bundleKey"`
-	BundleHash        string             `json:"bundleHash"`
-	BundleBytesSHA256 string             `json:"bundleBytesSha256"`
-	SourceID          string             `json:"sourceId,omitempty"`
-	VariantID         string             `json:"variantId,omitempty"`
+	ManifestKey       string                     `json:"manifestKey"`
+	BundleKey         string                     `json:"bundleKey"`
+	BundleHash        string                     `json:"bundleHash"`
+	BundleBytesSHA256 string                     `json:"bundleBytesSha256"`
+	SourceID          string                     `json:"sourceId,omitempty"`
+	VariantID         string                     `json:"variantId,omitempty"`
 	Events            map[string]NodeEventWindow `json:"events,omitempty"`
-	AtFrame           *int               `json:"atFrame,omitempty"`
-	AtBeat            *BeatRef           `json:"atBeat,omitempty"`
-	FrameCount        int                `json:"frameCount"`
-	FPS               int                `json:"fps"`
-	ViewportW         float64            `json:"viewportW"`
-	ViewportH         float64            `json:"viewportH"`
-	Assets            []NodeAssetBinding `json:"assets,omitempty"`
-	Fonts             []NodeFontBinding  `json:"fonts,omitempty"`
+	AtFrame           *int                       `json:"atFrame,omitempty"`
+	AtBeat            *BeatRef                   `json:"atBeat,omitempty"`
+	FrameCount        int                        `json:"frameCount"`
+	FPS               int                        `json:"fps"`
+	ViewportW         float64                    `json:"viewportW"`
+	ViewportH         float64                    `json:"viewportH"`
+	Assets            []NodeAssetBinding         `json:"assets,omitempty"`
+	Fonts             []NodeFontBinding          `json:"fonts,omitempty"`
 	// Host is the restricted host-side transform (opacity/uniform scale/
 	// translate tweens, Task 8). Declared as the pointer here so the lineage
 	// contract is complete; validation/sampling semantics are Task 8's —

@@ -19,8 +19,9 @@
 // produce a muxed MP4 with the expected audio stream presence and loudness.
 //
 // Artifacts (§7.0 retention, small enough to keep in-repo):
-//   testdata/l2/<case>/output.mp4   — one ≤5s clip per case / audio branch
-//   testdata/l2-report.json         — verdict table (§7.10 shape, L2 subset)
+//
+//	testdata/l2/<case>/output.mp4   — one ≤5s clip per case / audio branch
+//	testdata/l2-report.json         — verdict table (§7.10 shape, L2 subset)
 //
 // Run:
 //
@@ -201,35 +202,35 @@ func ffprobePath() string {
 // ---- report model (§7.10 verdict table, L2 subset of fields) ----
 
 type probeStream struct {
-	Kind      string  `json:"kind"` // video|audio
-	Codec     string  `json:"codec,omitempty"`
-	Width     int     `json:"width,omitempty"`
-	Height    int     `json:"height,omitempty"`
-	FPS       float64 `json:"fps,omitempty"`
-	Duration  float64 `json:"duration,omitempty"`
-	NBFrames  int     `json:"nb_frames,omitempty"`
-	SampleRate int    `json:"sample_rate,omitempty"`
-	Channels  int     `json:"channels,omitempty"`
+	Kind       string  `json:"kind"` // video|audio
+	Codec      string  `json:"codec,omitempty"`
+	Width      int     `json:"width,omitempty"`
+	Height     int     `json:"height,omitempty"`
+	FPS        float64 `json:"fps,omitempty"`
+	Duration   float64 `json:"duration,omitempty"`
+	NBFrames   int     `json:"nb_frames,omitempty"`
+	SampleRate int     `json:"sample_rate,omitempty"`
+	Channels   int     `json:"channels,omitempty"`
 }
 
 type audioProbe struct {
-	Present       bool    `json:"present"`
-	MeanVolumeDB  float64 `json:"mean_volume_db,omitempty"`
-	MaxVolumeDB   float64 `json:"max_volume_db,omitempty"`
-	VolumedetectRaw string `json:"volumedetect_raw,omitempty"`
+	Present         bool    `json:"present"`
+	MeanVolumeDB    float64 `json:"mean_volume_db,omitempty"`
+	MaxVolumeDB     float64 `json:"max_volume_db,omitempty"`
+	VolumedetectRaw string  `json:"volumedetect_raw,omitempty"`
 }
 
 type caseResult struct {
-	CaseID       string       `json:"case_id"`
-	Status       string       `json:"status"` // pass | fail | skip
-	FailReasons  []string     `json:"fail_reasons,omitempty"`
-	Notes        []string     `json:"notes,omitempty"`
-	FFProbe      *probeInfo   `json:"ffprobe,omitempty"`
-	Audio        *audioProbe  `json:"audio,omitempty"`
-	StderrErrors []string     `json:"stderr_errors,omitempty"`
-	DurationMS   int64        `json:"duration_ms"`
-	Artifact     string       `json:"artifact,omitempty"`
-	Bytes        int64        `json:"bytes,omitempty"`
+	CaseID       string      `json:"case_id"`
+	Status       string      `json:"status"` // pass | fail | skip
+	FailReasons  []string    `json:"fail_reasons,omitempty"`
+	Notes        []string    `json:"notes,omitempty"`
+	FFProbe      *probeInfo  `json:"ffprobe,omitempty"`
+	Audio        *audioProbe `json:"audio,omitempty"`
+	StderrErrors []string    `json:"stderr_errors,omitempty"`
+	DurationMS   int64       `json:"duration_ms"`
+	Artifact     string      `json:"artifact,omitempty"`
+	Bytes        int64       `json:"bytes,omitempty"`
 }
 
 type probeInfo struct {
@@ -245,11 +246,11 @@ type probeInfo struct {
 }
 
 type l2Report struct {
-	Layer    string       `json:"layer"`
-	RunID    string       `json:"run_id"`
-	Env      []string     `json:"env"`
-	Cases    []caseResult `json:"cases"`
-	Totals   struct {
+	Layer  string       `json:"layer"`
+	RunID  string       `json:"run_id"`
+	Env    []string     `json:"env"`
+	Cases  []caseResult `json:"cases"`
+	Totals struct {
 		Pass int `json:"pass"`
 		Fail int `json:"fail"`
 		Skip int `json:"skip"`
@@ -274,8 +275,8 @@ func readFTYP(t *testing.T, path string) bool {
 }
 
 type probeResult struct {
-	info  probeInfo
-	errs  []string // error-looking lines from the encode/probe stderr
+	info probeInfo
+	errs []string // error-looking lines from the encode/probe stderr
 }
 
 // probeMP4 inspects the finished MP4. Primary path: ffprobe -v quiet
@@ -299,17 +300,17 @@ func probeWithFFProbe(ctx context.Context, ffprobe, path string) (probeResult, e
 	res.info.RawOutput = string(out)
 	var parsed struct {
 		Streams []struct {
-			CodecType          string `json:"codec_type"`
-			CodecName          string `json:"codec_name"`
-			Width              int    `json:"width"`
-			Height             int    `json:"height"`
-			AvgFrameRate       string `json:"avg_frame_rate"`
-			RFrameRate         string `json:"r_frame_rate"`
-			Duration           string `json:"duration"`
-			NBFrames           string `json:"nb_frames"`
-			SampleRate         string `json:"sample_rate"`
-			Channels           int    `json:"channels"`
-			Start              string `json:"start_time"`
+			CodecType    string `json:"codec_type"`
+			CodecName    string `json:"codec_name"`
+			Width        int    `json:"width"`
+			Height       int    `json:"height"`
+			AvgFrameRate string `json:"avg_frame_rate"`
+			RFrameRate   string `json:"r_frame_rate"`
+			Duration     string `json:"duration"`
+			NBFrames     string `json:"nb_frames"`
+			SampleRate   string `json:"sample_rate"`
+			Channels     int    `json:"channels"`
+			Start        string `json:"start_time"`
 		} `json:"streams"`
 		Format struct {
 			Duration string `json:"duration"`
@@ -987,11 +988,11 @@ func runAudioBranches(t *testing.T, ctx context.Context, rt *capx.Runtime,
 	}
 
 	branches := []struct {
-		id         string
-		voice      string
-		bgm        string
-		bgmVolume  float64
-		wantAudio  audioExpect
+		id        string
+		voice     string
+		bgm       string
+		bgmVolume float64
+		wantAudio audioExpect
 	}{
 		{id: "AUDIO-VOICE-ONLY", voice: voiceFile, bgm: "",
 			wantAudio: audioExpect{present: true, minMeanDB: audioThresholdDB}},

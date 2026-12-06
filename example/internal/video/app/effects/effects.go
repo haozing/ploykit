@@ -79,32 +79,32 @@ type Param struct {
 // allowed: a recipe may run two atoms concurrently from the same frame).
 // Only fields the atom uses are set; the rest stay nil and are omitted.
 type Step struct {
-	Atom     string   `json:"atom"`
-	At       int      `json:"at,omitempty"`
-	Duration string   `json:"duration"` // a {param} reference or a literal frame count
-	Easing   string   `json:"easing,omitempty"`
-	From     []string `json:"from,omitempty"` // per-axis values / {param} refs
-	To       []string `json:"to,omitempty"`
-	FromValue string  `json:"fromValue,omitempty"`
-	ToValue   string  `json:"toValue,omitempty"`
+	Atom      string   `json:"atom"`
+	At        int      `json:"at,omitempty"`
+	Duration  string   `json:"duration"` // a {param} reference or a literal frame count
+	Easing    string   `json:"easing,omitempty"`
+	From      []string `json:"from,omitempty"` // per-axis values / {param} refs
+	To        []string `json:"to,omitempty"`
+	FromValue string   `json:"fromValue,omitempty"`
+	ToValue   string   `json:"toValue,omitempty"`
 }
 
 // Effect phases: which end of a window a recipe is pinned to.
 const (
-	PhaseEnter      = "enter"      // pinned to the window's first frame
-	PhaseExit       = "exit"       // ends on the window's last frame
-	PhaseEmphasize  = "emphasize"  // plays inside an open window (not a card motion)
+	PhaseEnter     = "enter"     // pinned to the window's first frame
+	PhaseExit      = "exit"      // ends on the window's last frame
+	PhaseEmphasize = "emphasize" // plays inside an open window (not a card motion)
 )
 
 // Effect is one named recipe.
 type Effect struct {
-	Name     string           `json:"name"`
-	Phase    string           `json:"phase"`
-	Summary  string           `json:"summary"`
+	Name      string           `json:"name"`
+	Phase     string           `json:"phase"`
+	Summary   string           `json:"summary"`
 	AppliesTo []string         `json:"appliesTo"` // element types: shape|text|image|node
-	Target   string           `json:"target"`     // element | group
-	Params   map[string]Param `json:"params"`
-	Recipe   []Step           `json:"recipe"`
+	Target    string           `json:"target"`    // element | group
+	Params    map[string]Param `json:"params"`
+	Recipe    []Step           `json:"recipe"`
 	// Tests names the Go tests that pin this recipe's pixels. The loader
 	// checks they exist (see Load): an effect without a test does not exist.
 	Tests []string `json:"tests"`
@@ -286,9 +286,9 @@ func (e *Effect) value(field string, overrides map[string]float64) (string, erro
 // Point is a resolved from/to axis pair, carrying whether each axis was
 // written as an offset ("+") in the recipe.
 type Point struct {
-	X, Y    float64
-	XRel    bool
-	YRel    bool
+	X, Y float64
+	XRel bool
+	YRel bool
 }
 
 // ResolvedStep is a recipe step with every placeholder replaced by a number.

@@ -4,9 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
-	"regexp"
-	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -283,53 +280,9 @@ var (
 var _ = rivertype.JobStateDiscarded
 
 // --- DB-gated integration (TEST_DATABASE_URL): the real JOIN + guarded
-// UPDATE against migrated schema. Bootstrap mirrors service_db_test.go:
-// framework migration chain + product migrations + events.Migrate (the
+// UPDATE against migrated schema. Bootstrap = the real migrator over the
+// framework chain and the product chain (like boot) + events.Migrate (the
 // river schema lives outside migrations 001-999/1001+). ---
-
-var prodMigrationRe = regexp.MustCompile(`^(\d{3,})_[a-z0-9_]+\.up\.sql$`)
-
-func applyProductMigrationsRecon(ctx context.Context, t *testing.T, pool *pgxpool.Pool) error {
-	t.Helper()
-	const dir = "../../../cmd/app/migrations"
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", dir, err)
-	}
-	var names []string
-	for _, e := range entries {
-		if !e.IsDir() && prodMigrationRe.MatchString(e.Name()) {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		version := prodMigrationRe.FindStringSubmatch(name)[1]
-		var applied bool
-		if err := pool.QueryRow(ctx,
-			`SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
-			return err
-		}
-		if applied {
-			continue
-		}
-		body, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			return fmt.Errorf("read %s: %w", name, err)
-		}
-		script := fmt.Sprintf("BEGIN;\n%s\nINSERT INTO schema_migrations(version) VALUES ('%s');\nCOMMIT;", string(body), version)
-		conn, err := pool.Acquire(ctx)
-		if err != nil {
-			return err
-		}
-		_, execErr := conn.Conn().PgConn().Exec(ctx, script).ReadAll()
-		conn.Release()
-		if execErr != nil {
-			return fmt.Errorf("apply %s: %w", name, execErr)
-		}
-	}
-	return nil
-}
 
 func newReconcileEnv(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -342,7 +295,7 @@ func newReconcileEnv(t *testing.T) *pgxpool.Pool {
 	t.Cleanup(pool.Close)
 	ctx := context.Background()
 	require.NoError(t, pgmigrate.Up(ctx, pool, migrations.FS, "."), "framework migration chain")
-	require.NoError(t, applyProductMigrationsRecon(ctx, t, pool), "product migration chain 1001+")
+	require.NoError(t, pgmigrate.Up(ctx, pool, os.DirFS("../../../cmd/app/migrations"), "."), "product migration chain 1001+")
 	require.NoError(t, events.Migrate(ctx, pool), "river schema (events.Migrate)")
 	return pool
 }

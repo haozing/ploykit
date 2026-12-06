@@ -1,0 +1,701 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "hero-title@3",
+  "kind": "node",
+  "source": "nodes/hero-title/source.json",
+  "example": "long-text",
+  "viewportRef": "portrait",
+  "styleRef": "midnight@2",
+  "viewport": {
+    "width": 1080,
+    "height": 1920
+  },
+  "fps": 30,
+  "consumerProfile": "reference-svg-v9@1",
+  "sourceHash": "2489d63ebc577b219e9a594b95bcfba31f547c2b5941c833a937d8bf66a5d135",
+  "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+  "variantHash": "8a3f93ca411ec22f279500354637066c732f0291b3dc678d7a1e3ebad7700f68",
+  "bundleHash": "02809658b1dba7b959d95b342b478a3bbd38faaf81bf4b9d3d9a347c408e8387",
+  "bundleBytesSha256": "44523028ad51908378746c06ef715b469000b90704c24da221f4f812e115211e",
+  "events": {
+    "complete": {
+      "start": 0,
+      "end": 90
+    },
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  },
+  "compileMs": 67821,
+  "manifest": {
+    "manifestVersion": "1",
+    "consumerProfile": "reference-svg-v9@1",
+    "artifactProtocol": "9",
+    "manifestKey": "video/library/nodes/02809658b1dba7b959d95b342b478a3bbd38faaf81bf4b9d3d9a347c408e8387.manifest.json",
+    "bundleKey": "video/library/nodes/02809658b1dba7b959d95b342b478a3bbd38faaf81bf4b9d3d9a347c408e8387.bundle.json",
+    "bundleHash": "02809658b1dba7b959d95b342b478a3bbd38faaf81bf4b9d3d9a347c408e8387",
+    "bundleBytesSha256": "44523028ad51908378746c06ef715b469000b90704c24da221f4f812e115211e",
+    "nodeId": "hero-title-2489d63e",
+    "background": "transparent",
+    "viewport": {
+      "height": 1920,
+      "width": 1080
+    },
+    "frameRate": {
+      "numerator": 30,
+      "denominator": 1
+    },
+    "frameCount": 90,
+    "requirements": [
+      "svg-path",
+      "text",
+      "text-metrics",
+      "affine-transform"
+    ],
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ],
+    "anchors": [
+      "bottom",
+      "center",
+      "left",
+      "right",
+      "top"
+    ],
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 90
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    }
+  },
+  "bundle": {
+    "artifact": {
+      "assets": [],
+      "boundary": {
+        "anchors": {
+          "bottom": {
+            "x": 540,
+            "y": 1920
+          },
+          "center": {
+            "x": 540,
+            "y": 960
+          },
+          "left": {
+            "x": 0,
+            "y": 960
+          },
+          "right": {
+            "x": 1080,
+            "y": 960
+          },
+          "top": {
+            "x": 540,
+            "y": 0
+          }
+        },
+        "bounds": {
+          "height": 1920,
+          "width": 1080,
+          "x": 0,
+          "y": 0
+        },
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "svg-path",
+            "text",
+            "text-metrics",
+            "affine-transform"
+          ]
+        },
+        "events": {
+          "complete": {
+            "end": 90,
+            "start": 0
+          },
+          "enter": {
+            "end": 12,
+            "start": 0
+          }
+        },
+        "frameDomain": {
+          "frameCount": 90,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          }
+        }
+      },
+      "diagnostics": [],
+      "motion": {
+        "frameCount": 90,
+        "tracks": [
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "frame.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "eyebrow.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title.scaleX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title.scaleY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title-underline.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title-underline.scaleX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title-underline.scaleY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "subtitle.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": -48
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "subtitle.translateX"
+          }
+        ]
+      },
+      "nodeId": "hero-title-2489d63e",
+      "protocolVersion": "9",
+      "provenance": {
+        "algorithmSetVersion": "studio-default@4",
+        "assetSnapshotHash": "sha256:917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+        "contextHash": "c123fd4ae535a5d66c47ca100cadfc7acffa2ca0a7f61179c0dbd2da3cae47b6",
+        "intentSpecVersion": "5",
+        "layoutVersion": "flow-overlay@v2",
+        "measurement": {
+          "fontFingerprint": "df770a1317d66893ffd9c21904b54c99ff2ec224095b87088546eed30ef61258",
+          "id": "resvg-measurement",
+          "version": "1"
+        },
+        "nodeDefinitionVersions": {
+          "hero-title": "3"
+        },
+        "shapeDefinitionVersions": {},
+        "styleVersion": "dark-studio@v1"
+      },
+      "requirements": [
+        "svg-path",
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "scene": {
+        "bounds": {
+          "height": 1790,
+          "width": 950,
+          "x": 65,
+          "y": 65
+        },
+        "elements": [
+          {
+            "content": {
+              "closed": true,
+              "length": 3690,
+              "points": [
+                {
+                  "x": 65,
+                  "y": 65
+                },
+                {
+                  "x": 1015,
+                  "y": 65
+                },
+                {
+                  "x": 1015,
+                  "y": 1855
+                },
+                {
+                  "x": 65,
+                  "y": 1855
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 1790,
+              "width": 950,
+              "x": 65,
+              "y": 65
+            },
+            "id": "frame",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "align": "center",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 32,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "LONG TEXT STRESS · 长文本压力样例",
+                  "width": 513
+                }
+              ],
+              "text": "LONG TEXT STRESS · 长文本压力样例",
+              "type": "text"
+            },
+            "frame": {
+              "height": 154,
+              "width": 832,
+              "x": 124,
+              "y": 124
+            },
+            "id": "eyebrow",
+            "kind": "text",
+            "role": "label",
+            "style": {
+              "align": "center",
+              "fill": "#38bdf8",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 32,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "align": "center",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 96,
+              "lineHeight": 1.2,
+              "lines": [
+                {
+                  "text": "在真实的解说视频",
+                  "width": 761
+                },
+                {
+                  "text": "里，主标题经常是",
+                  "width": 760
+                },
+                {
+                  "text": "一整句带着从句与",
+                  "width": 755
+                },
+                {
+                  "text": "修饰语的长文案，",
+                  "width": 691
+                },
+                {
+                  "text": "而不是四个字的",
+                  "width": 658
+                },
+                {
+                  "text": "口号",
+                  "width": 169
+                }
+              ],
+              "text": "在真实的解说视频里，主标题经常是一整句带着从句与修饰语的长文案，而不是四个字的口号",
+              "type": "text"
+            },
+            "frame": {
+              "height": 700,
+              "width": 832,
+              "x": 124,
+              "y": 518
+            },
+            "id": "title",
+            "kind": "text",
+            "role": "title",
+            "style": {
+              "align": "center",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 96,
+              "lineHeight": 1.2,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 266.2869459812103,
+              "points": [
+                {
+                  "x": 406.88,
+                  "y": 1216
+                },
+                {
+                  "x": 673.12,
+                  "y": 1211
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 5,
+              "width": 266.24,
+              "x": 406.88,
+              "y": 1211
+            },
+            "id": "title-underline",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "center",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "副标题同样要承载完整的说明：本变体",
+                  "width": 812
+                },
+                {
+                  "text": "把标题与副标题同时放大到接近排版舒",
+                  "width": 813
+                },
+                {
+                  "text": "适上限，用于检验测量反馈、自动换行",
+                  "width": 812
+                },
+                {
+                  "text": "与整版缩放是否仍然保持可读、不裁",
+                  "width": 763
+                },
+                {
+                  "text": "字、不溢出安全区。",
+                  "width": 400
+                }
+              ],
+              "text": "副标题同样要承载完整的说明：本变体把标题与副标题同时放大到接近排版舒适上限，用于检验测量反馈、自动换行与整版缩放是否仍然保持可读、不裁字、不溢出安全区。",
+              "type": "text"
+            },
+            "frame": {
+              "height": 336,
+              "width": 832,
+              "x": 124,
+              "y": 1234
+            },
+            "id": "subtitle",
+            "kind": "text",
+            "role": "label",
+            "style": {
+              "align": "center",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          }
+        ],
+        "instances": [],
+        "motionEnvelope": {
+          "height": 1790,
+          "width": 950,
+          "x": 65,
+          "y": 65
+        },
+        "obstacles": [],
+        "relations": [],
+        "style": {
+          "background": "#0f172a",
+          "motionTexture": "stable",
+          "seed": 42,
+          "stroke": "clean",
+          "texture": "none"
+        },
+        "viewport": {
+          "height": 1920,
+          "width": 1080
+        }
+      },
+      "temporal": {
+        "frameCount": 90,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        },
+        "instants": {},
+        "windows": {
+          "complete": {
+            "end": 90,
+            "start": 0
+          },
+          "motion.eyebrow-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.frame-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.subtitle-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.title-in": {
+            "end": 12,
+            "start": 0
+          }
+        }
+      }
+    },
+    "children": []
+  },
+  "assets": {
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ]
+  },
+  "review": {
+    "reviewVersion": "1",
+    "status": "ok",
+    "artifactKind": "node-bundle",
+    "consumerProfile": "reference-svg-v9@1",
+    "sourceHash": "2489d63ebc577b219e9a594b95bcfba31f547c2b5941c833a937d8bf66a5d135",
+    "variantHash": "8a3f93ca411ec22f279500354637066c732f0291b3dc678d7a1e3ebad7700f68",
+    "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+    "definitionRef": "hero-title@3",
+    "nodeId": "hero-title-2489d63e",
+    "viewport": {
+      "width": 1080,
+      "height": 1920
+    },
+    "fps": 30,
+    "degraded": [],
+    "frameCount": 90,
+    "bundleHash": "02809658b1dba7b959d95b342b478a3bbd38faaf81bf4b9d3d9a347c408e8387",
+    "bundleBytesSha256": "44523028ad51908378746c06ef715b469000b90704c24da221f4f812e115211e",
+    "manifestKey": "video/library/nodes/02809658b1dba7b959d95b342b478a3bbd38faaf81bf4b9d3d9a347c408e8387.manifest.json",
+    "bundleKey": "video/library/nodes/02809658b1dba7b959d95b342b478a3bbd38faaf81bf4b9d3d9a347c408e8387.bundle.json",
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 90
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    },
+    "background": "transparent"
+  },
+  "golden": {
+    "status": "rendered",
+    "frame": 45,
+    "framesRendered": 5,
+    "evidence": [
+      {
+        "name": "key-00",
+        "path": "reports/component-library/hero-title@3/portrait-midnight@2.long.key-00.png",
+        "sha256": "a767d6cc6c199232afb49164fd3f604c1c27e20f1cc5f02204c771abe0869e60",
+        "bytes": 12342,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/hero-title@3/portrait-midnight@2.long.key-01.png",
+        "sha256": "7bc73fca7148f7f0667f7d42ef8b570fa296d17e286f8cd6c9f6fe12cac26fe0",
+        "bytes": 159742,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/hero-title@3/portrait-midnight@2.long.key-02.png",
+        "sha256": "7bc73fca7148f7f0667f7d42ef8b570fa296d17e286f8cd6c9f6fe12cac26fe0",
+        "bytes": 159742,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/hero-title@3/portrait-midnight@2.long.motion-strip.png",
+        "sha256": "9d101ee8be3e656cf5500ffdbb65492ee9e3701d068a5b44de1d84a5469f3211",
+        "bytes": 123120,
+        "width": 2416,
+        "height": 853
+      }
+    ],
+    "renderMs": 13551,
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": 0.8227,
+      "nearBlank": false,
+      "meanFrameDelta": 25.99,
+      "motionObserved": "animated"
+    }
+  }
+}

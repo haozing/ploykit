@@ -14,7 +14,20 @@ export interface NodeContext {
   algorithmSetVersion: string;
   seed: number;
   assetSnapshotRef?: string;
+  /**
+   * The type scale of the host's style profile (`typography.scale`): a
+   * multiplier applied to every text role's font size after the style expands
+   * and before measurement, so wrapping and layout solve at the scaled
+   * metrics. It is the same relayout contract the native templates honor for
+   * `Theme.FontScale` — a scale change is re-measured and re-laid out, never
+   * applied to an already-solved artifact. Omitted (or 1) leaves the style's
+   * roles untouched; child instances inherit it. Finite, in (0, MAX_TYPE_SCALE].
+   */
+  typeScale?: number;
 }
+
+/** Upper bound of `NodeContext.typeScale`; mirrors the host's style-profile validation. */
+export const MAX_TYPE_SCALE = 4;
 
 /**
  * The frozen inputs a solver may read. Ports have already been awaited; the

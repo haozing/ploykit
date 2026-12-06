@@ -1,9 +1,11 @@
 import type { NodeContext } from '../contract/context.js';
+import { MAX_TYPE_SCALE } from '../contract/context.js';
 import type { Diagnostic } from '../contract/diagnostics.js';
 import { diagnostic } from '../contract/diagnostics.js';
 import { isPlainObject } from '../contract/json.js';
 import { isRational } from '../contract/rational.js';
 import { sha256Json } from './hash.js';
+import { isValidTypeScale } from './type-scale.js';
 
 /**
  * Node Context is pure data. It is validated here, never mutated, and hashed
@@ -58,8 +60,12 @@ export function validateNodeContext(value: unknown): Diagnostic[] {
     error('CONTEXT_INVALID', '$.assetSnapshotRef', 'assetSnapshotRef must be a non-empty string when present.');
   }
 
+  if (context.typeScale !== undefined && !isValidTypeScale(context.typeScale)) {
+    error('CONTEXT_INVALID', '$.typeScale', `typeScale must be a finite number in (0, ${MAX_TYPE_SCALE}] when present.`);
+  }
+
   for (const key of Object.keys(context)) {
-    if (!['viewport', 'frameRate', 'styleRef', 'algorithmSetVersion', 'seed', 'assetSnapshotRef'].includes(key)) {
+    if (!['viewport', 'frameRate', 'styleRef', 'algorithmSetVersion', 'seed', 'assetSnapshotRef', 'typeScale'].includes(key)) {
       error('CONTEXT_UNKNOWN_FIELD', `$.${key}`, `Unknown node context field "${key}".`);
     }
   }
@@ -68,6 +74,8 @@ export function validateNodeContext(value: unknown): Diagnostic[] {
 }
 
 export function hashNodeContext(context: NodeContext): string {
+  // `typeScale` joins the hash only when it is set: a context that never named
+  // it must keep hashing to what every already-published artifact recorded.
   return sha256Json({
     viewport: context.viewport,
     frameRate: context.frameRate,
@@ -75,5 +83,6 @@ export function hashNodeContext(context: NodeContext): string {
     algorithmSetVersion: context.algorithmSetVersion,
     seed: context.seed,
     assetSnapshotRef: context.assetSnapshotRef ?? null,
+    ...(context.typeScale !== undefined ? { typeScale: context.typeScale } : {}),
   });
 }

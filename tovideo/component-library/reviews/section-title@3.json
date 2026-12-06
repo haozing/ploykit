@@ -1,5 +1,5 @@
 {
-  "reviewSchema": "component-library-review@1",
+  "reviewSchema": "component-library-review@2",
   "definitionRef": "section-title@3",
   "kind": "node",
   "source": "nodes/section-title/source.json",
@@ -12,9 +12,10 @@
       "portrait",
       "landscape"
     ],
+    "unsupportedViewports": [],
     "styles": [
-      "ink@1",
-      "midnight@1"
+      "ink@2",
+      "midnight@2"
     ]
   },
   "checks": {
@@ -23,102 +24,450 @@
     "definitionRegistered": true,
     "registryVersionMatches": true,
     "manifestPinMatchesSource": true,
+    "inputSchemaExported": true,
     "publicEventsDeclared": true
   },
   "variants": [
     {
       "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "7c7cb2ba15ad9b89354ba7abeddaf38bbcfb2051e627aa9ec13241df71851f1c",
-      "compileMs": 2782,
-      "goldenPath": "reports/component-library/section-title@3/portrait-ink@1.png",
+      "bundleHash": "99b6e8b22381e9a109d51935ee18af1e950b620ba1902c4e6a7686e742b88a8d",
+      "variantHash": "5a0cbe492865bd9084b77be03db01f521ab71020879c933c7d20277d58fb7fa6",
+      "compileMs": 3331,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/section-title@3/portrait-ink@1.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/section-title@3/landscape-midnight@2.key-00.png",
+          "sha256": "c708e4e46dfd8592529f71da77835b08f33df8b38819f27433fa26bfa02761a7",
+          "bytes": 10497,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/section-title@3/landscape-midnight@2.key-01.png",
+          "sha256": "8d2a257e9080b0b670008a234236035a1d5a62ac6280bf86e47c59d1f81034cc",
+          "bytes": 21280,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/section-title@3/landscape-midnight@2.key-02.png",
+          "sha256": "8d2a257e9080b0b670008a234236035a1d5a62ac6280bf86e47c59d1f81034cc",
+          "bytes": 21280,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/section-title@3/landscape-midnight@2.motion-strip.png",
+          "sha256": "b3d2fa7d81d52252b288283009ac91e84d03be731db94fcb0723065fb968b125",
+          "bytes": 9828,
+          "width": 2416,
+          "height": 270
+        }
+      ],
+      "goldenPath": "reports/component-library/section-title@3/landscape-midnight@2.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0041,
+        "nearBlank": false,
+        "meanFrameDelta": 0.68,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/section-title@3/landscape-midnight@2.json"
+    },
+    {
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@2",
+      "lane": "node",
+      "status": "pass",
+      "bundleHash": "9ff361e37106b75301dd58fd1127da3c721e3bcb08c3fadaa27e8f577e9d3cf5",
+      "variantHash": "60e145607c16be308a1656addbce7a0993d208e8914dd06e3b5192b72fff0490",
+      "compileMs": 3304,
+      "goldenStatus": "rendered",
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/section-title@3/landscape-ink@2.key-00.png",
+          "sha256": "205add7f062789a32a1b7143d8dafc4f7de3246ac803d298655d27a188a0f44a",
+          "bytes": 10492,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/section-title@3/landscape-ink@2.key-01.png",
+          "sha256": "07ef9e1d782b76cf2bcd1e9899647ed5e58b1a58d1acac35633cd0a2e868b84b",
+          "bytes": 21408,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/section-title@3/landscape-ink@2.key-02.png",
+          "sha256": "07ef9e1d782b76cf2bcd1e9899647ed5e58b1a58d1acac35633cd0a2e868b84b",
+          "bytes": 21408,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/section-title@3/landscape-ink@2.motion-strip.png",
+          "sha256": "13832dc58e986998d54966c8aaf936d1551485d79036835b8a04e01c91929b00",
+          "bytes": 10152,
+          "width": 2416,
+          "height": 270
+        }
+      ],
+      "goldenPath": "reports/component-library/section-title@3/landscape-ink@2.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0041,
+        "nearBlank": false,
+        "meanFrameDelta": 0.6,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/section-title@3/landscape-ink@2.json"
     },
     {
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
+      "styleRef": "ink@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "e0b8b67bf82e5ed042227877ed34b1bd45281b6e70564b6b7da74126c485fa0f",
-      "compileMs": 2865,
-      "goldenPath": "reports/component-library/section-title@3/portrait-midnight@1.png",
+      "bundleHash": "bb0e98a84a7e0ba87071c70d72d5b2ff09c3a92b03e4e6c7e65550ff4c00bc24",
+      "variantHash": "aa64cab7dfedd81b167b7b5d4174a9950c42b9c2238e356966ffb3039f6377f3",
+      "compileMs": 3303,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/section-title@3/portrait-midnight@1.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/section-title@3/portrait-ink@2.key-00.png",
+          "sha256": "1b3c1c07fdd6c85bba2558de4efbae01c56d5666d4df6b8eba882d4aefc3c01b",
+          "bytes": 12337,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/section-title@3/portrait-ink@2.key-01.png",
+          "sha256": "48bfa6ebd5c4012e7ddbc486d21d08c02b341cf5ebccf8ddde37188d93b933de",
+          "bytes": 23460,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/section-title@3/portrait-ink@2.key-02.png",
+          "sha256": "48bfa6ebd5c4012e7ddbc486d21d08c02b341cf5ebccf8ddde37188d93b933de",
+          "bytes": 23460,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/section-title@3/portrait-ink@2.motion-strip.png",
+          "sha256": "131e5fabd126b25eb6f32f8dd168c5019e6c5741b4459090c142e234f29b827f",
+          "bytes": 23969,
+          "width": 2416,
+          "height": 853
+        }
+      ],
+      "goldenPath": "reports/component-library/section-title@3/portrait-ink@2.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0044,
+        "nearBlank": false,
+        "meanFrameDelta": 0.53,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/section-title@3/portrait-ink@2.json"
     },
     {
       "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "0272b0e529fd9863c6f7cc649e3632f005e1357c94fd9439321dde95cd85a73a",
-      "compileMs": 2879,
-      "goldenPath": "reports/component-library/section-title@3/landscape-ink@1.png",
+      "bundleHash": "a8795383aac9e992b0d9270f39f7ff89d46beff431428f17d0acff8d6172dd9d",
+      "variantHash": "e45c9fbc2f4de1e7ab2b07a195c75609511a99d31a4cfba8cd41f2b3ba3cea5c",
+      "compileMs": 3347,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/section-title@3/landscape-ink@1.json"
-    },
-    {
-      "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "status": "pass",
-      "bundleHash": "44037b879915b46f0e02357db2a4e92074db3572ca94a292affd999fbd359171",
-      "compileMs": 2843,
-      "goldenPath": "reports/component-library/section-title@3/landscape-midnight@1.png",
-      "goldenStatus": "rendered",
-      "artifactPath": "artifacts/section-title@3/landscape-midnight@1.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/section-title@3/portrait-midnight@2.key-00.png",
+          "sha256": "a767d6cc6c199232afb49164fd3f604c1c27e20f1cc5f02204c771abe0869e60",
+          "bytes": 12342,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/section-title@3/portrait-midnight@2.key-01.png",
+          "sha256": "9ca495c228fdff5107de205ae3e1c430ab557924a54a2caf99692e5be810d78e",
+          "bytes": 23251,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/section-title@3/portrait-midnight@2.key-02.png",
+          "sha256": "9ca495c228fdff5107de205ae3e1c430ab557924a54a2caf99692e5be810d78e",
+          "bytes": 23251,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/section-title@3/portrait-midnight@2.motion-strip.png",
+          "sha256": "7198bdad1bd611d0034bb2f20f029ce790b080dca5755586c96238212468d3b5",
+          "bytes": 23266,
+          "width": 2416,
+          "height": 853
+        }
+      ],
+      "goldenPath": "reports/component-library/section-title@3/portrait-midnight@2.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0044,
+        "nearBlank": false,
+        "meanFrameDelta": 0.58,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/section-title@3/portrait-midnight@2.json"
     },
     {
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
+      "styleRef": "midnight@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "dfbeb9143cfc28df6b3db3e412eb623ec5f955815bbc63225aa4f480283c06f0",
-      "compileMs": 13221,
-      "goldenPath": "reports/component-library/section-title@3/portrait-ink@1.long.png",
+      "bundleHash": "c5c363c44a265afd90dc15fed61e064a489aa74835692758228cba9990bb4be9",
+      "variantHash": "1c09078ca1886cb2375e8fce8ca59fd1e15a94da6d29aa593ba4957b78651dff",
+      "compileMs": 19337,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/section-title@3/portrait-ink@1.long.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/section-title@3/portrait-midnight@2.long.key-00.png",
+          "sha256": "a767d6cc6c199232afb49164fd3f604c1c27e20f1cc5f02204c771abe0869e60",
+          "bytes": 12342,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/section-title@3/portrait-midnight@2.long.key-01.png",
+          "sha256": "0e4adb765ce2b830674c978ee1d48f5d215d9eee056953939f1e0d5002c59ff3",
+          "bytes": 66593,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/section-title@3/portrait-midnight@2.long.key-02.png",
+          "sha256": "0e4adb765ce2b830674c978ee1d48f5d215d9eee056953939f1e0d5002c59ff3",
+          "bytes": 66593,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/section-title@3/portrait-midnight@2.long.motion-strip.png",
+          "sha256": "3de7d2503b8d7ed068b7d4e9a8667dac9c11c70ce92b138f0809024985439b54",
+          "bytes": 51921,
+          "width": 2416,
+          "height": 853
+        }
+      ],
+      "goldenPath": "reports/component-library/section-title@3/portrait-midnight@2.long.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0222,
+        "nearBlank": false,
+        "meanFrameDelta": 4.19,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/section-title@3/portrait-midnight@2.long.json"
     },
     {
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
+      "styleRef": "ink@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "b5e63b214a3b8562053c4a72a0fec146eb63b7fd19b170951dbafe227a790d26",
-      "compileMs": 13230,
-      "goldenPath": "reports/component-library/section-title@3/portrait-midnight@1.long.png",
+      "bundleHash": "9828917b66b52946854e6f44d7e2866edee34a90685d069853c6412e0444354b",
+      "variantHash": "3dde54907a3198643d6aba48fc364d4da3bf3fb35d97d541cae54549956f0ae9",
+      "compileMs": 19276,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/section-title@3/portrait-midnight@1.long.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/section-title@3/portrait-ink@2.long.key-00.png",
+          "sha256": "1b3c1c07fdd6c85bba2558de4efbae01c56d5666d4df6b8eba882d4aefc3c01b",
+          "bytes": 12337,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/section-title@3/portrait-ink@2.long.key-01.png",
+          "sha256": "aaa822b0e72fe9aaa678835ebce20a939684479162958b7c60595718503b325f",
+          "bytes": 67303,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/section-title@3/portrait-ink@2.long.key-02.png",
+          "sha256": "aaa822b0e72fe9aaa678835ebce20a939684479162958b7c60595718503b325f",
+          "bytes": 67303,
+          "width": 1080,
+          "height": 1920
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/section-title@3/portrait-ink@2.long.motion-strip.png",
+          "sha256": "2547019cf56d6a43251c723bf3c01718c2e593c7c654184c32a3ab59e26692f0",
+          "bytes": 54807,
+          "width": 2416,
+          "height": 853
+        }
+      ],
+      "goldenPath": "reports/component-library/section-title@3/portrait-ink@2.long.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0222,
+        "nearBlank": false,
+        "meanFrameDelta": 4,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/section-title@3/portrait-ink@2.long.json"
     },
     {
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
+      "styleRef": "midnight@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "8e0227419987f6a997f5ba5d875510f1c464914060a840f60373c6a0c0478b9c",
-      "compileMs": 11178,
-      "goldenPath": "reports/component-library/section-title@3/landscape-ink@1.long.png",
+      "bundleHash": "b81f366644a23949f9be6726746f2eb6f72cd9f4c50420995b7edefbb4fdb37c",
+      "variantHash": "ecb67791da25d1b8ccb7f494ad56c9b752666a50c1c63734b7dfe709980c692d",
+      "compileMs": 17480,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/section-title@3/landscape-ink@1.long.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/section-title@3/landscape-midnight@2.long.key-00.png",
+          "sha256": "c708e4e46dfd8592529f71da77835b08f33df8b38819f27433fa26bfa02761a7",
+          "bytes": 10497,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/section-title@3/landscape-midnight@2.long.key-01.png",
+          "sha256": "7964b588f3ad600b83ab71affebf3f6de74cccd1ee5cc022f123d96d087a14a1",
+          "bytes": 64354,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/section-title@3/landscape-midnight@2.long.key-02.png",
+          "sha256": "7964b588f3ad600b83ab71affebf3f6de74cccd1ee5cc022f123d96d087a14a1",
+          "bytes": 64354,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/section-title@3/landscape-midnight@2.long.motion-strip.png",
+          "sha256": "e502923e92c577d9069a6cefab43671c327d5427bf81692af4edf96e4ab3c74c",
+          "bytes": 22661,
+          "width": 2416,
+          "height": 270
+        }
+      ],
+      "goldenPath": "reports/component-library/section-title@3/landscape-midnight@2.long.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0219,
+        "nearBlank": false,
+        "meanFrameDelta": 3.16,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/section-title@3/landscape-midnight@2.long.json"
     },
     {
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
+      "styleRef": "ink@2",
+      "lane": "node",
       "status": "pass",
-      "bundleHash": "fd88f77251686e02a884c837ad7806f5b8a6842c1f71bbd19dd7b9bc784e8047",
-      "compileMs": 11169,
-      "goldenPath": "reports/component-library/section-title@3/landscape-midnight@1.long.png",
+      "bundleHash": "b11a34e0ade0d915c4b1809feca9741ca0415aff4a5761ebd39d2382976fd1e1",
+      "variantHash": "a0ecfd42469d07728caf0cbd43ec377518ed8b4e9a17d9f2001e174937d13e14",
+      "compileMs": 17703,
       "goldenStatus": "rendered",
-      "artifactPath": "artifacts/section-title@3/landscape-midnight@1.long.json"
+      "evidence": [
+        {
+          "name": "key-00",
+          "path": "reports/component-library/section-title@3/landscape-ink@2.long.key-00.png",
+          "sha256": "205add7f062789a32a1b7143d8dafc4f7de3246ac803d298655d27a188a0f44a",
+          "bytes": 10492,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-01",
+          "path": "reports/component-library/section-title@3/landscape-ink@2.long.key-01.png",
+          "sha256": "e4f461816c0c1e09401a364f77938a9b9553cc3ffc0751f65377035ca97399a6",
+          "bytes": 64936,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "key-02",
+          "path": "reports/component-library/section-title@3/landscape-ink@2.long.key-02.png",
+          "sha256": "e4f461816c0c1e09401a364f77938a9b9553cc3ffc0751f65377035ca97399a6",
+          "bytes": 64936,
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "name": "motion-strip",
+          "path": "reports/component-library/section-title@3/landscape-ink@2.long.motion-strip.png",
+          "sha256": "f1c18fe4deaf80018f833b1b2f6bac069f9898f4eeb1d571ff206c35c003825b",
+          "bytes": 23832,
+          "width": 2416,
+          "height": 270
+        }
+      ],
+      "goldenPath": "reports/component-library/section-title@3/landscape-ink@2.long.png",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0219,
+        "nearBlank": false,
+        "meanFrameDelta": 3.01,
+        "motionObserved": "animated"
+      },
+      "artifactPath": "artifacts/section-title@3/landscape-ink@2.long.json"
     }
   ],
   "automatedVerdict": "pass",
-  "humanVisualCheck": {
-    "status": "pending",
-    "goldenDir": "reports/component-library/section-title@3/",
-    "note": "Honest pending, not a pass: the machine matrix is recorded above, the golden keyframes exist locally under reports/ (gitignored), and NO human or agent has judged the pixels yet. Visual acceptance is a separate, unclaimed step."
+  "visualReview": {
+    "status": "reviewed-pass",
+    "reviewer": "agent",
+    "actor": "zcode agent (GLM-5.4) — 2026-12-05 type-scale re-review (ink@2 / midnight@2)",
+    "note": "最终运行：_montage + _strips。kicker caption 32px、标题 title 64px，墨线刻线与下划线完整；长文样例 3 行标题，无孤字。刻线、kicker、标题从第 2 帧一起滑入，首帧为空；竖横两版与两风格均无裁切/重叠。",
+    "at": "2026-12-05T12:00:29Z",
+    "noteOnPending": "unreviewed/stale is NOT a pass: evidence exists (sha256 per image in each variant), nobody has judged THESE pixels. Record a conclusion in component-library/visual-verdicts.json bound to those sha256s."
   }
 }

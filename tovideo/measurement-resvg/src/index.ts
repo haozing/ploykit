@@ -382,9 +382,25 @@ function isBreakableChar(char: string): boolean {
   return (code >= 0x2E80 && code <= 0x9FFF)
     || (code >= 0xAC00 && code <= 0xD7AF)
     || (code >= 0xF900 && code <= 0xFAFF)
+    // Full-width forms (，！？：； （）) and General Punctuation (— … “ ”):
+    // marks that must be able to move to a line of their own for kinsoku.
+    // Before they were glued to the preceding word, so a line could START
+    // with "，" with nothing the breaker could do about it.
+    || (code >= 0xFF00 && code <= 0xFFEF)
+    || (code >= 0x2010 && code <= 0x2029)
     || (code >= 0x1F000 && code <= 0x1FAFF)
     || (code >= 0x3000 && code <= 0x303F);
 }
+
+/**
+ * 禁则 (kinsoku): a closing mark never STARTS a line and an opening mark
+ * never ENDS one — the greedy cut moves one unit earlier so the mark travels
+ * with the character before it. (Delivery audit R-09 visual review: a
+ * hero-title subtitle drew "…不裁字 / 、不溢出安全区。" — a line opening with
+ * "、". The native Go templates apply the same rule in titleLines.)
+ */
+const NO_LINE_START = new Set([... '，。、！？；：）】」”’,.!?:;)]}']);
+const NO_LINE_END = new Set([... '（【「『“‘([{']);
 
 /** Splits into break units: words, spaces, and single wide characters. */
 export function breakUnits(text: string): string[] {
@@ -503,11 +519,75 @@ function wrapTextWithContext(
     // Do not end a line on spaces; the next line skips leading spaces.
     let cut = end;
     while (cut > start + 1 && units[cut - 1] === ' ') cut -= 1;
+    const greedy = cut;
+    // 禁则 (kinsoku): the next line must not open with a closing mark and
+    // this one must not end with an opening mark — the cut moves one unit
+    // earlier so the mark travels with its neighbour.
+    while (cut > start + 1 && cut < N && NO_LINE_START.has(units[cut] as string)) cut -= 1;
+    while (cut > start + 1 && NO_LINE_END.has(units[cut - 1] as string)) cut -= 1;
+    if (cut === start + 1 && NO_LINE_END.has(units[cut - 1] as string)) {
+      // An opening mark followed by a run of closing ones in a line too
+      // narrow for the pair: the two rules cannot both hold. Keep the plain
+      // greedy cut — a closing mark may open the next line here (a browser
+      // would overflow the line instead); never leave an opener dangling.
+      cut = greedy;
+    }
     const line = units.slice(start, cut).join('').replace(/\s+$/u, '');
     if (line.length > 0) lines.push(line);
     start = cut;
   }
-  return lines;
+  return avoidOrphanLastLine(lines, style, maxWidth, context);
+}
+
+/** A CJK ideograph (Han / Hangul syllable / compatibility ideograph): a character, never a mark. */
+function isIdeograph(char: string): boolean {
+  const code = char.codePointAt(0) ?? 0;
+  return (code >= 0x2E80 && code <= 0x9FFF)
+    || (code >= 0xAC00 && code <= 0xD7AF)
+    || (code >= 0xF900 && code <= 0xFAFF);
+}
+
+/**
+ * 孤字不成行 (no lone last line): CJK typesetting does not leave one character
+ * — with nothing but its closing punctuation — alone on the last line. When
+ * greedy wrapping ends that way, one more character travels down from the
+ * previous line ("…的口 / 号" becomes "…的 / 口号").
+ *
+ * CJK ideographs only: a Latin last line is a word, and moving one character
+ * would split one. Skipped when the previous line would be left with fewer
+ * than two characters, when the character to move is a mark or a bracket
+ * (it must be legal at both a line end and a line start), or when the pair
+ * does not fit the line. (Type-scale review 2026-12-05: at the 1080p type
+ * scale a hero title ended "…的口 / 号" and a card's example line "… 组 / 合".)
+ */
+function avoidOrphanLastLine(
+  lines: string[],
+  style: TextStyleForMeasurement,
+  maxWidth: number,
+  context: MeasurementFontContext,
+): string[] {
+  if (lines.length < 2) return lines;
+  const last = lines[lines.length - 1] as string;
+  const previous = lines[lines.length - 2] as string;
+  const lastChars = [...last];
+  // Closing marks ride with their character; the lone-character test is on what precedes them.
+  while (lastChars.length > 1 && NO_LINE_START.has(lastChars[lastChars.length - 1] as string)) {
+    lastChars.pop();
+  }
+  if (lastChars.length !== 1 || !isIdeograph(lastChars[0] as string)) return lines;
+  const previousChars = [...previous];
+  if (previousChars.length < 2) return lines;
+  const moved = previousChars[previousChars.length - 1] as string;
+  if (!isIdeograph(moved) || NO_LINE_START.has(moved) || NO_LINE_END.has(moved)) return lines;
+  const rebalanced = moved + last;
+  if ((measureStringsWithContext([rebalanced], style, context).get(rebalanced) ?? Number.POSITIVE_INFINITY) > maxWidth) {
+    return lines;
+  }
+  return [
+    ...lines.slice(0, -2),
+    previousChars.slice(0, -1).join('').replace(/\s+$/u, ''),
+    rebalanced,
+  ];
 }
 
 export interface ResvgMeasurementProviderOptions {

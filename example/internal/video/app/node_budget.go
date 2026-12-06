@@ -12,7 +12,7 @@ import (
 // render pool where it would monopolize a warm instance.
 type NodeBudgets struct {
 	MaxInstances        int   // embedded node elements per IR
-	MaxElements         int   // total DOM elements across all bundles (declared frameCount as the proxy: bundle scenes declare their element counts in the manifest)
+	MaxElements         int   // DOM elements in the projected document (what the builder and the node consumer create)
 	MaxProjectedHTML    int64 // projected document bytes
 	MaxInlineAssetBytes int64 // inline data-URI asset bytes
 }
@@ -27,47 +27,37 @@ var DefaultNodeBudgets = NodeBudgets{
 
 // nodeBudgetStats accumulates one projection's usage.
 type nodeBudgetStats struct {
-	instances     int
-	elements      int
-	htmlBytes     int64
-	inlineBytes   int64
-	overInstance  bool
-	overElements  bool
-	overHTML      bool
-	overInline    bool
-}
-
-// countNodeElement counts one embedded node (instances + declared scene
-// elements from the manifest snapshot).
-func (s *nodeBudgetStats) countNodeElement(el *Element) {
-	s.instances++
-	if el.Node == nil {
-		return
-	}
-	// The manifest's declared element budget: frameCount is frames, but the
-	// DOM element count rides the bundle's scene — the projector reads the
-	// manifest at load time; here we charge the DECLARED snapshot (irSnapshot
-	// carries it for go-ir; node bundles carry it via the manifest the loader
-	// verifies). The IR-level proxy: each node element charges its
-	// FrameCount/10 + 10 (a long loop is a heavy bundle) — honest aggregate,
-	// refined by the manifest-level check below when the loader runs.
-	s.elements += 10 + el.Node.FrameCount/10
-}
-
-// addHTML charges projected document bytes.
-func (s *nodeBudgetStats) addHTML(n int64) {
-	s.htmlBytes += int64(n)
-}
-
-// addInlineAsset charges one inline data-URI asset.
-func (s *nodeBudgetStats) addInlineAsset(n int64) {
-	s.inlineBytes += int64(n)
+	instances   int
+	elements    int
+	htmlBytes   int64
+	inlineBytes int64
 }
 
 // errNodeBudgetExceeded is the plan Task 20 error code (E_VIDEO_NODE_BUDGET_
 // EXCEEDED) with the offending axis in details.field.
 func errNodeBudgetExceeded(field, msg string) error {
 	return webx.NewError(400, "E_VIDEO_NODE_BUDGET_EXCEEDED", msg+": "+field)
+}
+
+// errElementsExceeded is the element axis of the budget family.
+func errElementsExceeded(elements int, b NodeBudgets) error {
+	return errNodeBudgetExceeded("elements",
+		fmt.Sprintf("the document builds %d DOM elements beyond the %d budget", elements, b.MaxElements))
+}
+
+// inlineVerdict is nil while the running inline total fits both byte axes,
+// else the axis it outgrew first (the document axis before the inline one:
+// a document can never hold more inline bytes than its own budget).
+func inlineVerdict(inline int64, b NodeBudgets) error {
+	if inline <= b.MaxProjectedHTML && inline <= b.MaxInlineAssetBytes {
+		return nil
+	}
+	if inline > b.MaxProjectedHTML {
+		return errNodeBudgetExceeded("projected_html",
+			fmt.Sprintf("projected document is at least %d bytes beyond the %d budget", inline, b.MaxProjectedHTML))
+	}
+	return errNodeBudgetExceeded("inline_assets",
+		fmt.Sprintf("inline assets total %d bytes beyond the %d budget", inline, b.MaxInlineAssetBytes))
 }
 
 // verdict returns the budget-exceeded error or nil.
@@ -77,8 +67,7 @@ func (s *nodeBudgetStats) verdict(b NodeBudgets) error {
 			fmt.Sprintf("ir embeds %d node instances beyond the %d budget", s.instances, b.MaxInstances))
 	}
 	if s.elements > b.MaxElements {
-		return errNodeBudgetExceeded("elements",
-			fmt.Sprintf("node bundles declare ~%d scene elements beyond the %d budget", s.elements, b.MaxElements))
+		return errElementsExceeded(s.elements, b)
 	}
 	if s.htmlBytes > b.MaxProjectedHTML {
 		return errNodeBudgetExceeded("projected_html",
@@ -91,42 +80,40 @@ func (s *nodeBudgetStats) verdict(b NodeBudgets) error {
 	return nil
 }
 
-// CheckNodeBudget validates one IR against the budgets (the submit-time
-// gate; the projector runs the same accumulation over the ACTUAL document
-// bytes as the authoritative check).
+// CheckNodeBudget validates one IR against the budgets at write time.
+//
+// The element axis is a LOWER BOUND here, and an honest one: document
+// chrome, every IR element's own DOM and the effect hosts are exact
+// (irElementsDOM), while a node element's package interior is not knowable
+// before the package is loaded and contributes nothing. It used to be
+// charged "10 + FrameCount/10" — a duration proxy that neither measured
+// elements nor bounded them (delivery audit R-10). The authoritative count
+// is the projector's (EnforceProjectedBudget), which adds the loaded
+// packages' scenes before the HTML reaches a renderer.
 func CheckNodeBudget(ir *IR, b NodeBudgets) error {
 	var s nodeBudgetStats
+	s.elements = documentChromeDOM + irElementsDOM(ir)
 	for i := range ir.Elements {
 		if ir.Elements[i].Type == ElementNode {
-			s.countNodeElement(&ir.Elements[i])
+			s.instances++
 		}
 	}
-	s.addHTML(int64(len(irBytes(ir))))
+	s.htmlBytes = int64(len(irBytes(ir)))
 	return s.verdict(b)
 }
 
 // EnforceProjectedBudget is the projector's AUTHORITATIVE hard gate (delivery
-// audit P1-07): after Projector.HTML assembles the final document it holds
-// the only two budget axes with real bytes — the projected document size and
-// the inlined data-URI asset bytes. The submit-time CheckNodeBudget above can
-// only proxy them (the IR JSON is not the document; the element axis counts
-// declared frames, not DOM nodes). Where CheckNodeBudget runs BEFORE any
-// browser starts, this gate runs at the moment the exact bytes exist: a
-// document that slipped through the proxies is still rejected before the
-// HTML reaches a renderer. The two axes without projection-time truth (DOM
-// elements, loader-side manifest counts) stay on their proxy lanes by design
-// — see the closeout for the boundary.
-func EnforceProjectedBudget(htmlBytes int, inlineAssetBytes int64, b NodeBudgets) error {
+// audit P1-07, R-10): it runs on the exact document bytes, the exact inline
+// data-URI bytes and the exact DOM element count of the document the two
+// scripts build (irElementsDOM + nodeBundleDOM over the loaded packages). A
+// document that slipped through every write-time lower bound is still
+// rejected here, before the HTML reaches a renderer. The byte axes are also
+// checked WHILE the document is assembled (Projector.inlineURL stops reading
+// the moment a budget is outgrown); this is the final word.
+func EnforceProjectedBudget(htmlBytes int, inlineAssetBytes int64, domElements int, b NodeBudgets) error {
 	var s nodeBudgetStats
-	s.addHTML(int64(htmlBytes))
-	s.addInlineAsset(inlineAssetBytes)
-	if s.htmlBytes > b.MaxProjectedHTML {
-		return errNodeBudgetExceeded("projected_html",
-			fmt.Sprintf("projected document is %d bytes beyond the %d budget", s.htmlBytes, b.MaxProjectedHTML))
-	}
-	if s.inlineBytes > b.MaxInlineAssetBytes {
-		return errNodeBudgetExceeded("inline_assets",
-			fmt.Sprintf("inline assets total %d bytes beyond the %d budget", s.inlineBytes, b.MaxInlineAssetBytes))
-	}
-	return nil
+	s.htmlBytes = int64(htmlBytes)
+	s.inlineBytes = inlineAssetBytes
+	s.elements = domElements
+	return s.verdict(b)
 }

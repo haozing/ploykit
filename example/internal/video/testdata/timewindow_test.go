@@ -10,16 +10,18 @@
 //
 // This test is THE feasibility proof for C01's "三卡错峰" (staggered cards):
 // it synthesizes one IR with two side-by-side elements —
-//   A: startFrame=45 (1.5s in) / endFrame=105 (3.5s out)
-//   B: no window (legacy, always visible)
+//
+//	A: startFrame=45 (1.5s in) / endFrame=105 (3.5s out)
+//	B: no window (legacy, always visible)
+//
 // drives them through the REAL encode chain (Projector.HTML → capx
 // RenderFrames → EncodePNGStream → MP4), extracts frames from the DECODED
 // product at F30 / F60 / F120 (the before / inside / after triple), and
 // asserts the A-region pixel color at each:
 //
-//   F30 (1.0s):  A region == background   (A hidden before its window)
-//   F60 (2.0s):  A region == A's color    (A visible inside its window)
-//   F120 (4.0s): A region == background   (A hidden again after endFrame)
+//	F30 (1.0s):  A region == background   (A hidden before its window)
+//	F60 (2.0s):  A region == A's color    (A visible inside its window)
+//	F120 (4.0s): A region == background   (A hidden again after endFrame)
 //
 // plus the back-compat control: B's region carries B's color at all three
 // frames (no window → byte-identical legacy behavior).
@@ -33,9 +35,10 @@
 // keyframe granularity cannot smear the sample.
 //
 // Artifacts (§7.0 retention):
-//   testdata/timewindow/VS-TW/output.mp4
-//   testdata/timewindow/VS-TW/frame-F{030,060,120}.png
-//   testdata/timewindow-report.json
+//
+//	testdata/timewindow/VS-TW/output.mp4
+//	testdata/timewindow/VS-TW/frame-F{030,060,120}.png
+//	testdata/timewindow-report.json
 //
 // Run:
 //
@@ -283,8 +286,8 @@ func TestElementTimeWindow(t *testing.T) {
 		atSec float64
 		name  string
 	}{
-		{30, 1.0, "frame-F030.png"}, // before A's window: A hidden
-		{60, 2.0, "frame-F060.png"}, // inside A's window: A visible
+		{30, 1.0, "frame-F030.png"},  // before A's window: A hidden
+		{60, 2.0, "frame-F060.png"},  // inside A's window: A visible
 		{120, 4.0, "frame-F120.png"}, // after A's window: A hidden again
 	}
 	paths := map[string]string{}

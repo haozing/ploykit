@@ -1,6 +1,7 @@
 import type { ChildIntent, NodeIntent } from 'semantic-node-compiler';
 import type { NodeDefinition } from 'semantic-node-compiler/algorithms';
 
+import { blockHeight, estimatedBlock, roleBox, type TextStyle } from './fit.js';
 import { path, rectPoints } from './sketch.js';
 
 const BOUNDARY = {
@@ -31,33 +32,6 @@ function boxText(
     ...(options.align !== undefined ? { align: options.align } : {}),
     ...(options.fill !== undefined ? { fill: options.fill } : {}),
   };
-}
-
-
-/**
- * Reference line boxes for the largest style set the explainer components are
- * rendered with (`hand-drawn-*`): title 34x1.3, body 26x1.45, label 22x1.4,
- * caption 18x1.4. Frame heights are matched to these boxes so a one-line text
- * is never glyph-clipped by a proportionally-sized frame. The `default` style
- * uses smaller sizes, so it fits the same frames.
- */
-const TEXT_BOX = {
-  title: { fontSize: 34, lineHeight: 1.3, box: 45 },
-  body: { fontSize: 26, lineHeight: 1.45, box: 38 },
-  label: { fontSize: 22, lineHeight: 1.4, box: 31 },
-  caption: { fontSize: 18, lineHeight: 1.4, box: 26 },
-} as const;
-
-type FittedTextStyle = keyof typeof TEXT_BOX;
-
-function estimatedLines(value: string, width: number, fontSize: number): number {
-  const units = Array.from(value).reduce((sum, char) => sum + (char.charCodeAt(0) > 127 ? 1 : 0.58), 0);
-  const perLine = Math.max(1, width / Math.max(1, fontSize));
-  return Math.max(1, Math.ceil(units / perLine));
-}
-
-function estimatedTextHeight(value: string, width: number, fontSize: number, lineHeight: number): number {
-  return Math.round(estimatedLines(value, width, fontSize) * fontSize * lineHeight);
 }
 
 const STEP_EVENTS = ['enter', 'complete', 'step.one', 'step.two', 'step.three', 'step.four', 'step.five'];
@@ -92,7 +66,7 @@ export function heroTitleDefinition(): NodeDefinition {
       additionalProperties: false,
     },
     boundary: BOUNDARY,
-    template: ({ instanceId, inputs, viewport, measurements }) => {
+    template: ({ instanceId, inputs, viewport, measurements, textStyles }) => {
       const width = Math.max(1, viewport.width);
       const height = Math.max(1, viewport.height);
       const inset = Math.round(Math.min(width, height) * 0.06);
@@ -101,7 +75,7 @@ export function heroTitleDefinition(): NodeDefinition {
       const titleY = Math.round(height * 0.27);
       const titleTextH = Math.ceil(
         measurements?.title?.height
-          ?? estimatedTextHeight(String(inputs.title), contentW, 52, 1.2),
+          ?? estimatedBlock(String(inputs.title), contentW, roleBox(textStyles, 'display')),
       );
       const titleH = titleTextH + 8;
       const underlineY = titleY + titleTextH + 6;
@@ -167,7 +141,7 @@ export function sectionTitleDefinition(): NodeDefinition {
       additionalProperties: false,
     },
     boundary: BOUNDARY,
-    template: ({ instanceId, inputs, viewport, measurements }) => {
+    template: ({ instanceId, inputs, viewport, measurements, textStyles }) => {
       const width = Math.max(1, viewport.width);
       const height = Math.max(1, viewport.height);
       const inset = Math.round(Math.min(width, height) * 0.07);
@@ -178,7 +152,7 @@ export function sectionTitleDefinition(): NodeDefinition {
       // the measured line height.
       const kickerH = typeof inputs.kicker === 'string'
         ? Math.max(
-          TEXT_BOX.caption.box,
+          roleBox(textStyles, 'caption').box,
           Math.round(height * 0.08),
           Math.ceil(measurements?.kicker?.height ?? 0),
         )
@@ -189,7 +163,7 @@ export function sectionTitleDefinition(): NodeDefinition {
       // only the first-pass placeholder.
       const titleTextH = Math.ceil(
         measurements?.title?.height
-          ?? estimatedTextHeight(String(inputs.title), contentW - pad, 34, 1.3),
+          ?? estimatedBlock(String(inputs.title), contentW - pad, roleBox(textStyles, 'title')),
       );
       const proportionalTitleH = Math.max(Math.round(height * 0.24), titleTextH + 8);
       // Clamp the title frame to the remaining viewport so a short header does
@@ -250,7 +224,7 @@ export function keyMessageDefinition(): NodeDefinition {
       additionalProperties: false,
     },
     boundary: BOUNDARY,
-    template: ({ instanceId, inputs, viewport, measurements }) => {
+    template: ({ instanceId, inputs, viewport, measurements, textStyles }) => {
       const width = Math.max(1, viewport.width);
       const height = Math.max(1, viewport.height);
       const inset = Math.max(14, Math.round(Math.min(width, height) * 0.08));
@@ -268,13 +242,10 @@ export function keyMessageDefinition(): NodeDefinition {
       const hasDetail = typeof inputs.detail === 'string';
       const messageText = String(inputs.message);
       const detailText = hasDetail ? String(inputs.detail) : '';
-      const blockOf = (style: FittedTextStyle, value: string, id: 'message' | 'detail'): number => {
-        const measured = measurements?.[id];
-        if (measured !== undefined && measured.fontSize === TEXT_BOX[style].fontSize) {
-          return Math.ceil(measured.height);
-        }
-        return estimatedLines(value, contentW, TEXT_BOX[style].fontSize) * TEXT_BOX[style].box;
-      };
+      // Exact when the measurement was taken at the role's size, else an
+      // estimate from the role table (see fit.ts).
+      const blockOf = (style: TextStyle, value: string, id: 'message' | 'detail'): number =>
+        blockHeight(textStyles, measurements, style, value, contentW, id);
       // Authored layout: message dominant at 54% of the panel, supporting line
       // at 62..90%. It is used whenever the full-size copy fits. Short banners
       // (e.g. a 120px composite slot) fall back to a stacked layout with the
@@ -287,8 +258,8 @@ export function keyMessageDefinition(): NodeDefinition {
       const authoredFits = blockOf('title', messageText, 'message') <= authoredMessageH
         && (!hasDetail || blockOf('body', detailText, 'detail') <= authoredDetailH);
 
-      let messageStyle: FittedTextStyle = 'title';
-      let detailStyle: FittedTextStyle = 'body';
+      let messageStyle: TextStyle = 'title';
+      let detailStyle: TextStyle = 'body';
       let messageY = authoredMessageY;
       let messageH = authoredMessageH;
       let detailY = authoredDetailY;
@@ -299,10 +270,10 @@ export function keyMessageDefinition(): NodeDefinition {
         const gap = Math.max(4, Math.round(panel.height * 0.04));
         const bottomLimit = panel.y + panel.height - Math.max(4, Math.round(panel.height * 0.05));
         const available = Math.max(1, bottomLimit - authoredMessageY);
-        const pairs: ReadonlyArray<readonly [FittedTextStyle, FittedTextStyle]> = hasDetail
+        const pairs: ReadonlyArray<readonly [TextStyle, TextStyle]> = hasDetail
           ? [['title', 'body'], ['title', 'caption'], ['label', 'caption'], ['caption', 'caption']]
           : [['title', 'body'], ['label', 'body'], ['caption', 'body']];
-        let chosen: readonly [FittedTextStyle, FittedTextStyle] | undefined;
+        let chosen: readonly [TextStyle, TextStyle] | undefined;
         for (const pair of pairs) {
           const messageBlock = blockOf(pair[0], messageText, 'message');
           const detailBlock = hasDetail
@@ -368,7 +339,10 @@ export function keyMessageDefinition(): NodeDefinition {
         motions: [
           { id: 'plate-in', preset: 'fade-in', target: 'plate' },
           { id: 'panel-in', preset: 'pop-in', target: ['panel', 'bar'] },
-          { id: 'message-in', preset: 'fade-in', target: 'message' },
+          // The supporting line fades in with the message: untargeted, it was
+          // visible from frame 0, ahead of its own panel (2026-12-05
+          // type-scale review, motion strips).
+          { id: 'message-in', preset: 'fade-in', target: showDetail ? ['message', 'detail'] : 'message' },
         ],
         timeline: timelineFor(75),
       });
@@ -655,6 +629,10 @@ export function numberedStepsDefinition(): NodeDefinition {
         children,
         motions: steps.flatMap((_, index) => [
           { id: `step-${index + 1}-card-in`, preset: 'fade-in' as const, target: `step-${index + 1}-card`, window: windows[index]?.id as string },
+          // The accent mark belongs to its card: without this it was the only
+          // part of a step visible before the step's window opened (four
+          // orphan ticks on frame 0 — delivery audit R-09 visual review).
+          { id: `step-${index + 1}-mark-in`, preset: 'fade-in' as const, target: `step-${index + 1}-mark`, window: windows[index]?.id as string },
           { id: `step-${index + 1}-label-in`, preset: 'fade-in' as const, target: `step-${index + 1}-label`, window: windows[index]?.id as string },
         ]),
         timeline: timelineFor(total, windows),

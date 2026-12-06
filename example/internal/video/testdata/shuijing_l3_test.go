@@ -28,8 +28,8 @@ import (
 
 	"github.com/haozing/ploykit/platform/capx"
 	"github.com/haozing/ploykit/platform/storagex"
-	videoapp "myproduct/internal/video/app"
 	"github.com/stretchr/testify/require"
+	videoapp "myproduct/internal/video/app"
 )
 
 // shuijingAssets resolves shuijing/*.webp keys from testdata/ir/shuijing/.
@@ -98,7 +98,7 @@ func TestShuijingPromo(t *testing.T) {
 	require.NoError(t, err)
 	fw := capx.NewFrameWriter(pw)
 
-	chrome := chromePath(t)   // skips when no chrome-family browser
+	chrome := chromePath(t) // skips when no chrome-family browser
 	ffmpeg := ffmpegPath(t)
 	enabled := true
 	rt, err := capx.New(capx.Config{

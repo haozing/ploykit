@@ -49,17 +49,30 @@ type CatalogEntry struct {
 
 // VariantSummary is the per-variant availability line.
 type VariantSummary struct {
+	// VariantID is the ROW id — what replace/review endpoints take. The
+	// catalog used to publish only the hash, so the Studio page could show a
+	// variant but not select it (delivery audit r3, T3-10: the author had to
+	// hand-copy an id from elsewhere).
+	VariantID   string   `json:"variantId,omitempty"`
 	VariantHash string   `json:"variantHash"`
 	Style       string   `json:"style"`
 	Viewport    Viewport `json:"viewport"`
 	FPS         int      `json:"fps"`
 	Available   bool     `json:"available"`
 	Reason      string   `json:"reason,omitempty"`
-	// ReviewStatus (P2-02): the verdict recorded on the variant row's review
-	// report (pass|warn|fail), present whenever the row carries a parseable
-	// report. A WARN line is available but flagged here (and in Reason when
-	// an accepted-risk override shipped it).
+	// ReviewStatus (P2-02): the AUTOMATED verdict recorded on the variant
+	// row's review report (pass|warn|fail), present whenever the row carries
+	// a parseable report. A WARN line is available but flagged here (and in
+	// Reason when an accepted-risk override shipped it).
 	ReviewStatus string `json:"reviewStatus,omitempty"`
+	// VisualReview (delivery audit R-02): the human/Agent conclusion on the
+	// evidence — "pass" or "fail" once somebody looked, empty while the
+	// variant still awaits its visual review (a draft) or predates the gate
+	// (a published row that was never looked at is NOT available).
+	VisualReview string `json:"visualReview,omitempty"`
+	// ReviewOverrideReason is the accepted-risk reason a WARN was published
+	// under, verbatim from the row (so a catalog card can show WHY).
+	ReviewOverrideReason string `json:"reviewOverrideReason,omitempty"`
 }
 
 // CatalogVariantRow is one listing row: the variant JOINed with its source's
@@ -174,19 +187,23 @@ func (c *ComponentCataloger) listVariants(ctx context.Context, wsID string) ([]C
 
 // summarizeRow renders one variant row as an availability line, then applies
 // the storage-integrity truth on top (P2-02). The probe is lazy and narrow:
-// only an otherwise-usable line pays one Open of its manifest key — draft /
-// rejected / non-goal / review-failed lines never touch storage, so a large
-// workspace costs no N×full-byte pull.
+// only an otherwise-usable line pays two Opens — its manifest and its bundle
+// (the IR snapshot for go-ir) — and draft / rejected / non-goal /
+// review-failed lines never touch storage, so a large workspace costs no
+// N×full-byte pull. Presence only: the bytes are verified where they are
+// loaded (Replace, SceneSpec lowering) and before a visual PASS publishes
+// (delivery audit r3, T3-01 — external storage damage cannot be undone by a
+// database transaction, so the catalog reports what is still there).
 func (c *ComponentCataloger) summarizeRow(ctx context.Context, v *ComponentVariant) VariantSummary {
 	s := summarizeVariant(v)
 	if !s.Available {
 		return s
 	}
-	// 缺 artifact: a published row without a manifest key has nothing to
+	// 缺 artifact: a published row without an artifact key has nothing to
 	// embed — that is row-level truth, checkable without a store.
-	if v.ManifestKey == "" {
+	if v.ManifestKey == "" || v.BundleKey == "" {
 		s.Available = false
-		s.Reason = "variant carries no compiled artifact manifest key"
+		s.Reason = "variant carries no compiled artifact key"
 		return s
 	}
 	if c.store == nil {
@@ -195,13 +212,18 @@ func (c *ComponentCataloger) summarizeRow(ctx context.Context, v *ComponentVaria
 	if err := openArtifactKey(ctx, c.store, v.ManifestKey); err != nil {
 		s.Available = false
 		s.Reason = "artifact manifest unreadable in storage: " + err.Error()
+		return s
+	}
+	if err := openArtifactKey(ctx, c.store, v.BundleKey); err != nil {
+		s.Available = false
+		s.Reason = "artifact bundle unreadable in storage: " + err.Error()
 	}
 	return s
 }
 
-// openArtifactKey verifies one artifact manifest key is openable in storage
-// — presence truth without pulling bytes (the audit's anti-N+1 rule: the
-// probe stops at Open; manifest content is Replace/ingest's contract).
+// openArtifactKey verifies one artifact key is openable in storage —
+// presence truth without pulling bytes (the audit's anti-N+1 rule: the probe
+// stops at Open; content is Replace/ingest's contract).
 func openArtifactKey(ctx context.Context, store storagex.Store, key string) error {
 	rc, _, err := store.Open(ctx, key)
 	if err != nil {
@@ -216,6 +238,7 @@ func openArtifactKey(ctx context.Context, store storagex.Store, key string) erro
 // artifact-key integrity are layered on by summarizeRow (they need ctx/store).
 func summarizeVariant(v *ComponentVariant) VariantSummary {
 	s := VariantSummary{
+		VariantID:   v.ID,
 		VariantHash: v.VariantHash,
 		Viewport:    v.Viewport,
 		FPS:         v.FPS,
@@ -232,6 +255,10 @@ func summarizeVariant(v *ComponentVariant) VariantSummary {
 	if hasReview {
 		s.ReviewStatus = string(review)
 	}
+	if visual := reviewVisualVerdict(v.Review); visual != "" {
+		s.VisualReview = visual
+	}
+	s.ReviewOverrideReason = strings.TrimSpace(v.ReviewOverrideReason)
 	switch {
 	case v.Status != VariantStatusPublished:
 		s.Reason = "variant is " + string(v.Status) + "; only published variants are usable"
@@ -244,6 +271,12 @@ func summarizeVariant(v *ComponentVariant) VariantSummary {
 		s.Reason = unavailableCapabilityReason(v)
 	case review == ReviewFail:
 		s.Reason = reviewFailReason(failReasons)
+	case !v.VisuallyVerified():
+		// Delivery audit R-02: a published row nobody ever looked at (it
+		// predates the visual gate) is not usable by default. The remedy is
+		// a visual review on its evidence — the row becomes available the
+		// moment a passing conclusion lands.
+		s.Reason = "published without a visual review; submit one to make it usable"
 	default:
 		s.Available = true
 		if review == ReviewWarn {
@@ -293,6 +326,20 @@ func reviewVerdict(raw json.RawMessage) (status ReviewStatus, failReasons string
 		failReasons = strings.Join(msgs, "; ")
 	}
 	return report.Status, failReasons, true
+}
+
+// reviewVisualVerdict reads the human/Agent conclusion off a variant row's
+// report: "pass" or "fail" once a conclusion is recorded, "" otherwise (and
+// for an absent or unparsable report — nothing was concluded).
+func reviewVisualVerdict(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var report ReviewReport
+	if err := json.Unmarshal(raw, &report); err != nil || report.Visual == nil {
+		return ""
+	}
+	return string(report.Visual.Decision)
 }
 
 // nonGoalCapabilities are the host's declared non-goals (plan Global

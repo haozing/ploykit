@@ -288,3 +288,81 @@ mux.HandleFunc("POST /admin/v1/fields/{id}/disable", h)
 
 Sibling pitfall: the **root fallback must be the bare `/`** - registering `GET /` conflicts
 with existing patterns and panics.
+
+## Component authoring: compile never publishes; the SceneSpec is the author truth
+
+The video component surface (example product domain) has one rule that shapes every
+call sequence: **a compile produces a draft, and only a visual review publishes.** The
+pitfalls integrations hit:
+
+1. **Do not treat a 201 from `POST /api/video/components/compile` as "published".** The
+   row is `draft`. The automated review in the response is evidence for a reviewer, not a
+   verdict. To publish: read the evidence (`GET …/review/evidence`), then
+   `POST …/review` with `{decision: "pass", note, evidenceDigest}` where `evidenceDigest`
+   is the value the evidence endpoint returned.
+2. **A conclusion is bound to the evidence it was drawn from.** Re-capturing evidence
+   changes the digest; a conclusion that names an old digest is refused with
+   409 `E_VIDEO_REVIEW_EVIDENCE_STALE` — fetch the evidence again and judge the new images.
+   Resubmitting the identical conclusion is an idempotent replay, not an error. Two callers
+   concluding at once (two processes, two tabs) are arbitrated by the database, in one
+   conditional statement: the first conclusion lands, a different one answers 409
+   `E_VIDEO_VARIANT_REVIEWED`, the same one replays — and an evidence refresh that lands
+   between a conclusion's read and its write makes that conclusion stale, never the verdict
+   of images nobody saw.
+3. **A passing conclusion also re-verifies the variant's whole artifact set.** Evidence
+   images vouch for pixels, not for the objects Replace, SceneSpec lowering and the catalog
+   load: a bundle, manifest, IR snapshot, sidecar or tenant binding that went missing or was
+   substituted after the evidence was taken refuses the publication with 409
+   `E_VIDEO_VARIANT_ARTIFACTS_UNAVAILABLE` (the row stays draft). Recompile the same content:
+   it repairs the objects and leaves the evidence binding alone, so the conclusion can be
+   resubmitted. A failing conclusion needs no artifact — rejecting is the safe terminal
+   state. External storage damage after publication is not undone by any database
+   transaction: the catalog reports a variant unavailable when either object of its pair is
+   gone, and the embed gates fail closed when they load it.
+4. **WARN needs a reason.** When the automated review is `warn`, a passing conclusion must
+   carry `overrideReason`; without it the review is refused (422). FAIL — automated or
+   visual — rejects the row. A pre-gate published row that never had a visual review is
+   not embeddable until it gets one in place.
+5. **Respect `source_status` on every project write.** `legacy` and `custom` projects take
+   raw IR mutations (`PUT …/ir`, `Mutate`-backed tools); a `synced` project does not — a raw
+   mutation flips it to `custom` and `POST …/scene` answers 409 `E_SCENE_SOURCE_CONFLICT`
+   until `POST …/scene/adopt` re-captures the IR. Edits that keep a project synced are a
+   SceneSpec recompose and a component swap (the swap updates the spec's `variantId` and
+   re-lowers the scene in one transaction). A swap never changes the compile identity: the
+   target variant must share the incumbent's native viewport and fps (400
+   `E_VIDEO_VARIANT_VIEWPORT_MISMATCH` / `E_VIDEO_VARIANT_FPS_MISMATCH` — an aspect or rate
+   change is a SceneSpec recompile, and both the IR and the spec path refuse it with the
+   same codes), and an instance that declares its `definitionRef` only takes variants
+   compiled from that definition.
+6. **Always send `expected_version`** on plan / adopt / swap / IR writes. The version is in
+   the project detail envelope; omitting it disables the optimistic lock and lets a
+   concurrent agent edit be overwritten silently.
+7. **SceneSpec lowering refusals are 400s with a field, not 500s** — an unpublished or
+   unreviewed variant, an unregistered layout, a component that does not fit its slot.
+   Native template components support BOTH canvases of their shape: portrait (1080x1920)
+   compiles on the authored canvas, landscape (1920x1080) reflows the same template on the
+   swapped canvas (delivery audit r3 T3-06). Any other viewport is refused with a reason —
+   the shape has exactly two canvases, not an open range.
+8. **Timeout tiers**: compiling a component and analyzing a track run past the 5s REST
+   default; both routes live under their own prefixes (`/api/video/components/compile`,
+   `/api/video/tempo/`) so the composition root gives them their own tiers. A product that
+   remounts them elsewhere must carry the tiers along.
+9. **`typography.scale` is a type scale for both lanes, and a rescale is a new variant.** A
+   native compile composes the profile's tokens onto the built-in theme (colors, weight,
+   line height, scale, safe margin) and the template re-derives its sizes by the composed
+   FontScale — the line capacity is recomputed at the RENDERED size, so a rescaled title
+   re-wraps or is refused instead of overflowing. The node lane applies the scale to every
+   text role before measuring. Nothing is scaled after the fact. The token is part of the
+   style hash: a profile with another scale is another style. Version it rather than editing
+   a published profile (the component library ships `ink@1` for native cards and `ink@2` for
+   node components, the same look at the 1080p type scale).
+10. **Scene and render reviews are ADVISORY — they are not another publish gate.**
+    `POST /api/video/projects/{id}/scene/review` photographs the project's CURRENT lowered IR
+    (automated ground checks + a real contact sheet); `POST /api/video/renders/{id}/review`
+    extracts early/middle/late frames from a SUCCEEDED render's encoded MP4. Both persist a
+    tenant/version/source-hash-bound report (`video_review_report`) and the GET returns the
+    newest one (404 `E_VIDEO_REVIEW_NOT_FOUND` when none was generated); the MCP twins are
+    `video_review_scene` / `video_get_scene_review` / `video_review_render` /
+    `video_get_render_review`. Recompose and the render worker never read these rows: a FAIL
+    is information, not a blocked operation. Reviewing a render that never succeeded answers
+    409 `E_VIDEO_RENDER_NOT_SUCCEEDED`.

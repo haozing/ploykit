@@ -23,7 +23,7 @@
       "end": 0
     }
   },
-  "compileMs": 23,
+  "compileMs": 36,
   "manifest": {
     "manifestVersion": "1",
     "consumerProfile": "reference-svg-v9@1",
@@ -268,10 +268,24 @@
   },
   "golden": {
     "status": "rendered",
-    "path": "reports/component-library/stage@1/portrait-ink@1.png",
     "frame": null,
-    "bytes": 12670,
-    "pngSha256": "6217d138b7a056be67016c077788b0b6261dd440fa79b328321f361cd2eb7f96",
-    "renderMs": 223
+    "framesRendered": 1,
+    "evidence": [
+      {
+        "name": "key-00",
+        "path": "reports/component-library/stage@1/portrait-ink@1.key-00.png",
+        "sha256": "6217d138b7a056be67016c077788b0b6261dd440fa79b328321f361cd2eb7f96",
+        "bytes": 12670,
+        "width": 1080,
+        "height": 1920
+      }
+    ],
+    "renderMs": 228,
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": 0.0068,
+      "nearBlank": false,
+      "motionObserved": "static"
+    }
   }
 }

@@ -1,0 +1,681 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "hero-title@3",
+  "kind": "node",
+  "source": "nodes/hero-title/source.json",
+  "example": "long-text",
+  "viewportRef": "landscape",
+  "styleRef": "ink@2",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "fps": 30,
+  "consumerProfile": "reference-svg-v9@1",
+  "sourceHash": "2489d63ebc577b219e9a594b95bcfba31f547c2b5941c833a937d8bf66a5d135",
+  "styleHash": "fe79ca1f8209e7eba5c2cb650f3a9ad91de704f6842169176a7f0d961943cf04",
+  "variantHash": "1cda04760b23d5f7e30d1f9205be9a9922f4d6c1a4f732701341f719e110fdd6",
+  "bundleHash": "93958fc057e54bcce7e5fcf141a72fffc3499259ac3d7c406c26d5bc0f786f07",
+  "bundleBytesSha256": "8978384b5461f16836d3a63cbaadba9f4dad0ecdf6edefb87a850080ff700c2f",
+  "events": {
+    "complete": {
+      "start": 0,
+      "end": 90
+    },
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  },
+  "compileMs": 65072,
+  "manifest": {
+    "manifestVersion": "1",
+    "consumerProfile": "reference-svg-v9@1",
+    "artifactProtocol": "9",
+    "manifestKey": "video/library/nodes/93958fc057e54bcce7e5fcf141a72fffc3499259ac3d7c406c26d5bc0f786f07.manifest.json",
+    "bundleKey": "video/library/nodes/93958fc057e54bcce7e5fcf141a72fffc3499259ac3d7c406c26d5bc0f786f07.bundle.json",
+    "bundleHash": "93958fc057e54bcce7e5fcf141a72fffc3499259ac3d7c406c26d5bc0f786f07",
+    "bundleBytesSha256": "8978384b5461f16836d3a63cbaadba9f4dad0ecdf6edefb87a850080ff700c2f",
+    "nodeId": "hero-title-2489d63e",
+    "background": "transparent",
+    "viewport": {
+      "height": 1080,
+      "width": 1920
+    },
+    "frameRate": {
+      "numerator": 30,
+      "denominator": 1
+    },
+    "frameCount": 90,
+    "requirements": [
+      "svg-path",
+      "text",
+      "text-metrics",
+      "affine-transform"
+    ],
+    "assets": [],
+    "fontFamilies": [
+      "Georgia, serif"
+    ],
+    "anchors": [
+      "bottom",
+      "center",
+      "left",
+      "right",
+      "top"
+    ],
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 90
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    }
+  },
+  "bundle": {
+    "artifact": {
+      "assets": [],
+      "boundary": {
+        "anchors": {
+          "bottom": {
+            "x": 960,
+            "y": 1080
+          },
+          "center": {
+            "x": 960,
+            "y": 540
+          },
+          "left": {
+            "x": 0,
+            "y": 540
+          },
+          "right": {
+            "x": 1920,
+            "y": 540
+          },
+          "top": {
+            "x": 960,
+            "y": 0
+          }
+        },
+        "bounds": {
+          "height": 1080,
+          "width": 1920,
+          "x": 0,
+          "y": 0
+        },
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "svg-path",
+            "text",
+            "text-metrics",
+            "affine-transform"
+          ]
+        },
+        "events": {
+          "complete": {
+            "end": 90,
+            "start": 0
+          },
+          "enter": {
+            "end": 12,
+            "start": 0
+          }
+        },
+        "frameDomain": {
+          "frameCount": 90,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          }
+        }
+      },
+      "diagnostics": [],
+      "motion": {
+        "frameCount": 90,
+        "tracks": [
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "frame.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "eyebrow.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title.scaleX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title.scaleY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title-underline.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title-underline.scaleX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title-underline.scaleY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "subtitle.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": -48
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "subtitle.translateX"
+          }
+        ]
+      },
+      "nodeId": "hero-title-2489d63e",
+      "protocolVersion": "9",
+      "provenance": {
+        "algorithmSetVersion": "studio-default@4",
+        "assetSnapshotHash": "sha256:917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+        "contextHash": "5ed7e0bf7164c1e7f6b7316beb9aa2499f3c1c5abcf909104cfd37152bd72270",
+        "intentSpecVersion": "5",
+        "layoutVersion": "flow-overlay@v2",
+        "measurement": {
+          "fontFingerprint": "df770a1317d66893ffd9c21904b54c99ff2ec224095b87088546eed30ef61258",
+          "id": "resvg-measurement",
+          "version": "1"
+        },
+        "nodeDefinitionVersions": {
+          "hero-title": "3"
+        },
+        "shapeDefinitionVersions": {},
+        "styleVersion": "editorial-clean@v1"
+      },
+      "requirements": [
+        "svg-path",
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "scene": {
+        "bounds": {
+          "height": 950,
+          "width": 1790,
+          "x": 65,
+          "y": 65
+        },
+        "elements": [
+          {
+            "content": {
+              "closed": true,
+              "length": 4530,
+              "points": [
+                {
+                  "x": 65,
+                  "y": 65
+                },
+                {
+                  "x": 1855,
+                  "y": 65
+                },
+                {
+                  "x": 1855,
+                  "y": 1015
+                },
+                {
+                  "x": 65,
+                  "y": 1015
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 950,
+              "width": 1790,
+              "x": 65,
+              "y": 65
+            },
+            "id": "frame",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#f5f7fa",
+              "stroke": "#9aa5b1",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "align": "center",
+              "fontFamily": "Georgia, serif",
+              "fontSize": 32,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "LONG TEXT STRESS · 长文本压力样例",
+                  "width": 513
+                }
+              ],
+              "text": "LONG TEXT STRESS · 长文本压力样例",
+              "type": "text"
+            },
+            "frame": {
+              "height": 86,
+              "width": 1672,
+              "x": 124,
+              "y": 124
+            },
+            "id": "eyebrow",
+            "kind": "text",
+            "role": "label",
+            "style": {
+              "align": "center",
+              "fill": "#3e7bfa",
+              "fontFamily": "Georgia, serif",
+              "fontSize": 32,
+              "lineHeight": 1.4,
+              "stroke": "#52606d",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "align": "center",
+              "fontFamily": "Georgia, serif",
+              "fontSize": 96,
+              "lineHeight": 1.2,
+              "lines": [
+                {
+                  "text": "在真实的解说视频里，主标题经常是一",
+                  "width": 1623
+                },
+                {
+                  "text": "整句带着从句与修饰语的长文案，而不",
+                  "width": 1620
+                },
+                {
+                  "text": "是四个字的口号",
+                  "width": 662
+                }
+              ],
+              "text": "在真实的解说视频里，主标题经常是一整句带着从句与修饰语的长文案，而不是四个字的口号",
+              "type": "text"
+            },
+            "frame": {
+              "height": 354,
+              "width": 1672,
+              "x": 124,
+              "y": 292
+            },
+            "id": "title",
+            "kind": "text",
+            "role": "title",
+            "style": {
+              "align": "center",
+              "fill": "#1f2933",
+              "fontFamily": "Georgia, serif",
+              "fontSize": 96,
+              "lineHeight": 1.2,
+              "stroke": "#52606d",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 535.0633622291849,
+              "points": [
+                {
+                  "x": 692.48,
+                  "y": 644
+                },
+                {
+                  "x": 1227.52,
+                  "y": 639
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 5,
+              "width": 535.04,
+              "x": 692.48,
+              "y": 639
+            },
+            "id": "title-underline",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#f5f7fa",
+              "stroke": "#3e7bfa",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "center",
+              "fontFamily": "Georgia, serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "副标题同样要承载完整的说明：本变体把标题与副标题同时放大到接近排版舒",
+                  "width": 1628
+                },
+                {
+                  "text": "适上限，用于检验测量反馈、自动换行与整版缩放是否仍然保持可读、不裁",
+                  "width": 1580
+                },
+                {
+                  "text": "字、不溢出安全区。",
+                  "width": 400
+                }
+              ],
+              "text": "副标题同样要承载完整的说明：本变体把标题与副标题同时放大到接近排版舒适上限，用于检验测量反馈、自动换行与整版缩放是否仍然保持可读、不裁字、不溢出安全区。",
+              "type": "text"
+            },
+            "frame": {
+              "height": 202,
+              "width": 1672,
+              "x": 124,
+              "y": 662
+            },
+            "id": "subtitle",
+            "kind": "text",
+            "role": "label",
+            "style": {
+              "align": "center",
+              "fill": "#9aa5b1",
+              "fontFamily": "Georgia, serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "stroke": "#52606d",
+              "strokeWidth": 1
+            }
+          }
+        ],
+        "instances": [],
+        "motionEnvelope": {
+          "height": 950,
+          "width": 1805.7600000000002,
+          "x": 57.11999999999989,
+          "y": 65
+        },
+        "obstacles": [],
+        "relations": [],
+        "style": {
+          "background": "#ffffff",
+          "motionTexture": "stable",
+          "seed": 42,
+          "stroke": "clean",
+          "texture": "none"
+        },
+        "viewport": {
+          "height": 1080,
+          "width": 1920
+        }
+      },
+      "temporal": {
+        "frameCount": 90,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        },
+        "instants": {},
+        "windows": {
+          "complete": {
+            "end": 90,
+            "start": 0
+          },
+          "motion.eyebrow-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.frame-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.subtitle-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.title-in": {
+            "end": 12,
+            "start": 0
+          }
+        }
+      }
+    },
+    "children": []
+  },
+  "assets": {
+    "assets": [],
+    "fontFamilies": [
+      "Georgia, serif"
+    ]
+  },
+  "review": {
+    "reviewVersion": "1",
+    "status": "ok",
+    "artifactKind": "node-bundle",
+    "consumerProfile": "reference-svg-v9@1",
+    "sourceHash": "2489d63ebc577b219e9a594b95bcfba31f547c2b5941c833a937d8bf66a5d135",
+    "variantHash": "1cda04760b23d5f7e30d1f9205be9a9922f4d6c1a4f732701341f719e110fdd6",
+    "styleHash": "fe79ca1f8209e7eba5c2cb650f3a9ad91de704f6842169176a7f0d961943cf04",
+    "definitionRef": "hero-title@3",
+    "nodeId": "hero-title-2489d63e",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "fps": 30,
+    "degraded": [],
+    "frameCount": 90,
+    "bundleHash": "93958fc057e54bcce7e5fcf141a72fffc3499259ac3d7c406c26d5bc0f786f07",
+    "bundleBytesSha256": "8978384b5461f16836d3a63cbaadba9f4dad0ecdf6edefb87a850080ff700c2f",
+    "manifestKey": "video/library/nodes/93958fc057e54bcce7e5fcf141a72fffc3499259ac3d7c406c26d5bc0f786f07.manifest.json",
+    "bundleKey": "video/library/nodes/93958fc057e54bcce7e5fcf141a72fffc3499259ac3d7c406c26d5bc0f786f07.bundle.json",
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 90
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    },
+    "background": "transparent"
+  },
+  "golden": {
+    "status": "rendered",
+    "frame": 45,
+    "framesRendered": 5,
+    "evidence": [
+      {
+        "name": "key-00",
+        "path": "reports/component-library/hero-title@3/landscape-ink@2.long.key-00.png",
+        "sha256": "205add7f062789a32a1b7143d8dafc4f7de3246ac803d298655d27a188a0f44a",
+        "bytes": 10492,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/hero-title@3/landscape-ink@2.long.key-01.png",
+        "sha256": "d292e2afddc309e7260bc91efb05ebd94e32284b5b6e1c0f03ac7f566a552a7a",
+        "bytes": 151005,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/hero-title@3/landscape-ink@2.long.key-02.png",
+        "sha256": "d292e2afddc309e7260bc91efb05ebd94e32284b5b6e1c0f03ac7f566a552a7a",
+        "bytes": 151005,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/hero-title@3/landscape-ink@2.long.motion-strip.png",
+        "sha256": "618473bb9214b1ff4153507402d637a57ca3f93a4bcb7d0e7b088208e30aceff",
+        "bytes": 52402,
+        "width": 2416,
+        "height": 270
+      }
+    ],
+    "renderMs": 11086,
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": 0.0763,
+      "nearBlank": false,
+      "meanFrameDelta": 15.61,
+      "motionObserved": "animated"
+    }
+  }
+}

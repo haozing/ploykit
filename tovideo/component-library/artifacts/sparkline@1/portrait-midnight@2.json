@@ -1,0 +1,327 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "sparkline@1",
+  "kind": "node",
+  "source": "nodes/sparkline/source.json",
+  "example": "default",
+  "viewportRef": "portrait",
+  "styleRef": "midnight@2",
+  "viewport": {
+    "width": 1080,
+    "height": 1920
+  },
+  "fps": 30,
+  "consumerProfile": "reference-svg-v9@1",
+  "sourceHash": "9d7033132fefff0ad055c6ff848fed1bd8236cea3698d52f7e758ae5a9ca48aa",
+  "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+  "variantHash": "010682e492ab74fe93c01d7bc43b749d5d1897e04630f30c6d444b6ae78fb767",
+  "bundleHash": "b41be235c220c44bf42e672be687cb0b1b3a3bc5a7079020866cea7a22972e87",
+  "bundleBytesSha256": "51b4d6c9ad11c28f0d128f32949d600d5f72db0d5e097e29f9ae8589029732b5",
+  "events": {
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  },
+  "compileMs": 47,
+  "manifest": {
+    "manifestVersion": "1",
+    "consumerProfile": "reference-svg-v9@1",
+    "artifactProtocol": "9",
+    "manifestKey": "video/library/nodes/b41be235c220c44bf42e672be687cb0b1b3a3bc5a7079020866cea7a22972e87.manifest.json",
+    "bundleKey": "video/library/nodes/b41be235c220c44bf42e672be687cb0b1b3a3bc5a7079020866cea7a22972e87.bundle.json",
+    "bundleHash": "b41be235c220c44bf42e672be687cb0b1b3a3bc5a7079020866cea7a22972e87",
+    "bundleBytesSha256": "51b4d6c9ad11c28f0d128f32949d600d5f72db0d5e097e29f9ae8589029732b5",
+    "nodeId": "sparkline-9d703313",
+    "background": "transparent",
+    "viewport": {
+      "height": 1920,
+      "width": 1080
+    },
+    "frameRate": {
+      "numerator": 30,
+      "denominator": 1
+    },
+    "frameCount": 24,
+    "requirements": [
+      "svg-path"
+    ],
+    "assets": [],
+    "fontFamilies": [],
+    "anchors": [
+      "bottom",
+      "center",
+      "left",
+      "right",
+      "top"
+    ],
+    "events": {
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    }
+  },
+  "bundle": {
+    "artifact": {
+      "assets": [],
+      "boundary": {
+        "anchors": {
+          "bottom": {
+            "x": 540,
+            "y": 1920
+          },
+          "center": {
+            "x": 540,
+            "y": 960
+          },
+          "left": {
+            "x": 0,
+            "y": 960
+          },
+          "right": {
+            "x": 1080,
+            "y": 960
+          },
+          "top": {
+            "x": 540,
+            "y": 0
+          }
+        },
+        "bounds": {
+          "height": 1920,
+          "width": 1080,
+          "x": 0,
+          "y": 0
+        },
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "svg-path"
+          ]
+        },
+        "events": {
+          "enter": {
+            "end": 12,
+            "start": 0
+          }
+        },
+        "frameDomain": {
+          "frameCount": 24,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          }
+        }
+      },
+      "diagnostics": [],
+      "motion": {
+        "frameCount": 24,
+        "tracks": [
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "sparkline.opacity"
+          }
+        ]
+      },
+      "nodeId": "sparkline-9d703313",
+      "protocolVersion": "9",
+      "provenance": {
+        "algorithmSetVersion": "studio-default@4",
+        "assetSnapshotHash": "sha256:917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+        "contextHash": "c123fd4ae535a5d66c47ca100cadfc7acffa2ca0a7f61179c0dbd2da3cae47b6",
+        "intentSpecVersion": "5",
+        "layoutVersion": "flow-overlay@v2",
+        "measurement": {
+          "fontFingerprint": "df770a1317d66893ffd9c21904b54c99ff2ec224095b87088546eed30ef61258",
+          "id": "resvg-measurement",
+          "version": "1"
+        },
+        "nodeDefinitionVersions": {
+          "sparkline": "1"
+        },
+        "shapeDefinitionVersions": {},
+        "styleVersion": "dark-studio@v1"
+      },
+      "requirements": [
+        "svg-path"
+      ],
+      "scene": {
+        "bounds": {
+          "height": 1904,
+          "width": 1064,
+          "x": 8,
+          "y": 8
+        },
+        "elements": [
+          {
+            "content": {
+              "closed": false,
+              "length": 3365.462729918927,
+              "points": [
+                {
+                  "x": 8,
+                  "y": 1912
+                },
+                {
+                  "x": 362.6666666666667,
+                  "y": 854.2222222222222
+                },
+                {
+                  "x": 717.3333333333334,
+                  "y": 1488.888888888889
+                },
+                {
+                  "x": 1072,
+                  "y": 8
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 1904,
+              "width": 1064,
+              "x": 8,
+              "y": 8
+            },
+            "id": "sparkline",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 2
+            }
+          }
+        ],
+        "instances": [],
+        "motionEnvelope": {
+          "height": 1904,
+          "width": 1064,
+          "x": 8,
+          "y": 8
+        },
+        "obstacles": [],
+        "relations": [],
+        "style": {
+          "background": "#0f172a",
+          "motionTexture": "stable",
+          "seed": 42,
+          "stroke": "clean",
+          "texture": "none"
+        },
+        "viewport": {
+          "height": 1920,
+          "width": 1080
+        }
+      },
+      "temporal": {
+        "frameCount": 24,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        },
+        "instants": {},
+        "windows": {
+          "motion.in": {
+            "end": 12,
+            "start": 0
+          }
+        }
+      }
+    },
+    "children": []
+  },
+  "assets": {
+    "assets": [],
+    "fontFamilies": []
+  },
+  "review": {
+    "reviewVersion": "1",
+    "status": "ok",
+    "artifactKind": "node-bundle",
+    "consumerProfile": "reference-svg-v9@1",
+    "sourceHash": "9d7033132fefff0ad055c6ff848fed1bd8236cea3698d52f7e758ae5a9ca48aa",
+    "variantHash": "010682e492ab74fe93c01d7bc43b749d5d1897e04630f30c6d444b6ae78fb767",
+    "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+    "definitionRef": "sparkline@1",
+    "nodeId": "sparkline-9d703313",
+    "viewport": {
+      "width": 1080,
+      "height": 1920
+    },
+    "fps": 30,
+    "degraded": [],
+    "frameCount": 24,
+    "bundleHash": "b41be235c220c44bf42e672be687cb0b1b3a3bc5a7079020866cea7a22972e87",
+    "bundleBytesSha256": "51b4d6c9ad11c28f0d128f32949d600d5f72db0d5e097e29f9ae8589029732b5",
+    "manifestKey": "video/library/nodes/b41be235c220c44bf42e672be687cb0b1b3a3bc5a7079020866cea7a22972e87.manifest.json",
+    "bundleKey": "video/library/nodes/b41be235c220c44bf42e672be687cb0b1b3a3bc5a7079020866cea7a22972e87.bundle.json",
+    "events": {
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    },
+    "background": "transparent"
+  },
+  "golden": {
+    "status": "rendered",
+    "frame": 12,
+    "framesRendered": 5,
+    "evidence": [
+      {
+        "name": "key-00",
+        "path": "reports/component-library/sparkline@1/portrait-midnight@2.key-00.png",
+        "sha256": "a767d6cc6c199232afb49164fd3f604c1c27e20f1cc5f02204c771abe0869e60",
+        "bytes": 12342,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/sparkline@1/portrait-midnight@2.key-01.png",
+        "sha256": "dee74a41d1eb1daf779eea0f3b2e7048cd04c1ad9c9f2964cc4ea040d7bf12d1",
+        "bytes": 44564,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/sparkline@1/portrait-midnight@2.key-02.png",
+        "sha256": "dee74a41d1eb1daf779eea0f3b2e7048cd04c1ad9c9f2964cc4ea040d7bf12d1",
+        "bytes": 44564,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/sparkline@1/portrait-midnight@2.motion-strip.png",
+        "sha256": "3ce675c6b6ee991eb917408e02a66681f7bfe04c066baeddd24b9666d3486736",
+        "bytes": 63703,
+        "width": 2416,
+        "height": 853
+      }
+    ],
+    "renderMs": 1568,
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": 0.0048,
+      "nearBlank": false,
+      "meanFrameDelta": 0.29,
+      "motionObserved": "static"
+    }
+  }
+}

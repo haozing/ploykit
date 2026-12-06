@@ -1,45 +1,81 @@
 {
-  "reportSchema": "component-library-final-e2e@1",
-  "generatedAt": "2026-12-04T13:39:43.084Z",
+  "reportSchema": "component-library-final-e2e@2",
+  "generatedAt": "2026-12-05T15:40:16.331Z",
   "libraryVersion": "1.0.0",
   "command": "npx tsx scripts/verify-component-library.mts",
-  "scope": "component-library acceptance matrix (delivery audit P1-11): declared examples x viewports x styles, compiled AS-IS through the real lane; native entries contract-checked against the Go template directory",
+  "scope": {
+    "planBaselineComponents": 20,
+    "manifestComponents": 21,
+    "approvedExtensions": [
+      "chart@1"
+    ],
+    "approvedInManifest": [
+      "chart@1"
+    ],
+    "unapprovedExtensions": [],
+    "note": "every component beyond the plan baseline is an approved scope extension"
+  },
+  "matrix": {
+    "variants": 146,
+    "passedVariants": 146,
+    "failedVariants": 0,
+    "byLane": {
+      "node": 96,
+      "freeScene": 6,
+      "native": 44
+    },
+    "goldensRendered": 146,
+    "goldenPolicy": "an evidence set per variant (mid keyframe + 3 key frames + 5-frame motion strip; native: the Go reviewer's contact sheet, motion strip and key frames), rendered locally to reports/component-library/ (gitignored); sha256 of every image is persisted in the tracked artifact JSON",
+    "goldenFailurePolicy": "a golden that does not render, or a blank keyframe, FAILS the variant",
+    "unsupportedViewports": []
+  },
+  "passRate": {
+    "variants": "146/146",
+    "percent": 100
+  },
+  "visualColumn": {
+    "reviewedPass": 21,
+    "reviewedFail": 0,
+    "stale": 0,
+    "unreviewed": 0,
+    "note": "Machine pass rate is never visual acceptance. An entry is reviewed-pass only when a recorded verdict exists AND every current evidence sha256 matches it; --strict fails the run otherwise."
+  },
   "entries": [
     {
       "definitionRef": "cover@1",
       "kind": "native",
-      "variants": 2,
-      "passed": 2,
+      "variants": 8,
+      "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "listicle@1",
       "kind": "native",
-      "variants": 2,
-      "passed": 2,
+      "variants": 8,
+      "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "feature@1",
       "kind": "native",
-      "variants": 2,
-      "passed": 2,
+      "variants": 8,
+      "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "chart@1",
       "kind": "native",
-      "variants": 2,
-      "passed": 2,
+      "variants": 8,
+      "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "bar-chart@2",
@@ -48,25 +84,25 @@
       "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "quote@1",
       "kind": "native",
-      "variants": 2,
-      "passed": 2,
+      "variants": 8,
+      "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "endcard@1",
       "kind": "native",
-      "variants": 1,
-      "passed": 1,
+      "variants": 4,
+      "passed": 4,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "hero-title@3",
@@ -75,7 +111,7 @@
       "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "section-title@3",
@@ -84,7 +120,7 @@
       "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "question-hook@2",
@@ -93,7 +129,7 @@
       "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "concept-card@2",
@@ -102,7 +138,7 @@
       "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "claim-evidence@2",
@@ -111,7 +147,7 @@
       "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "comparison@3",
@@ -120,7 +156,7 @@
       "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "sparkline@1",
@@ -129,7 +165,7 @@
       "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "metric-card@7",
@@ -138,7 +174,7 @@
       "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "flow-diagram@3",
@@ -147,7 +183,7 @@
       "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "numbered-steps@2",
@@ -156,7 +192,7 @@
       "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "key-message@4",
@@ -165,7 +201,7 @@
       "passed": 8,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "character@1",
@@ -174,7 +210,7 @@
       "passed": 2,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "stage@1",
@@ -183,7 +219,7 @@
       "passed": 2,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     },
     {
       "definitionRef": "beat-indicator@1",
@@ -192,24 +228,8 @@
       "passed": 2,
       "failed": 0,
       "automatedVerdict": "pass",
-      "humanVisualCheck": "pending"
+      "visualReview": "reviewed-pass"
     }
   ],
-  "matrix": {
-    "compiledVariants": 102,
-    "passedCompiledVariants": 102,
-    "failedCompiledVariants": 0,
-    "nativeContractChecks": 11,
-    "goldenKeyframesRendered": 102,
-    "goldenPolicy": "one keyframe per compiled variant, rendered locally to reports/component-library/ (gitignored, NOT committed)"
-  },
-  "passRate": {
-    "compiled": "102/102",
-    "percent": 100
-  },
-  "visualColumn": {
-    "status": "pending",
-    "note": "Every entry is honestly pending: no human/agent has reviewed the golden keyframes. This column does NOT inherit the machine pass rate."
-  },
   "failures": []
 }

@@ -22,8 +22,12 @@
 // DTO — template.Card's fields carry no JSON tags, so the wire shape is the
 // component library's contract, not the Go struct's).
 //
-// Constraints honored: template.Apply bakes geometry for the template's own
-// canvas (1080×1920), so a viewport that disagrees with it is refused (a
+// Canvas contract: template.Apply bakes geometry for the template's canvas.
+// A native template renders on BOTH canvases of its shape (delivery audit r3,
+// T3-06): its authored portrait canvas (1080x1920) as-is, and the same canvas
+// swapped (1920x1080), which the layout layer reflows — vertical rhythm as
+// fractions of 1920, widths derived from the canvas width, feature images
+// moving to an image-left/text-right split. Any other viewport is refused (a
 // mismatch would silently distort every element box — re-layout is
 // template-layer work, not adapter improvisation). fps passes straight
 // through (Apply does not read Template.FPS; the card window derives from
@@ -37,6 +41,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	videoapp "myproduct/internal/video/app"
 	"myproduct/internal/video/app/template"
@@ -106,20 +111,49 @@ func compileNative(_ context.Context, source videoapp.ComponentSource,
 	if !ok {
 		return nil, "", fmt.Errorf("native compile: unknown templateKey %q (valid: cover|listicle|feature|chart|quote|endcard)", doc.TemplateKey)
 	}
+	// Identity cross-check (delivery audit R-07): the catalog identity and
+	// the rendered template must agree. definitionRef names the template it
+	// compiles (<templateKey>@<version>); without this check a caller could
+	// make the catalog say one component while the compiler renders another.
+	name, version, ok := strings.Cut(source.DefinitionRef, "@")
+	if !ok || name == "" || version == "" {
+		return nil, "", fmt.Errorf("native compile: definitionRef %q must be <templateKey>@<version>", source.DefinitionRef)
+	}
+	if name != tpl.Key {
+		return nil, "", fmt.Errorf("native compile: definitionRef %q names template %q but the inputs render %q — the catalog identity and the template must agree",
+			source.DefinitionRef, name, tpl.Key)
+	}
 	themeKey, err := nativeThemeKey(style)
 	if err != nil {
 		return nil, "", err
 	}
 	th, _ := template.GetTheme(themeKey)
-	// Geometry guard: Apply bakes element boxes for the template's own
-	// canvas; a different viewport would lie about every x/y/w/h. The
-	// variant identity already discriminates on viewport, so a re-layout
-	// request is a NEW variant compiled under a template that owns that
-	// canvas — not a distortion of this one.
-	if int(viewport.Width) != tpl.CanvasW || int(viewport.Height) != tpl.CanvasH {
-		return nil, "", fmt.Errorf(
-			"native compile: viewport %vx%v does not match template %s's canvas %dx%d — native templates bake geometry for their own canvas; choose a matching viewport",
-			viewport.Width, viewport.Height, tpl.Key, tpl.CanvasW, tpl.CanvasH)
+	// Compose the caller's StyleProfile onto the theme (delivery audit r3,
+	// T3-05): the built-in theme for style.name supplies the defaults, the
+	// profile's visual and typography tokens override them, and the
+
+	// template's own element fields (which Apply writes from the composed
+	// theme) stay the most specific layer. A composition the projector could
+	// not render fails here — Apply validates contrast and the scale range —
+	// instead of rendering something the author did not ask for.
+	th = th.OverlayTokens(style.Visual.Background, style.Visual.Text, style.Visual.Accent, style.Visual.Muted, style.Typography.Scale)
+	if err := template.Validate(th); err != nil {
+		return nil, "", fmt.Errorf("native compile: style profile composed with theme %q is unusable: %w", themeKey, err)
+	}
+	// A native template bakes its geometry for its own canvas and safe band:
+	// it can honor a SMALLER margin than it bakes (content simply stays
+	// inside the author's band too), never a larger one — a template that
+	// cannot honor the token is refused, never silently ignored.
+	if margin := style.Layout.SafeMargin; margin > 0 && margin > float64(tpl.SafeMargin) {
+		return nil, "", fmt.Errorf("native compile: style profile asks for a %gpx safe margin but template %s bakes %dpx — a native template owns its baked geometry; lower the token or change the template",
+			margin, tpl.Key, tpl.SafeMargin)
+	}
+	// Canvas: portrait renders on the authored canvas, landscape on the same
+	// template canvas-swapped (the layout layer's reflow, delivery audit r3,
+	// T3-06); anything else is refused.
+	tpl, err = canvasFor(tpl, viewport)
+	if err != nil {
+		return nil, "", err
 	}
 	card := template.Card{
 		Role:     doc.Card.Role,
@@ -136,6 +170,16 @@ func compileNative(_ context.Context, source videoapp.ComponentSource,
 	elems, err := template.Apply(tpl, th, card, 1, 1, [2]int{0, nativeCardFrames - 1})
 	if err != nil {
 		return nil, "", fmt.Errorf("native compile: template.Apply: %w", err)
+	}
+	// Element-level typography tokens (weight, line height) land on the
+	// template's output too — unset fields only, so the template's own
+	// explicit values always win. Font size and family are NOT element tokens
+	// here: scale re-derives the template's sizes and the width model is
+	// calibrated on the theme's font chain (see ApplyNativeTextStyle).
+	for i := range elems {
+		if err := videoapp.ApplyNativeTextStyle(style, &elems[i]); err != nil {
+			return nil, "", fmt.Errorf("native compile: style tokens on element %s: %w", elems[i].ID, err)
+		}
 	}
 	ir := videoapp.IR{
 		SchemaVersion: videoapp.IRSchemaVersion,
@@ -154,6 +198,24 @@ func compileNative(_ context.Context, source videoapp.ComponentSource,
 	return []byte(snapshot), themeKey, nil
 }
 
+// canvasFor resolves the canvas a native template renders on for this
+// viewport. Portrait is the template's authored canvas; landscape is the same
+// template with its canvas swapped — the template layer authors BOTH (see
+// layout.go's landscape()/vh()); any other viewport is refused.
+func canvasFor(tpl template.Template, viewport videoapp.Viewport) (template.Template, error) {
+	w, h := int(viewport.Width), int(viewport.Height)
+	switch {
+	case w == tpl.CanvasW && h == tpl.CanvasH:
+		return tpl, nil
+	case w == tpl.CanvasH && h == tpl.CanvasW:
+		tpl.CanvasW, tpl.CanvasH = tpl.CanvasH, tpl.CanvasW
+		return tpl, nil
+	}
+	return template.Template{}, fmt.Errorf(
+		"native compile: viewport %vx%v is neither the template %s canvas %dx%d nor its swapped canvas %dx%d",
+		viewport.Width, viewport.Height, tpl.Key, tpl.CanvasW, tpl.CanvasH, tpl.CanvasH, tpl.CanvasW)
+}
+
 // irJSON / canonicalIRSnapshot serialize one IR into the canonical JSON the
 // hash formulas consume (no channels/funcs on the struct; a marshal failure
 // is a struct-contract bug and surfaces as the error it is).
@@ -168,15 +230,18 @@ func canonicalIRSnapshot(ir videoapp.IR) (string, error) {
 }
 
 // nativeVariantManifest builds the .variant.json sidecar for one native
-// compile: artifact kind, identity, viewport/fps and the resolved theme.
-func nativeVariantManifest(v videoapp.ComponentVariant, semanticHash, themeKey string) ([]byte, error) {
+// compile: artifact kind, the identity + hash twin (semantic canonical-JSON
+// hash AND raw-byte sha256 of the snapshot), viewport/fps and the resolved
+// theme. Both hashes are explicit inputs — the variant row's artifact fields
+// are still empty at this point of the compile.
+func nativeVariantManifest(v videoapp.ComponentVariant, semanticHash, rawSHA, themeKey string) ([]byte, error) {
 	manifest := videoapp.ComponentVariantManifest{
 		ManifestVersion:   videoapp.ManifestVersionV1,
 		ArtifactKind:      videoapp.ArtifactKindGoIR,
 		SourceHash:        v.SourceHash,
 		VariantHash:       v.VariantHash,
 		BundleHash:        semanticHash,
-		BundleBytesSHA256: v.BundleBytesSHA256,
+		BundleBytesSHA256: rawSHA,
 		Viewport:          v.Viewport,
 		FPS:               v.FPS,
 		Theme:             themeKey,

@@ -61,7 +61,9 @@ func TestComponentSourceHash(t *testing.T) {
 		name   string
 		mutate func(*ComponentSource)
 	}{
-		{"inputs", func(s *ComponentSource) { s.Inputs = json.RawMessage(`{"title":"秋天","accentColor":"#FF3D8A","lines":2}`) }},
+		{"inputs", func(s *ComponentSource) {
+			s.Inputs = json.RawMessage(`{"title":"秋天","accentColor":"#FF3D8A","lines":2}`)
+		}},
 		{"context seed", func(s *ComponentSource) { s.Context.Seed = 43 }},
 		{"context algorithm set", func(s *ComponentSource) { s.Context.AlgorithmSetVersion = "as-2027-01" }},
 		{"context measurements", func(s *ComponentSource) { s.Context.Measurements = json.RawMessage(`{"safeArea":[72,72]}`) }},

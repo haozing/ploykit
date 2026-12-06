@@ -1294,22 +1294,27 @@ flowchart TB
 
 ### 17.1 视图到代码的追踪矩阵
 
-| 架构视图 | 主要事实来源 |
+锚点纪律（delivery audit r3, T3-12）：本表的 Go 锚点改为 **符号名**，不再写行号。
+行号在每次批量改造后都会漂移（r3 复核时 `service.go:1344` 已经指向 BeatFrame），
+而“文件 + 符号”可以用 grep 定位、不会随编辑失效；其余章节正文里的旧行号同理，
+一律以符号为准。
+
+| 视图 | 代码锚点（文件 · 符号） |
 |---|---|
-| 系统上下文与真实装配 | `example/cmd/app/main.go:1241`、`example/cmd/app/main.go:1284`、`example/cmd/app/main.go:1343` |
-| Node 编译核心 | `tovideo/node-compiler/src/compiler/create-compiler.ts:95`、`tovideo/node-compiler/src/compiler/node.ts:112`、`tovideo/node-compiler/src/solver/pipeline/run.ts:68` |
-| Artifact ABI | `tovideo/node-compiler/src/contract/artifact.ts:27`、`tovideo/node-compiler/src/artifact/build.ts:83`、`tovideo/node-compiler/src/contract/version.ts:27` |
-| Pack 与 Façade | `tovideo/node-pack-sdk/src/compose.ts:308`、`tovideo/packages/tovideo/package.json:9` |
-| Video Composer | `tovideo/video-composer/src/compiler/create-video-compiler.ts:99`、`tovideo/video-composer/src/compiler/compile-scenes.ts:649` |
-| Free Scene | `tovideo/free-scene/src/freeze.ts:928`、`tovideo/free-scene/src/node-package.ts:98`、`tovideo/free-scene-sanitize/src/validate.ts:61` |
-| HyperFrames / Review | `tovideo/hyperframes-adapter/src/write-project.ts:87`、`tovideo/authoring-review/src/review.ts:204` |
-| Go IR 与统一变更 | `example/internal/video/app/ir.go:649`、`example/internal/video/app/service.go:385` |
-| Go Node 接入 | `example/internal/video/app/node_ingest.go:65`、`example/internal/video/app/node_package.go:190`、`example/internal/video/app/node_ir.go:116` |
-| Player | `example/internal/video/app/projector.go:227`、`example/internal/video/app/timeline-builder.js:757`、`example/internal/video/app/node-consumer.js:271` |
-| 渲染提交与执行 | `example/internal/video/app/service.go:1344`、`example/internal/video/render/worker.go:169`、`example/internal/video/render/render_pipeline.go:46` |
-| 恢复与补偿 | `example/internal/video/render/store.go:55`、`example/internal/video/render/cancel.go:43`、`example/internal/video/render/reconciler.go:154` |
-| capx 外部工具 | `platform/capx/capx.go:118`、`platform/capx/renderer.go:147`、`platform/capx/encode.go:81` |
-| 数据模型 | `example/cmd/app/migrations/1005_video_project.up.sql:3`、`example/cmd/app/migrations/1006_video_render.up.sql:2`、`example/cmd/app/migrations/1009_video_render_idem.up.sql:8`、`example/cmd/app/migrations/1011_video_asset.up.sql:10` |
+| Node 编译核心 | `tovideo/node-compiler/src/compiler/create-compiler.ts`（createNodeCompiler）、`tovideo/node-compiler/src/compiler/node.ts`（compileNode）、`tovideo/node-compiler/src/solver/pipeline/run.ts`（runPipeline） |
+| Artifact ABI | `tovideo/node-compiler/src/contract/artifact.ts`、`tovideo/node-compiler/src/artifact/build.ts`、`tovideo/node-compiler/src/contract/version.ts` |
+| Pack 与 Façade | `tovideo/node-pack-sdk/src/compose.ts`（composeNodePacks）、`tovideo/packages/tovideo/package.json` |
+| Video Composer | `tovideo/video-composer/src/compiler/create-video-compiler.ts`、`tovideo/video-composer/src/compiler/compile-scenes.ts` |
+| Free Scene | `tovideo/free-scene/src/freeze.ts`（freezeScene）、`tovideo/free-scene/src/node-package.ts`、`tovideo/free-scene-sanitize/src/validate.ts` |
+| HyperFrames / Review | `tovideo/hyperframes-adapter/src/write-project.ts`、`tovideo/authoring-review/src/review.ts` |
+| Go IR 与统一变更 | `example/internal/video/app/ir.go`（Validate）、`service.go`（ProjectService.Mutate）、`component_swap.go`（ProjectService.MutateComponent） |
+| Go Node 接入 | `example/internal/video/app/node_ingest.go`（ProjectService.IngestNodePackage）、`node_package.go`（NodePackageLoader.LoadNodePackage）、`node_ir.go` |
+| Player / DOM 预算 | `example/internal/video/app/projector.go`（Projector.HTML）、`dom_count.go`（irElementsDOM / nodeBundleDOM）、`timeline-builder.js`、`node-consumer.js` |
+| 渲染提交与执行 | `example/internal/video/app/render_service.go`（RenderService.SubmitRender）、`render/worker.go`（Worker.Work）、`render/render_pipeline.go`（capxPipeline.Run / encodeAndUpload） |
+| 恢复与补偿 | `render/store.go`、`render/cancel.go`（Canceler.CancelByUser）、`render/reconciler.go`（Reconciler.Run） |
+| capx 外部工具 | `platform/capx/capx.go`（New）、`platform/capx/renderer.go`（Renderer）、`platform/capx/encode.go`（EncodePNGStream / ExtractFrameAt） |
+| 组件作者层（r3 现状） | `example/internal/video/app/component_review.go`（SubmitVisualReview）、`component_publish.go`（ReviewAndPublishApplied）、`review_report.go`（advisory scene/render reviews）、`adapters/tovideo/native.go`（canvasFor）、`app/template/layout.go`（landscape / vh / vhAt） |
+| 数据模型 | `example/cmd/app/migrations/` 下的 1005 / 1006 / 1009 / 1011 / 1012 / 1013 / 1015（编号即身份；bootstrap 用 pgmigrate 全链） |
 
 ### 17.2 已有验证资产
 
@@ -1344,3 +1349,4 @@ cd tovideo && npm run verify:boundaries
 - **SourceRepository**：Go 宿主的组件三对象持久化（1012 迁移）；目录可用性 = 变体行真值（Catalog 声明不是证据）。
 - **compile boundary**：`TOVIDEO_COMPILER_*` 未配置时动态变体创建返回 `E_COMPONENT_COMPILER_UNAVAILABLE`；预编译包导入与原生模板不受影响。编译仅经 `exec.CommandContext` 调固定 CLI，无 shell 拼接。
 - **参考宿主**：VideoComposer/resvg/WAAPI/HyperFrames 保留为参考实现，不与 Go 产品宿主强行合并；任意 JS 在生产渲染环境没有执行入口（受信 Pack 工作流见 docs/trusted-pack-development.md）。
+- **r3（2026-12-05）后的当前事实**：组件发布门在 PASS 前复核整个 artifact 集合并对证据摘要做条件更新（跨实例 exactly-once）；synced 项目的变体替换在行锁内校验 viewport/FPS 与定义约束；原生通道消费 StyleProfile token（颜色/字阶/字重/行高/安全边距），并在同一模板上重排 1080×1920 与 1920×1080 两块画布；场景/成品评审是 **advisory**（`video_review_report` 持久化，HTTP/MCP 真实调用，不参与任何状态机门）；Studio 表单消费定义注册表导出的带类型 schema（数组项/对象/必填），Source JSON 与表单是同一份状态。验收口径以 `docs/video-component-delivery-audit-2026-12-05-r3.md` 与 closeout 的 r3 段落为准——本 C4 的早期章节描述的是改造前架构，行号可能漂移，以符号检索为准。

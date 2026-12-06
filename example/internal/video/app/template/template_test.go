@@ -259,6 +259,60 @@ func TestApply_GeometryAllThemes(t *testing.T) {
 	}
 }
 
+// TestApply_LandscapeReflow (delivery audit r3, T3-06): every builtin template
+// reflows on the swapped canvas — the compile passes Apply a 1920x1080 copy
+// and the same geometry invariants must hold. The absolute portrait rhythm is
+// expressed as fractions of the canvas height (vh), so the most crowded
+// layouts (8 listicle rows, a landscape feature image+column) are the cases
+// that would overflow first.
+func TestApply_LandscapeReflow(t *testing.T) {
+	window := [2]int{0, 450}
+	landscape := func(tt Template) Template {
+		tt.CanvasW, tt.CanvasH = tt.CanvasH, tt.CanvasW
+		return tt
+	}
+	eight := []string{"一", "二", "三", "四", "五", "六", "七", "八"}
+	cards := []Card{
+		{Role: "cover", Title: "一个足够长的封面标题用来验证横版折行", Body: "副标题文案也在横版上重新量宽，不横贯全屏。"},
+		{Role: "listicle", Title: "清单标题", Items: eight},
+		{Role: "feature", Title: "图文标题", Body: "正文说明"},
+		{Role: "feature", Title: "图文标题", Body: "正文说明", ImageKey: "video/ws/pic.png"},
+		{Role: "chart", Title: "数据标题", Items: []string{"A", "B", "C", "D", "E", "F"}, Values: []float64{3, 1, 2, 6, 4, 5}},
+		{Role: "quote", Body: "一句值得记住的话。", Title: "署名"},
+		{Role: "endcard", Title: "结尾标题", Body: "关注看下期"},
+	}
+	for _, tk := range []string{"cover", "listicle", "feature", "chart", "quote", "endcard"} {
+		tt, _ := Get(tk)
+		tt = landscape(tt)
+		require.True(t, (&renderer{t: tt}).landscape())
+		for _, thk := range []string{"ink", "midnight"} {
+			th, _ := GetTheme(thk)
+			for _, card := range cards {
+				if card.Role != tk {
+					continue
+				}
+				elems := checkInvariants(t, tt, th, card, 2, 9, window)
+				if tk == "feature" && card.ImageKey != "" {
+					// Landscape splits the card: image left, text column right.
+					var img, title *videoapp.Element
+					for i := range elems {
+						switch {
+						case strings.HasSuffix(elems[i].ID, "_img"):
+							img = &elems[i]
+						case strings.HasSuffix(elems[i].ID, "_title"):
+							title = &elems[i]
+						}
+					}
+					require.NotNil(t, img)
+					require.NotNil(t, title)
+					assert.LessOrEqual(t, img.X+img.W, title.X, "the image stands left of the text column")
+					assert.Greater(t, img.W, title.W, "the image takes the wider share of the canvas")
+				}
+			}
+		}
+	}
+}
+
 // TestContrast_Themes 四套内置主题逐一过对比度硬门槛：
 // BG:FG / BG:Accent >= 4.5:1，BG:Muted >= 3:1。
 func TestContrast_Themes(t *testing.T) {
@@ -389,6 +443,7 @@ func TestErrors(t *testing.T) {
 		{"negative window", tpl, Card{Role: "cover", Title: "t"}, 1, 1, [2]int{-1, 30}},
 		{"end before start", tpl, Card{Role: "cover", Title: "t"}, 1, 1, [2]int{30, 5}},
 		{"quote no body", mustGet(t, "quote"), Card{Role: "quote", Title: "署名"}, 1, 1, [2]int{0, 30}},
+		{"quote too long", mustGet(t, "quote"), Card{Role: "quote", Title: "署名", Body: strings.Repeat("很长", 40)}, 1, 1, [2]int{0, 30}}, // 80 CJK 字，4 行装不下
 		{"endcard no CTA", mustGet(t, "endcard"), Card{Role: "endcard", Title: "t"}, 1, 1, [2]int{0, 30}},
 	}
 	for _, c := range cases {

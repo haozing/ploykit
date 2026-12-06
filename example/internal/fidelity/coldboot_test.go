@@ -31,7 +31,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -94,7 +93,11 @@ func TestColdBootProductionFidelity(t *testing.T) {
 	t.Cleanup(pool.Close)
 
 	require.NoError(t, pgmigrate.Up(ctx, pool, migrations.FS, "."), "framework migration chain 001-999")
-	require.NoError(t, applyProductMigrations(ctx, pool), "product migration chain 1001+")
+	// Product chain through the real engine as well: one bookkeeping
+	// vocabulary (full-stem schema_migrations keys) with the app binary's own
+	// boot, which runs pgmigrate.Up over the same two chains right after this.
+	require.NoError(t, pgmigrate.Up(ctx, pool, os.DirFS(filepath.Join(exampleModuleRoot(t), "cmd", "app", "migrations")), "."),
+		"product migration chain 1001+")
 
 	// ---- 2. Build the real app binary once. ----
 	buildStart := time.Now()
@@ -292,53 +295,6 @@ func withDatabaseName(t *testing.T, dsn, db string) string {
 		return kv.ReplaceAllString(dsn, "dbname="+db)
 	}
 	return dsn + " dbname=" + db
-}
-
-// applyProductMigrations applies example's own 1001+ chain from
-// ../../cmd/app/migrations, mirroring the pattern proven in
-// internal/task/rls_test.go (the framework chain has already created
-// schema_migrations via pgmigrate.Up).
-var prodMigrationRe = regexp.MustCompile(`^(\d{3,})_[a-z0-9_]+\.up\.sql$`)
-
-func applyProductMigrations(ctx context.Context, pool *pgxpool.Pool) error {
-	const dir = "../../cmd/app/migrations"
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", dir, err)
-	}
-	var names []string
-	for _, e := range entries {
-		if !e.IsDir() && prodMigrationRe.MatchString(e.Name()) {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names) // lexicographic == numeric here: the 3-4 digit version prefix is zero-padded
-	for _, name := range names {
-		version := prodMigrationRe.FindStringSubmatch(name)[1]
-		var applied bool
-		if err := pool.QueryRow(ctx,
-			`SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
-			return err
-		}
-		if applied {
-			continue
-		}
-		body, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			return fmt.Errorf("read %s: %w", name, err)
-		}
-		script := fmt.Sprintf("BEGIN;\n%s\nINSERT INTO schema_migrations(version) VALUES ('%s');\nCOMMIT;", string(body), version)
-		conn, err := pool.Acquire(ctx)
-		if err != nil {
-			return err
-		}
-		_, execErr := conn.Conn().PgConn().Exec(ctx, script).ReadAll()
-		conn.Release()
-		if execErr != nil {
-			return fmt.Errorf("apply %s: %w", name, execErr)
-		}
-	}
-	return nil
 }
 
 // exampleModuleRoot resolves the example module root from this file's

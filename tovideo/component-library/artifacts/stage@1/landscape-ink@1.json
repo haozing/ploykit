@@ -23,7 +23,7 @@
       "end": 0
     }
   },
-  "compileMs": 23,
+  "compileMs": 32,
   "manifest": {
     "manifestVersion": "1",
     "consumerProfile": "reference-svg-v9@1",
@@ -268,10 +268,24 @@
   },
   "golden": {
     "status": "rendered",
-    "path": "reports/component-library/stage@1/landscape-ink@1.png",
     "frame": null,
-    "bytes": 10727,
-    "pngSha256": "33efa644e0d164e29bdee190fa8e325be24781cb3de879bd6da667f53c8e8308",
-    "renderMs": 219
+    "framesRendered": 1,
+    "evidence": [
+      {
+        "name": "key-00",
+        "path": "reports/component-library/stage@1/landscape-ink@1.key-00.png",
+        "sha256": "33efa644e0d164e29bdee190fa8e325be24781cb3de879bd6da667f53c8e8308",
+        "bytes": 10727,
+        "width": 1920,
+        "height": 1080
+      }
+    ],
+    "renderMs": 233,
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": 0.0127,
+      "nearBlank": false,
+      "motionObserved": "static"
+    }
   }
 }

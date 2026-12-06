@@ -186,3 +186,45 @@ func EffectsCatalog() []videoapp.EffectCatalogEntry {
 	}
 	return out
 }
+
+// MotionRecipes adapts the effects registry to the SceneSpec lowering's
+// motion port (videoapp.MotionRecipes; delivery audit R-08). A recipe name
+// expands to the atoms its definition names — popIn is a scaleIn + fadeIn,
+// riseIn a move + fadeIn — and a name the registry does not know is an
+// error. The lowering used to render every name as a fade.
+type MotionRecipes struct{}
+
+// MotionNames lists the registry's recipes in declaration order.
+func (MotionRecipes) MotionNames() []string { return registry.Names() }
+
+// ExpandMotion expands one recipe onto one element window.
+func (MotionRecipes) ExpandMotion(name, phase string, el videoapp.MotionPlacement, durationFrames int) ([]videoapp.ElementAnimation, error) {
+	e, ok := registry.Get(name)
+	if !ok {
+		return nil, fmt.Errorf("unknown motion recipe %q (known: %v)", name, registry.Names())
+	}
+	var ph effects.Phase
+	switch phase {
+	case videoapp.MotionPhaseEnter:
+		ph = effects.Enter
+	case videoapp.MotionPhaseExit:
+		ph = effects.Exit
+	default:
+		return nil, fmt.Errorf("unknown motion phase %q", phase)
+	}
+	var overrides map[string]float64
+	if durationFrames > 0 {
+		if _, has := e.Params["duration"]; has {
+			overrides = map[string]float64{"duration": float64(durationFrames)}
+		}
+	}
+	x, err := effects.Expand(e, ph, effects.Placement{
+		ID: el.ID, Type: el.Type, X: el.X, Y: el.Y, Start: el.Start, End: el.End,
+	}, overrides)
+	if err != nil {
+		return nil, err
+	}
+	return x.Animations, nil
+}
+
+var _ videoapp.MotionRecipes = MotionRecipes{}

@@ -1,0 +1,936 @@
+{
+  "libraryVersion": "1.0.0",
+  "components": [
+    {
+      "definitionRef": "cover@1",
+      "kind": "native",
+      "source": "native/cover.json",
+      "templateKey": "cover",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "card",
+        "fps",
+        "kind",
+        "templateKey"
+      ]
+    },
+    {
+      "definitionRef": "listicle@1",
+      "kind": "native",
+      "source": "native/listicle.json",
+      "templateKey": "listicle",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "card",
+        "fps",
+        "kind",
+        "templateKey"
+      ]
+    },
+    {
+      "definitionRef": "feature@1",
+      "kind": "native",
+      "source": "native/feature.json",
+      "templateKey": "feature",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "card",
+        "fps",
+        "kind",
+        "templateKey"
+      ]
+    },
+    {
+      "definitionRef": "chart@1",
+      "kind": "native",
+      "source": "native/chart.json",
+      "templateKey": "chart",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "card",
+        "fps",
+        "kind",
+        "templateKey"
+      ]
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "kind": "node",
+      "source": "nodes/bar-chart/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "rect",
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "labels",
+        "showValues",
+        "values"
+      ],
+      "inputSchema": {
+        "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            },
+            "minItems": 1,
+            "maxItems": 24,
+            "description": "Bar magnitudes in draw order."
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 16
+            },
+            "maxItems": 24,
+            "description": "Optional category label per value, in the same order."
+          },
+          "accent": {
+            "type": "string",
+            "enum": [
+              "text",
+              "stroke",
+              "accent",
+              "surface",
+              "background",
+              "muted"
+            ],
+            "description": "Paint token for the bars; defaults to \"accent\"."
+          },
+          "showValues": {
+            "type": "boolean",
+            "description": "Draw the numeric value above each bar."
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "definitionRef": "quote@1",
+      "kind": "native",
+      "source": "native/quote.json",
+      "templateKey": "quote",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "card",
+        "fps",
+        "kind",
+        "templateKey"
+      ]
+    },
+    {
+      "definitionRef": "endcard@1",
+      "kind": "native",
+      "source": "native/endcard.json",
+      "templateKey": "endcard",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default"
+      ],
+      "inputKeys": [
+        "card",
+        "fps",
+        "kind",
+        "templateKey"
+      ]
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "kind": "node",
+      "source": "nodes/hero-title/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter",
+        "complete"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "subtitle",
+        "title"
+      ],
+      "inputSchema": {
+        "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "eyebrow": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "definitionRef": "section-title@3",
+      "kind": "node",
+      "source": "nodes/section-title/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "kicker",
+        "title"
+      ],
+      "inputSchema": {
+        "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "kicker": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "kind": "node",
+      "source": "nodes/question-hook/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter",
+        "complete"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "kicker",
+        "question"
+      ],
+      "inputSchema": {
+        "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "kicker": {
+            "type": "string"
+          },
+          "context": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "default",
+              "accent",
+              "muted"
+            ]
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "kind": "node",
+      "source": "nodes/concept-card/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "definition",
+        "example",
+        "term"
+      ],
+      "inputSchema": {
+        "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+        "type": "object",
+        "properties": {
+          "term": {
+            "type": "string"
+          },
+          "definition": {
+            "type": "string"
+          },
+          "example": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "default",
+              "accent",
+              "muted"
+            ]
+          }
+        },
+        "required": [
+          "term",
+          "definition"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "kind": "node",
+      "source": "nodes/claim-evidence/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "claim",
+        "evidence"
+      ],
+      "inputSchema": {
+        "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+        "type": "object",
+        "properties": {
+          "claim": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "minItems": 1,
+            "maxItems": 4
+          },
+          "source": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "default",
+              "accent",
+              "muted"
+            ]
+          }
+        },
+        "required": [
+          "claim",
+          "evidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "definitionRef": "comparison@3",
+      "kind": "node",
+      "source": "nodes/comparison/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "leftPoints",
+        "leftTitle",
+        "rightPoints",
+        "rightTitle"
+      ],
+      "inputSchema": {
+        "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+        "type": "object",
+        "properties": {
+          "leftTitle": {
+            "type": "string"
+          },
+          "rightTitle": {
+            "type": "string"
+          },
+          "leftPoints": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 28
+            },
+            "maxItems": 3
+          },
+          "rightPoints": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 28
+            },
+            "maxItems": 3
+          }
+        },
+        "required": [
+          "leftTitle",
+          "rightTitle"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "kind": "node",
+      "source": "nodes/sparkline/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "color",
+        "values"
+      ],
+      "inputSchema": {
+        "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "minItems": 2,
+            "maxItems": 64,
+            "description": "Trend samples in x order."
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "text",
+              "stroke",
+              "accent",
+              "surface",
+              "background",
+              "muted"
+            ],
+            "description": "Stroke token for the line; defaults to \"accent\"."
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "definitionRef": "metric-card@7",
+      "kind": "node",
+      "source": "nodes/metric-card/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "delta",
+        "label",
+        "value"
+      ],
+      "inputSchema": {
+        "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "delta": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "default",
+              "accent",
+              "muted"
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "definitionRef": "flow-diagram@3",
+      "kind": "node",
+      "source": "nodes/flow-diagram/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "steps"
+      ],
+      "inputSchema": {
+        "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 28
+            },
+            "minItems": 2,
+            "maxItems": 4
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "default",
+              "accent",
+              "muted"
+            ]
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "definitionRef": "numbered-steps@2",
+      "kind": "node",
+      "source": "nodes/numbered-steps/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "steps"
+      ],
+      "inputSchema": {
+        "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "minItems": 2,
+            "maxItems": 5
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "definitionRef": "key-message@4",
+      "kind": "node",
+      "source": "nodes/key-message/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ],
+      "inputKeys": [
+        "detail",
+        "message"
+      ],
+      "inputSchema": {
+        "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "definitionRef": "character@1",
+      "kind": "free-scene",
+      "source": "free-scene/character/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1"
+      ],
+      "capabilities": [
+        "text",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default"
+      ],
+      "inputKeys": [
+        "frameCount",
+        "name",
+        "svg"
+      ]
+    },
+    {
+      "definitionRef": "stage@1",
+      "kind": "free-scene",
+      "source": "free-scene/stage/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1"
+      ],
+      "capabilities": [
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default"
+      ],
+      "inputKeys": [
+        "frameCount",
+        "name",
+        "svg"
+      ]
+    },
+    {
+      "definitionRef": "beat-indicator@1",
+      "kind": "free-scene",
+      "source": "free-scene/beat-indicator/source.json",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1"
+      ],
+      "capabilities": [
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default"
+      ],
+      "inputKeys": [
+        "frameCount",
+        "name",
+        "svg"
+      ]
+    }
+  ]
+}

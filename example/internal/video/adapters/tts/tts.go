@@ -44,9 +44,9 @@ type synthesizeRequest struct {
 }
 
 type synthesizeResponse struct {
-	AudioBase64 string           `json:"audio_base64"`
-	DurationSec float64          `json:"duration_sec"`
-	Words       []vendorWord     `json:"words"`
+	AudioBase64 string       `json:"audio_base64"`
+	DurationSec float64      `json:"duration_sec"`
+	Words       []vendorWord `json:"words"`
 }
 
 type vendorWord struct {

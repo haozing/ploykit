@@ -44,6 +44,11 @@ func catalogRow(wsID, ref string, kind ComponentKind, status string, degraded ..
 	v.ArtifactKind = ArtifactKindNodeBundle
 	v.ManifestKey, v.BundleKey = NodeBundleKeys(wsID, "hash-"+ref+"-"+status)
 	v.Degraded = degraded
+	if status == VariantStatusPublished {
+		// A published catalog fixture has passed its visual review (delivery
+		// audit R-02: published alone is not "available").
+		markVisuallyVerified(&v)
+	}
 	return CatalogVariantRow{Variant: v, DefinitionRef: ref, Kind: kind}
 }
 
@@ -117,8 +122,8 @@ func validComponentBundle(sourceWS string) *ComponentBundle {
 	}
 	v := variantFor(src, midnightStyle(), Viewport{Width: 960, Height: 540}, 30)
 	v.ID = "var-bundle"
-	v.Status = VariantStatusPublished
 	v.WorkspaceID = sourceWS
+	markVisuallyVerified(&v)
 	v.ArtifactKind = ArtifactKindNodeBundle
 	v.BundleHash = semantic
 	v.BundleBytesSHA256 = fmt.Sprintf("%x", bundleSum)

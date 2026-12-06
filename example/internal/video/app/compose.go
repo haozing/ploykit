@@ -280,8 +280,8 @@ type EffectInfo struct {
 // effects, main.go injects a func).
 type EffectCatalogEntry = struct {
 	Name, Phase, Summary, Target string
-	AppliesTo             []string
-	Params                map[string]EffectParamInfo
+	AppliesTo                    []string
+	Params                       map[string]EffectParamInfo
 }
 
 // WithEffectsCatalog injects the effects menu source (nil = empty menu).

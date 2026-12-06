@@ -35,7 +35,7 @@ func TestValidate_AcceptsWellFormed(t *testing.T) {
 		Animations: []ElementAnimation{{
 			ID: "an_1", Type: "move",
 			From: &Point{X: 100, Y: 100}, To: &Point{X: 400, Y: 300},
-			StartAnchor: &Anchor{Text: "发布", Occurrence: 0},
+			StartAnchor:    &Anchor{Text: "发布", Occurrence: 0},
 			DurationFrames: 45, Easing: "power2.out",
 		}},
 	}}

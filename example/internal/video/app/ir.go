@@ -232,8 +232,8 @@ var transformOriginRe = regexp.MustCompile(
 // three independent probes). An earlier revision of this comment described a
 // half-open [start, end) window, which cost agents a frame on hard cuts.
 type Element struct {
-	ID       string  `json:"id"`
-	Type     string  `json:"type"` // image|text|shape
+	ID   string `json:"id"`
+	Type string `json:"type"` // image|text|shape
 	// Role (remediation plan Task 9) is the author-layer semantic role
 	// (title|body|label|data|background|accent|muted|decoration — closed set,
 	// see validRoles). The projector ignores it; style lowering
@@ -456,7 +456,7 @@ type BeatMoment struct {
 // rounds to +7 frames). Resolution writes AtFrame so the projected document
 // stays a flat frame timeline (the builder needs no beat awareness).
 type BeatRef struct {
-	Moment       string   `json:"moment,omitempty"`
+	Moment string `json:"moment,omitempty"`
 	// Segment (remediation Task 14) names the tempo-map segment the (bar,
 	// beat) resolves in; empty = the containing segment or the first. It is
 	// meaningless without IR.Tempo (the legacy single-grid path ignores it).
@@ -488,12 +488,14 @@ func beatFrame(ir *IR, ref *BeatRef, depth int) (int, error) {
 		return 0, fmt.Errorf("nil beat ref")
 	}
 	if ir.Tempo != nil {
-		// Delivery audit P1-05: Tempo moments must resolve through the SAME
-		// moment semantics as the legacy grid — a nodeEvent moment yields
-		// nodeWindowStart + event.Start/End (momentFrameAt), never the
-		// segment origin. Bar/beat moments keep the pure tempo math
-		// (TempoMap.Frame). TempoMap.Frame refuses IR-scoped moments as a
-		// belt-and-suspenders guard for direct callers.
+		// Delivery audit P1-05 / R-03: under a tempo map, a NodeEvent or word
+		// moment resolves through the shared IR-scoped momentFrameAt (a
+		// nodeEvent moment yields nodeWindowStart + event.Start/End, never the
+		// segment origin), while an ORDINARY bar/beat moment is a pure tempo
+		// position and resolves through TempoMap.Frame — never the legacy
+		// grid. It used to fall through to beatFrameAt(ir.Beats…): on a
+		// Tempo-only IR that failed with "beats.bpm must be > 0", and with
+		// both documents present it answered with the OLD grid's frame.
 		if ref.Moment != "" {
 			if ref.Bar != nil || ref.Beat != nil {
 				return 0, fmt.Errorf("beat ref must name a moment OR a (bar,beat), not both")
@@ -502,7 +504,16 @@ func beatFrame(ir *IR, ref *BeatRef, depth int) (int, error) {
 			if m == nil {
 				return 0, fmt.Errorf("unknown beat moment %q", ref.Moment)
 			}
-			f, err := momentFrameAt(ir, m, depth)
+			var (
+				f   int
+				err error
+			)
+			if m.NodeEvent != nil || m.Word != nil {
+				f, err = momentFrameAt(ir, m, depth)
+			} else {
+				bar, beat := m.Bar, m.Beat
+				f, err = ir.Tempo.Frame(BeatRef{Bar: &bar, Beat: &beat}, ir.Meta.FPS)
+			}
 			if err != nil {
 				return 0, err
 			}
@@ -730,12 +741,12 @@ type IR struct {
 	// 特效用 atBeat 引用"第几小节第几拍"或命名 moment，投影时统一解析成帧。
 	// IR 里存语义、不存绝对帧：换 BPM / 改段落长度只改这一处，画面与音轨
 	// （读同一份 IR）天然不漂移。与 hypit 的 TemporalInstant 同构：ref + offset。
-	Beats   *BeatGrid           `json:"beats,omitempty"`
+	Beats *BeatGrid `json:"beats,omitempty"`
 	// Tempo (remediation Task 14): the multi-segment beat document. When set
 	// it takes precedence over Beats; nil keeps the legacy single-grid path
 	// byte-identical (ResolveTempo is the single resolution entry).
-	Tempo   *TempoMap           `json:"tempo,omitempty"`
-	Audio   *Audio              `json:"audio,omitempty"`
+	Tempo *TempoMap `json:"tempo,omitempty"`
+	Audio *Audio    `json:"audio,omitempty"`
 	// Style (remediation plan Task 9): the optional author-layer style truth
 	// attached to the document. Nil on legacy IRs (byte-identical round-trip);
 	// when set it is closed-validated (ValidateStyleProfile) and its tokens

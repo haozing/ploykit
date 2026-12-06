@@ -4827,6 +4827,65 @@ paths:
                 $ref: '#/components/responses/DefaultError'
         default:
           $ref: '#/components/responses/DefaultError'
+  /api/video/renders/{id}/review:
+    post:
+      operationId: reviewVideoRender
+      tags: [video]
+      summary: 生成成片的评审报告（video:write；advisory，非发布门）
+      description: |
+        对**已成功**的渲染产物抽取早/中/晚帧（从编码后的 MP4 提取、校验可解码且
+        非空白），作为租户隔离的证据入库，并把报告持久化到 video_review_report。
+        只有 succeeded 且有 output_key 的渲染可评审（否则 409
+        E_VIDEO_RENDER_NOT_SUCCEEDED）。建议性评审：不改变渲染状态机，不阻塞任何流程。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          description: 渲染 ID
+      responses:
+        '201':
+          description: 已生成并持久化的成片评审报告
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoReviewReport'
+        '409':
+          description: E_VIDEO_RENDER_NOT_SUCCEEDED（渲染未成功，没有可拍照的产物）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: E_NOT_CONFIGURED（reviewer 未接线）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    get:
+      operationId: getVideoRenderReview
+      tags: [video]
+      summary: 读取最新一份成片评审报告（video:read）
+      description: 返回该渲染最新持久化的 advisory 评审；从未生成过时 404 E_VIDEO_REVIEW_NOT_FOUND。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          description: 渲染 ID
+      responses:
+        '200':
+          description: 最新成片评审报告
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoReviewReport'
+        '404':
+          description: E_VIDEO_REVIEW_NOT_FOUND（尚无报告）或渲染不存在
+        default:
+          $ref: '#/components/responses/DefaultError'
   /api/video/assets:
     post:
       operationId: uploadVideoAsset
@@ -5013,11 +5072,18 @@ paths:
     post:
       operationId: compileVideoComponent
       tags: [video]
-      summary: 编译组件源为不可变变体（video:write；作者期编译）
+      summary: 编译组件源为不可变变体（video:write；作者期编译；产物为 draft + 视觉证据）
       description: |
         Source × Style × Viewport × FPS → 编译 → 幂等落库（draft）。编译只
         发生在此入口；渲染只消费已存 artifact。TOVIDEO_COMPILER_* 未配置时
         503 E_COMPONENT_COMPILER_UNAVAILABLE。
+
+        编译**永不发布**（交付审计 R-02）：产物是 draft，review 里带着独立
+        预览的证据（contact sheet / motion strip / 关键帧）与
+        evidenceDigest。人工或 Agent 看过证据后，用
+        POST /api/video/component-variants/{variantID}/review 提交绑定该
+        digest 的视觉结论才会发布。自动化 FAIL（或证据采集失败）当场
+        rejected，以 422 返回，details 带 variant 与 review。
       requestBody:
         required: true
         content:
@@ -5038,11 +5104,29 @@ paths:
                 fps: { type: integer }
       responses:
         '201':
-          description: 编译后的 draft 变体
+          description: 编译后的 draft 变体（review 携带证据与 evidenceDigest；等待视觉评审）
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/VideoComponentVariant'
+        '422':
+          description: |
+            E_VIDEO_VARIANT_REVIEW_FAILED——自动化评审 FAIL 或证据采集失败，
+            变体已落库为 rejected。details.variant / details.review 给出行与报告。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ErrorBody'
+                  - type: object
+                    properties:
+                      details:
+                        type: object
+                        properties:
+                          variant:
+                            $ref: '#/components/schemas/VideoComponentVariant'
+                          review:
+                            $ref: '#/components/schemas/VideoReviewReport'
         default:
           $ref: '#/components/responses/DefaultError'
   /api/video/components/{variantID}/export:
@@ -5095,6 +5179,203 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/VideoComponentVariant'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/video/component-variants/{variantID}:
+    get:
+      operationId: getVideoComponentVariant
+      tags: [video]
+      summary: 读取组件变体（video:read；状态、评审报告、证据与视觉结论）
+      description: |
+        按行原样返回。status=draft 表示等待视觉评审；review.images /
+        review.evidenceDigest 是结论要绑定的证据；review.visual 是已落的
+        人工/Agent 结论。published 但 review 无 visual 的行早于视觉门禁，
+        不可嵌入，需先补一次视觉评审。跨工作区 id 与不存在的 id 同样 404。
+      parameters:
+        - name: variantID
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 变体行
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoComponentVariant'
+        '404':
+          description: E_VIDEO_VARIANT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: E_NOT_CONFIGURED（组件服务未接线）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/video/component-variants/{variantID}/review/evidence:
+    get:
+      operationId: getVideoComponentVariantEvidence
+      tags: [video]
+      summary: 读取组件变体的视觉证据（video:read；评审前先看）
+      description: |
+        返回经字节级校验的证据集（非空、位于该变体的租户前缀下、可解码的
+        PNG、哈希与报告一致）：每张图的 name / key / sha256 与同源文件 URL
+        （GET /api/video/files/{key...}，按所属变体行授权），以及提交结论时
+        必须带回的 evidenceDigest。没有证据时 422
+        E_VIDEO_REVIEW_EVIDENCE_MISSING——先 POST 同一路径采集。
+      parameters:
+        - name: variantID
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 证据集
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoComponentEvidence'
+        '404':
+          description: E_VIDEO_VARIANT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: E_VIDEO_REVIEW_EVIDENCE_MISSING（尚无证据）/ 证据损坏
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    post:
+      operationId: refreshVideoComponentVariantEvidence
+      tags: [video]
+      summary: 重新采集组件变体的视觉证据（video:write；跑截图桥）
+      description: |
+        为尚未定论的变体重采证据：编译时截图桥离线的 draft，或早于视觉门
+        禁、从未有过证据的 published 行。拍摄独立预览（contact sheet +
+        motion strip + 关键帧）并替换报告里的证据；基于旧证据的结论随之
+        过期（409 E_VIDEO_REVIEW_EVIDENCE_STALE）。已有最终视觉评审的行不可
+        改（409 E_VIDEO_VARIANT_REVIEWED）。请求超时档 180s。
+      parameters:
+        - name: variantID
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 带新证据的变体行
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoComponentVariant'
+        '404':
+          description: E_VIDEO_VARIANT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: E_VIDEO_VARIANT_REVIEWED（已有最终视觉评审）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: E_NOT_CONFIGURED（评审器/截图桥未接线）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/video/component-variants/{variantID}/review:
+    post:
+      operationId: reviewVideoComponentVariant
+      tags: [video]
+      summary: 提交组件变体的视觉结论（video:write；唯一的发布通道）
+      description: |
+        人工/Agent 看过证据后的结论，必须绑定所看证据的 evidenceDigest。
+        decision=pass 且自动化 pass → published；decision=pass 且自动化
+        warn → 必须带 overrideReason（随报告持久化）才 published；
+        decision=fail → rejected，备注落在报告上，不可撤销。
+
+        提交时在同一身份锁内依次复核：先复核 artifact 集合（bundle / IR
+        snapshot、manifest / sidecar、每个租户资产与字体绑定都必须在存储里
+        且与行上记录的哈希一致——证据只能证明像素，不能证明消费方要加载的
+        对象还在），再重新从存储校验证据（非空、属于本租户本变体、可解码、
+        哈希一致）。decision=pass 时 artifact 缺失或被替换返回 409
+        E_VIDEO_VARIANT_ARTIFACTS_UNAVAILABLE（行保持 draft；用相同内容
+        重新编译即可修复对象且证据绑定不变，然后重新提交）；evidenceDigest
+        与行上不一致返回 409 E_VIDEO_REVIEW_EVIDENCE_STALE；没有证据返回
+        422 E_VIDEO_REVIEW_EVIDENCE_MISSING（override 不能替代证据与查看）；
+        已有最终结论返回 409 E_VIDEO_VARIANT_REVIEWED（同一结论重复提交
+        是幂等重放，返回 200）。decision=fail 不要求 artifact 仍在：拒绝
+        本身就是安全的终态。入参不合法返回 400 E_VIDEO_REVIEW_INVALID；
+        自动化 warn 缺 overrideReason 返回 422
+        E_VIDEO_REVIEW_OVERRIDE_REQUIRED；视觉 fail 返回 422
+        E_VIDEO_VARIANT_REVIEW_FAILED，details 带 variant 与 review。
+      parameters:
+        - name: variantID
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoVisualReviewInput'
+      responses:
+        '200':
+          description: 结论已落库的变体行（published）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoComponentVariant'
+        '400':
+          description: E_VIDEO_REVIEW_INVALID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: E_VIDEO_VARIANT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: E_VIDEO_REVIEW_EVIDENCE_STALE / E_VIDEO_VARIANT_REVIEWED / E_VIDEO_VARIANT_ARTIFACTS_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: |
+            E_VIDEO_REVIEW_EVIDENCE_MISSING / E_VIDEO_REVIEW_OVERRIDE_REQUIRED /
+            E_VIDEO_VARIANT_REVIEW_FAILED（details 带 variant 与 review）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ErrorBody'
+                  - type: object
+                    properties:
+                      details:
+                        type: object
+                        properties:
+                          variant:
+                            $ref: '#/components/schemas/VideoComponentVariant'
+                          review:
+                            $ref: '#/components/schemas/VideoReviewReport'
         default:
           $ref: '#/components/responses/DefaultError'
   /api/video/projects/{id}/scene:
@@ -5187,6 +5468,108 @@ paths:
                     $ref: '#/components/schemas/VideoSceneSpec'
         '503':
           description: E_FEATURE_DISABLED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/video/projects/{id}/scene/review:
+    post:
+      operationId: reviewVideoProjectScene
+      tags: [video]
+      summary: 生成项目的场景评审报告（video:write；advisory，非发布门）
+      description: |
+        对项目**当前** lowering 后的 IR 生成一份证据评审（自动地面检查 + 真实
+        contact sheet，截图经浏览器捕获桥），并把报告持久化到 video_review_report：
+        租户、项目、项目版本、source_hash、证据 key + sha256 + evidenceDigest。
+        这是**建议性（advisory）**评审——Recompose 与渲染 worker 从不读取该表，
+        FAIL 不会阻塞重编译或出片；作者/Agent 主动生成、读回、据此判断。
+        评审器未接线返回 503 E_NOT_CONFIGURED；证据失败是报告内的 FAIL 检查，
+        不会吞掉报告。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          description: 项目 ID
+      responses:
+        '201':
+          description: 已生成并持久化的评审报告
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoReviewReport'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          description: E_NOT_CONFIGURED（reviewer 未接线）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    get:
+      operationId: getVideoProjectSceneReview
+      tags: [video]
+      summary: 读取最新一份场景评审报告（video:read）
+      description: 返回该项目最新持久化的 advisory 场景评审；从未生成过时 404 E_VIDEO_REVIEW_NOT_FOUND。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          description: 项目 ID
+      responses:
+        '200':
+          description: 最新场景评审报告
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoReviewReport'
+        '404':
+          description: E_VIDEO_REVIEW_NOT_FOUND（尚无报告）或项目不存在
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /api/video/tempo/analyze:
+    post:
+      operationId: analyzeVideoTempo
+      tags: [video]
+      summary: 从项目音轨估算节拍表草稿（video:write；可选能力，未配置返回 503）
+      description: |
+        可选节拍分析车道的受控入口（交付审计 R-11）：对项目的 voice 或 bgm 音轨
+        运行宿主接线的分析器（本地 energy-v1 估算器或远程 provider）。路由独立前缀、
+        项目 id 走请求体，组合根据此给独立超时档（分析十分钟音频超过 5s 基线）。
+
+        **结果是草稿**：estimated=true、analysisMode 具名、confidence∈[0,1]；
+        truncated=true 表示只分析了长轨的前 analyzedSeconds 秒（其后的变速未知，
+        不是不存在），评审门会就此 WARN。不传 adopt 时项目不变；adopt=true 需带
+        expected_version，估算经常规 Mutate 事务写入 IR.tempo（synced 项目随之变
+        custom，响应 sourceStatus 如实告知）。手写节拍表不需要这条路由。
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [project_id]
+              properties:
+                project_id: { type: string }
+                track:
+                  type: string
+                  enum: [voice, bgm]
+                  default: bgm
+                adopt: { type: boolean, default: false }
+                expected_version: { type: integer }
+      responses:
+        '200':
+          description: 估算结果（草稿，或已采纳进 IR）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoTempoAnalysis'
+        '503':
+          description: E_BEAT_ANALYSIS_UNAVAILABLE（未接线分析器）
           content:
             application/json:
               schema:
@@ -6865,6 +7248,17 @@ components:
               fps: { type: integer }
               available: { type: boolean }
               reason: { type: string }
+              reviewStatus:
+                type: string
+                enum: [pass, warn, fail]
+                description: 自动化评审结论
+              visualReview:
+                type: string
+                enum: [pass, fail]
+                description: 已落的人工/Agent 视觉结论；缺省 = 尚无人看过（draft）或早于视觉门禁（published 但不可用）
+              reviewOverrideReason:
+                type: string
+                description: WARN 放行时随结论提交的书面理由
         previewKey: { type: string }
     VideoComponentSource:
       type: object
@@ -6931,12 +7325,110 @@ components:
               family: { type: string }
               weight: { type: string }
               sha256: { type: string }
-        status: { type: string, enum: [draft, published, rejected] }
+        status:
+          type: string
+          enum: [draft, published, rejected]
+          description: |
+            draft = 等待视觉评审（编译的常态产物）；published = 带通过视觉
+            结论；rejected = 自动化 FAIL 或视觉 fail，终态。
         review:
           $ref: '#/components/schemas/VideoReviewReport'
         reviewOverrideReason:
           type: string
-          description: WARN 放行人写理由（Task 15：WARN 无理由不可发布；FAIL 不受理由影响）
+          description: 自动化 WARN 放行时随视觉结论提交的书面理由（FAIL 不受理由影响）
+    VideoTempoAnalysis:
+      type: object
+      description: 一次节拍分析的结果：估算草稿（或已采纳进 IR.tempo）
+      required: [track, audioKey, tempo, adopted]
+      properties:
+        track:
+          type: string
+          enum: [voice, bgm]
+        audioKey:
+          type: string
+          description: 被分析的存储键
+        tempo:
+          type: object
+          description: 估算出的分段节拍表（estimated=true）
+          properties:
+            segments:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  startFrame: { type: integer }
+                  bpm: { type: number }
+                  beatsPerBar: { type: integer }
+            analysisMode:
+              type: string
+              description: energy-v1 | remote
+            estimated: { type: boolean }
+            confidence: { type: number }
+            truncated:
+              type: boolean
+              description: 只分析了长轨的前 analyzedSeconds 秒——其后的变速未知
+            analyzedSeconds: { type: number }
+        adopted:
+          type: boolean
+          description: true = 估算已写入项目 IR.tempo
+        version:
+          type: integer
+          description: 采纳后的项目版本
+        sourceStatus:
+          type: string
+          description: 采纳后的作者真值状态（原始 IR 修改会把 synced 翻成 custom）
+    VideoVisualReviewInput:
+      type: object
+      description: 视觉结论（交付审计 R-02）——发布组件变体的唯一入口
+      required: [decision, note, evidenceDigest]
+      properties:
+        decision: { type: string, enum: [pass, fail] }
+        note:
+          type: string
+          description: 证据显示了什么（必填，≤2000 字）
+        evidenceDigest:
+          type: string
+          description: 所看证据的 evidenceDigest（GET .../review/evidence 返回）
+        overrideReason:
+          type: string
+          description: 自动化 warn 且 decision=pass 时必填
+        reviewer:
+          type: string
+          enum: [human, agent]
+          description: 缺省 human
+    VideoVisualVerdict:
+      type: object
+      required: [decision, note, reviewer, actor, evidenceDigest, at]
+      properties:
+        decision: { type: string, enum: [pass, fail] }
+        note: { type: string }
+        reviewer: { type: string, enum: [human, agent] }
+        actor: { type: string }
+        evidenceDigest: { type: string }
+        at: { type: string, format: date-time }
+    VideoComponentEvidence:
+      type: object
+      required: [variantId, status, evidenceDigest, images]
+      properties:
+        variantId: { type: string }
+        status: { type: string }
+        reviewStatus: { type: string }
+        visualReview: { type: string }
+        evidenceDigest: { type: string }
+        images:
+          type: array
+          items:
+            type: object
+            required: [name, key, sha256, bytes, url]
+            properties:
+              name: { type: string, description: contact-sheet | motion-strip | key-NN }
+              key: { type: string }
+              sha256: { type: string }
+              bytes: { type: integer }
+              url:
+                type: string
+                description: 同源文件路由 URL（GET /api/video/files/{key...}）
     VideoReviewReport:
       type: object
       description: 视觉评审报告（Task 15）——发布硬门禁的证据行（与 videoapp.ReviewReport 同形）
@@ -6958,8 +7450,17 @@ components:
               ref: { type: string }
         images:
           type: object
-          description: 证据图（storagex key → 键名映射；不内联 base64）
+          description: 证据图（键名 → storagex key；不内联 base64）
           additionalProperties: { type: string }
+        imageHashes:
+          type: object
+          description: 证据图字节 SHA-256（键名 → hex），结论赖以绑定的字节真值
+          additionalProperties: { type: string }
+        evidenceDigest:
+          type: string
+          description: 证据集摘要（键名/key/sha256 的有序哈希）——视觉结论必须绑定它
+        visual:
+          $ref: '#/components/schemas/VideoVisualVerdict'
         createdAt: { type: string, format: date-time }
     VideoStyleProfile:
       type: object
@@ -7059,11 +7560,22 @@ components:
               dataBase64: { type: string }
         preview:
           type: array
+          description: |
+            评审证据图（delivery audit R-17/r3 T3-12）：导出携带字节本体，
+            导入按当前租户重派生存储键。kind 是证据名（contact-sheet /
+            motion-strip / key-NN），variantHash 标明该图属于哪个包内变体
+            （多变体包必填），sha256 绑定字节，dataBase64 是 PNG 内容。
+            导入端的累计预算把 preview 的真实解码字节计入 128MiB 总包上限，
+            并限制条目数（64）（r3 T3-07）。
           items:
             type: object
+            required: [kind]
             properties:
-              kind: { type: string }
-              key: { type: string }
+              kind: { type: string, description: 证据名（小写字母/数字/连字符） }
+              variantHash: { type: string, description: 该证据所属的包内变体（多变体包必填） }
+              key: { type: string, description: 导出侧存储键；导入侧忽略并重派生 }
+              sha256: { type: string, description: 证据字节的 sha256（导入校验） }
+              dataBase64: { type: string, description: PNG 字节（base64；单图 ≤16MiB） }
 
     VideoSceneSpec:
       type: object
@@ -7117,6 +7629,8 @@ components:
               motion:
                 type: array
                 items: { type: object }
+              startFrame: { type: integer, description: 元素窗口起点帧（省略 = 整段可见）；复合元素的每个组成部分继承同一窗口 }
+              endFrame: { type: integer, description: 元素窗口终点帧（含） }
         components:
           type: array
           items:
@@ -7124,7 +7638,14 @@ components:
             required: [id]
             properties:
               id: { type: string }
-              variantId: { type: string, description: 已发布变体（Raw 为 legacy 嵌入回放） }
+              variantId: { type: string, description: 已发布且通过视觉评审的变体（Raw 为 legacy 嵌入回放） }
+              definitionRef:
+                type: string
+                description: |
+                  组件定义（delivery audit R-04）。带 variantId 时与变体交叉校验；不带时限定自动
+                  查找的范围（跨定义永不猜，歧义即拒绝）。
+              sourceId: { type: string, description: 钉住输入来源；同定义多来源时用于消歧 }
+              segment: { type: string, description: 绑定的 TempoMap 段（节拍锁定循环的身份规则，R-05） }
               raw: { type: object }
               x: { type: number }
               y: { type: number }
@@ -7132,6 +7653,21 @@ components:
               atFrame: { type: integer }
               atBeat: { type: object }
               host: { type: object, description: HostTransform（Task 8） }
+              placement:
+                type: object
+                description: |
+                  把组件实例并入注册版式（delivery audit R-14）：mode 命名版式（如 two-column），
+                  组件按版式规则落位——x/y 作为槽位锚点，可选 w/h 是作者给的槽位尺寸。版式只
+                  **定位**节点、从不改尺寸：变体的原生视口居中于槽位；放不下即校验错误。省略或
+                  mode=absolute 用上面的 x/y。
+                properties:
+                  mode: { type: string }
+                  slot: { type: string }
+                  x: { type: number }
+                  y: { type: number }
+                  w: { type: number }
+                  h: { type: number }
+                  z: { type: integer }
         sourceHash: { type: string, readOnly: true }
 
     VideoIR:
@@ -7391,6 +7927,27 @@ components:
         ir:
           $ref: '#/components/schemas/VideoIR'
         version: { type: integer }
+    VideoReviewReport:
+      type: object
+      description: |
+        一条持久化的 advisory 评审报告（scene = 项目 lowering 后的 IR 截图；
+        render = 成品 MP4 抽帧）。报告不可变：重新评审产生新行，GET 返回最新。
+      required: [id, kind, workspace_id, project_id, status, report, created_by, created_at]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [scene, render] }
+        workspace_id: { type: string }
+        project_id: { type: string }
+        render_id: { type: string }
+        project_version: { type: integer, description: 被拍照时的项目版本（scene 评审） }
+        source_hash: { type: string, description: 被拍照时的 SceneSpec 哈希（可能为空） }
+        status: { type: string, enum: [pass, warn, fail] }
+        report:
+          type: object
+          description: 评审器文档（checks、证据 storage key、sha256、evidenceDigest）
+        evidence_digest: { type: string }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
     VideoRender:
       type: object
       description: |

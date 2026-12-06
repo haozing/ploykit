@@ -49,7 +49,7 @@ func TestHostTransformHoldSemantics(t *testing.T) {
 func TestHostTransformEasingCurves(t *testing.T) {
 	const tiny = 1e-9
 	cases := []struct {
-		easing string
+		easing  string
 		t, want float64
 	}{
 		{"linear", 0.5, 0.5},

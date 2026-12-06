@@ -245,34 +245,34 @@ func (s *ComponentSource) Validate() error {
 // artifact may be a NodePackage v9 bundle (node-bundle) or a canonical go-ir
 // snapshot (go-ir). Status gates publication (draft until review passes).
 type ComponentVariant struct {
-	ID                   string                     `json:"id"`
-	SourceID             string                     `json:"sourceId"`
-	SourceHash           string                     `json:"sourceHash"`
-	WorkspaceID          string                     `json:"workspaceId"`
-	Style                StyleProfile               `json:"style"`
-	Viewport             Viewport                   `json:"viewport"`
-	FPS                  int                        `json:"fps"`
-	ConsumerProfile      string                     `json:"consumerProfile"`
-	ArtifactKind         string                     `json:"artifactKind"` // node-bundle|go-ir
-	IRSnapshot           json.RawMessage            `json:"irSnapshot,omitempty"`
-	VariantHash          string                     `json:"variantHash"`
-	ManifestKey          string                     `json:"manifestKey"`
-	BundleKey            string                     `json:"bundleKey"`
-	BundleHash           string                     `json:"bundleHash"`
-	BundleBytesSHA256    string                     `json:"bundleBytesSha256"`
-	Events               map[string]NodeEventWindow `json:"events"`
-	Degraded             []string                   `json:"degraded,omitempty"`
+	ID                string                     `json:"id"`
+	SourceID          string                     `json:"sourceId"`
+	SourceHash        string                     `json:"sourceHash"`
+	WorkspaceID       string                     `json:"workspaceId"`
+	Style             StyleProfile               `json:"style"`
+	Viewport          Viewport                   `json:"viewport"`
+	FPS               int                        `json:"fps"`
+	ConsumerProfile   string                     `json:"consumerProfile"`
+	ArtifactKind      string                     `json:"artifactKind"` // node-bundle|go-ir
+	IRSnapshot        json.RawMessage            `json:"irSnapshot,omitempty"`
+	VariantHash       string                     `json:"variantHash"`
+	ManifestKey       string                     `json:"manifestKey"`
+	BundleKey         string                     `json:"bundleKey"`
+	BundleHash        string                     `json:"bundleHash"`
+	BundleBytesSHA256 string                     `json:"bundleBytesSha256"`
+	Events            map[string]NodeEventWindow `json:"events"`
+	Degraded          []string                   `json:"degraded,omitempty"`
 	// P1-03: the tenant bindings this variant's artifact needs. Assets maps
 	// artifact assetIds to workspace storage keys + raw-byte SHA-256 (the
 	// NodeAssetBinding contract); Fonts maps artifact font families to
 	// registered font objects (NodeFontBinding). omitempty: a zero-binding
 	// variant serializes without the fields (pre-1014 rows read back empty).
 	// Bindings are DATA, never identity — variantHash does not cover them.
-	Assets               []NodeAssetBinding         `json:"assets,omitempty"`
-	Fonts                []NodeFontBinding          `json:"fonts,omitempty"`
-	Status               string                     `json:"status"` // draft|published|rejected
-	Review               json.RawMessage            `json:"review,omitempty"`
-	ReviewOverrideReason string                     `json:"reviewOverrideReason,omitempty"`
+	Assets               []NodeAssetBinding `json:"assets,omitempty"`
+	Fonts                []NodeFontBinding  `json:"fonts,omitempty"`
+	Status               string             `json:"status"` // draft|published|rejected
+	Review               json.RawMessage    `json:"review,omitempty"`
+	ReviewOverrideReason string             `json:"reviewOverrideReason,omitempty"`
 }
 
 // ComputeVariantHash fills VariantHash with
@@ -551,7 +551,7 @@ type ComponentVariantManifest struct {
 // struct cannot fail (no channels/funcs); a failure would be a
 // struct-contract bug and panics loudly instead of persisting silence.
 func mustMarshalVariantManifest(v ComponentVariant) []byte {
-	b, err := json.Marshal(ComponentVariantManifest{
+	manifest := ComponentVariantManifest{
 		ManifestVersion:   ManifestVersionV1,
 		ArtifactKind:      v.ArtifactKind,
 		SourceHash:        v.SourceHash,
@@ -561,7 +561,13 @@ func mustMarshalVariantManifest(v ComponentVariant) []byte {
 		Viewport:          v.Viewport,
 		FPS:               v.FPS,
 		Events:            v.Events,
-	})
+	}
+	if v.ArtifactKind == ArtifactKindGoIR {
+		// Same theme key the compiler adapter records (StyleProfile.Name is
+		// the native theme key); node-bundle styles live in the bundle.
+		manifest.Theme = v.Style.Name
+	}
+	b, err := json.Marshal(manifest)
 	if err != nil {
 		panic(fmt.Sprintf("variant manifest marshal: %v", err))
 	}

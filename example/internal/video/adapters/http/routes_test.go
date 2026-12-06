@@ -321,7 +321,7 @@ func TestMount_RegistersAll17Routes(t *testing.T) {
 			video++
 		}
 	}
-	assert.Equal(t, 23, video, "11 §4.7 routes + 3 scriptgen routes + 1 node ingest route + 1 cancel route + 1 replace-variant route + 2 scene authoring routes (Task 10) + 4 component catalog/bundle routes (Task 12)")
+	assert.Equal(t, 32, video, "11 §4.7 routes + 3 scriptgen routes + 1 node ingest route + 1 cancel route + 1 replace-variant route + 2 scene authoring routes (Task 10) + 4 component catalog/bundle routes (Task 12) + 4 visual review routes (delivery audit R-02) + 1 tempo analysis route (delivery audit R-11) + 4 advisory scene/render review routes (delivery audit r3, T3-13)")
 	paths := map[string]bool{}
 	for _, rt := range routes {
 		if strings.Contains(rt.Path, "/api/video/") {
@@ -330,6 +330,9 @@ func TestMount_RegistersAll17Routes(t *testing.T) {
 	}
 	assert.True(t, paths["GET /api/video/templates"], "GET /api/video/templates registered")
 	assert.True(t, paths["POST /api/video/projects/{id}/compose"], "POST compose registered")
+	// Tempo analysis lives under its own prefix so the composition root can
+	// give it its own timeout tier (delivery audit R-11).
+	assert.True(t, paths["POST /api/video/tempo/analyze"], "POST /api/video/tempo/analyze registered")
 	// The node ingest entry is POST only: node objects are never listed or
 	// downloaded through it.
 	assert.True(t, paths["POST /api/video/nodes"], "POST /api/video/nodes registered")

@@ -5,10 +5,15 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"image/png"
 	"io"
+	"io/fs"
 	"path"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
@@ -81,11 +86,18 @@ type BundledFont struct {
 	DataBase64     string `json:"dataBase64"`
 }
 
-// BundledPreview references review-lane evidence objects (keys only — the
-// evidence bytes live in storagex and are NOT re-uploaded by import).
+// BundledPreview carries one review-evidence image inline (delivery audit
+// R-06/R-17: it used to be a key-only reference to an object the importing
+// tenant could never read). Kind is the evidence name (contact-sheet |
+// motion-strip | key-NN); VariantHash is the PACKAGE's variant hash when the
+// package carries several. Key is EXPORT-ONLY documentation; import re-keys
+// the bytes under its own tenant prefix.
 type BundledPreview struct {
-	Kind string `json:"kind"` // contact-sheet|motion-strip|frame
-	Key  string `json:"key"`
+	Kind        string `json:"kind"`
+	VariantHash string `json:"variantHash,omitempty"`
+	Key         string `json:"key,omitempty"`
+	SHA256      string `json:"sha256,omitempty"`
+	DataBase64  string `json:"dataBase64,omitempty"`
 }
 
 // ComponentBundle is the portable package.
@@ -122,11 +134,24 @@ func NewComponentExporter(repo SourceRepository, store storagex.Store) *Componen
 // maxInlineAsset mirrors the existing single-asset upload cap (64 MiB).
 const maxInlineAsset = 64 << 20
 
+// maxBundlePreviewItems bounds the evidence-image count of one package
+// (delivery audit r3, T3-07): the cumulative byte budget alone would let a
+// huge count of tiny images through, and every item is decoded and stored.
+// The reviewer's evidence set is a contact sheet + motion strip + a handful
+// of key frames per variant; 64 leaves generous headroom for multi-variant
+// packages while keeping the decode/store loop bounded.
+const maxBundlePreviewItems = 64
+
 // ExportBundle assembles one variant's full package: the source row, the
-// variant row, the per-variant manifest/bundle documents, and every bound
-// asset/font's raw bytes (base64) — re-hashed on the way out (export is the
-// LAST place storage truth and recorded hashes can drift silently). The
-// exported keys are the EXPORTING tenant's; import ignores them.
+// variant row, the per-variant artifact documents, every bound asset/font's
+// raw bytes (base64) and the review evidence images (delivery audit R-06: the
+// exporter used to leave Assets/Fonts/Preview empty, so a real export→import
+// of a bound variant failed on import — "binds asset … but the package
+// carries no inline bytes"). Every byte is re-hashed on the way out (export
+// is the LAST place storage truth and recorded hashes can drift silently): a
+// bound object that no longer hashes to its recorded sha256 fails the export
+// instead of shipping a lie. The exported keys are the EXPORTING tenant's;
+// import ignores them.
 func (e *ComponentExporter) ExportBundle(ctx context.Context, p *webx.Principal,
 	variantID string) (*ComponentBundle, error) {
 	if e.repo == nil || e.store == nil {
@@ -146,9 +171,11 @@ func (e *ComponentExporter) ExportBundle(ctx context.Context, p *webx.Principal,
 		Variants:      []ComponentVariant{*v},
 	}
 	// Per-variant artifact documents. The node-bundle lane reads the stored
-	// {manifest,bundle} pair at the nodes key; the go-ir lane inlines the
-	// row's IRSnapshot as the manifest document (the snapshot itself is the
-	// artifact — there is no separate bundle document).
+	// {manifest,bundle} pair at the nodes key. The go-ir lane carries the IR
+	// snapshot as the Bundle and the STORED .variant.json sidecar — a real
+	// ComponentVariantManifest — as the Manifest (R-06: the snapshot used to
+	// be duplicated into both fields, so the imported sidecar was the IR, not
+	// the manifest).
 	art := VariantArtifact{VariantHash: v.VariantHash}
 	switch v.ArtifactKind {
 	case ArtifactKindNodeBundle:
@@ -169,19 +196,137 @@ func (e *ComponentExporter) ExportBundle(ctx context.Context, p *webx.Principal,
 			return nil, fmt.Errorf("export: variant %s keys %s/%s disagree with the derived go-ir keys %s/%s",
 				v.VariantHash, v.BundleKey, v.ManifestKey, irKey, manifestKey)
 		}
-		if len(v.IRSnapshot) > 0 {
-			art.Manifest = json.RawMessage(v.IRSnapshot)
+		if art.Bundle, err = readStoreObject(ctx, e.store, irKey, maxImportBundleBytes); err != nil {
+			if len(v.IRSnapshot) == 0 {
+				return nil, fmt.Errorf("export: ir snapshot: %w", err)
+			}
+			// Storage object missing: the row's inline copy is the same bytes
+			// (the replay lane repairs the object from it).
 			art.Bundle = json.RawMessage(v.IRSnapshot)
-		} else if art.Manifest, err = readStoreObject(ctx, e.store, irKey, maxImportBundleBytes); err != nil {
-			return nil, fmt.Errorf("export: ir snapshot: %w", err)
-		} else {
-			art.Bundle = art.Manifest
+		}
+		if art.Manifest, err = readStoreObject(ctx, e.store, manifestKey, maxImportManifestBytes); err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				return nil, fmt.Errorf("export: variant manifest: %w", err)
+			}
+			// A row that predates the sidecar (or whose object vanished): the
+			// manifest is derived from the verified row — never a missing or
+			// foreign document at the manifest slot.
+			art.Manifest = mustMarshalVariantManifest(*v)
 		}
 	default:
 		return nil, fmt.Errorf("export: variant %s has unknown artifact kind %q", v.VariantHash, v.ArtifactKind)
 	}
 	bundle.Artifacts = []VariantArtifact{art}
+
+	// Tenant bindings travel as bytes (asset id / font family name the same
+	// surface on import; the importing tenant re-keys them).
+	for _, binding := range v.Assets {
+		raw, rerr := e.readBound(ctx, binding.Key, binding.SHA256, "asset "+binding.AssetID)
+		if rerr != nil {
+			return nil, rerr
+		}
+		bundle.Assets = append(bundle.Assets, BundledAsset{
+			AssetID: binding.AssetID, Key: binding.Key,
+			MIMEType:   contentTypeForBytes(binding.Key, raw),
+			SHA256:     binding.SHA256,
+			DataBase64: base64.StdEncoding.EncodeToString(raw),
+		})
+	}
+	for _, binding := range v.Fonts {
+		raw, rerr := e.readBound(ctx, binding.Key, binding.SHA256, "font "+binding.ArtifactFamily)
+		if rerr != nil {
+			return nil, rerr
+		}
+		bundle.Fonts = append(bundle.Fonts, BundledFont{
+			ArtifactFamily: binding.ArtifactFamily, Family: binding.Family, Weight: binding.Weight,
+			Key:        binding.Key,
+			SHA256:     binding.SHA256,
+			DataBase64: base64.StdEncoding.EncodeToString(raw),
+		})
+	}
+
+	// Review evidence travels as bytes too (R-17: a key-only preview pointed
+	// at an object of the exporting tenant). Only images under THIS variant's
+	// own evidence prefix are exported — a report naming anything else is not
+	// followed.
+	if len(v.Review) > 0 {
+		var report ReviewReport
+		if err := json.Unmarshal(v.Review, &report); err != nil {
+			return nil, fmt.Errorf("export: variant %s review report unreadable: %w", v.VariantHash, err)
+		}
+		prefix := ReviewEvidencePrefix(p.WorkspaceID, EvidenceKindVariant, v.VariantHash)
+		names := make([]string, 0, len(report.Images))
+		for name := range report.Images {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			key := report.Images[name]
+			if !strings.HasPrefix(key, prefix) {
+				return nil, fmt.Errorf("export: evidence image %q is stored at %s, outside this variant's evidence prefix", name, key)
+			}
+			raw, rerr := readStoreObject(ctx, e.store, key, maxEvidenceImageBytes)
+			if rerr != nil {
+				return nil, fmt.Errorf("export: evidence %s: %w", name, rerr)
+			}
+			sum := sha256Hex(raw)
+			if recorded := report.ImageHashes[name]; recorded != "" && recorded != sum {
+				return nil, fmt.Errorf("export: evidence %s no longer hashes to the recorded bytes (%s vs %s)", name, sum, recorded)
+			}
+			bundle.Preview = append(bundle.Preview, BundledPreview{
+				Kind: name, VariantHash: v.VariantHash, Key: key,
+				SHA256:     sum,
+				DataBase64: base64.StdEncoding.EncodeToString(raw),
+			})
+		}
+	}
 	return bundle, nil
+}
+
+// readBound reads one bound object and refuses a byte drift: the object must
+// hash to the sha256 the variant row recorded.
+func (e *ComponentExporter) readBound(ctx context.Context, key, recorded, what string) ([]byte, error) {
+	raw, err := readStoreObject(ctx, e.store, key, maxInlineAsset)
+	if err != nil {
+		return nil, fmt.Errorf("export: %s: %w", what, err)
+	}
+	if got := sha256Hex(raw); got != recorded {
+		return nil, fmt.Errorf("export: %s at %s no longer hashes to the recorded sha256 (%s vs %s) — storage drifted from the row; refusing to ship it", what, key, got, recorded)
+	}
+	return raw, nil
+}
+
+// contentTypeForBytes names an inline asset's MIME type from its key's
+// extension, confirmed against the bytes' magic where the type is known.
+func contentTypeForBytes(key string, raw []byte) string {
+	ext := strings.ToLower(strings.TrimPrefix(path.Ext(key), "."))
+	var contentType string
+	switch ext {
+	case "png":
+		contentType = "image/png"
+	case "jpg", "jpeg":
+		contentType = "image/jpeg"
+	case "gif":
+		contentType = "image/gif"
+	case "webp":
+		contentType = "image/webp"
+	case "svg":
+		contentType = "image/svg+xml"
+	case "mp3":
+		contentType = "audio/mpeg"
+	case "m4a":
+		contentType = "audio/mp4"
+	case "wav":
+		contentType = "audio/wav"
+	case "woff2":
+		contentType = "font/woff2"
+	default:
+		contentType = "application/octet-stream"
+	}
+	if contentType != "application/octet-stream" && !magicMatches(contentType, raw) {
+		return "application/octet-stream" // the extension lied; the bytes decide on import
+	}
+	return contentType
 }
 
 // ComponentImporter validates and installs an incoming bundle into the
@@ -257,6 +402,10 @@ func (i *ComponentImporter) ImportBundle(ctx context.Context, p *webx.Principal,
 	if assets, assetBytes, fontBytes, err = i.planInline(ctx, p.WorkspaceID, in); err != nil {
 		return nil, err
 	}
+	previews, err := i.planPreviews(in)
+	if err != nil {
+		return nil, err
+	}
 	if len(assets) > 0 {
 		if err := rebindSourceAssets(&src, assets); err != nil {
 			return nil, irInvalid(&ValidationError{Field: "source.context.assets", Msg: err.Error()})
@@ -273,6 +422,7 @@ func (i *ComponentImporter) ImportBundle(ctx context.Context, p *webx.Principal,
 	// write — a rejected package leaves zero rows (fail-closed), not a
 	// half-installed source.
 	variants := make([]ComponentVariant, 0, len(in.Variants))
+	perVariant := make([][]decodedPreview, 0, len(in.Variants))
 	artifacts := map[string]VariantArtifact{}
 	pkgToFresh := map[string]string{} // package variantHash → re-anchored hash
 	for k := range in.Artifacts {
@@ -340,9 +490,22 @@ func (i *ComponentImporter) ImportBundle(ctx context.Context, p *webx.Principal,
 		// keys, they documented the SENDER's tenant). A node-bundle variant
 		// whose artifact references assets but whose package carries no
 		// inline payload fails below (fail-closed), never with dangling refs.
-		if err := rebindVariantBindings(&v, assets, fontBytes, in); err != nil {
+		if err := rebindVariantBindings(&v, assets, assetBytes, fontBytes, in); err != nil {
 			return nil, irInvalid(&ValidationError{Field: fmt.Sprintf("variants[%d]", k), Msg: err.Error()})
 		}
+		// Imported variants re-enter review as drafts — but the evidence that
+		// traveled with the package is restored under the fresh identity so
+		// the importing tenant can look immediately (delivery audit R-17: the
+		// preview used to be a key into the exporting tenant's storage). The
+		// report says the evidence is IMPORTED, which makes publishing an
+		// explicit accepted-risk decision (or the tenant refreshes the
+		// evidence locally and reviews that instead).
+		items := previews[pkgVariantHash]
+		if len(items) == 0 && len(in.Variants) == 1 {
+			items = previews[""] // an exporter of one variant may omit the hash
+		}
+		v.Review = mustMarshalReview(importedDraftReview(src, v, items))
+		perVariant = append(perVariant, items)
 		variants = append(variants, v)
 		// Remember which package artifact document this re-anchored variant
 		// owns (the storage pass looks artifacts up by the NEW hash).
@@ -379,12 +542,124 @@ func (i *ComponentImporter) ImportBundle(ctx context.Context, p *webx.Principal,
 			return nil, fmt.Errorf("import: variant %s: %w", v.VariantHash, err)
 		}
 	}
-	// Storage writes for the per-variant documents + inline bytes, all under
-	// the fresh caller-scoped keys derived above.
+	// Storage writes for the per-variant documents + inline bytes + evidence
+	// images, all under the fresh caller-scoped keys derived above.
 	if err := i.storeInline(ctx, p.WorkspaceID, variants, in.Artifacts, pkgToFresh, assetBytes, fontBytes); err != nil {
 		return nil, err
 	}
+	if err := i.storePreviews(ctx, variants, perVariant); err != nil {
+		return nil, err
+	}
 	return &ImportResult{Source: src, Variants: variants}, nil
+}
+
+// planPreviews decodes and re-hashes the package's inline evidence images
+// (PNG bytes under the evidence cap), grouped by the PACKAGE variant hash
+// they carry. Images naming a variant the package does not carry, or an
+// unscoped set beside several variants, are refused in the planning pass —
+// before anything is written.
+func (i *ComponentImporter) planPreviews(in *ComponentBundle) (map[string][]decodedPreview, error) {
+	out := map[string][]decodedPreview{}
+	carried := map[string]bool{}
+	for k := range in.Variants {
+		carried[in.Variants[k].VariantHash] = true
+	}
+	for k := range in.Preview {
+		pv := &in.Preview[k]
+		raw, err := base64.StdEncoding.DecodeString(pv.DataBase64)
+		if err != nil {
+			return nil, irInvalid(&ValidationError{Field: fmt.Sprintf("preview[%d].dataBase64", k), Msg: err.Error()})
+		}
+		if len(raw) > maxEvidenceImageBytes {
+			return nil, irInvalid(&ValidationError{Field: fmt.Sprintf("preview[%d]", k), Msg: "evidence image exceeds the 16 MiB cap"})
+		}
+		sum := sha256Hex(raw)
+		if pv.SHA256 != "" && pv.SHA256 != sum {
+			return nil, irInvalid(&ValidationError{Field: fmt.Sprintf("preview[%d].sha256", k),
+				Msg: fmt.Sprintf("bytes hash %s disagrees with recorded %s", sum, pv.SHA256)})
+		}
+		if !evidenceNameValid(pv.Kind) {
+			return nil, irInvalid(&ValidationError{Field: fmt.Sprintf("preview[%d].kind", k),
+				Msg: fmt.Sprintf("evidence name %q must be lowercase letters, digits or dashes (1-64)", pv.Kind)})
+		}
+		if _, derr := png.Decode(bytes.NewReader(raw)); derr != nil {
+			return nil, irInvalid(&ValidationError{Field: fmt.Sprintf("preview[%d]", k),
+				Msg: "evidence image is not a decodable PNG"})
+		}
+		if pv.VariantHash != "" && !carried[pv.VariantHash] {
+			return nil, irInvalid(&ValidationError{Field: fmt.Sprintf("preview[%d].variantHash", k),
+				Msg: fmt.Sprintf("evidence names variant %s, which the package does not carry", pv.VariantHash)})
+		}
+		if pv.VariantHash == "" && len(in.Variants) > 1 {
+			return nil, irInvalid(&ValidationError{Field: fmt.Sprintf("preview[%d].variantHash", k),
+				Msg: "a multi-variant package must say which variant each evidence image belongs to"})
+		}
+		out[pv.VariantHash] = append(out[pv.VariantHash], decodedPreview{name: pv.Kind, raw: raw, sha256: sum})
+	}
+	return out, nil
+}
+
+// evidenceNameValid accepts the evidence names the reviewer produces
+// (contact-sheet, motion-strip, key-00): they become a key segment.
+func evidenceNameValid(name string) bool {
+	if name == "" || len(name) > 64 {
+		return false
+	}
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// importedDraftReview is the report an imported variant lands with: the
+// automated checks over the imported source/variant, plus — when the package
+// carried evidence — the re-keyed images and their digest, flagged IMPORTED
+// as a WARN: nobody publishes on the exporting tenant's pictures without
+// saying so (an override reason), or without refreshing the evidence here.
+func importedDraftReview(src ComponentSource, v ComponentVariant, previews []decodedPreview) *ReviewReport {
+	checks := AggregateChecks(src, v, nil, nil)
+	report := &ReviewReport{
+		SourceHash: src.SourceHash, VariantHash: v.VariantHash,
+		Checks: checks, Images: map[string]string{}, ImageHashes: map[string]string{}, CreatedAt: time.Now(),
+	}
+	if len(previews) == 0 {
+		report.Checks = append(report.Checks, ReviewCheck{
+			Code: "VISUAL_EVIDENCE_UNAVAILABLE", Status: ReviewWarn,
+			Message: "the package carried no review evidence: refresh it here (capture bridge required), then look",
+			Ref:     "evidence",
+		})
+	} else {
+		for _, pv := range previews {
+			report.Images[pv.name] = ReviewEvidenceKey(v.WorkspaceID, EvidenceKindVariant, v.VariantHash, pv.name)
+			report.ImageHashes[pv.name] = pv.sha256
+		}
+		report.EvidenceDigest = EvidenceDigestOf(report.Images, report.ImageHashes)
+		report.Checks = append(report.Checks, ReviewCheck{
+			Code: "EVIDENCE_IMPORTED", Status: ReviewWarn,
+			Message: "the evidence images traveled with the package and were produced by the exporting tenant — look with care (publishing takes an override reason) or refresh the evidence here first",
+			Ref:     "evidence",
+		})
+	}
+	report.Status = AggregateStatus(report.Checks)
+	return report
+}
+
+// storePreviews writes the imported evidence images under each fresh
+// variant's own evidence prefix (perVariant is aligned with variants).
+func (i *ComponentImporter) storePreviews(ctx context.Context, variants []ComponentVariant,
+	perVariant [][]decodedPreview) error {
+	for k := range variants {
+		v := variants[k]
+		for _, pv := range perVariant[k] {
+			key := ReviewEvidenceKey(v.WorkspaceID, EvidenceKindVariant, v.VariantHash, pv.name)
+			if _, err := i.store.Put(ctx, key, "image/png", bytes.NewReader(pv.raw)); err != nil {
+				return fmt.Errorf("import: store evidence %s: %w", pv.name, err)
+			}
+		}
+	}
+	return nil
 }
 
 // decodedAsset is one verified inline asset (bytes already re-hashed).
@@ -393,6 +668,7 @@ type decodedAsset struct {
 	mimeType string
 	assetID  string
 	freshKey string
+	sha256   string // hash of the VERIFIED bytes (what the rebound binding records)
 }
 
 // decodedFont is one verified inline font (bytes already re-hashed).
@@ -403,6 +679,16 @@ type decodedFont struct {
 	weight         string
 	artifactFamily string
 	freshKey       string
+	sha256         string // hash of the VERIFIED bytes
+}
+
+// decodedPreview is one verified inline evidence image.
+type decodedPreview struct {
+	name    string
+	kind    string
+	raw     []byte
+	sha256  string
+	variant string // the PACKAGE's variant hash ("" = unscoped)
 }
 
 // planInline derives every fresh tenant key for the package's inline bytes
@@ -457,9 +743,12 @@ func (i *ComponentImporter) planInline(ctx context.Context, wsID string, in *Com
 		if err := rejectForeignOrUnsafeKey(wsID, a.Key, fmt.Sprintf("assets[%d].key", k)); err != nil {
 			return nil, nil, nil, err
 		}
-		ext := assetExtFor(a.MIMEType, raw, fmt.Sprintf("assets[%d].mimeType", k))
+		ext, err := assetExtFor(a.MIMEType, raw, fmt.Sprintf("assets[%d].mimeType", k))
+		if err != nil {
+			return nil, nil, nil, err
+		}
 		freshKey := fmt.Sprintf("video/%s/imports/assets/%s.%s", wsID, a.SHA256, ext)
-		assetBytes[a.AssetID] = decodedAsset{raw: raw, mimeType: a.MIMEType, assetID: a.AssetID, freshKey: freshKey}
+		assetBytes[a.AssetID] = decodedAsset{raw: raw, mimeType: a.MIMEType, assetID: a.AssetID, freshKey: freshKey, sha256: a.SHA256}
 		assets[a.AssetID] = freshKey
 	}
 	for k := range in.Fonts {
@@ -485,9 +774,15 @@ func (i *ComponentImporter) planInline(ctx context.Context, wsID string, in *Com
 		if err := rejectForeignOrUnsafeKey(wsID, f.Key, fmt.Sprintf("fonts[%d].key", k)); err != nil {
 			return nil, nil, nil, err
 		}
+		// Fonts are stored and served as WOFF2: bytes of any other shape are
+		// refused (the upload lane's magic gate, applied to the package).
+		if !magicMatches("font/woff2", raw) {
+			return nil, nil, nil, irInvalid(&ValidationError{Field: fmt.Sprintf("fonts[%d]", k),
+				Msg: "font bytes are not a WOFF2 document"})
+		}
 		freshKey := fmt.Sprintf("video/%s/imports/fonts/%s.woff2", wsID, f.SHA256)
 		fontBytes[f.ArtifactFamily] = decodedFont{raw: raw, assetID: f.ArtifactFamily, family: f.Family,
-			weight: f.Weight, artifactFamily: f.ArtifactFamily, freshKey: freshKey}
+			weight: f.Weight, artifactFamily: f.ArtifactFamily, freshKey: freshKey, sha256: f.SHA256}
 	}
 	return assets, assetBytes, fontBytes, nil
 }
@@ -540,47 +835,47 @@ func HasTraversalSegment(key string) bool {
 
 // assetExtFor maps the declared MIME type to a storage extension, verified
 // against the bytes' magic where the whitelist knows the type (same ladder
-// as the upload lane's magicMatches — a declared type that contradicts the
-// bytes is a lie). Unknown-but-plausible types fall back to .bin.
-func assetExtFor(contentType string, raw []byte, field string) string {
+// as the upload lane's magicMatches). A declared type that contradicts the
+// bytes is REFUSED (delivery audit R-17: it used to return the extension
+// "mismatched" and store the object under it — a lie on the key instead of a
+// rejection). Unknown-but-plausible types fall back to .bin.
+func assetExtFor(contentType string, raw []byte, field string) (string, error) {
 	switch contentType {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml",
-		"audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav":
+		"audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav", "font/woff2":
 		if !magicMatches(contentType, raw) {
-			return "mismatched"
-		}
-	case "font/woff2":
-		if !magicMatches(contentType, raw) {
-			return "mismatched"
+			return "", irInvalid(&ValidationError{Field: field,
+				Msg: fmt.Sprintf("declared mimeType %q contradicts the bytes (magic mismatch)", contentType)})
 		}
 	}
 	switch contentType {
 	case "image/png":
-		return "png"
+		return "png", nil
 	case "image/jpeg":
-		return "jpg"
+		return "jpg", nil
 	case "image/gif":
-		return "gif"
+		return "gif", nil
 	case "image/webp":
-		return "webp"
+		return "webp", nil
 	case "image/svg+xml":
-		return "svg"
+		return "svg", nil
 	case "audio/mpeg":
-		return "mp3"
+		return "mp3", nil
 	case "audio/mp4":
-		return "m4a"
+		return "m4a", nil
 	case "audio/wav", "audio/x-wav":
-		return "wav"
+		return "wav", nil
 	case "font/woff2":
-		return "woff2"
+		return "woff2", nil
 	}
-	return "bin"
+	return "bin", nil
 }
 
 // rebindSourceAssets rewrites the source context's asset references
 // ({assetId: storageKey} JSON) to the fresh caller-scoped keys so a
 // recompile of the imported source resolves within the new tenant.
-func rebindSourceAssets(src *ComponentSource, assets map[string]string) error {	if len(src.Context.Assets) == 0 {
+func rebindSourceAssets(src *ComponentSource, assets map[string]string) error {
+	if len(src.Context.Assets) == 0 {
 		return nil
 	}
 	var named map[string]any
@@ -626,8 +921,14 @@ func rebindSourceAssets(src *ComponentSource, assets map[string]string) error {	
 // but never referenced is not an error (another variant may own it), but a
 // node-bundle variant cannot declare bindings for assets the package does
 // not carry — those would be dangling tenant refs.
+//
+// The binding's sha256 is the hash of the bytes the IMPORTER verified
+// (delivery audit R-17: the sender's binding.SHA256 used to be copied
+// verbatim, so a package could bind a row to a hash that is not the bytes at
+// the key); a sender binding that records ANOTHER hash than the inline bytes
+// is an inconsistent package and is refused.
 func rebindVariantBindings(v *ComponentVariant, assets map[string]string,
-	fontBytes map[string]decodedFont, in *ComponentBundle) error {
+	assetBytes map[string]decodedAsset, fontBytes map[string]decodedFont, in *ComponentBundle) error {
 	if v.ArtifactKind != ArtifactKindNodeBundle {
 		// go-ir snapshots reference no external surface today; the incoming
 		// binding lists are dropped with the rest of the sender's tenant data.
@@ -655,11 +956,14 @@ func rebindVariantBindings(v *ComponentVariant, assets map[string]string,
 		if !pkgAssets[binding.AssetID] {
 			return fmt.Errorf("variant %s binds asset %q but the package carries no inline bytes for it", v.VariantHash, binding.AssetID)
 		}
-		fresh, ok := assets[binding.AssetID]
+		decoded, ok := assetBytes[binding.AssetID]
 		if !ok {
 			return fmt.Errorf("variant %s binds asset %q but the package carries no inline bytes for it", v.VariantHash, binding.AssetID)
 		}
-		newAssets = append(newAssets, NodeAssetBinding{AssetID: binding.AssetID, Key: fresh, SHA256: binding.SHA256})
+		if binding.SHA256 != "" && binding.SHA256 != decoded.sha256 {
+			return fmt.Errorf("variant %s binds asset %q with sha256 %s but the package's bytes hash %s", v.VariantHash, binding.AssetID, binding.SHA256, decoded.sha256)
+		}
+		newAssets = append(newAssets, NodeAssetBinding{AssetID: binding.AssetID, Key: decoded.freshKey, SHA256: decoded.sha256})
 	}
 	newFonts := make([]NodeFontBinding, 0, len(v.Fonts))
 	for _, binding := range v.Fonts {
@@ -670,12 +974,15 @@ func rebindVariantBindings(v *ComponentVariant, assets map[string]string,
 		if !ok {
 			return fmt.Errorf("variant %s binds font %q but the package carries no inline bytes for it", v.VariantHash, binding.ArtifactFamily)
 		}
+		if binding.SHA256 != "" && binding.SHA256 != decoded.sha256 {
+			return fmt.Errorf("variant %s binds font %q with sha256 %s but the package's bytes hash %s", v.VariantHash, binding.ArtifactFamily, binding.SHA256, decoded.sha256)
+		}
 		newFonts = append(newFonts, NodeFontBinding{
 			ArtifactFamily: binding.ArtifactFamily,
 			Key:            decoded.freshKey,
 			Family:         binding.Family,
 			Weight:         binding.Weight,
-			SHA256:         binding.SHA256,
+			SHA256:         decoded.sha256,
 		})
 	}
 	if len(newAssets) == 0 {
@@ -737,6 +1044,21 @@ func verifyVariantArtifact(v *ComponentVariant, art VariantArtifact) error {
 		if got := sha256Hex(art.Bundle); got != v.BundleBytesSHA256 {
 			return fmt.Errorf("IR snapshot raw sha256 %s disagrees with recorded %s", got, v.BundleBytesSHA256)
 		}
+		// The sidecar must be the variant manifest — metadata naming the
+		// artifact's identity — never a second copy of the snapshot (delivery
+		// audit R-06: the exporter used to put the IR in both fields, so the
+		// imported .variant.json was the IR and nothing described the row).
+		if len(art.Manifest) == 0 {
+			return fmt.Errorf("variant %s carries no variant manifest (sidecar) payload", v.VariantHash)
+		}
+		var sidecar ComponentVariantManifest
+		if err := json.Unmarshal(art.Manifest, &sidecar); err != nil {
+			return fmt.Errorf("variant manifest is not a ComponentVariantManifest: %w", err)
+		}
+		if sidecar.ArtifactKind != ArtifactKindGoIR || sidecar.BundleHash != v.BundleHash ||
+			sidecar.BundleBytesSHA256 != v.BundleBytesSHA256 || sidecar.VariantHash != v.VariantHash {
+			return fmt.Errorf("variant manifest disagrees with the row's artifact identity")
+		}
 	default:
 		return fmt.Errorf("variant %s has unknown artifact kind %q", v.VariantHash, v.ArtifactKind)
 	}
@@ -781,7 +1103,12 @@ func (i *ComponentImporter) storeInline(ctx context.Context, _ string,
 			if _, err := i.store.Put(ctx, v.BundleKey, "application/json", bytes.NewReader(art.Bundle)); err != nil {
 				return fmt.Errorf("import: store ir snapshot: %w", err)
 			}
-			if _, err := i.store.Put(ctx, v.ManifestKey, "application/json", bytes.NewReader(art.Manifest)); err != nil {
+			// The sidecar is RE-DERIVED for the re-anchored identity (the
+			// imported variant hash differs from the package's whenever the
+			// source context was rebound); a copied package sidecar would
+			// name the sender's variant hash.
+			if _, err := i.store.Put(ctx, v.ManifestKey, "application/json",
+				bytes.NewReader(mustMarshalVariantManifest(v))); err != nil {
 				return fmt.Errorf("import: store variant manifest: %w", err)
 			}
 		}
@@ -854,6 +1181,30 @@ func verifyBundleBytes(in *ComponentBundle) error {
 		if got := sha256Hex(raw); got != f.SHA256 {
 			return irInvalid(&ValidationError{Field: fmt.Sprintf("fonts[%d].sha256", k),
 				Msg: fmt.Sprintf("bytes hash %s disagrees with recorded %s", got, f.SHA256)})
+		}
+	}
+	// Evidence previews are decoded payloads exactly like assets and fonts:
+	// they count against the SAME cumulative package budget, with their own
+	// per-image cap (the planner's 16 MiB) and an item-count bound. Leaving
+	// them out made the "total covers every decoded payload" contract
+	// decorative on this lane (delivery audit r3, T3-07).
+	if len(in.Preview) > maxBundlePreviewItems {
+		return irInvalid(&ValidationError{Field: "preview",
+			Msg: fmt.Sprintf("package carries %d evidence images (max %d)", len(in.Preview), maxBundlePreviewItems)})
+	}
+	for k := range in.Preview {
+		pv := &in.Preview[k]
+		raw, err := base64.StdEncoding.DecodeString(pv.DataBase64)
+		if err != nil {
+			return irInvalid(&ValidationError{Field: fmt.Sprintf("preview[%d].dataBase64", k), Msg: err.Error()})
+		}
+		if len(raw) > maxEvidenceImageBytes {
+			return irInvalid(&ValidationError{Field: fmt.Sprintf("preview[%d]", k),
+				Msg: "evidence image exceeds the 16 MiB cap"})
+		}
+		total += len(raw)
+		if total > MaxBundleBytes {
+			return over(total, fmt.Sprintf("preview[%d]", k))
 		}
 	}
 	return nil

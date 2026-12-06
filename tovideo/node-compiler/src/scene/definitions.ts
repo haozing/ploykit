@@ -8,7 +8,7 @@ import { cloneAndFreeze } from '../contract/freeze.js';
 import { barChartDefinition, sparklineDefinition } from './charts.js';
 import type { JsonObject } from '../contract/json.js';
 import type { MotionPresetName } from '../contract/motion.js';
-import type { Paint } from '../contract/style.js';
+import type { Paint, TextStyleName, TextStyleRole } from '../contract/style.js';
 import type { RelationKind } from '../contract/vocabulary.js';
 
 // Public input DTOs live in contract/ so semantics can reference them without
@@ -41,12 +41,21 @@ export class SceneError extends Error {
  * emitted). A template can then size fixed frames from real metrics —
  * `naturalWidth + wrapSlack` for a single line, `height` for a text block —
  * instead of estimating. It is absent on the first attempt.
+ *
+ * `textStyles` is the role table the text will be laid out with (the style's
+ * roles at the context's type scale), present on every pass. A template that
+ * estimates a frame before it can measure, or that fits a ladder of role
+ * pairs, sizes against these numbers — never against sizes it assumes for one
+ * style. A measurement is known to be for role R when its `fontSize` equals
+ * `textStyles[R].fontSize`. Absent when the compiler could not resolve the
+ * style yet; a template then falls back to its own reference sizes.
  */
 export type DefinitionTemplate = (input: {
   instanceId: string;
   inputs: JsonObject;
   viewport: { width: number; height: number };
   measurements?: Readonly<Record<string, MeasuredText>>;
+  textStyles?: Readonly<Record<TextStyleName, TextStyleRole>>;
 }) => NodeIntent;
 
 /**
@@ -88,6 +97,15 @@ export interface NodeDefinition {
    * set this so they can size frames from real metrics instead of estimates.
    */
   measurementFeedback?: boolean;
+  /**
+   * The artifact is a beat-locked loop: it only makes sense at the tempo it
+   * was compiled against (a badge bouncing on every beat), so the host
+   * refuses to embed it under another tempo segment. Ordinary components
+   * (titles, charts, cards) declare nothing and are reusable at any tempo —
+   * only a declaration here makes segment identity mandatory. Carried on the
+   * compiled artifact's manifest as `beatLocked`.
+   */
+  beatLocked?: boolean;
 }
 
 /** Anchors a definition may publicly expose: the five standard names plus

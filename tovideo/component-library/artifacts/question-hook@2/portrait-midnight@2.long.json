@@ -1,0 +1,831 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "question-hook@2",
+  "kind": "node",
+  "source": "nodes/question-hook/source.json",
+  "example": "long-text",
+  "viewportRef": "portrait",
+  "styleRef": "midnight@2",
+  "viewport": {
+    "width": 1080,
+    "height": 1920
+  },
+  "fps": 30,
+  "consumerProfile": "reference-svg-v9@1",
+  "sourceHash": "471e76f15b1f040b2cd052428f8657bea379efc4f8e8d4e18e83e550c74eac2a",
+  "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+  "variantHash": "9c1e07f82802e0381b34a589fbf332bdc336696b2ee5a7f0ae9954f314aded99",
+  "bundleHash": "d418151c8226f2e080ab0b2b48ebc8ce7c2703403f646ad607262ad92d3f51ee",
+  "bundleBytesSha256": "52eee6ec93e6b399fab8346cb80fea120db1f66d1f00db20cf631c4c12e3c984",
+  "events": {
+    "complete": {
+      "start": 0,
+      "end": 90
+    },
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  },
+  "compileMs": 48983,
+  "manifest": {
+    "manifestVersion": "1",
+    "consumerProfile": "reference-svg-v9@1",
+    "artifactProtocol": "9",
+    "manifestKey": "video/library/nodes/d418151c8226f2e080ab0b2b48ebc8ce7c2703403f646ad607262ad92d3f51ee.manifest.json",
+    "bundleKey": "video/library/nodes/d418151c8226f2e080ab0b2b48ebc8ce7c2703403f646ad607262ad92d3f51ee.bundle.json",
+    "bundleHash": "d418151c8226f2e080ab0b2b48ebc8ce7c2703403f646ad607262ad92d3f51ee",
+    "bundleBytesSha256": "52eee6ec93e6b399fab8346cb80fea120db1f66d1f00db20cf631c4c12e3c984",
+    "nodeId": "question-hook-471e76f1",
+    "background": "transparent",
+    "viewport": {
+      "height": 1920,
+      "width": 1080
+    },
+    "frameRate": {
+      "numerator": 30,
+      "denominator": 1
+    },
+    "frameCount": 90,
+    "requirements": [
+      "svg-path",
+      "text",
+      "text-metrics",
+      "affine-transform"
+    ],
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ],
+    "anchors": [
+      "bottom",
+      "center",
+      "left",
+      "right",
+      "top"
+    ],
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 90
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    }
+  },
+  "bundle": {
+    "artifact": {
+      "assets": [],
+      "boundary": {
+        "anchors": {
+          "bottom": {
+            "x": 540,
+            "y": 1920
+          },
+          "center": {
+            "x": 540,
+            "y": 960
+          },
+          "left": {
+            "x": 0,
+            "y": 960
+          },
+          "right": {
+            "x": 1080,
+            "y": 960
+          },
+          "top": {
+            "x": 540,
+            "y": 0
+          }
+        },
+        "bounds": {
+          "height": 1920,
+          "width": 1080,
+          "x": 0,
+          "y": 0
+        },
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "svg-path",
+            "text",
+            "text-metrics",
+            "affine-transform"
+          ]
+        },
+        "events": {
+          "complete": {
+            "end": 90,
+            "start": 0
+          },
+          "enter": {
+            "end": 12,
+            "start": 0
+          }
+        },
+        "frameDomain": {
+          "frameCount": 90,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          }
+        }
+      },
+      "diagnostics": [],
+      "motion": {
+        "frameCount": 90,
+        "tracks": [
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "plate.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "panel.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "panel.scaleX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "panel.scaleY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "rail.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "rail.scaleX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "rail.scaleY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "question.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": -48
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "question.translateX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "question-underline.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": -48
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "question-underline.translateX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "kicker.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": -48
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "kicker.translateX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "context.opacity"
+          }
+        ]
+      },
+      "nodeId": "question-hook-471e76f1",
+      "protocolVersion": "9",
+      "provenance": {
+        "algorithmSetVersion": "studio-default@4",
+        "assetSnapshotHash": "sha256:917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+        "contextHash": "c123fd4ae535a5d66c47ca100cadfc7acffa2ca0a7f61179c0dbd2da3cae47b6",
+        "intentSpecVersion": "5",
+        "layoutVersion": "flow-overlay@v2",
+        "measurement": {
+          "fontFingerprint": "df770a1317d66893ffd9c21904b54c99ff2ec224095b87088546eed30ef61258",
+          "id": "resvg-measurement",
+          "version": "1"
+        },
+        "nodeDefinitionVersions": {
+          "question-hook": "2"
+        },
+        "shapeDefinitionVersions": {},
+        "styleVersion": "dark-studio@v1"
+      },
+      "requirements": [
+        "svg-path",
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "scene": {
+        "bounds": {
+          "height": 1452,
+          "width": 938,
+          "x": 71,
+          "y": 234
+        },
+        "elements": [
+          {
+            "content": {
+              "closed": true,
+              "length": 3235,
+              "points": [
+                {
+                  "x": 102,
+                  "y": 265
+                },
+                {
+                  "x": 1009,
+                  "y": 265
+                },
+                {
+                  "x": 1009,
+                  "y": 1686
+                },
+                {
+                  "x": 102,
+                  "y": 1686
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 1421,
+              "width": 907,
+              "x": 102,
+              "y": 265
+            },
+            "id": "plate",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#f8fafc",
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": true,
+              "length": 3235,
+              "points": [
+                {
+                  "x": 71,
+                  "y": 234
+                },
+                {
+                  "x": 978,
+                  "y": 234
+                },
+                {
+                  "x": 978,
+                  "y": 1655
+                },
+                {
+                  "x": 71,
+                  "y": 1655
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 1421,
+              "width": 907,
+              "x": 71,
+              "y": 234
+            },
+            "id": "panel",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#f8fafc",
+              "strokeWidth": 2
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 1277.0035238792414,
+              "points": [
+                {
+                  "x": 136,
+                  "y": 305
+                },
+                {
+                  "x": 133,
+                  "y": 1582
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 1277,
+              "width": 3,
+              "x": 133,
+              "y": 305
+            },
+            "id": "rail",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 32,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "Q&A · 长文本压力样例",
+                  "width": 314
+                }
+              ],
+              "text": "Q&A · 长文本压力样例",
+              "type": "text"
+            },
+            "frame": {
+              "height": 142,
+              "width": 723,
+              "x": 190,
+              "y": 297
+            },
+            "id": "kicker",
+            "kind": "text",
+            "role": "label",
+            "style": {
+              "align": "left",
+              "fill": "#38bdf8",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 32,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 96,
+              "lineHeight": 1.2,
+              "lines": [
+                {
+                  "text": "为什么一个只有",
+                  "width": 657
+                },
+                {
+                  "text": "三十个字的提",
+                  "width": 567
+                },
+                {
+                  "text": "问，也要用一整",
+                  "width": 657
+                },
+                {
+                  "text": "块卡片来承载它",
+                  "width": 660
+                },
+                {
+                  "text": "的上下文和",
+                  "width": 462
+                },
+                {
+                  "text": "语气？",
+                  "width": 232
+                }
+              ],
+              "text": "为什么一个只有三十个字的提问，也要用一整块卡片来承载它的上下文和语气？",
+              "type": "text"
+            },
+            "frame": {
+              "height": 692,
+              "width": 723,
+              "x": 190,
+              "y": 449
+            },
+            "id": "question",
+            "kind": "text",
+            "role": "title",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 96,
+              "lineHeight": 1.2,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 217.0368632283465,
+              "points": [
+                {
+                  "x": 190,
+                  "y": 1143
+                },
+                {
+                  "x": 407,
+                  "y": 1139
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 4,
+              "width": 217,
+              "x": 190,
+              "y": 1139
+            },
+            "id": "question-underline",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "提问式开场的关键不是字数，而是",
+                  "width": 717
+                },
+                {
+                  "text": "让画面在第一秒就给出一个必须回",
+                  "width": 712
+                },
+                {
+                  "text": "答的张力；本变体用更长的问句与",
+                  "width": 715
+                },
+                {
+                  "text": "补充上下文检验卡片的排版上限。",
+                  "width": 689
+                }
+              ],
+              "text": "提问式开场的关键不是字数，而是让画面在第一秒就给出一个必须回答的张力；本变体用更长的问句与补充上下文检验卡片的排版上限。",
+              "type": "text"
+            },
+            "frame": {
+              "height": 269,
+              "width": 723,
+              "x": 190,
+              "y": 1321
+            },
+            "id": "context",
+            "kind": "text",
+            "role": "label",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          }
+        ],
+        "instances": [],
+        "motionEnvelope": {
+          "height": 1534.6800000000003,
+          "width": 979.56,
+          "x": 34.71999999999997,
+          "y": 177.15999999999997
+        },
+        "obstacles": [],
+        "relations": [],
+        "style": {
+          "background": "#0f172a",
+          "motionTexture": "stable",
+          "seed": 42,
+          "stroke": "clean",
+          "texture": "none"
+        },
+        "viewport": {
+          "height": 1920,
+          "width": 1080
+        }
+      },
+      "temporal": {
+        "frameCount": 90,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        },
+        "instants": {},
+        "windows": {
+          "complete": {
+            "end": 90,
+            "start": 0
+          },
+          "motion.context-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.panel-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.plate-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.question-in": {
+            "end": 12,
+            "start": 0
+          }
+        }
+      }
+    },
+    "children": []
+  },
+  "assets": {
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ]
+  },
+  "review": {
+    "reviewVersion": "1",
+    "status": "ok",
+    "artifactKind": "node-bundle",
+    "consumerProfile": "reference-svg-v9@1",
+    "sourceHash": "471e76f15b1f040b2cd052428f8657bea379efc4f8e8d4e18e83e550c74eac2a",
+    "variantHash": "9c1e07f82802e0381b34a589fbf332bdc336696b2ee5a7f0ae9954f314aded99",
+    "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+    "definitionRef": "question-hook@2",
+    "nodeId": "question-hook-471e76f1",
+    "viewport": {
+      "width": 1080,
+      "height": 1920
+    },
+    "fps": 30,
+    "degraded": [],
+    "frameCount": 90,
+    "bundleHash": "d418151c8226f2e080ab0b2b48ebc8ce7c2703403f646ad607262ad92d3f51ee",
+    "bundleBytesSha256": "52eee6ec93e6b399fab8346cb80fea120db1f66d1f00db20cf631c4c12e3c984",
+    "manifestKey": "video/library/nodes/d418151c8226f2e080ab0b2b48ebc8ce7c2703403f646ad607262ad92d3f51ee.manifest.json",
+    "bundleKey": "video/library/nodes/d418151c8226f2e080ab0b2b48ebc8ce7c2703403f646ad607262ad92d3f51ee.bundle.json",
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 90
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    },
+    "background": "transparent"
+  },
+  "golden": {
+    "status": "rendered",
+    "frame": 45,
+    "framesRendered": 5,
+    "evidence": [
+      {
+        "name": "key-00",
+        "path": "reports/component-library/question-hook@2/portrait-midnight@2.long.key-00.png",
+        "sha256": "a767d6cc6c199232afb49164fd3f604c1c27e20f1cc5f02204c771abe0869e60",
+        "bytes": 12342,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/question-hook@2/portrait-midnight@2.long.key-01.png",
+        "sha256": "fde13bb2a219d13d864ae9371d29e23f85218d1e0cc8a5c455bb5c0e755446ca",
+        "bytes": 131656,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/question-hook@2/portrait-midnight@2.long.key-02.png",
+        "sha256": "fde13bb2a219d13d864ae9371d29e23f85218d1e0cc8a5c455bb5c0e755446ca",
+        "bytes": 131656,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/question-hook@2/portrait-midnight@2.long.motion-strip.png",
+        "sha256": "638d84730ed4713196d9a8f620942033d568c9bafaf7a0c829bf24e2c1ad36b5",
+        "bytes": 98790,
+        "width": 2416,
+        "height": 853
+      }
+    ],
+    "renderMs": 10514,
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": 0.6582,
+      "nearBlank": false,
+      "meanFrameDelta": 26.63,
+      "motionObserved": "animated"
+    }
+  }
+}

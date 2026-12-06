@@ -39,8 +39,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
-	"sort"
 	"testing"
 	"time"
 
@@ -73,9 +71,9 @@ var (
 
 // geomMarker is one accent rectangle on the canvas, in CSS pixels.
 type geomMarker struct {
-	name   string
-	x, y   float64
-	w, h   float64
+	name string
+	x, y float64
+	w, h float64
 }
 
 func geomMarkers() []geomMarker {
@@ -332,41 +330,6 @@ type geomCap struct{}
 
 func (geomCap) CapAvailable() bool { return true }
 
-var geomProdMigrationRe = regexp.MustCompile(`^(\d{3,})_[a-z0-9_]+\.up\.sql$`)
-
-// geomApplyProductMigrations mirrors service_db_test.go's bootstrap (product
-// chain 1001+; framework chain runs first via pgmigrate.Up).
-func geomApplyProductMigrations(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	const dir = "../../../cmd/app/migrations"
-	entries, err := os.ReadDir(dir)
-	require.NoError(t, err)
-	var names []string
-	for _, e := range entries {
-		if !e.IsDir() && geomProdMigrationRe.MatchString(e.Name()) {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		version := geomProdMigrationRe.FindStringSubmatch(name)[1]
-		var applied bool
-		require.NoError(t, pool.QueryRow(ctx,
-			`SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied))
-		if applied {
-			continue
-		}
-		body, err := os.ReadFile(filepath.Join(dir, name))
-		require.NoError(t, err)
-		script := fmt.Sprintf("BEGIN;\n%s\nINSERT INTO schema_migrations(version) VALUES ('%s');\nCOMMIT;", string(body), version)
-		conn, err := pool.Acquire(ctx)
-		require.NoError(t, err)
-		_, err = conn.Conn().PgConn().Exec(ctx, script).ReadAll()
-		conn.Release()
-		require.NoError(t, err)
-	}
-}
-
 type geomEnv struct {
 	pool    *pgxpool.Pool
 	svc     *videoapp.ProjectService
@@ -389,7 +352,10 @@ func geomDBEnv(t *testing.T) *geomEnv {
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 	require.NoError(t, pgmigrate.Up(ctx, pool, migrations.FS, "."), "framework migration chain")
-	geomApplyProductMigrations(ctx, t, pool)
+	// Product chain through the real engine too (full-stem bookkeeping, like
+	// boot): every package sharing a test database must speak the same
+	// schema_migrations vocabulary (delivery audit R-12).
+	require.NoError(t, pgmigrate.Up(ctx, pool, os.DirFS("../../../cmd/app/migrations"), "."), "product migration chain 1001+")
 
 	uniq := time.Now().UnixNano()
 	var uid string

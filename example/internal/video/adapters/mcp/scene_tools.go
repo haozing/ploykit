@@ -20,13 +20,13 @@ import (
 // channel has diverged.
 
 type planSceneIn struct {
-	ProjectID       string `json:"project_id" jsonschema:"project id"`
+	ProjectID string `json:"project_id" jsonschema:"project id"`
 	// Scene is a JSON STRING carrying the SceneSpec document (the MCP input
 	// schema type system: a raw object would need a full typed schema; the
 	// string form keeps the tool surface stable while the spec evolves).
 	Scene           string `json:"scene" jsonschema:"SceneSpec document as a JSON string (meta/elements/components/style/beats)"`
 	ExpectedVersion *int   `json:"expected_version,omitempty" jsonschema:"optimistic-lock version"`
-	WorkspaceID     string          `json:"workspace_id,omitempty" jsonschema:"target workspace — required only for multi-workspace PATs"`
+	WorkspaceID     string `json:"workspace_id,omitempty" jsonschema:"target workspace — required only for multi-workspace PATs"`
 }
 
 // registerPlanSceneTool is called from RegisterTools (Task 13 Step 2).
@@ -68,13 +68,13 @@ func registerPlanSceneTool(s *mcp.Server, deps Deps) {
 }
 
 type freezeSceneIn struct {
-	Name       string  `json:"name" jsonschema:"component definition name (becomes definitionRef name@1)"`
-	SVG        string  `json:"svg" jsonschema:"the free-form SVG document to freeze (scripts, event handlers and external references are structurally refused)"`
-	ViewportW  float64 `json:"viewport_w" jsonschema:"authoring viewport width"`
-	ViewportH  float64 `json:"viewport_h" jsonschema:"authoring viewport height"`
-	FrameCount int     `json:"frame_count" jsonschema:"timeline length in frames"`
-	FPS        int     `json:"fps" jsonschema:"output sampling fps"`
-	WorkspaceID string `json:"workspace_id,omitempty" jsonschema:"target workspace — required only for multi-workspace PATs"`
+	Name        string  `json:"name" jsonschema:"component definition name (becomes definitionRef name@1)"`
+	SVG         string  `json:"svg" jsonschema:"the free-form SVG document to freeze (scripts, event handlers and external references are structurally refused)"`
+	ViewportW   float64 `json:"viewport_w" jsonschema:"authoring viewport width"`
+	ViewportH   float64 `json:"viewport_h" jsonschema:"authoring viewport height"`
+	FrameCount  int     `json:"frame_count" jsonschema:"timeline length in frames"`
+	FPS         int     `json:"fps" jsonschema:"output sampling fps"`
+	WorkspaceID string  `json:"workspace_id,omitempty" jsonschema:"target workspace — required only for multi-workspace PATs"`
 }
 
 // registerFreezeSceneTool is called from RegisterTools.
@@ -111,9 +111,9 @@ func registerFreezeSceneTool(s *mcp.Server, deps Deps) {
 			variant, err := deps.Components.CreateVariantParsed(ctx, p, source,
 				videoapp.StyleProfile{}, videoapp.Viewport{Width: in.ViewportW, Height: in.ViewportH}, in.FPS)
 			if err != nil {
-				return nil, err
+				return nil, reviewFailure(err, variant)
 			}
-			return variant, nil
+			return variantView(variant), nil
 		})
 }
 

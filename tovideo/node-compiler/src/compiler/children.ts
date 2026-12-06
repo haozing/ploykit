@@ -8,6 +8,7 @@ import type { SpecInstance } from '../contract/node.js';
 import type { StyleRef } from '../contract/style.js';
 import type { DefinitionTemplate } from '../scene/definitions.js';
 import { seedFrom } from '../solver/geometry/rough.js';
+import { templateTextStyles, type TemplateTextStyles } from './template-roles.js';
 import type { ChildCompileInput } from './types.js';
 
 /** Guards against definition cycles that slip past the template stack check. */
@@ -33,6 +34,27 @@ type TemplateExpansion =
   | { ok: true; intent: NodeIntent }
   | { ok: false; failure: Diagnostic };
 
+/** A child inherits the host's type scale; an unset one stays unset, so its context hash is unchanged. */
+function inheritedTypeScale(parentContext: NodeContext): { typeScale?: number } {
+  return parentContext.typeScale !== undefined ? { typeScale: parentContext.typeScale } : {};
+}
+
+/** The roles a child template's text will be laid out with, at the inherited scale. */
+function childTemplateTextStyles(input: ChildCompileInput, styleRef: StyleRef): TemplateTextStyles | undefined {
+  try {
+    const algorithmSet = input.services.algorithms.getSet(input.parentContext.algorithmSetVersion);
+    return templateTextStyles(
+      input.services.algorithms,
+      algorithmSet,
+      styleRef,
+      input.parentContext.typeScale,
+      input.defaults.motionMood,
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * A template may reject its inputs or viewport with a domain-specific error
  * carrying a stable `code`; that code is part of the diagnostic contract and
@@ -44,6 +66,7 @@ function expandChildTemplate(
   instance: SpecInstance,
   viewport: { width: number; height: number },
   path: string,
+  textStyles: TemplateTextStyles | undefined,
   measurements?: Readonly<Record<string, MeasuredText>>,
 ): TemplateExpansion {
   try {
@@ -53,6 +76,8 @@ function expandChildTemplate(
         instanceId: instance.id,
         inputs: instance.inputs,
         viewport,
+        // The roles the template's text will be laid out with, on every pass.
+        ...(textStyles !== undefined ? { textStyles } : {}),
         ...(measurements !== undefined ? { measurements } : {}),
       }),
     };
@@ -177,6 +202,7 @@ export async function compileChildren(input: ChildCompileInput): Promise<Outcome
         styleRef,
         algorithmSetVersion: input.parentContext.algorithmSetVersion,
         seed: seedFrom(input.parentContext.seed, instance.id),
+        ...inheritedTypeScale(input.parentContext),
       };
       const result = await input.compileOne({
         services: input.services,
@@ -227,7 +253,8 @@ export async function compileChildren(input: ChildCompileInput): Promise<Outcome
     const viewport = { width: frame.width, height: frame.height };
     const templatePath = `$.children[${index}]`;
     const template = definition.template;
-    const expanded = expandChildTemplate(template, definitionKey, instance, viewport, templatePath);
+    const textStyles = childTemplateTextStyles(input, styleRef);
+    const expanded = expandChildTemplate(template, definitionKey, instance, viewport, templatePath, textStyles);
     if (!expanded.ok) {
       diagnostics.push(expanded.failure);
       continue;
@@ -240,6 +267,7 @@ export async function compileChildren(input: ChildCompileInput): Promise<Outcome
       styleRef,
       algorithmSetVersion: input.parentContext.algorithmSetVersion,
       seed: seedFrom(input.parentContext.seed, instance.id),
+      ...inheritedTypeScale(input.parentContext),
     };
 
     // Template feedback: a fixed-frame template can only learn the real text
@@ -272,7 +300,7 @@ export async function compileChildren(input: ChildCompileInput): Promise<Outcome
     let result = await input.compileOne(childInput(childIntent));
     const feedback = definition.measurementFeedback === true;
     if (snapshot !== undefined && (feedback || (!result.ok && hasTextTruncation(result.errors)))) {
-      const retried = expandChildTemplate(template, definitionKey, instance, viewport, templatePath, snapshot.texts);
+      const retried = expandChildTemplate(template, definitionKey, instance, viewport, templatePath, textStyles, snapshot.texts);
       if (!retried.ok) {
         diagnostics.push(retried.failure);
         continue;

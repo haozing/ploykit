@@ -31,11 +31,11 @@ package l1
 //	  ./internal/video/testdata -run 'TestNodeEventChoreography' -count=1
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"image"
 	"image/png"
-	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -56,8 +56,8 @@ func choreographyIR(t *testing.T) (*videoapp.IR, *task27Store, *videoapp.NodePac
 	store := newTask27Store()
 	loader := &videoapp.NodePackageLoader{Store: store, Workspace: "ws-demo"}
 
-	heroRef := fpsLoadComparison(t, store, loader)                 // window [0,90), enter {0,12}
-	charRef := auditLoadNode(t, store, loader, "audit-node", 0)    // window [0,60), complete {0,60}
+	heroRef := fpsLoadComparison(t, store, loader)              // window [0,90), enter {0,12}
+	charRef := auditLoadNode(t, store, loader, "audit-node", 0) // window [0,60), complete {0,60}
 	trailerRef := auditLoadNode(t, store, loader, "audit-node-loop", 0)
 	trailerRef.AtFrame = nil
 	trailerRef.AtBeat = &videoapp.BeatRef{Moment: "char-done"} // event-anchored window [60,180)
@@ -123,18 +123,18 @@ func TestNodeEventChoreography_FailClosed(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name: "undeclared event name",
-			mutate: func(m *videoapp.BeatMoment) { m.NodeEvent.Name = "step.reveal" },
+			name:    "undeclared event name",
+			mutate:  func(m *videoapp.BeatMoment) { m.NodeEvent.Name = "step.reveal" },
 			wantErr: "does not declare public event",
 		},
 		{
-			name: "node-internal id is not host-addressable",
-			mutate: func(m *videoapp.BeatMoment) { m.NodeEvent.ElementID = "hero-inner-card" },
+			name:    "node-internal id is not host-addressable",
+			mutate:  func(m *videoapp.BeatMoment) { m.NodeEvent.ElementID = "hero-inner-card" },
 			wantErr: "no element with this id",
 		},
 		{
-			name: "wrong boundary",
-			mutate: func(m *videoapp.BeatMoment) { m.NodeEvent.Boundary = "middle" },
+			name:    "wrong boundary",
+			mutate:  func(m *videoapp.BeatMoment) { m.NodeEvent.Boundary = "middle" },
 			wantErr: "boundary",
 		},
 	}

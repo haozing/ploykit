@@ -208,3 +208,63 @@ func TestCompose_NoTargetlessHighlight(t *testing.T) {
 		require.NotEmpty(t, fx.TargetElementID, "%s (anchor %q) has no target and would become a full-canvas veil", fx.ID, fx.Anchor.Text)
 	}
 }
+
+// TestMotionRecipesExpandThroughThePort (delivery audit R-08): the adapter
+// hands the SceneSpec lowering the registry's real expansions — popIn is a
+// scaleIn + fadeIn pinned to the window's opening frame, an exit ends on the
+// closing frame, the duration token reaches the recipe, and an unknown name
+// is an error.
+func TestMotionRecipesExpandThroughThePort(t *testing.T) {
+	r := MotionRecipes{}
+	el := videoapp.MotionPlacement{ID: "title", Type: "text", X: 60, Y: 200, Start: 12, End: 80}
+
+	enter, err := r.ExpandMotion("popIn", videoapp.MotionPhaseEnter, el, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(enter) != 2 || enter[0].Type != "scaleIn" || enter[1].Type != "fadeIn" {
+		t.Fatalf("popIn must expand to scaleIn + fadeIn, got %+v", enter)
+	}
+	for _, an := range enter {
+		if an.AtFrame == nil || *an.AtFrame != 12 {
+			t.Fatalf("enter atoms pin to the window's opening frame 12, got %+v", an)
+		}
+	}
+
+	exit, err := r.ExpandMotion("dissolveOut", videoapp.MotionPhaseExit, el, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, an := range exit {
+		if an.AtFrame == nil || *an.AtFrame+an.DurationFrames != 80 {
+			t.Fatalf("exit atoms end on the window's closing frame 80, got %+v", an)
+		}
+	}
+
+	long, err := r.ExpandMotion("fadeIn", videoapp.MotionPhaseEnter, el, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(long) != 1 || long[0].DurationFrames != 24 {
+		t.Fatalf("the duration token reaches the recipe, got %+v", long)
+	}
+
+	if _, err := r.ExpandMotion("spinIn", videoapp.MotionPhaseEnter, el, 0); err == nil {
+		t.Fatal("an unknown recipe must be an error")
+	}
+	if _, err := r.ExpandMotion("popIn", "sideways", el, 0); err == nil {
+		t.Fatal("an unknown phase must be an error")
+	}
+	if names := r.MotionNames(); !contains(names, "popIn") || !contains(names, "riseIn") {
+		t.Fatalf("MotionNames must list the registry: %v", names)
+	}
+}
+
+func contains(xs []string, x string) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}

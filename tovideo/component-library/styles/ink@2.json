@@ -1,0 +1,37 @@
+{
+  "name": "ink",
+  "version": "2",
+  "node": {
+    "name": "editorial-clean",
+    "version": "v1"
+  },
+  "visual": {
+    "background": "#FAF6EF",
+    "text": "#1F2430",
+    "accent": "#C2410C",
+    "muted": "#6B7280",
+    "surface": "#FFFFFF",
+    "stroke": "#D6D3CD"
+  },
+  "typography": {
+    "family": "Noto Sans SC Sub",
+    "weight": "600",
+    "scale": 2.0,
+    "lineHeight": 1.2
+  },
+  "layout": {
+    "safeMargin": 96,
+    "gap": 24,
+    "blockHeight": 0,
+    "small": 0,
+    "medium": 0,
+    "large": 0
+  },
+  "motion": {
+    "mood": "calm",
+    "enter": "",
+    "exit": "",
+    "easing": "power2.out",
+    "durationFrames": 0
+  }
+}

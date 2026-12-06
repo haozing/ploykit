@@ -13,44 +13,47 @@ import (
 )
 
 const (
-	W     = 1080
-	HH    = 1920
-	FPS   = 30
+	W      = 1080
+	HH     = 1920
+	FPS    = 30
 	DurSec = 30.0
 	Frames = 900 // ceil(30*30)
 )
 
 type El struct {
-	ID           string `json:"id"`
-	Type         string `json:"type"`
-	Src          string `json:"src,omitempty"`
-	Text         string `json:"text,omitempty"`
-	X            int    `json:"x"`
-	Y            int    `json:"y"`
-	W            int    `json:"w"`
-	H            int    `json:"h"`
-	Z            int    `json:"z"`
-	Color        string `json:"color,omitempty"`
-	FontSize     int    `json:"fontSize,omitempty"`
-	StartFrame   int    `json:"startFrame"`
-	EndFrame     int    `json:"endFrame"`
-	Animations   []Anim `json:"animations,omitempty"`
+	ID         string `json:"id"`
+	Type       string `json:"type"`
+	Src        string `json:"src,omitempty"`
+	Text       string `json:"text,omitempty"`
+	X          int    `json:"x"`
+	Y          int    `json:"y"`
+	W          int    `json:"w"`
+	H          int    `json:"h"`
+	Z          int    `json:"z"`
+	Color      string `json:"color,omitempty"`
+	FontSize   int    `json:"fontSize,omitempty"`
+	StartFrame int    `json:"startFrame"`
+	EndFrame   int    `json:"endFrame"`
+	Animations []Anim `json:"animations,omitempty"`
 }
 
 type Anim struct {
-	ID             string  `json:"id"`
-	Type           string  `json:"type"`
-	From           *Point  `json:"from,omitempty"`
-	To             *Point  `json:"to,omitempty"`
+	ID             string   `json:"id"`
+	Type           string   `json:"type"`
+	From           *Point   `json:"from,omitempty"`
+	To             *Point   `json:"to,omitempty"`
 	FromValue      *float64 `json:"fromValue,omitempty"`
 	ToValue        *float64 `json:"toValue,omitempty"`
-	DurationFrames int     `json:"durationFrames"`
-	Easing         string  `json:"easing"`
-	StartAnchor    *Anchor `json:"startAnchor,omitempty"`
+	DurationFrames int      `json:"durationFrames"`
+	Easing         string   `json:"easing"`
+	StartAnchor    *Anchor  `json:"startAnchor,omitempty"`
 }
 
 type Point struct{ X, Y int }
-type Anchor struct{ Text string; Occurrence int }
+type Anchor struct {
+	Text       string
+	Occurrence int
+}
 
 type Effect struct {
 	ID              string          `json:"id"`
@@ -119,8 +122,8 @@ func main() {
 	// 镜 2：五珠手串（startFrame=120）——圆周排布
 	for i, b := range beads {
 		ang := -math.Pi/2 + float64(i)*2*math.Pi/float64(len(beads))
-		x := int(cx + R*math.Cos(ang)) - bead/2
-		y := int(cy + R*math.Sin(ang)) - bead/2
+		x := int(cx+R*math.Cos(ang)) - bead/2
+		y := int(cy+R*math.Sin(ang)) - bead/2
 		els = append(els, El{ID: b.id, Type: "image", Src: b.src,
 			X: x, Y: y, W: bead, H: bead, Z: 3 + i, StartFrame: 120, EndFrame: Frames,
 			Animations: []Anim{{ID: fmt.Sprintf("bead_in_%d", i), Type: "scaleIn",
@@ -160,7 +163,7 @@ func main() {
 	effects := []Effect{
 		{ID: "fx_counter", Anchor: Anchor{"到手价", 0}, Type: "counter",
 			TargetElementID: "price",
-			Params: mustJSON(map[string]any{"from": 100, "to": 79, "color": "#FF6A3D"})},
+			Params:          mustJSON(map[string]any{"from": 100, "to": 79, "color": "#FF6A3D"})},
 		{ID: "fx_hl_title", Anchor: Anchor{"水晶", 0}, Type: "highlight",
 			TargetElementID: "title", Params: mustJSON(map[string]any{"color": "#FFD166"})},
 		{ID: "fx_pulse_bead", Anchor: Anchor{"成串", 0}, Type: "pulse",

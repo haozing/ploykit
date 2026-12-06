@@ -443,8 +443,8 @@ func TestMagicMatches(t *testing.T) {
 		{"audio/wav", []byte("RIFFxxxxAVI "), false},
 		{"image/svg+xml", []byte("<svg viewBox=\"0 0 10 10\"></svg>"), true},
 		{"image/svg+xml", append([]byte{0xEF, 0xBB, 0xBF}, []byte("<svg></svg>")...), true}, // BOM
-		{"image/svg+xml", []byte("<?xml version=\"1.0\"?><svg></svg>"), true}, // xml decl
-		{"image/svg+xml", []byte("  \n\t<svg></svg>"), true},                 // leading whitespace
+		{"image/svg+xml", []byte("<?xml version=\"1.0\"?><svg></svg>"), true},               // xml decl
+		{"image/svg+xml", []byte("  \n\t<svg></svg>"), true},                                // leading whitespace
 		{"image/svg+xml", []byte("<svgz/>"), false},
 		{"image/svg+xml", []byte("<html><svg>"), false},
 		{"image/svg+xml", []byte("MZ"), false},

@@ -113,14 +113,17 @@ import (
 	"github.com/haozing/ploykit/platform/capx"
 	"github.com/haozing/ploykit/platform/wswire"
 
+	"myproduct/cmd/app/componentlibrary"
 	"myproduct/internal/authorization"
 	"myproduct/internal/blog"
 	"myproduct/internal/devtools"
 	"myproduct/internal/eventsdemo"
 	"myproduct/internal/task"
+	videobeat "myproduct/internal/video/adapters/beat"
 	videocomponents "myproduct/internal/video/adapters/components"
 	videohttp "myproduct/internal/video/adapters/http"
 	videomcp "myproduct/internal/video/adapters/mcp"
+	videoreview "myproduct/internal/video/adapters/review"
 	videotovideo "myproduct/internal/video/adapters/tovideo"
 	videoapp "myproduct/internal/video/app"
 	"myproduct/internal/video/app/scriptgen"
@@ -1378,6 +1381,29 @@ func main() {
 		// Remediation Task 6: Replace/RestoreVariant mutate project IRs
 		// through the same ProjectService.Mutate the other write paths use.
 		WithProjectMutator(videoSvc)
+	// Visual publication gate (delivery audit R-02): the evidence reviewer
+	// photographs every compiled variant from its standalone preview (the
+	// same capture bridge and frame extractor the snapshot/render tools
+	// use) and a variant publishes only through a human/Agent conclusion
+	// bound to that evidence. ONE instance serves every workspace — each
+	// call names its tenant (R-15). On a build without the capx runtime the
+	// bridges are nil: compiles say so on the report (the variant stays
+	// draft) and nothing publishes without evidence — that is the gate.
+	componentReviewer := &videoreview.GoReviewer{
+		Snapshots: videoWiring.Snapshot,
+		Store:     videoStore,
+		Frames:    videoWiring.Extractor,
+	}
+	componentSvc.WithReviewer(componentReviewer)
+	// Advisory scene/render reviews (delivery audit r3, T3-13): the SAME
+	// reviewer instance answers the on-request scene (lowered IR) and render
+	// (encoded MP4) reviews through real HTTP/MCP service calls. Advisory by
+	// design — recompose and the render worker never consult these reports;
+	// the rows in video_review_report are the product.
+	videoSvc.UseReviewService(videoapp.NewReviewService(videoSvc, componentReviewer))
+	// SceneSpec lowering resolves ComponentInstance variant ids through the
+	// component service's repository (Task 10 wiring point).
+	videoSvc.UseComponents(componentSvc)
 
 	// Remediation Task 11: the sealed scene registries — builtin card
 	// layouts (template package; app cannot import it) + the extension
@@ -1399,6 +1425,21 @@ func main() {
 	sceneLayouts.Seal()
 	sceneElements.Seal()
 	videoSvc.WithSceneRegistries(sceneElements, sceneLayouts)
+	// Delivery audit R-08: SceneSpec style motion expands through the trusted
+	// effects registry (popIn is a scaleIn + fadeIn), never a silent fade.
+	videoSvc.WithMotionRecipes(scriptgen.MotionRecipes{})
+	// Optional beat analysis (delivery audit R-11): the local energy-v1
+	// estimator when ffmpeg is configured, a remote provider when
+	// VIDEO_BEAT_ANALYSIS_URL names one (the remote wins when both are set —
+	// it is the explicit opt-in). With neither, POST /api/video/tempo/analyze
+	// and video_analyze_tempo answer E_BEAT_ANALYSIS_UNAVAILABLE and the
+	// manual beat map is unaffected.
+	switch beatURL := env("VIDEO_BEAT_ANALYSIS_URL", ""); {
+	case beatURL != "":
+		videoSvc.UseTempoAnalyzer(&videobeat.RemoteAnalyzer{BaseURL: beatURL})
+	case env("CAPX_FFMPEG_PATH", "") != "":
+		videoSvc.UseTempoAnalyzer(&videobeat.EnergyV1Analyzer{FFMpegPath: env("CAPX_FFMPEG_PATH", "")})
+	}
 
 	// Remediation Task 12: the unified catalog + single-package surfaces
 	// share the component service's repository and storage. Delivery audit
@@ -1407,7 +1448,7 @@ func main() {
 	// injected through NewCataloger's definitions func; the list is built
 	// eagerly so declaration/table drift fails at boot, not at first listing.
 	componentCatalog := componentSvc.NewCataloger(func() []videoapp.ComponentDefinition {
-		return componentDefinitionCatalog()
+		return componentlibrary.Catalog()
 	})
 	componentExport := componentSvc.NewExporter()
 	componentImport := componentSvc.NewImporter()
@@ -1477,7 +1518,7 @@ func main() {
 		Queues: map[string]river.QueueConfig{
 			videorender.QueueName: {MaxWorkers: envInt("CAPX_RENDER_WORKERS", 1)},
 		},
-		Workers: videoWorkers,
+		Workers:    videoWorkers,
 		JobTimeout: jobTimeout,
 		// Two attempts, then discard: renders are snapshot-deterministic, a
 		// second failure is not transient (quota is released by the worker).
@@ -1805,6 +1846,17 @@ func main() {
 		// 消耗请求超时预算，给 180s 档（最长前缀优先，单层豁免——不嵌套
 		// TimeoutExcept；导入 handler 的逐项校验自己就是时间下界的守护）。
 		"/api/video/components/import": 180 * time.Second,
+		// 组件编译（delivery audit R-11）：编译器自有 5 分钟预算（tovideo
+		// 适配器的 compileTimeout），其后还要拍证据（截图桥 ≤2 分钟）——5s
+		// 基线会把每一次真实编译都拦腰截断。给 480s 档。
+		"/api/video/components/compile": 480 * time.Second,
+		// 节拍分析（delivery audit R-11）：解码 + 估算十分钟以内的音频是
+		// 秒级到十几秒级，5s 基线会截断真实分析。路由独立前缀正是为了
+		// 这一档（项目 id 在请求体里）。给 120s 档。
+		"/api/video/tempo/": 120 * time.Second,
+		// 视觉评审路由（R-02）：读证据/提交结论都是秒级，只有重采证据
+		// （POST .../review/evidence）跑截图桥（≤2 分钟）。前缀档给 180s。
+		"/api/video/component-variants/": 180 * time.Second,
 		// IndexNow 推送是一次出站 POST（协议按万级 URL 分批），5s 基线会截断
 		// 真实推送——与装配处注入的 egressx 客户端 30s 超时对齐。
 		"/dev/indexnow": 30 * time.Second,
@@ -2022,7 +2074,7 @@ func splitCSV(s string) []string {
 // thin bridges from the domain ports to the framework services. All wiring
 // lives here in product code; the domain only sees interfaces.
 
-// --- Unified component catalog declarations (delivery audit P2-02) --------
+// --- Unified component catalog declarations (delivery audit P2-02, R-16) --
 //
 // The catalog must show every PUBLIC component definition, whether or not a
 // variant was ever compiled. The app package cannot import the tovideo
@@ -2030,158 +2082,18 @@ func splitCSV(s string) []string {
 // aggregates the declaration list and injects it through
 // ComponentService.NewCataloger's definitions func (the T12 parameter slot).
 //
-// Minimal-cost path (the audit instruction asks this be chosen and
-// commented): a Go declaration table mirroring the FROZEN component library
-// surface — tovideo/component-library/manifest.json, libraryVersion 1.0.0,
-// strictTotality=true (6 native + 11 node + 3 free-scene). That manifest IS
-// the published declaration surface; the TS registry's full explainer-pack
-// enumeration would need a TS-side export step and does not exist as a
-// machine-readable artifact today. Native entries are enumerated FROM
-// template.Catalog() (the template package stays the six-pack authority;
-// the ref mapping must cover every builtin template key or boot fails
-// fast), while node/free-scene entries carry the manifest's declared
-// capabilities/events/variants verbatim. The TS registry's per-component
-// input schemas are deliberately NOT transcribed: entries carry the
-// top-level input keys (from the library's source.json fixtures) with a
-// $comment pointer to the authoritative source, so the catalog never shows
-// a schema the Go side cannot verify.
-
-// nativeTemplateDefinitionRefs maps the template package's six-pack keys to
-// their component-library definition refs (manifest.json native entries).
-// chart stays chart@1: the native chart CARD is its own component —
-// bar-chart@2 is a separate node definition (compiler default set) and is
-// surfaced by the frozen-manifest node mirror, not borrowed here.
-var nativeTemplateDefinitionRefs = map[string]string{
-	"cover":    "cover@1",
-	"listicle": "listicle@1",
-	"feature":  "feature@1",
-	"chart":    "chart@1",
-	"quote":    "quote@1",
-	"endcard":  "endcard@1",
-}
-
-// nativeInputSchemaJSON is the native lane's declared input shape: the wire
-// document a native ComponentSource carries (parsed by
-// adapters/tovideo nativeSourceDoc; sourced from
-// tovideo/component-library/native/*.json).
-const nativeInputSchemaJSON = `{` +
-	`"$comment":"wire shape of a native ComponentSource.Inputs (tovideo/component-library/native/*.json; parsed by adapters/tovideo nativeSourceDoc)",` +
-	`"type":"object","required":["card"],"properties":{` +
-	`"kind":{"const":"native"},` +
-	`"templateKey":{"enum":["cover","listicle","feature","chart","quote","endcard"]},` +
-	`"card":{"type":"object","required":["role"],"properties":{` +
-	`"role":{"enum":["cover","listicle","feature","chart","quote","endcard"]},` +
-	`"title":{"type":"string"},"body":{"type":"string"},` +
-	`"items":{"type":"array","items":{"type":"string"}},` +
-	`"values":{"type":"array","items":{"type":"number"}},` +
-	`"imageKey":{"type":"string"}}},` +
-	`"fps":{"type":"integer","minimum":1}}}`
-
-// packComponentDeclarations is the node + free-scene half of the frozen
-// library (manifest.json entries minus the native six). InputSchema carries
-// the top-level input keys the library's own source.json fixture uses —
-// keys only, no type claims: the authoritative input schemas live in the
-// TS definition registry (tovideo/node-compiler src/scene), and this table
-// refuses to fabricate them.
-var packComponentDeclarations = []videoapp.ComponentDefinition{
-	// tovideo node pack (explainer lane), manifest nodes/*:
-	packDef("hero-title@3", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter", "complete"}, []string{"ink@1", "midnight@1"}, "nodes/hero-title/source.json", "title", "subtitle"),
-	packDef("section-title@3", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/section-title/source.json", "title", "kicker"),
-	packDef("question-hook@2", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter", "complete"}, []string{"ink@1", "midnight@1"}, "nodes/question-hook/source.json", "question", "kicker"),
-	packDef("concept-card@2", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/concept-card/source.json", "term", "definition", "example"),
-	packDef("claim-evidence@2", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/claim-evidence/source.json", "claim", "evidence"),
-	packDef("comparison@3", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/comparison/source.json", "leftTitle", "rightTitle", "leftPoints", "rightPoints"),
-	packDef("sparkline@1", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/sparkline/source.json", "values", "color"),
-	packDef("bar-chart@2", videoapp.ComponentNode, []string{"rect", "text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/bar-chart/source.json", "title", "bars"),
-	packDef("metric-card@7", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/metric-card/source.json", "label", "value", "delta"),
-	packDef("flow-diagram@3", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/flow-diagram/source.json", "steps"),
-	packDef("numbered-steps@2", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/numbered-steps/source.json", "steps"),
-	packDef("key-message@4", videoapp.ComponentNode, []string{"text", "text-metrics", "affine-transform"}, []string{"enter"}, []string{"ink@1", "midnight@1"}, "nodes/key-message/source.json", "message", "detail"),
-	// free-scene lane, manifest free-scene/*:
-	packDef("character@1", videoapp.ComponentFreeScene, []string{"text", "affine-transform"}, []string{"enter"}, []string{"ink@1"}, "free-scene/character/source.json", "svg", "frameCount", "name"),
-	packDef("stage@1", videoapp.ComponentFreeScene, []string{"affine-transform"}, []string{"enter"}, []string{"ink@1"}, "free-scene/stage/source.json", "svg", "frameCount", "name"),
-	packDef("beat-indicator@1", videoapp.ComponentFreeScene, []string{"affine-transform"}, []string{"enter"}, []string{"ink@1"}, "free-scene/beat-indicator/source.json", "svg", "frameCount", "name"),
-}
-
-// packDef builds one node/free-scene declaration (see
-// packComponentDeclarations for why input keys carry no types).
-func packDef(ref string, kind videoapp.ComponentKind, capabilities, events, styles []string, source string, inputKeys ...string) videoapp.ComponentDefinition {
-	props := map[string]any{}
-	for _, k := range inputKeys {
-		props[k] = struct{}{}
-	}
-	schema, err := json.Marshal(map[string]any{
-		"$comment":   "top-level input keys from tovideo/component-library/" + source + "; authoritative input schema: tovideo node-compiler definition registry",
-		"type":       "object",
-		"properties": props,
-	})
-	if err != nil {
-		panic(fmt.Sprintf("component catalog declaration %s: input schema: %v", ref, err))
-	}
-	return videoapp.ComponentDefinition{
-		Ref:          ref,
-		Kind:         kind,
-		InputSchema:  schema,
-		Variants:     mustPackVariants(styles),
-		Capabilities: capabilities,
-		Events:       events,
-	}
-}
-
-// componentDefinitionCatalog assembles the catalog's declaration list:
-// native entries enumerated from template.Catalog() (six-pack authority)
-// joined with the frozen library's node/free-scene declarations. Boot-time
-// drift — a template key without a ref mapping, a duplicate ref — fails
-// fast here instead of showing a wrong catalog forever.
-func componentDefinitionCatalog() []videoapp.ComponentDefinition {
-	natives := template.Catalog()
-	defs := make([]videoapp.ComponentDefinition, 0, len(natives)+len(packComponentDeclarations))
-	seen := map[string]bool{}
-	for _, tp := range natives {
-		ref, ok := nativeTemplateDefinitionRefs[tp.Key]
-		if !ok {
-			panic(fmt.Sprintf("component catalog: builtin template %q has no component-library definition mapping — add it to nativeTemplateDefinitionRefs (tovideo/component-library/manifest.json is the ref authority)", tp.Key))
-		}
-		if seen[ref] {
-			panic(fmt.Sprintf("component catalog: duplicate declared definition ref %q", ref))
-		}
-		seen[ref] = true
-		defs = append(defs, videoapp.ComponentDefinition{
-			Ref:  ref,
-			Kind: videoapp.ComponentNative,
-			// The native lane's canvas facts stay in the template package;
-			// the schema documents the input document, not geometry. Events
-			// is an explicit empty set (the manifest declares no public
-			// events for the native six).
-			InputSchema:  json.RawMessage(nativeInputSchemaJSON),
-			Variants:     mustPackVariants([]string{"ink@1", "midnight@1"}),
-			Capabilities: []string{"text", "text-metrics"},
-			Events:       []string{},
-		})
-	}
-	for _, d := range packComponentDeclarations {
-		if seen[d.Ref] {
-			panic(fmt.Sprintf("component catalog: duplicate declared definition ref %q", d.Ref))
-		}
-		seen[d.Ref] = true
-		defs = append(defs, d)
-	}
-	return defs
-}
-
-// mustPackVariants serializes the declared styles × viewports descriptor;
-// marshaling this literal cannot fail, a panic means the struct contract
-// broke.
-func mustPackVariants(styles []string) json.RawMessage {
-	b, err := json.Marshal(map[string]any{
-		"styles":    styles,
-		"viewports": []string{"portrait", "landscape"},
-	})
-	if err != nil {
-		panic(fmt.Sprintf("pack variants marshal: %v", err))
-	}
-	return b
-}
+// The declaration list is GENERATED from the frozen component library
+// (tovideo/component-library/manifest.json) by cmd/app/componentlibrary —
+// the manifest is the one authority (R-16: this used to be a hand-copied
+// table that drifted from the manifest; `go generate ./cmd/app/componentlibrary`
+// refreshes the embedded mirror and a drift test fails when it is stale).
+// Node entries publish the TYPED input schema exported from the TS definition
+// registry (component-library/schemas.json, generated by
+// scripts/export-input-schemas.mts and drift-checked by the matrix verifier);
+// the Go mirror only embeds it. Free-scene entries keep the keys-only schema
+// (their contract is the frozen SVG, not a definition registry). Native
+// entries declare both canvases of their shape — the compile reflows the
+// template for the swapped canvas (r3 T3-06).
 
 // videoCapProbe adapts capx.Runtime to the domain's CapProbe port (the
 // domain must not import capx).

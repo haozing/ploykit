@@ -11,12 +11,12 @@
 //
 //  1. Three subtitle modes end-to-end:
 //     - burn: SRT(videoapp.SRT) → capx.BurnSubtitles (real libass on this
-//       machine) → MP4 → mid-cue frame extraction → pixel diff against the
-//       pre-burn frame proves text pixels appeared in the subtitle band.
+//     machine) → MP4 → mid-cue frame extraction → pixel diff against the
+//     pre-burn frame proves text pixels appeared in the subtitle band.
 //     - soft: SRT sidecar → capx.SoftSubtitles (mov_text track over a
-//       stream copy, exactly what render_pipeline.go finishSubtitles does
-//       for subtitle_mode=soft). ffprobe must show an h264 video stream +
-//       a mov_text subtitle track. Round-2 confirmed gap, now verified fixed.
+//     stream copy, exactly what render_pipeline.go finishSubtitles does
+//     for subtitle_mode=soft). ffprobe must show an h264 video stream +
+//     a mov_text subtitle track. Round-2 confirmed gap, now verified fixed.
 //     - none: no SRT at all; ffprobe must show no subtitle track.
 //  2. CJK line-break defect evidence at the SRT layer (§5.14 risk sentences:
 //     a word boundary landing on the 16-rune line limit / the rune-midpoint
@@ -34,9 +34,10 @@
 //     standard), including a >1h extreme sample and the negative clamp.
 //
 // Artifacts (§7.0 retention):
-//   testdata/subtitle/burn.mp4 | soft.mp4 | none.mp4 | nolibass.mp4 | subs.srt
-//   testdata/subtitle/frame-*.png          (mid-cue extractions)
-//   testdata/subtitle-report.json          (verdict table + evidence)
+//
+//	testdata/subtitle/burn.mp4 | soft.mp4 | none.mp4 | nolibass.mp4 | subs.srt
+//	testdata/subtitle/frame-*.png          (mid-cue extractions)
+//	testdata/subtitle-report.json          (verdict table + evidence)
 //
 // Run:
 //
@@ -199,14 +200,14 @@ func analyzeCJKCue(words []videoapp.Word, cueText string) (broken bool, detail s
 // ---- report model (task-mandated shape + extra sections) ----
 
 type subtitleModeTest struct {
-	Mode              string        `json:"mode"`
-	Status            string        `json:"status"` // pass | fail
-	SrtCues           int           `json:"srt_cues"`
-	BurnedPixelsFound int           `json:"burned_pixels_found,omitempty"`
-	BurnedPixelSamples []pixelProbe `json:"burned_pixel_samples,omitempty"`
-	FFProbeStreams    []probeStream `json:"ffprobe_streams"`
-	Artifact          string        `json:"artifact,omitempty"`
-	Detail            string        `json:"detail,omitempty"`
+	Mode               string        `json:"mode"`
+	Status             string        `json:"status"` // pass | fail
+	SrtCues            int           `json:"srt_cues"`
+	BurnedPixelsFound  int           `json:"burned_pixels_found,omitempty"`
+	BurnedPixelSamples []pixelProbe  `json:"burned_pixel_samples,omitempty"`
+	FFProbeStreams     []probeStream `json:"ffprobe_streams"`
+	Artifact           string        `json:"artifact,omitempty"`
+	Detail             string        `json:"detail,omitempty"`
 }
 
 type pixelProbe struct {
@@ -232,14 +233,14 @@ type srtFormatSample struct {
 }
 
 type srtFormatResult struct {
-	Valid   bool             `json:"valid"`
-	Notes   string           `json:"notes"`
+	Valid   bool              `json:"valid"`
+	Notes   string            `json:"notes"`
 	Samples []srtFormatSample `json:"samples"`
 }
 
 type subtitleReport struct {
-	Layer              string            `json:"layer"`
-	RunID              string            `json:"run_id"`
+	Layer              string             `json:"layer"`
+	RunID              string             `json:"run_id"`
 	ModeTests          []subtitleModeTest `json:"mode_tests"`
 	CjkBreakExamples   []cjkBreakExample  `json:"cjk_break_examples"`
 	SrtFormat          *srtFormatResult   `json:"srt_format,omitempty"`

@@ -1,0 +1,201 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "cover@1",
+  "kind": "native",
+  "lane": "native",
+  "source": "native/cover.long.json",
+  "example": "long-text",
+  "viewportRef": "portrait",
+  "styleRef": "ink@1",
+  "viewport": {
+    "ref": "portrait",
+    "width": 1080,
+    "height": 1920
+  },
+  "fps": 30,
+  "theme": "ink",
+  "sourceHash": "b53fd60495b3056388b04248f42f41fe951c22ac3ab3c4ba8e9ade4903ee6743",
+  "variantHash": "1d1666799a2ca2ea5f8c4eff665210e3a175908d48146f801ceca87fd2b1758c",
+  "bundleHash": "eac42caf815c57811985705fa32cd68ba26d95ef4f8dd00b64f10cb760c21d35",
+  "bundleBytesSha256": "eac42caf815c57811985705fa32cd68ba26d95ef4f8dd00b64f10cb760c21d35",
+  "compileMs": 2523,
+  "evidenceMs": 2496,
+  "review": {
+    "sourceHash": "b53fd60495b3056388b04248f42f41fe951c22ac3ab3c4ba8e9ade4903ee6743",
+    "variantHash": "1d1666799a2ca2ea5f8c4eff665210e3a175908d48146f801ceca87fd2b1758c",
+    "status": "pass",
+    "checks": [
+      {
+        "code": "AUTOMATED_PASS",
+        "status": "pass",
+        "message": "compile identity verified (Go double-hash cross-check) and automated checks found no capability or lineage issues"
+      }
+    ],
+    "images": {
+      "contact-sheet": "video/library/review/variants/1d1666799a2ca2ea5f8c4eff665210e3a175908d48146f801ceca87fd2b1758c/contact-sheet.png",
+      "key-00": "video/library/review/variants/1d1666799a2ca2ea5f8c4eff665210e3a175908d48146f801ceca87fd2b1758c/key-00.png",
+      "key-01": "video/library/review/variants/1d1666799a2ca2ea5f8c4eff665210e3a175908d48146f801ceca87fd2b1758c/key-01.png",
+      "key-02": "video/library/review/variants/1d1666799a2ca2ea5f8c4eff665210e3a175908d48146f801ceca87fd2b1758c/key-02.png",
+      "motion-strip": "video/library/review/variants/1d1666799a2ca2ea5f8c4eff665210e3a175908d48146f801ceca87fd2b1758c/motion-strip.png"
+    },
+    "imageHashes": {
+      "contact-sheet": "4e964c453961dc13e28a63dad5665c73198685ecbea140cd59d1979a2563c782",
+      "key-00": "ee3d3aedf723084958b4b75d024afa86139bfe0cd2a7902d3580e8960f037855",
+      "key-01": "ee3d3aedf723084958b4b75d024afa86139bfe0cd2a7902d3580e8960f037855",
+      "key-02": "ee3d3aedf723084958b4b75d024afa86139bfe0cd2a7902d3580e8960f037855",
+      "motion-strip": "fcd6a3e1cbfeb119ec0dcaf5a3fcf6ebfce902a90933fe0604ce5eb90da6e9e5"
+    },
+    "evidenceDigest": "3fd3d3624554bd247827fa089ca94c4369e3c4cd488c2f25cf35e703de182bb9",
+    "createdAt": "2026-12-05T23:28:36.5987468+08:00"
+  },
+  "snapshot": {
+    "effects": null,
+    "elements": [
+      {
+        "color": "#FAF6EF",
+        "endFrame": 89,
+        "h": 1920,
+        "id": "tpl_cover_01_bg",
+        "role": "background",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 1080,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      {
+        "color": "#1F1B16",
+        "endFrame": 89,
+        "fontSize": 110,
+        "h": 430,
+        "id": "tpl_cover_01_title",
+        "role": "title",
+        "startFrame": 0,
+        "text": "一个很长的封面标\n题：组件化视频管\n线的交付验收矩阵",
+        "type": "text",
+        "w": 888,
+        "x": 96,
+        "y": 362,
+        "z": 10
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "h": 12,
+        "id": "tpl_cover_01_underline",
+        "role": "accent",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 280,
+        "x": 96,
+        "y": 816,
+        "z": 20
+      },
+      {
+        "color": "#6B6459",
+        "endFrame": 89,
+        "fontSize": 40,
+        "h": 168,
+        "id": "tpl_cover_01_subtitle",
+        "role": "body",
+        "startFrame": 0,
+        "text": "副标题承载完整说明——本原生卡的长文\n本样例把标题与说明文字同时放大，用于检\n验 Go 模板车道的排版上限与降级表现。",
+        "type": "text",
+        "w": 760,
+        "x": 96,
+        "y": 884,
+        "z": 10
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "h": 16,
+        "id": "tpl_cover_01_dot_1",
+        "role": "decoration",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 16,
+        "x": 532,
+        "y": 1776,
+        "z": 20
+      }
+    ],
+    "meta": {
+      "durationSec": 3,
+      "fps": 30,
+      "height": 1920,
+      "width": 1080
+    },
+    "schemaVersion": 1,
+    "script": "",
+    "words": null
+  },
+  "sidecar": {
+    "manifestVersion": "1",
+    "artifactKind": "go-ir",
+    "sourceHash": "b53fd60495b3056388b04248f42f41fe951c22ac3ab3c4ba8e9ade4903ee6743",
+    "variantHash": "1d1666799a2ca2ea5f8c4eff665210e3a175908d48146f801ceca87fd2b1758c",
+    "bundleHash": "eac42caf815c57811985705fa32cd68ba26d95ef4f8dd00b64f10cb760c21d35",
+    "bundleBytesSha256": "eac42caf815c57811985705fa32cd68ba26d95ef4f8dd00b64f10cb760c21d35",
+    "viewport": {
+      "width": 1080,
+      "height": 1920
+    },
+    "fps": 30,
+    "theme": "ink"
+  },
+  "golden": {
+    "status": "rendered",
+    "evidence": [
+      {
+        "name": "contact-sheet",
+        "path": "reports/component-library/cover@1/portrait-ink@1.long.contact-sheet.png",
+        "sha256": "4e964c453961dc13e28a63dad5665c73198685ecbea140cd59d1979a2563c782",
+        "bytes": 256348,
+        "width": 3240,
+        "height": 1920
+      },
+      {
+        "name": "key-00",
+        "path": "reports/component-library/cover@1/portrait-ink@1.long.key-00.png",
+        "sha256": "ee3d3aedf723084958b4b75d024afa86139bfe0cd2a7902d3580e8960f037855",
+        "bytes": 124350,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/cover@1/portrait-ink@1.long.key-01.png",
+        "sha256": "ee3d3aedf723084958b4b75d024afa86139bfe0cd2a7902d3580e8960f037855",
+        "bytes": 124350,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/cover@1/portrait-ink@1.long.key-02.png",
+        "sha256": "ee3d3aedf723084958b4b75d024afa86139bfe0cd2a7902d3580e8960f037855",
+        "bytes": 124350,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/cover@1/portrait-ink@1.long.motion-strip.png",
+        "sha256": "fcd6a3e1cbfeb119ec0dcaf5a3fcf6ebfce902a90933fe0604ce5eb90da6e9e5",
+        "bytes": 52938,
+        "width": 2188,
+        "height": 480
+      }
+    ],
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": null,
+      "nearBlank": false,
+      "meanFrameDelta": 0,
+      "motionObserved": "static"
+    },
+    "policy": " the Go host's own review evidence (GoReviewer): contact sheet, motion strip and key frames, produced through the capture bridge"
+  }
+}

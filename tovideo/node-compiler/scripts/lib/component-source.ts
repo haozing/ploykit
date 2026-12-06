@@ -575,6 +575,11 @@ async function compileNodeDefinition(
     styleRef: { name: ctx.style.node.name, version: ctx.style.node.version },
     algorithmSetVersion: source.context.algorithmSetVersion,
     seed: source.context.seed,
+    // The profile's `typography.scale` is the host's type scale: the compiler
+    // multiplies every text role by it before measuring. The token is part of
+    // the profile hash, so a rescale is a new variant, never a re-fit. Absent
+    // (0) keeps the context — and every artifact compiled without one — as is.
+    ...(ctx.style.typography.scale > 0 ? { typeScale: ctx.style.typography.scale } : {}),
   });
   if (!result.ok) {
     throw new ComponentSourceError(
@@ -591,6 +596,9 @@ async function compileNodeDefinition(
     bundle,
     workspace: source.workspaceId,
     ...(ctx.options.background !== undefined ? { background: ctx.options.background } : {}),
+    // The Definition's beat-locked declaration travels on the artifact: the
+    // host enforces segment identity only for artifacts that declare it.
+    beatLocked: definition.beatLocked === true,
   });
   const assetsText = `${JSON.stringify({
     assets: pkg.manifest.assets,

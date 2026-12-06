@@ -1,0 +1,175 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "feature@1",
+  "kind": "native",
+  "lane": "native",
+  "source": "native/feature.json",
+  "example": "default",
+  "viewportRef": "portrait",
+  "styleRef": "midnight@1",
+  "viewport": {
+    "ref": "portrait",
+    "width": 1080,
+    "height": 1920
+  },
+  "fps": 30,
+  "theme": "midnight",
+  "sourceHash": "ed83f6736447d609ec91d1c1d5087ca51a99602c6d5ebea12106142848f4635e",
+  "variantHash": "5a7ec958e810b0e409aa41ded6ba4a026fe337dc1584f09e81de8fa9229c237d",
+  "bundleHash": "fce77fec67e3efaff9769864376cd6ace45fb22d8b511a30b474cac8e71765fe",
+  "bundleBytesSha256": "fce77fec67e3efaff9769864376cd6ace45fb22d8b511a30b474cac8e71765fe",
+  "compileMs": 2252,
+  "evidenceMs": 2234,
+  "review": {
+    "sourceHash": "ed83f6736447d609ec91d1c1d5087ca51a99602c6d5ebea12106142848f4635e",
+    "variantHash": "5a7ec958e810b0e409aa41ded6ba4a026fe337dc1584f09e81de8fa9229c237d",
+    "status": "pass",
+    "checks": [
+      {
+        "code": "AUTOMATED_PASS",
+        "status": "pass",
+        "message": "compile identity verified (Go double-hash cross-check) and automated checks found no capability or lineage issues"
+      }
+    ],
+    "images": {
+      "contact-sheet": "video/library/review/variants/5a7ec958e810b0e409aa41ded6ba4a026fe337dc1584f09e81de8fa9229c237d/contact-sheet.png",
+      "key-00": "video/library/review/variants/5a7ec958e810b0e409aa41ded6ba4a026fe337dc1584f09e81de8fa9229c237d/key-00.png",
+      "key-01": "video/library/review/variants/5a7ec958e810b0e409aa41ded6ba4a026fe337dc1584f09e81de8fa9229c237d/key-01.png",
+      "key-02": "video/library/review/variants/5a7ec958e810b0e409aa41ded6ba4a026fe337dc1584f09e81de8fa9229c237d/key-02.png",
+      "motion-strip": "video/library/review/variants/5a7ec958e810b0e409aa41ded6ba4a026fe337dc1584f09e81de8fa9229c237d/motion-strip.png"
+    },
+    "imageHashes": {
+      "contact-sheet": "1722cd6d084e64d49fbeefa07abc4e98c62ed68689ed7d932bce0d6458213b89",
+      "key-00": "165715b517f3d23c8edfa759c2cce2218660a1bf9e36f95a6bc030038a22f6f3",
+      "key-01": "165715b517f3d23c8edfa759c2cce2218660a1bf9e36f95a6bc030038a22f6f3",
+      "key-02": "165715b517f3d23c8edfa759c2cce2218660a1bf9e36f95a6bc030038a22f6f3",
+      "motion-strip": "1e136d3564dcf344dde55bf9075bf78b8df07d199b5cf74b06326ba5597d1bd9"
+    },
+    "evidenceDigest": "01696689958c757875c205d2c2ba8477998c414c261a26f2088d1baa17503c85",
+    "createdAt": "2026-12-05T23:29:12.0551258+08:00"
+  },
+  "snapshot": {
+    "effects": null,
+    "elements": [
+      {
+        "color": "#0E1A2B",
+        "endFrame": 89,
+        "h": 1920,
+        "id": "tpl_feature_01_bg",
+        "role": "background",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 1080,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      {
+        "color": "#F5F8FC",
+        "endFrame": 89,
+        "fontSize": 64,
+        "h": 84,
+        "id": "tpl_feature_01_title",
+        "role": "title",
+        "startFrame": 0,
+        "text": "特性标题",
+        "type": "text",
+        "w": 888,
+        "x": 96,
+        "y": 866,
+        "z": 10
+      },
+      {
+        "color": "#8FA3BC",
+        "endFrame": 89,
+        "fontSize": 40,
+        "h": 60,
+        "id": "tpl_feature_01_body",
+        "role": "body",
+        "startFrame": 0,
+        "text": "特性正文说明文字，讲清楚这个特性为什么重要。",
+        "type": "text",
+        "w": 888,
+        "x": 96,
+        "y": 998,
+        "z": 10
+      }
+    ],
+    "meta": {
+      "durationSec": 3,
+      "fps": 30,
+      "height": 1920,
+      "width": 1080
+    },
+    "schemaVersion": 1,
+    "script": "",
+    "words": null
+  },
+  "sidecar": {
+    "manifestVersion": "1",
+    "artifactKind": "go-ir",
+    "sourceHash": "ed83f6736447d609ec91d1c1d5087ca51a99602c6d5ebea12106142848f4635e",
+    "variantHash": "5a7ec958e810b0e409aa41ded6ba4a026fe337dc1584f09e81de8fa9229c237d",
+    "bundleHash": "fce77fec67e3efaff9769864376cd6ace45fb22d8b511a30b474cac8e71765fe",
+    "bundleBytesSha256": "fce77fec67e3efaff9769864376cd6ace45fb22d8b511a30b474cac8e71765fe",
+    "viewport": {
+      "width": 1080,
+      "height": 1920
+    },
+    "fps": 30,
+    "theme": "midnight"
+  },
+  "golden": {
+    "status": "rendered",
+    "evidence": [
+      {
+        "name": "contact-sheet",
+        "path": "reports/component-library/feature@1/portrait-midnight@1.contact-sheet.png",
+        "sha256": "1722cd6d084e64d49fbeefa07abc4e98c62ed68689ed7d932bce0d6458213b89",
+        "bytes": 157883,
+        "width": 3240,
+        "height": 1920
+      },
+      {
+        "name": "key-00",
+        "path": "reports/component-library/feature@1/portrait-midnight@1.key-00.png",
+        "sha256": "165715b517f3d23c8edfa759c2cce2218660a1bf9e36f95a6bc030038a22f6f3",
+        "bytes": 35010,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/feature@1/portrait-midnight@1.key-01.png",
+        "sha256": "165715b517f3d23c8edfa759c2cce2218660a1bf9e36f95a6bc030038a22f6f3",
+        "bytes": 35010,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/feature@1/portrait-midnight@1.key-02.png",
+        "sha256": "165715b517f3d23c8edfa759c2cce2218660a1bf9e36f95a6bc030038a22f6f3",
+        "bytes": 35010,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/feature@1/portrait-midnight@1.motion-strip.png",
+        "sha256": "1e136d3564dcf344dde55bf9075bf78b8df07d199b5cf74b06326ba5597d1bd9",
+        "bytes": 27894,
+        "width": 2188,
+        "height": 480
+      }
+    ],
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": null,
+      "nearBlank": false,
+      "meanFrameDelta": 0,
+      "motionObserved": "static"
+    },
+    "policy": " the Go host's own review evidence (GoReviewer): contact sheet, motion strip and key frames, produced through the capture bridge"
+  }
+}

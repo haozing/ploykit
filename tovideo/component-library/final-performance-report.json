@@ -1,881 +1,2558 @@
 {
-  "reportSchema": "component-library-final-performance@1",
-  "generatedAt": "2026-12-04T13:39:43.084Z",
+  "reportSchema": "component-library-final-performance@3",
+  "generatedAt": "2026-12-05T15:40:16.331Z",
   "concurrency": 6,
-  "wallMs": 328770,
+  "wallMs": 711087,
   "totals": {
-    "variants": 102,
-    "compileMs": 1258364,
-    "goldenKeyframesRendered": 102
+    "variants": 146,
+    "compileMs": 1899335,
+    "goldensRendered": 146,
+    "framesRendered": 486,
+    "nativeEvidenceImages": 220,
+    "renderMs": 534146
+  },
+  "throughput": {
+    "framesPerSecond": 0.9,
+    "variantsPerMinute": 12.3,
+    "note": "frames/sec counts the REFERENCE renderer (resvg) only. The three cost classes are split under costs: referenceRender, previewEvidence (native Chrome capture) and fullMP4 (the product path, read from the L3 acceptance report)."
+  },
+  "costs": {
+    "referenceRender": {
+      "lane": "node/free-scene golden rasterization (resvg, no browser)",
+      "frames": 486,
+      "ms": 534146,
+      "msPerFrame": 1099.1
+    },
+    "previewEvidence": {
+      "lane": "native evidence capture (GoReviewer through headless Chrome: contact sheet, motion strip, key frames)",
+      "cells": 44,
+      "images": 220,
+      "ms": 102605,
+      "msPerImage": 466.4
+    },
+    "fullMP4": {
+      "lane": "full product render (Chrome capture + libx264 encode + mux)",
+      "measured": true,
+      "source": "example/internal/video/testdata/l3-full-report.json",
+      "runId": "20261116-115203-l3-full",
+      "cases": [
+        {
+          "caseId": "VS-C01",
+          "frames": 450,
+          "renderMs": 41266,
+          "msPerFrame": 91.70222222222222,
+          "totalMs": 42652,
+          "geometry": "1080x1920@30"
+        },
+        {
+          "caseId": "VS-C02",
+          "frames": 750,
+          "renderMs": 65550,
+          "msPerFrame": 87.4,
+          "totalMs": 66729,
+          "geometry": "1920x1080@25"
+        },
+        {
+          "caseId": "VS-C03",
+          "frames": 1350,
+          "renderMs": 117750,
+          "msPerFrame": 87.22222222222223,
+          "totalMs": 119357,
+          "geometry": "1080x1920@30"
+        },
+        {
+          "caseId": "VS-C04",
+          "frames": 1800,
+          "renderMs": 163577,
+          "msPerFrame": 90.87611111111111,
+          "totalMs": 165319,
+          "geometry": "1920x1080@30"
+        },
+        {
+          "caseId": "VS-C05",
+          "frames": 900,
+          "renderMs": 86961,
+          "msPerFrame": 96.62333333333333,
+          "totalMs": 88680,
+          "geometry": "1080x1920@30"
+        }
+      ],
+      "frames": 5250,
+      "renderMs": 475104,
+      "totalMs": 482737,
+      "msPerFrame": 90.5
+    },
+    "staticCache": {
+      "lane": "static-subtree cache A/B (same document, 30 frames per mode, best of 2)",
+      "measured": true,
+      "available": true,
+      "frames": 30,
+      "cacheOnMs": 3607.2,
+      "cacheOffMs": 3644,
+      "rounds": 2
+    }
+  },
+  "budgets": {
+    "note": "Explicit thresholds on THIS reference machine (Windows, headless Chrome, libx264 CRF18). The product budget is the full-MP4 number; reference rendering and preview evidence are tooling lanes with their own caps. A crossed budget fails the performance gate, not the machine matrix.",
+    "referenceRenderMsPerFrame": {
+      "limit": 3000,
+      "observed": 1099.1,
+      "passed": true
+    },
+    "previewEvidenceMsPerImage": {
+      "limit": 2000,
+      "observed": 466.4,
+      "passed": true
+    },
+    "fullMP4MsPerFrame": {
+      "limit": 250,
+      "observed": 90.5,
+      "passed": true
+    }
+  },
+  "memory": {
+    "peakRssBytes": 1103597568,
+    "nativeWorkerPeakBytes": 248975360,
+    "note": "peak resident set reported by the node/free-scene worker processes (process.memoryUsage().rss after each job) and the native Go worker (runtime MemStats.Sys)."
+  },
+  "tempDisk": {
+    "bytesWritten": 54633778,
+    "note": "bytes written by this run: tracked artifact JSON under component-library/artifacts + local evidence under reports/."
+  },
+  "cache": {
+    "workerWarmUpMs": 6574,
+    "perWorker": [
+      {
+        "workerId": 4,
+        "jobs": 18,
+        "firstJobMs": 8197,
+        "medianRestMs": 6538,
+        "warmUpMs": 1659
+      },
+      {
+        "workerId": 2,
+        "jobs": 20,
+        "firstJobMs": 8196,
+        "medianRestMs": 5916,
+        "warmUpMs": 2280
+      },
+      {
+        "workerId": 3,
+        "jobs": 20,
+        "firstJobMs": 8340,
+        "medianRestMs": 10772,
+        "warmUpMs": 0
+      },
+      {
+        "workerId": 1,
+        "jobs": 20,
+        "firstJobMs": 8400,
+        "medianRestMs": 5765,
+        "warmUpMs": 2635
+      },
+      {
+        "workerId": 6,
+        "jobs": 12,
+        "firstJobMs": 22149,
+        "medianRestMs": 40654,
+        "warmUpMs": 0
+      },
+      {
+        "workerId": 5,
+        "jobs": 12,
+        "firstJobMs": 22143,
+        "medianRestMs": 40694,
+        "warmUpMs": 0
+      }
+    ],
+    "note": "each persistent worker pays the font-scan warm-up once (first job minus the median of its later jobs); a per-job spawn would pay it per variant."
+  },
+  "nativeWorker": {
+    "jobs": 44,
+    "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
   },
   "byVariant": [
     {
-      "definitionRef": "bar-chart@2",
-      "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 7364,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "bar-chart@2",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 7465,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "bar-chart@2",
+      "definitionRef": "cover@1",
+      "lane": "native",
       "example": "default",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 7518,
-      "goldenStatus": "rendered"
+      "compileMs": 2767,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
     },
     {
-      "definitionRef": "bar-chart@2",
+      "definitionRef": "cover@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 2248,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "cover@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 2378,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "cover@1",
+      "lane": "native",
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "midnight@1",
-      "compileMs": 7544,
-      "goldenStatus": "rendered"
+      "compileMs": 2506,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
     },
     {
-      "definitionRef": "bar-chart@2",
+      "definitionRef": "cover@1",
+      "lane": "native",
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "ink@1",
-      "compileMs": 20988,
-      "goldenStatus": "rendered"
+      "compileMs": 2523,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
     },
     {
-      "definitionRef": "bar-chart@2",
+      "definitionRef": "cover@1",
+      "lane": "native",
       "example": "long-text",
       "viewportRef": "portrait",
       "styleRef": "midnight@1",
-      "compileMs": 20989,
-      "goldenStatus": "rendered"
+      "compileMs": 2275,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
     },
     {
-      "definitionRef": "bar-chart@2",
-      "example": "long-text",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 15061,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "bar-chart@2",
+      "definitionRef": "cover@1",
+      "lane": "native",
       "example": "long-text",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
-      "compileMs": 15182,
-      "goldenStatus": "rendered"
+      "compileMs": 2645,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "cover@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 2347,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "listicle@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 2254,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "listicle@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 2209,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "listicle@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 2293,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "listicle@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 2298,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "listicle@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 2436,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "listicle@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 2295,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "listicle@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 2498,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "listicle@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 2423,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "feature@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 2229,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "feature@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 2252,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "feature@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 2284,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "feature@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 2257,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "feature@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 2378,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "feature@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 2402,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "feature@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 2293,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "feature@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 2413,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "chart@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 2186,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "chart@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 2297,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "chart@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 2303,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "chart@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 2363,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "chart@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 2522,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "chart@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 2331,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "chart@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 2457,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "chart@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 2327,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "lane": "node",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@2",
+      "compileMs": 8197,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6267,
+        "nearBlank": false,
+        "meanFrameDelta": 85.51,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "lane": "node",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "compileMs": 8196,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6491,
+        "nearBlank": false,
+        "meanFrameDelta": 87.3,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "lane": "node",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@2",
+      "compileMs": 8340,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6266,
+        "nearBlank": false,
+        "meanFrameDelta": 68.26,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "lane": "node",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@2",
+      "compileMs": 8400,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.649,
+        "nearBlank": false,
+        "meanFrameDelta": 69.79,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "lane": "node",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "compileMs": 22149,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.5122,
+        "nearBlank": false,
+        "meanFrameDelta": 70.64,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "lane": "node",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@2",
+      "compileMs": 22143,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.512,
+        "nearBlank": false,
+        "meanFrameDelta": 56.07,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "lane": "node",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@2",
+      "compileMs": 16895,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.4984,
+        "nearBlank": false,
+        "meanFrameDelta": 69.34,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "lane": "node",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@2",
+      "compileMs": 20150,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.4982,
+        "nearBlank": false,
+        "meanFrameDelta": 55.29,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "quote@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 2234,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "quote@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 2190,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "quote@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 2219,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "quote@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 2300,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "quote@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 2357,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "quote@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 2464,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "quote@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 2532,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "quote@1",
+      "lane": "native",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 2434,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "endcard@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 2328,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "endcard@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@1",
+      "compileMs": 2235,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "endcard@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 2187,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "endcard@1",
+      "lane": "native",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@1",
+      "compileMs": 2208,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": null,
+        "nearBlank": false,
+        "meanFrameDelta": 0,
+        "motionObserved": "static"
+      }
     },
     {
       "definitionRef": "hero-title@3",
+      "lane": "node",
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 3496,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 4916,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.8227,
+        "nearBlank": false,
+        "meanFrameDelta": 14.27,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "hero-title@3",
+      "lane": "node",
       "example": "default",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 3546,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 5008,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0134,
+        "nearBlank": false,
+        "meanFrameDelta": 7.07,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "hero-title@3",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 3599,
-      "goldenStatus": "rendered"
+      "viewportRef": "landscape",
+      "styleRef": "midnight@2",
+      "compileMs": 4972,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.8227,
+        "nearBlank": false,
+        "meanFrameDelta": 14.4,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "hero-title@3",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 3639,
-      "goldenStatus": "rendered"
+      "viewportRef": "portrait",
+      "styleRef": "ink@2",
+      "compileMs": 4973,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0128,
+        "nearBlank": false,
+        "meanFrameDelta": 6.83,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "hero-title@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 46116,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 67342,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0757,
+        "nearBlank": false,
+        "meanFrameDelta": 16.23,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "hero-title@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 46123,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 67821,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.8227,
+        "nearBlank": false,
+        "meanFrameDelta": 25.99,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "hero-title@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 44868,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 65072,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0763,
+        "nearBlank": false,
+        "meanFrameDelta": 15.61,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "hero-title@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 44854,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 65139,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.8227,
+        "nearBlank": false,
+        "meanFrameDelta": 24.56,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "section-title@3",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 2782,
-      "goldenStatus": "rendered"
+      "viewportRef": "landscape",
+      "styleRef": "midnight@2",
+      "compileMs": 3331,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0041,
+        "nearBlank": false,
+        "meanFrameDelta": 0.68,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "section-title@3",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 2865,
-      "goldenStatus": "rendered"
+      "viewportRef": "landscape",
+      "styleRef": "ink@2",
+      "compileMs": 3304,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0041,
+        "nearBlank": false,
+        "meanFrameDelta": 0.6,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "section-title@3",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 2879,
-      "goldenStatus": "rendered"
+      "viewportRef": "portrait",
+      "styleRef": "ink@2",
+      "compileMs": 3303,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0044,
+        "nearBlank": false,
+        "meanFrameDelta": 0.53,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "section-title@3",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 2843,
-      "goldenStatus": "rendered"
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "compileMs": 3347,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0044,
+        "nearBlank": false,
+        "meanFrameDelta": 0.58,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "section-title@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 13221,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 19337,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0222,
+        "nearBlank": false,
+        "meanFrameDelta": 4.19,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "section-title@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 13230,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 19276,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0222,
+        "nearBlank": false,
+        "meanFrameDelta": 4,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "section-title@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 11178,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 17480,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0219,
+        "nearBlank": false,
+        "meanFrameDelta": 3.16,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "section-title@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 11169,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 17703,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0219,
+        "nearBlank": false,
+        "meanFrameDelta": 3.01,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "question-hook@2",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 3382,
-      "goldenStatus": "rendered"
+      "viewportRef": "landscape",
+      "styleRef": "midnight@2",
+      "compileMs": 4902,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6435,
+        "nearBlank": false,
+        "meanFrameDelta": 19.89,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "question-hook@2",
+      "lane": "node",
       "example": "default",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 3378,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 4919,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0325,
+        "nearBlank": false,
+        "meanFrameDelta": 11.2,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "question-hook@2",
+      "lane": "node",
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 3401,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 5043,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0483,
+        "nearBlank": false,
+        "meanFrameDelta": 8.73,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "question-hook@2",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 3438,
-      "goldenStatus": "rendered"
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "compileMs": 5053,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6582,
+        "nearBlank": false,
+        "meanFrameDelta": 18.82,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "question-hook@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 33273,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 48648,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0913,
+        "nearBlank": false,
+        "meanFrameDelta": 15.34,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "question-hook@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 33261,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 48983,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6582,
+        "nearBlank": false,
+        "meanFrameDelta": 26.63,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "question-hook@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 31176,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 66189,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0668,
+        "nearBlank": false,
+        "meanFrameDelta": 17.13,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "question-hook@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 31808,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 66422,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6435,
+        "nearBlank": false,
+        "meanFrameDelta": 26.71,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "concept-card@2",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 4850,
-      "goldenStatus": "rendered"
+      "viewportRef": "landscape",
+      "styleRef": "ink@2",
+      "compileMs": 6493,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0308,
+        "nearBlank": false,
+        "meanFrameDelta": 9.31,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "concept-card@2",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 4918,
-      "goldenStatus": "rendered"
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "compileMs": 6644,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6931,
+        "nearBlank": false,
+        "meanFrameDelta": 19.29,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "concept-card@2",
+      "lane": "node",
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 4947,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 6585,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.046,
+        "nearBlank": false,
+        "meanFrameDelta": 8.61,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "concept-card@2",
+      "lane": "node",
       "example": "default",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 4923,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 6538,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6774,
+        "nearBlank": false,
+        "meanFrameDelta": 20.67,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "concept-card@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 34696,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 48601,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0723,
+        "nearBlank": false,
+        "meanFrameDelta": 11.19,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "concept-card@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 34774,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 48917,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6931,
+        "nearBlank": false,
+        "meanFrameDelta": 23.8,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "concept-card@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 32560,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 44852,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0564,
+        "nearBlank": false,
+        "meanFrameDelta": 11.48,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "concept-card@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 32887,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 44939,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6774,
+        "nearBlank": false,
+        "meanFrameDelta": 24.91,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "claim-evidence@2",
+      "lane": "node",
       "example": "default",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 7806,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 10772,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.036,
+        "nearBlank": false,
+        "meanFrameDelta": 8.07,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "claim-evidence@2",
+      "lane": "node",
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 7784,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 10648,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0517,
+        "nearBlank": false,
+        "meanFrameDelta": 10.45,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "claim-evidence@2",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 7826,
-      "goldenStatus": "rendered"
+      "viewportRef": "landscape",
+      "styleRef": "midnight@2",
+      "compileMs": 10925,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6947,
+        "nearBlank": false,
+        "meanFrameDelta": 15.89,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "claim-evidence@2",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 7852,
-      "goldenStatus": "rendered"
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "compileMs": 10897,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.7103,
+        "nearBlank": false,
+        "meanFrameDelta": 21.27,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "claim-evidence@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 27346,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 41105,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.7103,
+        "nearBlank": false,
+        "meanFrameDelta": 25.57,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "claim-evidence@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 27381,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 41157,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0825,
+        "nearBlank": false,
+        "meanFrameDelta": 14.7,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "claim-evidence@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 23479,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 32386,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0663,
+        "nearBlank": false,
+        "meanFrameDelta": 12.53,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "claim-evidence@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 23486,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 33487,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6947,
+        "nearBlank": false,
+        "meanFrameDelta": 20.44,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "comparison@3",
+      "lane": "node",
       "example": "default",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 8358,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 11043,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0156,
+        "nearBlank": false,
+        "meanFrameDelta": 6.94,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "comparison@3",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 8425,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "comparison@3",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 8480,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "comparison@3",
+      "lane": "node",
       "example": "default",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 8474,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 11041,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.7995,
+        "nearBlank": false,
+        "meanFrameDelta": 14.06,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "comparison@3",
+      "lane": "node",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "compileMs": 10999,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.7997,
+        "nearBlank": false,
+        "meanFrameDelta": 14.32,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "comparison@3",
+      "lane": "node",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@2",
+      "compileMs": 10996,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0158,
+        "nearBlank": false,
+        "meanFrameDelta": 7.19,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "comparison@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 28036,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 40654,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.7997,
+        "nearBlank": false,
+        "meanFrameDelta": 20.43,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "comparison@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 28143,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 40694,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0555,
+        "nearBlank": false,
+        "meanFrameDelta": 13.3,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "comparison@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 24279,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 36356,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0553,
+        "nearBlank": false,
+        "meanFrameDelta": 14.07,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "comparison@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 24758,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 36351,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.7995,
+        "nearBlank": false,
+        "meanFrameDelta": 21.22,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "sparkline@1",
+      "lane": "node",
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 52,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "sparkline@1",
-      "example": "long-text",
-      "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 51,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "sparkline@1",
-      "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 51,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "sparkline@1",
-      "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 50,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "sparkline@1",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 48,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "sparkline@1",
-      "example": "long-text",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
+      "styleRef": "ink@2",
       "compileMs": 53,
-      "goldenStatus": "rendered"
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0048,
+        "nearBlank": false,
+        "meanFrameDelta": 0.23,
+        "motionObserved": "static"
+      }
     },
     {
       "definitionRef": "sparkline@1",
-      "example": "long-text",
+      "lane": "node",
+      "example": "default",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 9,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 50,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0039,
+        "nearBlank": false,
+        "meanFrameDelta": 0.39,
+        "motionObserved": "static"
+      }
     },
     {
       "definitionRef": "sparkline@1",
+      "lane": "node",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "compileMs": 54,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0156,
+        "nearBlank": false,
+        "meanFrameDelta": 1.68,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "lane": "node",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@2",
+      "compileMs": 60,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0039,
+        "nearBlank": false,
+        "meanFrameDelta": 0.31,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "lane": "node",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "compileMs": 47,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0048,
+        "nearBlank": false,
+        "meanFrameDelta": 0.29,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "lane": "node",
+      "example": "long-text",
+      "viewportRef": "portrait",
+      "styleRef": "ink@2",
+      "compileMs": 62,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0156,
+        "nearBlank": false,
+        "meanFrameDelta": 1.34,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 11,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 12,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0096,
+        "nearBlank": false,
+        "meanFrameDelta": 0.94,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "lane": "node",
+      "example": "long-text",
+      "viewportRef": "landscape",
+      "styleRef": "ink@2",
+      "compileMs": 18,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0096,
+        "nearBlank": false,
+        "meanFrameDelta": 0.75,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "metric-card@7",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 4370,
-      "goldenStatus": "rendered"
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "compileMs": 5518,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.5019,
+        "nearBlank": false,
+        "meanFrameDelta": 21.24,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "metric-card@7",
+      "lane": "node",
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 4419,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 5664,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0857,
+        "nearBlank": false,
+        "meanFrameDelta": 11.27,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "metric-card@7",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 4403,
-      "goldenStatus": "rendered"
+      "viewportRef": "landscape",
+      "styleRef": "midnight@2",
+      "compileMs": 5562,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.4798,
+        "nearBlank": false,
+        "meanFrameDelta": 17.2,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "metric-card@7",
+      "lane": "node",
       "example": "default",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 4414,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 5711,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0641,
+        "nearBlank": false,
+        "meanFrameDelta": 8.65,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "metric-card@7",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 6201,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 9217,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0873,
+        "nearBlank": false,
+        "meanFrameDelta": 11.25,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "metric-card@7",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 6227,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 9261,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.5019,
+        "nearBlank": false,
+        "meanFrameDelta": 21.27,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "metric-card@7",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 3852,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 6284,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0658,
+        "nearBlank": false,
+        "meanFrameDelta": 8.75,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "metric-card@7",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 4312,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 6250,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.4798,
+        "nearBlank": false,
+        "meanFrameDelta": 17.66,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "flow-diagram@3",
+      "lane": "node",
       "example": "default",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 4998,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 5880,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.3317,
+        "nearBlank": false,
+        "meanFrameDelta": 6.18,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "flow-diagram@3",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 5042,
-      "goldenStatus": "rendered"
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "compileMs": 5916,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.3294,
+        "nearBlank": false,
+        "meanFrameDelta": 9.36,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "flow-diagram@3",
+      "lane": "node",
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 5042,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 6189,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0101,
+        "nearBlank": false,
+        "meanFrameDelta": 5.55,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "flow-diagram@3",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 5059,
-      "goldenStatus": "rendered"
+      "viewportRef": "landscape",
+      "styleRef": "ink@2",
+      "compileMs": 6268,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.012,
+        "nearBlank": false,
+        "meanFrameDelta": 3.18,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "flow-diagram@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 12578,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 19967,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0255,
+        "nearBlank": false,
+        "meanFrameDelta": 7.2,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "flow-diagram@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 12590,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 20376,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.3294,
+        "nearBlank": false,
+        "meanFrameDelta": 11.01,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "flow-diagram@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 10369,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 13722,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.3317,
+        "nearBlank": false,
+        "meanFrameDelta": 8.44,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "flow-diagram@3",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 10424,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 14625,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0273,
+        "nearBlank": false,
+        "meanFrameDelta": 5.44,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "numbered-steps@2",
+      "lane": "node",
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 5282,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 7092,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0129,
+        "nearBlank": false,
+        "meanFrameDelta": 5.96,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "numbered-steps@2",
+      "lane": "node",
       "example": "default",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 5293,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 7284,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0097,
+        "nearBlank": false,
+        "meanFrameDelta": 3.17,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "numbered-steps@2",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 5294,
-      "goldenStatus": "rendered"
+      "viewportRef": "landscape",
+      "styleRef": "midnight@2",
+      "compileMs": 7456,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.3703,
+        "nearBlank": false,
+        "meanFrameDelta": 6.45,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "numbered-steps@2",
+      "lane": "node",
       "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 5305,
-      "goldenStatus": "rendered"
+      "viewportRef": "portrait",
+      "styleRef": "midnight@2",
+      "compileMs": 7466,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.7033,
+        "nearBlank": false,
+        "meanFrameDelta": 12.35,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "numbered-steps@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 16194,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 23452,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0294,
+        "nearBlank": false,
+        "meanFrameDelta": 7.48,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "numbered-steps@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 16251,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 23470,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.6891,
+        "nearBlank": false,
+        "meanFrameDelta": 13.77,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "numbered-steps@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 15688,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 21100,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0257,
+        "nearBlank": false,
+        "meanFrameDelta": 6.35,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "numbered-steps@2",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 15717,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 21780,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.3628,
+        "nearBlank": false,
+        "meanFrameDelta": 9.51,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "key-message@4",
+      "lane": "node",
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 4354,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 5765,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.1151,
+        "nearBlank": false,
+        "meanFrameDelta": 16.01,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "key-message@4",
+      "lane": "node",
       "example": "default",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 4404,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 5857,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0732,
+        "nearBlank": false,
+        "meanFrameDelta": 13.26,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "key-message@4",
+      "lane": "node",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "midnight@2",
+      "compileMs": 5858,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.7657,
+        "nearBlank": false,
+        "meanFrameDelta": 29.79,
+        "motionObserved": "animated"
+      }
+    },
+    {
+      "definitionRef": "key-message@4",
+      "lane": "node",
       "example": "default",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 4403,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 5902,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.7609,
+        "nearBlank": false,
+        "meanFrameDelta": 36.42,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "key-message@4",
-      "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 4433,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "key-message@4",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 32321,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 43613,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.1393,
+        "nearBlank": false,
+        "meanFrameDelta": 18.08,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "key-message@4",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "portrait",
-      "styleRef": "midnight@1",
-      "compileMs": 32288,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 44015,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.7609,
+        "nearBlank": false,
+        "meanFrameDelta": 40.43,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "key-message@4",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 29156,
-      "goldenStatus": "rendered"
+      "styleRef": "ink@2",
+      "compileMs": 38160,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0974,
+        "nearBlank": false,
+        "meanFrameDelta": 15.43,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "key-message@4",
+      "lane": "node",
       "example": "long-text",
       "viewportRef": "landscape",
-      "styleRef": "midnight@1",
-      "compileMs": 29104,
-      "goldenStatus": "rendered"
+      "styleRef": "midnight@2",
+      "compileMs": 40719,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.7657,
+        "nearBlank": false,
+        "meanFrameDelta": 34.09,
+        "motionObserved": "animated"
+      }
     },
     {
       "definitionRef": "character@1",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 26,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "character@1",
-      "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 27,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "stage@1",
-      "example": "default",
-      "viewportRef": "landscape",
-      "styleRef": "ink@1",
-      "compileMs": 23,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "stage@1",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 23,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "beat-indicator@1",
-      "example": "default",
-      "viewportRef": "portrait",
-      "styleRef": "ink@1",
-      "compileMs": 24,
-      "goldenStatus": "rendered"
-    },
-    {
-      "definitionRef": "beat-indicator@1",
+      "lane": "free-scene",
       "example": "default",
       "viewportRef": "landscape",
       "styleRef": "ink@1",
       "compileMs": 25,
-      "goldenStatus": "rendered"
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.1074,
+        "nearBlank": false,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "character@1",
+      "lane": "free-scene",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 25,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.1448,
+        "nearBlank": false,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "stage@1",
+      "lane": "free-scene",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 36,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0068,
+        "nearBlank": false,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "stage@1",
+      "lane": "free-scene",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 32,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0127,
+        "nearBlank": false,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "beat-indicator@1",
+      "lane": "free-scene",
+      "example": "default",
+      "viewportRef": "portrait",
+      "styleRef": "ink@1",
+      "compileMs": 26,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0854,
+        "nearBlank": false,
+        "motionObserved": "static"
+      }
+    },
+    {
+      "definitionRef": "beat-indicator@1",
+      "lane": "free-scene",
+      "example": "default",
+      "viewportRef": "landscape",
+      "styleRef": "ink@1",
+      "compileMs": 26,
+      "goldenStatus": "rendered",
+      "pixelChecks": {
+        "blankKeyframe": "pass",
+        "inkCoverage": 0.0595,
+        "nearBlank": false,
+        "motionObserved": "static"
+      }
     }
   ],
   "slowest": [
     {
       "definitionRef": "hero-title@3",
-      "name": "long-text portrait midnight@1",
-      "compileMs": 46123
+      "name": "long-text portrait midnight@2",
+      "compileMs": 67821
     },
     {
       "definitionRef": "hero-title@3",
-      "name": "long-text portrait ink@1",
-      "compileMs": 46116
-    },
-    {
-      "definitionRef": "hero-title@3",
-      "name": "long-text landscape ink@1",
-      "compileMs": 44868
-    },
-    {
-      "definitionRef": "hero-title@3",
-      "name": "long-text landscape midnight@1",
-      "compileMs": 44854
-    },
-    {
-      "definitionRef": "concept-card@2",
-      "name": "long-text portrait midnight@1",
-      "compileMs": 34774
-    },
-    {
-      "definitionRef": "concept-card@2",
-      "name": "long-text portrait ink@1",
-      "compileMs": 34696
+      "name": "long-text portrait ink@2",
+      "compileMs": 67342
     },
     {
       "definitionRef": "question-hook@2",
-      "name": "long-text portrait midnight@1",
-      "compileMs": 33273
+      "name": "long-text landscape midnight@2",
+      "compileMs": 66422
     },
     {
       "definitionRef": "question-hook@2",
-      "name": "long-text portrait ink@1",
-      "compileMs": 33261
+      "name": "long-text landscape ink@2",
+      "compileMs": 66189
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "name": "long-text landscape midnight@2",
+      "compileMs": 65139
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "name": "long-text landscape ink@2",
+      "compileMs": 65072
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "name": "long-text portrait midnight@2",
+      "compileMs": 48983
     },
     {
       "definitionRef": "concept-card@2",
-      "name": "long-text landscape midnight@1",
-      "compileMs": 32887
+      "name": "long-text portrait midnight@2",
+      "compileMs": 48917
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "name": "long-text portrait ink@2",
+      "compileMs": 48648
     },
     {
       "definitionRef": "concept-card@2",
-      "name": "long-text landscape ink@1",
-      "compileMs": 32560
+      "name": "long-text portrait ink@2",
+      "compileMs": 48601
     }
   ],
   "env": {

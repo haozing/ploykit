@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"hash/fnv"
 	"io"
 	"log/slog"
 	"os"
@@ -25,6 +26,23 @@ type LocalBackend struct {
 	rootOnce sync.Once
 	rootReal string
 	rootErr  error
+
+	// putLocks serializes writes that target the same key (striped, so
+	// unrelated keys still write in parallel). Same-key writes carry the same
+	// bytes for content-addressed objects; letting the first one land and the
+	// rest recognize "already there" avoids redundant replaces, which a
+	// concurrent reader cannot tolerate on Windows (see renameReplacing).
+	putLocks [putLockStripes]sync.Mutex
+}
+
+// putLockStripes is the width of the per-key write lock stripe table.
+const putLockStripes = 64
+
+// putLock returns the stripe that serializes writes of one key.
+func (l *LocalBackend) putLock(key string) *sync.Mutex {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(key))
+	return &l.putLocks[h.Sum32()%putLockStripes]
 }
 
 func NewLocal(root string) (*LocalBackend, error) {
@@ -111,6 +129,10 @@ func (l *LocalBackend) metaPath(key string) (string, error) {
 }
 
 func (l *LocalBackend) Put(_ context.Context, key, contentType string, r io.Reader) (Object, error) {
+	lock := l.putLock(key)
+	lock.Lock()
+	defer lock.Unlock()
+
 	p, err := l.path(key)
 	if err != nil {
 		return Object{}, err
@@ -137,10 +159,11 @@ func (l *LocalBackend) Put(_ context.Context, key, contentType string, r io.Read
 	if err := tmp.Close(); err != nil {
 		return Object{}, err
 	}
-	if err := os.Rename(tmpName, p); err != nil {
+	sum := hex.EncodeToString(h.Sum(nil))
+	if err := renameReplacing(tmpName, p, sum); err != nil {
 		return Object{}, err
 	}
-	m := meta{ContentType: contentType, Size: size, SHA256: hex.EncodeToString(h.Sum(nil)),
+	m := meta{ContentType: contentType, Size: size, SHA256: sum,
 		Disposition: dispositionFor(contentType), Filename: filepath.Base(key)}
 	mb, _ := json.Marshal(m)
 
@@ -164,7 +187,8 @@ func writeFileAtomic(p string, data []byte, perm os.FileMode) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(name, p)
+	sum := sha256.Sum256(data)
+	return renameReplacing(name, p, hex.EncodeToString(sum[:]))
 }
 
 func (l *LocalBackend) Open(_ context.Context, key string) (io.ReadCloser, Object, error) {

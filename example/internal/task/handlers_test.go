@@ -195,7 +195,7 @@ func newTaskEnv(t *testing.T) *taskEnv {
 	// TEST_DATABASE_URL the product tables would not exist yet (the recorded
 	// warm-DB assumption debt, fixed for this package).
 	require.NoError(t, pgmigrate.Up(ctx, pool, migrations.FS, "."), "框架迁移链")
-	require.NoError(t, applyProductMigrations(ctx, t, pool), "产品迁移链 1001+")
+	require.NoError(t, pgmigrate.Up(ctx, pool, os.DirFS("../../cmd/app/migrations"), "."), "产品迁移链 1001+")
 
 	uniq := time.Now().UnixNano()
 	email := fmt.Sprintf("taskfix-%d@test.local", uniq)

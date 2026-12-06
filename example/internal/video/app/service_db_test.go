@@ -8,9 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
-	"regexp"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -29,52 +26,14 @@ import (
 
 // DB-gated integration suite (TEST_DATABASE_URL; skipped otherwise) — the
 // service's real SQL: Create/Get/Mutate optimistic lock, anchor write-back,
-// SubmitRender ordering, render listing. Bootstrap = framework migration
-// chain + product migrations (task/handlers_test.go pattern).
-
-var prodMigrationRe = regexp.MustCompile(`^(\d{3,})_[a-z0-9_]+\.up\.sql$`)
-
-func applyProductMigrations(ctx context.Context, t *testing.T, pool *pgxpool.Pool) error {
-	t.Helper()
-	const dir = "../../../cmd/app/migrations"
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", dir, err)
-	}
-	var names []string
-	for _, e := range entries {
-		if !e.IsDir() && prodMigrationRe.MatchString(e.Name()) {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		version := prodMigrationRe.FindStringSubmatch(name)[1]
-		var applied bool
-		if err := pool.QueryRow(ctx,
-			`SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
-			return err
-		}
-		if applied {
-			continue
-		}
-		body, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			return fmt.Errorf("read %s: %w", name, err)
-		}
-		script := fmt.Sprintf("BEGIN;\n%s\nINSERT INTO schema_migrations(version) VALUES ('%s');\nCOMMIT;", string(body), version)
-		conn, err := pool.Acquire(ctx)
-		if err != nil {
-			return err
-		}
-		_, execErr := conn.Conn().PgConn().Exec(ctx, script).ReadAll()
-		conn.Release()
-		if execErr != nil {
-			return fmt.Errorf("apply %s: %w", name, execErr)
-		}
-	}
-	return nil
-}
+// SubmitRender ordering, render listing. Bootstrap = the REAL migrator over
+// the framework chain and the product chain, exactly like cmd/app/main.go
+// boot (and the components adapter suite): one bookkeeping vocabulary
+// (full-stem schema_migrations keys) for every package that shares a test
+// database. The old hand-rolled applier recorded digits-only keys, which the
+// engine's Up rewrites on its legacy-claim path — so the two bookkeepings
+// re-applied each other's migrations on the next run of one shared database
+// (delivery audit R-12: `video_project already exists`).
 
 type videoEnv struct {
 	pool       *pgxpool.Pool
@@ -104,7 +63,7 @@ func newVideoEnv(t *testing.T) *videoEnv {
 	t.Cleanup(pool.Close)
 	ctx := context.Background()
 	require.NoError(t, pgmigrate.Up(ctx, pool, migrations.FS, "."), "framework migration chain")
-	require.NoError(t, applyProductMigrations(ctx, t, pool), "product migration chain 1001+")
+	require.NoError(t, pgmigrate.Up(ctx, pool, os.DirFS(productMigrationsDir), "."), "product migration chain 1001+")
 
 	uniq := time.Now().UnixNano()
 	var uid string

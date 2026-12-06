@@ -17,20 +17,21 @@
 // trail by querying the TEST_DATABASE_URL database directly.
 //
 // Assertions (round4 §1.2 verdict table, all of them):
-//   status=succeeded, frames_total=150 (5s × 30fps), MP4 ftyp header,
-//   Range: bytes=0-99 → 206, idempotent replay returns the SAME render_id,
-//   DB row status/quota_period/released_at (success does NOT release),
-//   quota_counter used=1, audit has video.render.created + completed.
+//
+//	status=succeeded, frames_total=150 (5s × 30fps), MP4 ftyp header,
+//	Range: bytes=0-99 → 206, idempotent replay returns the SAME render_id,
+//	DB row status/quota_period/released_at (success does NOT release),
+//	quota_counter used=1, audit has video.render.created + completed.
 //
 // Run (needs TEST_DATABASE_URL pointing at a disposable postgres + Chrome
 // and ffmpeg installed — the render runs the real capx pipeline):
 //
-//	docker run -d --name pk-video-l3t-db -p 5437:5432 \
-//	  -e POSTGRES_USER=pk -e POSTGRES_PASSWORD=pk -e POSTGRES_DB=pk postgres:16-alpine
-//	go -C example test -tags capx ./internal/video/testdata -run TestL3Smoke \
-//	  -v -timeout 8m
+//		docker run -d --name pk-video-l3t-db -p 5437:5432 \
+//		  -e POSTGRES_USER=pk -e POSTGRES_PASSWORD=pk -e POSTGRES_DB=pk postgres:16-alpine
+//		go -C example test -tags capx ./internal/video/testdata -run TestL3Smoke \
+//		  -v -timeout 8m
 //
-//   with TEST_DATABASE_URL=postgres://pk:pk@localhost:5437/pk?sslmode=disable
+//	  with TEST_DATABASE_URL=postgres://pk:pk@localhost:5437/pk?sslmode=disable
 //
 // Skips itself when TEST_DATABASE_URL is unset (service_db_test.go gate).
 // Skips when Chrome or ffmpeg is missing — the L3 chain is the REAL render;
@@ -686,4 +687,3 @@ func l3SmokeIR() *videoapp.IR {
 	}
 	return ir
 }
-

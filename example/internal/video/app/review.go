@@ -1,6 +1,7 @@
 package videoapp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -34,13 +35,24 @@ type ReviewCheck struct {
 }
 
 type ReviewReport struct {
-	SourceHash  string            `json:"sourceHash"`
-	VariantHash string            `json:"variantHash,omitempty"`
-	RenderID    string            `json:"renderId,omitempty"`
-	Status      ReviewStatus      `json:"status"`
-	Checks      []ReviewCheck     `json:"checks"`
+	SourceHash  string        `json:"sourceHash"`
+	VariantHash string        `json:"variantHash,omitempty"`
+	RenderID    string        `json:"renderId,omitempty"`
+	Status      ReviewStatus  `json:"status"`
+	Checks      []ReviewCheck `json:"checks"`
+	// Images maps evidence names to their tenant-scoped storage keys
+	// (never base64 in the DB). ImageHashes carries each object's sha256 so
+	// the verdict stays bound to the exact bytes that were judged.
 	Images      map[string]string `json:"images"`
-	CreatedAt   time.Time         `json:"createdAt"`
+	ImageHashes map[string]string `json:"imageHashes,omitempty"`
+	// EvidenceDigest binds the whole report to its evidence: a human/Agent
+	// conclusion is only valid for the bytes it was drawn from (delivery
+	// audit R-02). See EvidenceDigestOf.
+	EvidenceDigest string `json:"evidenceDigest,omitempty"`
+	// Visual is the human/Agent conclusion on the evidence — the only thing
+	// that publishes a variant. Nil = nobody has looked yet.
+	Visual    *VisualVerdict `json:"visual,omitempty"`
+	CreatedAt time.Time      `json:"createdAt"`
 }
 
 // AggregateStatus rolls checks up: any FAIL ⇒ fail; else any WARN ⇒ warn;
@@ -64,9 +76,10 @@ func AggregateStatus(checks []ReviewCheck) ReviewStatus {
 	return status
 }
 
-// RequirePublishable is the publication gate. FAIL refuses unconditionally.
-// WARN refuses unless the operator wrote an explicit override reason (which
-// the caller persists next to the report — review_override_reason).
+// RequirePublishable is the AUTOMATED half of the publication gate. FAIL
+// refuses unconditionally. WARN refuses unless the operator wrote an explicit
+// override reason (which the caller persists next to the report —
+// review_override_reason). The visual half lives in ReviewAllowsPublish.
 func RequirePublishable(report *ReviewReport, overrideReason string) error {
 	if report == nil {
 		return fmt.Errorf("review: nil report cannot gate publication")
@@ -86,11 +99,33 @@ func RequirePublishable(report *ReviewReport, overrideReason string) error {
 	}
 }
 
-// Reviewer reviews components, scenes and finished renders.
-type Reviewer interface {
-	ReviewComponent(ctx context.Context, source ComponentSource, variant ComponentVariant) (*ReviewReport, error)
-	ReviewScene(ctx context.Context, projectID string, spec SceneSpec) (*ReviewReport, error)
-	ReviewRender(ctx context.Context, renderID string) (*ReviewReport, error)
+// EvidenceReviewer produces the visual-evidence report of one reviewable
+// subject (remediation plan Task 15, reworked after delivery audit R-02/R-15).
+//
+// Every method takes the workspace EXPLICITLY: one instance serves every
+// tenant of a process, so an implementation must never carry tenant state
+// (the old design read a WorkspaceID instance field and would have written
+// one tenant's evidence under another tenant's prefix). Implementations
+// photograph real pixels — a report from this port carries evidence or an
+// explicit evidence failure; "no images and PASS" is not a verdict it can
+// produce.
+//
+// Component evidence is collected at AUTHOR time from the persisted variant
+// alone (a standalone preview), never deferred to "once it is embedded in a
+// project". Scene and render evidence are the embedding-project and
+// encoded-output lanes.
+type EvidenceReviewer interface {
+	// ReviewComponent photographs one persisted variant: automated checks +
+	// contact sheet + motion strip stored under the tenant's review prefix.
+	// The returned report's Status is the AUTOMATED verdict (evidence
+	// failures are FAIL checks on it); the human/Agent conclusion is added
+	// later through ComponentService.SubmitVisualReview.
+	ReviewComponent(ctx context.Context, workspaceID string, v *ComponentVariant) (*ReviewReport, error)
+	// ReviewScene photographs a project's lowered IR.
+	ReviewScene(ctx context.Context, workspaceID, projectID string, ir *IR, spec *SceneSpec) (*ReviewReport, error)
+	// ReviewRender pulls probe frames out of the finished output at
+	// outputKey (a STORAGE key — the bridge materializes it).
+	ReviewRender(ctx context.Context, workspaceID, renderID, outputKey string, durationSec float64) (*ReviewReport, error)
 }
 
 // ---- automated checks (pure functions — individually unit-testable) ------
@@ -120,25 +155,32 @@ func CheckManifestCapabilities(v *ComponentVariant) []ReviewCheck {
 
 // CheckTempoEstimate warns when a scene's beat document is an estimate —
 // an honest estimator is still not author truth; low confidence demands a
-// human ear-check before publish.
+// human ear-check before publish. A truncated analysis (the estimator saw
+// only the head of a longer track) is its own WARN: the tail's tempo is
+// unknown, not absent (delivery audit R-11).
 func CheckTempoEstimate(spec *SceneSpec) []ReviewCheck {
 	tm := spec.Beats
 	if tm == nil || !tm.Estimated {
 		return nil
 	}
 	conf := tm.Confidence
-	if conf < 0.5 {
-		return []ReviewCheck{{
-			Code: "TEMPO_ESTIMATE_LOW_CONFIDENCE", Status: ReviewWarn,
-			Message: fmt.Sprintf("beat map is an %s estimate with confidence %.2f (< 0.50) — human ear-check required", tm.AnalysisMode, conf),
-			Ref:     "beats",
-		}}
-	}
-	return []ReviewCheck{{
+	checks := []ReviewCheck{{
 		Code: "TEMPO_ESTIMATE", Status: ReviewWarn,
 		Message: fmt.Sprintf("beat map is an %s estimate (confidence %.2f) — verify downbeat alignment", tm.AnalysisMode, conf),
 		Ref:     "beats",
 	}}
+	if conf < 0.5 {
+		checks[0].Code = "TEMPO_ESTIMATE_LOW_CONFIDENCE"
+		checks[0].Message = fmt.Sprintf("beat map is an %s estimate with confidence %.2f (< 0.50) — human ear-check required", tm.AnalysisMode, conf)
+	}
+	if tm.Truncated {
+		checks = append(checks, ReviewCheck{
+			Code: "TEMPO_ESTIMATE_TRUNCATED", Status: ReviewWarn,
+			Message: fmt.Sprintf("beat map covers only the first %.0fs of a longer track — tempo changes after that point are unknown; set the later segments by hand or analyze a shorter cut", tm.AnalyzedSeconds),
+			Ref:     "beats",
+		})
+	}
+	return checks
 }
 
 // CheckIRGround reviews a lowered IR for the hard visual failures that need
@@ -246,6 +288,48 @@ func AggregateChecks(source ComponentSource, variant ComponentVariant, ir *IR, s
 		checks = append(checks, CheckTempoEstimate(spec)...)
 	}
 	return checks
+}
+
+// ReviewVerdictEqual reports whether two serialized reports carry the same
+// BUSINESS verdict. Timestamps are not verdict: every replay of the same
+// content regenerates createdAt, and the old byte-level comparison therefore
+// read each replay as "a different review report" and refused it — leaving a
+// row published-but-artifact-less forever, because the replay that should
+// have repaired the objects never got past the verdict guard (delivery audit
+// R-01, reproduced on real PostgreSQL). Everything else — status, checks,
+// images, lineage, the visual verdict — must agree. It is the ONE comparison
+// both stores use (the PostgreSQL adapter and the test double), so the two
+// can never fork on what "same verdict" means. Payloads that do not decode
+// are never equal (fail closed).
+func ReviewVerdictEqual(a, b json.RawMessage) bool {
+	ra, oka := reviewVerdictOf(a)
+	rb, okb := reviewVerdictOf(b)
+	if !oka || !okb {
+		return false
+	}
+	ba, errA := json.Marshal(ra)
+	bb, errB := json.Marshal(rb)
+	if errA != nil || errB != nil {
+		return false
+	}
+	return bytes.Equal(ba, bb)
+}
+
+// reviewVerdictOf decodes one report with its timestamps zeroed (the
+// report's createdAt and the visual conclusion's at).
+func reviewVerdictOf(raw json.RawMessage) (ReviewReport, bool) {
+	var r ReviewReport
+	if len(raw) == 0 {
+		return ReviewReport{}, false
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return ReviewReport{}, false
+	}
+	r.CreatedAt = time.Time{}
+	if r.Visual != nil {
+		r.Visual.At = time.Time{}
+	}
+	return r, true
 }
 
 // mustMarshalReview serializes a report for the variant row's review column.

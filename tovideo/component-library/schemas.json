@@ -1,0 +1,327 @@
+{
+  "bar-chart@2": {
+    "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+    "type": "object",
+    "properties": {
+      "values": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "minItems": 1,
+        "maxItems": 24,
+        "description": "Bar magnitudes in draw order."
+      },
+      "labels": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "maxItems": 24,
+        "description": "Optional category label per value, in the same order."
+      },
+      "accent": {
+        "type": "string",
+        "enum": [
+          "text",
+          "stroke",
+          "accent",
+          "surface",
+          "background",
+          "muted"
+        ],
+        "description": "Paint token for the bars; defaults to \"accent\"."
+      },
+      "showValues": {
+        "type": "boolean",
+        "description": "Draw the numeric value above each bar."
+      }
+    },
+    "required": [
+      "values"
+    ],
+    "additionalProperties": false
+  },
+  "hero-title@3": {
+    "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string"
+      },
+      "subtitle": {
+        "type": "string"
+      },
+      "eyebrow": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "title"
+    ],
+    "additionalProperties": false
+  },
+  "section-title@3": {
+    "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string"
+      },
+      "kicker": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "title"
+    ],
+    "additionalProperties": false
+  },
+  "question-hook@2": {
+    "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+    "type": "object",
+    "properties": {
+      "question": {
+        "type": "string"
+      },
+      "kicker": {
+        "type": "string"
+      },
+      "context": {
+        "type": "string"
+      },
+      "tone": {
+        "type": "string",
+        "enum": [
+          "default",
+          "accent",
+          "muted"
+        ]
+      }
+    },
+    "required": [
+      "question"
+    ],
+    "additionalProperties": false
+  },
+  "concept-card@2": {
+    "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+    "type": "object",
+    "properties": {
+      "term": {
+        "type": "string"
+      },
+      "definition": {
+        "type": "string"
+      },
+      "example": {
+        "type": "string"
+      },
+      "tone": {
+        "type": "string",
+        "enum": [
+          "default",
+          "accent",
+          "muted"
+        ]
+      }
+    },
+    "required": [
+      "term",
+      "definition"
+    ],
+    "additionalProperties": false
+  },
+  "claim-evidence@2": {
+    "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+    "type": "object",
+    "properties": {
+      "claim": {
+        "type": "string"
+      },
+      "evidence": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "minItems": 1,
+        "maxItems": 4
+      },
+      "source": {
+        "type": "string"
+      },
+      "tone": {
+        "type": "string",
+        "enum": [
+          "default",
+          "accent",
+          "muted"
+        ]
+      }
+    },
+    "required": [
+      "claim",
+      "evidence"
+    ],
+    "additionalProperties": false
+  },
+  "comparison@3": {
+    "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+    "type": "object",
+    "properties": {
+      "leftTitle": {
+        "type": "string"
+      },
+      "rightTitle": {
+        "type": "string"
+      },
+      "leftPoints": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 28
+        },
+        "maxItems": 3
+      },
+      "rightPoints": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 28
+        },
+        "maxItems": 3
+      }
+    },
+    "required": [
+      "leftTitle",
+      "rightTitle"
+    ],
+    "additionalProperties": false
+  },
+  "sparkline@1": {
+    "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+    "type": "object",
+    "properties": {
+      "values": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "minItems": 2,
+        "maxItems": 64,
+        "description": "Trend samples in x order."
+      },
+      "color": {
+        "type": "string",
+        "enum": [
+          "text",
+          "stroke",
+          "accent",
+          "surface",
+          "background",
+          "muted"
+        ],
+        "description": "Stroke token for the line; defaults to \"accent\"."
+      }
+    },
+    "required": [
+      "values"
+    ],
+    "additionalProperties": false
+  },
+  "metric-card@7": {
+    "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+    "type": "object",
+    "properties": {
+      "label": {
+        "type": "string"
+      },
+      "value": {
+        "type": "string"
+      },
+      "delta": {
+        "type": "string"
+      },
+      "tone": {
+        "type": "string",
+        "enum": [
+          "default",
+          "accent",
+          "muted"
+        ]
+      }
+    },
+    "required": [
+      "label",
+      "value"
+    ],
+    "additionalProperties": false
+  },
+  "flow-diagram@3": {
+    "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+    "type": "object",
+    "properties": {
+      "steps": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 28
+        },
+        "minItems": 2,
+        "maxItems": 4
+      },
+      "tone": {
+        "type": "string",
+        "enum": [
+          "default",
+          "accent",
+          "muted"
+        ]
+      }
+    },
+    "required": [
+      "steps"
+    ],
+    "additionalProperties": false
+  },
+  "numbered-steps@2": {
+    "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+    "type": "object",
+    "properties": {
+      "steps": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "minItems": 2,
+        "maxItems": 5
+      }
+    },
+    "required": [
+      "steps"
+    ],
+    "additionalProperties": false
+  },
+  "key-message@4": {
+    "$comment": "top-level input schema exported from the tovideo node-compiler definition registry (scripts/export-input-schemas.mts); the registry is authoritative — this file is its JSON-Schema projection",
+    "type": "object",
+    "properties": {
+      "message": {
+        "type": "string"
+      },
+      "detail": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "additionalProperties": false
+  }
+}

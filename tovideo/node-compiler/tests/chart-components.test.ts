@@ -285,3 +285,65 @@ describe('chart component determinism', () => {
     expect(artifactHash(sparkB)).toBe(artifactHash(sparkA));
   });
 });
+
+/**
+ * Label bands follow the caption the style resolves (type scale, visual review
+ * 2026-12-05). The bands and the per-character reservation were tuned for an
+ * 18px caption; a larger caption — the host's type scale on a 1080p canvas —
+ * takes a band that holds its line box and reserves its own em per character.
+ * A caption up to the reference keeps the reference numbers, so nothing
+ * compiled before changes.
+ */
+describe('bar-chart label bands follow the caption the style resolves', () => {
+  const LABELED = parentIntent('bar-chart', {
+    values: [10, 20, 30, 40],
+    labels: ['一月', '二月', '三月', '四月'],
+    showValues: true,
+  });
+  const overflowCodes = (diagnostics: Array<{ code: string }>): string[] =>
+    diagnostics.filter((item) => item.code === 'TEXT_TRUNCATED' || item.code === 'TEXT_OVERFLOW_RECORDED').map((item) => item.code);
+
+  it('keeps the 24px reference bands for a caption up to the reference em', async () => {
+    const child = childArtifact(await makeCompiler().compile(LABELED, CHART_CONTEXT));
+    const value = child.scene.elements.find((item) => item.id === 'bar-value-0');
+    const label = child.scene.elements.find((item) => item.id === 'bar-label-0');
+    expect(value?.frame.height).toBe(24);
+    expect(label?.frame.height).toBe(24);
+    expect(label?.frame.y).toBe(FRAME.height - 8 - 24);
+    expect(overflowCodes(child.diagnostics)).toEqual([]);
+  });
+
+  it('widens both bands to the caption line box under a type scale, with no truncation', async () => {
+    const child = childArtifact(await makeCompiler().compile(LABELED, { ...CHART_CONTEXT, typeScale: 2 }));
+    // caption 16 -> 32px; its line box is 32 x 1.4 = 44.8px.
+    const band = Math.ceil(32 * 1.4);
+    expect(band).toBe(45);
+    for (const id of ['bar-value-0', 'bar-label-0']) {
+      const element = child.scene.elements.find((item) => item.id === id);
+      expect(element?.style.fontSize).toBe(32);
+      expect(element?.frame.height).toBe(band);
+    }
+    const label = child.scene.elements.find((item) => item.id === 'bar-label-0');
+    expect(label?.frame.y).toBe(FRAME.height - 8 - band);
+    const plotTop = child.scene.elements.find((item) => item.id === 'bar-0')?.frame;
+    expect(plotTop).toBeDefined();
+    expect(overflowCodes(child.diagnostics)).toEqual([]);
+  });
+
+  it('reserves the caption em per character when ellipsizing a narrow bar', async () => {
+    // 8 bars in 600px -> 73px per bar: 4 characters at the reference em, 2 at 32px.
+    const intent = parentIntent('bar-chart', {
+      values: [1, 2, 3, 4, 5, 6, 7, 8],
+      labels: ['十一月', '十二月', '一月', '二月', '三月', '四月', '五月', '六月'],
+    });
+    const textOf = (artifact: ReturnType<typeof childArtifact>, id: string): string | undefined => {
+      const element = artifact.scene.elements.find((item) => item.id === id);
+      return element?.content?.type === 'text' ? element.content.text : undefined;
+    };
+    const reference = childArtifact(await makeCompiler().compile(intent, CHART_CONTEXT));
+    expect(textOf(reference, 'bar-label-0')).toBe('十一月');
+    const scaled = childArtifact(await makeCompiler().compile(intent, { ...CHART_CONTEXT, typeScale: 2 }));
+    expect(textOf(scaled, 'bar-label-0')).toBe('十…');
+    expect(overflowCodes(scaled.diagnostics)).toEqual([]);
+  });
+});
