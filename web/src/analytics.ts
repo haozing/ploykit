@@ -24,8 +24,15 @@ export function bootGA4(measurementId: string) {
 
   const w = window as any;
   w.dataLayer = w.dataLayer || [];
-  w.gtag = function (...args: unknown[]) {
-    w.dataLayer.push(args);
+  // 必须用 arguments（类数组对象）而非 rest 参数(...args)：gtag.js 的 GTM
+  // 运行时把 dataLayer 里的真 Array 条目当作内部自定义方法调用静默丢弃，
+  // 'js'/'config'/'event' 全部不执行——表现为 gtag.js 加载、实例壳创建、
+  // gtm.load 照常触发，但一条 collect 埋点都不发（GA4 "No data received"）。
+  // 2026-11-01 shuijing 仓库本地三组对照页实测钉死（0039ff3），官方片段也用
+  // arguments。ploykit example f4b04ff 范本仍带此缺陷，勿回抄。
+  w.gtag = function () {
+    // eslint-disable-next-line prefer-rest-params
+    w.dataLayer.push(arguments);
   };
   w.gtag('js', new Date());
   w.gtag('config', measurementId);
