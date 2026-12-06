@@ -4,7 +4,9 @@ import { routeTable, type RouteSpec } from '@ploykit/runtime/routes';
 import { tanstackAssembler, createPropsLoader } from '@ploykit/runtime/router-tanstack';
 import { lazyPage } from '@ploykit/runtime';
 import { LandingPage } from '@ploykit/ui';
-import { BlogPost } from './pages/BlogPost';
+import { BlogIndex, BlogIndexPaged, BlogIndexLang, BlogIndexLangPaged } from './pages/BlogIndex';
+import { BlogPost, BlogPostLang } from './pages/BlogPost';
+import { BlogTag, BlogTagLang } from './pages/BlogTag';
 import { About, Docs, Pricing } from './pages/StaticPages';
 import { AppProviders } from './providers';
 
@@ -166,6 +168,15 @@ const AdminGroup = {
   Settings: lazyPage('AdminSettings', () =>
     import('./routes-admin').then((m) => ({ default: m.AdminSettings })),
   ),
+  Blog: lazyPage('AdminBlog', () =>
+    import('./routes-admin').then((m) => ({ default: m.AdminBlog })),
+  ),
+  BlogNew: lazyPage('AdminBlogNew', () =>
+    import('./routes-admin').then((m) => ({ default: m.AdminBlogNew })),
+  ),
+  BlogEditor: lazyPage('AdminBlogEditor', () =>
+    import('./routes-admin').then((m) => ({ default: m.AdminBlogEditor })),
+  ),
 };
 
 const AccountIndex = lazyPage('AccountIndex', () =>
@@ -267,9 +278,17 @@ export function buildRouteTable(auth: AuthRouteSpecs) {
     '/pricing': { component: Pricing, render: 'static' },
     '/docs': { component: Docs, render: 'static' },
     '/about': { component: About, render: 'static' },
-    // 有 Loader → 运行期缓存渲染（数据决定型）；「收藏」按钮需要水合，保持
-    // 同步导入（static 页不能在沙箱里等 promise）。
+    // AI 博客公开面：8 条 static 路由（默认语言无前缀，其他语言
+    // /blog/lang/:lang/...）。四个列表/详情/标签包装组件故意同名不同名，
+    // 是为了让每个路由有独立 pageId——props-on-navigation 按 pageId 注入。
+    '/blog': { component: BlogIndex, render: 'static' },
+    '/blog/page/:n': { component: BlogIndexPaged, render: 'static' },
     '/blog/:slug': { component: BlogPost, render: 'static' },
+    '/blog/tag/:tag': { component: BlogTag, render: 'static' },
+    '/blog/lang/:lang': { component: BlogIndexLang, render: 'static' },
+    '/blog/lang/:lang/page/:n': { component: BlogIndexLangPaged, render: 'static' },
+    '/blog/lang/:lang/:slug': { component: BlogPostLang, render: 'static' },
+    '/blog/lang/:lang/tag/:tag': { component: BlogTagLang, render: 'static' },
 
     // 公开面：登录与注册预渲染（见上方 import 处的取舍说明）；其余低频公开页
     // 各自成块。
@@ -315,6 +334,9 @@ export function buildRouteTable(auth: AuthRouteSpecs) {
     '/admin/audit': { component: AdminGroup.Audit },
     '/admin/sso': { component: AdminGroup.SSO },
     '/admin/settings': { component: AdminGroup.Settings },
+    '/admin/blog': { component: AdminGroup.Blog },
+    '/admin/blog/new': { component: AdminGroup.BlogNew },
+    '/admin/blog/edit/:lang/:slug': { component: AdminGroup.BlogEditor },
 
     '/*': { component: CatchAll }, // 兜底回首页（'/*' 过 Go 投影校验）
   },

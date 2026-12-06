@@ -15,7 +15,9 @@ import {
   AdminSettingsPage,
 } from '@ploykit/ui';
 import { RequirePlatformAdmin, userPanelItems } from './shell';
+import { BookOpen } from 'lucide-react';
 import { NavVisibilityCard } from './pages/admin/NavVisibilityCard';
+import { BlogAdminList, BlogAdminNew, BlogAdminEditor } from './pages/admin/BlogAdmin';
 
 /**
  * 平台管理控制台：一个 chunk，只有平台管理员会下载。
@@ -28,7 +30,14 @@ import { NavVisibilityCard } from './pages/admin/NavVisibilityCard';
 function adminPage(children: React.ReactNode) {
   return (
     <RequirePlatformAdmin>
-      <AdminShell productPath="/app" loginPath="/login" userMenuItems={userPanelItems}>
+      <AdminShell
+        productPath="/app"
+        loginPath="/login"
+        userMenuItems={userPanelItems}
+        extraNav={[
+          { to: '/admin/blog', label: 'blog', labelText: '博客', icon: <BookOpen size={16} aria-hidden="true" /> },
+        ]}
+      >
         {children}
       </AdminShell>
     </RequirePlatformAdmin>
@@ -94,4 +103,16 @@ export function AdminSettings() {
       <AdminComplianceCard />
     </AdminSettingsPage>,
   );
+}
+
+export function AdminBlog() {
+  return adminPage(<BlogAdminList />);
+}
+
+export function AdminBlogNew() {
+  return adminPage(<BlogAdminNew />);
+}
+
+export function AdminBlogEditor() {
+  return adminPage(<BlogAdminEditor />);
 }
