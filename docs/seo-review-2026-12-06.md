@@ -219,4 +219,37 @@ Phase 1 五项全部实现并做了本地验证：
 
 **验证口径**：`go build ./...` 通过；`go test ./cmd/app/... ./internal/theme/...` 全绿；`tsc --noEmit` 通过；定向 vitest 87 tests 全绿、完整 `vitest run` exit 0；vite build + prerender 43 页，SEO 体检 `missing_description=0 / missing_canonical=0 / duplicate_canonical=0`。
 
-构建产物已用 `PUBLIC_BASE_URL=https://www.stickerscenemaker.com` 重建（不重蹈 11-16 的 localhost canonical P0）。**未做**：commit、部署、GSC Request Indexing——等拍板后按「一次部署 + 分两天提交 10 个 URL」执行。
+构建产物已用 `PUBLIC_BASE_URL=https://www.stickerscenemaker.com` 重建（不重蹈 11-16 的 localhost canonical P0）。
+
+**已部署（2026-12-06 10:19）**：commit `93e3bac`；二进制 151M / md5 `7397e51c…`，gzip 后 109M → split 10 片 → 三路并行上传；服务器侧「逐片 md5 -c → 重组后整包 md5 → gunzip -t → 解压后 bin md5」四段对账全过，`fuser` 无写持有者，原子 `mv` + `systemctl restart`。启动日志 `seeds=14`、`listening 127.0.0.1:8070`，healthz 200。
+
+**线上验收**：sitemap **41 条**（login/register 已消失）、**17 条 lastmod**（14 模板 + 3 blog）；姜饼页新 H2 与 gallery 内链在线；about/pricing/docs 文案已换；canonical 绝对自指；`/login` `/register` 仍 200；未知模板 404；blog 2 篇、gallery 15 件、模板 14 套均在产物里（无空数据回落）。
+
+**仅剩 GSC Request Indexing（人工，见 §9）。**
+
+---
+
+## 9. 部署后 GSC 操作清单（人工，2026-12-07 起）
+
+GSC 配额约 10 条/天，分两天点；顺序 = 未收录 > 本轮改过 > 有词信号。
+
+**Day 1（10 条，钱页/季节页/未收录）**
+
+1. `https://www.stickerscenemaker.com/templates/room_shell_gingerbread`（pos 35 词 + 今天改了内容）
+2. `https://www.stickerscenemaker.com/templates/room_shell_nativity`（唯一历史点击）
+3. `https://www.stickerscenemaker.com/templates/room_shell_christmas`（季节）
+4. `https://www.stickerscenemaker.com/templates/room_shell_candy`（新页，未收录）
+5. `https://www.stickerscenemaker.com/gallery`（hub，链 15 个详情）
+6. `https://www.stickerscenemaker.com/gallery/christmas-tree-room`
+7. `https://www.stickerscenemaker.com/gallery/gingerbread-kitchen-scene`
+8. `https://www.stickerscenemaker.com/gallery/nativity-stable-scene`
+9. `https://www.stickerscenemaker.com/blog/how-to-make-your-own-stickers`（KGR 0.133 教程）
+10. `https://www.stickerscenemaker.com/blog/popsicle-stick-nativity-scene`
+
+**Day 2（5 条，本轮改过的静态页 + 两个承接口）**
+
+11. `/about`、`/pricing`、`/docs`（文案已改，逼重抓）
+12. `/templates`（集合页）
+13. `/online`（`create a sticker` 承接页）
+
+**同日补两个面板**：设置 → 手动操作（有无 manual action）；设置 → 抓取统计（11-16 后 Googlebot 日抓取量）。
