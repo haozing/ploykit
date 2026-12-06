@@ -5,20 +5,20 @@ import { SITE_NAME_EN } from '../lib/site';
 /**
  * /pricing（docs/12 §7.2 结构：先骨头后肉）。
  *
- * 现状唯一真档位 = 免费（如实卡：无限玩 / AI 场景生成每月 5 次免费——配额
- * 真值见 cmd/app/main.go provisioning Credits（tasks_monthly/generations_monthly=5）/
- * 本地保存无账号 / 导出素材包需免费账号 / 水印现状如实——当前导出无水印，
- * 若有变化先改此页）。三个 Coming soon 占位
+ * 现状唯一真档位 = 免费（如实卡：无限玩 / 本地保存无账号 / 导出素材包需免费
+ * 账号 / 水印现状如实——当前导出无水印，若有变化先改此页）。2026-12-06：
+ * AI 场景生成入口已于 2026-11-11 下线，卡面与 FAQ 的「每月 5 次」承诺同步
+ * 移除（12-04 审计的过期承诺 P0）。三个 Coming soon 占位
  * 卡（credit packs / theme packs 买断 $2.9–4.9 对 $15 实体书降维 / Pro 订阅
  * 商用授权）——占位卡标 Coming soon，除文档点名的主题包价格带外不放假价格。
- * FAQ 四问：现在收费吗 / AI 生成配额 / 水印能去吗 / 商用授权。
+ * FAQ 四问：现在收费吗 / 模板是否全免费 / 水印能去吗 / 商用授权。
  * 空 Offer 不加 JSON-LD（docs/12 §3：pricing 的 Product+Offer 等 SKU 落地
  * 再加）。
  */
 
 /** 免费档真卡（唯一可购买/可用的档位，全部如实）。 */
 const FREE_FEATURES = [
-  'Unlimited play — every room template, no caps (AI scene generation: 5 free per month)',
+  'Unlimited play — every room template, no caps',
   'Saved locally in your browser — no account, no sign-up',
   'Export trio: full scene PNG · per-sticker die-cut PNGs · print sheet PNG',
   'Complete asset pack ZIP (stickers, backdrop, manifest, README)',
@@ -56,8 +56,8 @@ const FAQ = [
     a: 'No. Playing is free with no account: unlimited play and local saving, right in your browser. Exporting your sticker pack needs a free account — it takes one click to sign up. Nothing on this page is purchasable yet — the "coming soon" cards are plans we are working toward, not offers.',
   },
   {
-    q: 'How many AI scenes can I generate?',
-    a: 'Free accounts get 5 AI scene generations per month — the editor itself is unlimited. You can arrange, restyle and play with every room template as much as you like; the monthly cap only applies when you ask the AI to generate a brand-new scene from a template page.',
+    q: 'Can I play with every template for free?',
+    a: 'Yes. Every room template on the site is free to play, with no caps and no sign-up — arrange, restyle and export as often as you like. Exporting your sticker pack takes a free account, one click to create.',
   },
   {
     q: 'Is there a watermark? Can it be removed?',

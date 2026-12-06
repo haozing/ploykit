@@ -11,6 +11,7 @@ import {
   templateMetaDescription,
   allTemplateTags,
   templateTags,
+  stickerCount,
   type TemplateInfo,
 } from '../lib/templates';
 import { SITE_NAME_EN } from '../lib/site';
@@ -76,9 +77,9 @@ import {
  *   重复（措辞全部独立起草）；**不上 FAQPage JSON-LD**——Google FAQ rich
  *   result 已大幅收缩，且避免与首页 FAQPage 实体在同域内重复抢位。
  * - T6 数据侧记录（只写注释不修，QA 报告跟进）：
- *   ① "30 stickers" 硬编码于卡片渲染（showpiece pills + 余量卡姓名条）——
- *      多模板且张数不同后会失真；事实源是 template.json 的 sheets（5×6=30），
- *      等 DTO 透传张数后改为读取；
+ *   ① ~~"30 stickers" 硬编码~~ 已修（2026-12-06）：卡片改读
+ *      stickerCount(id)（lib/templates.ts 的 TEMPLATE_STICKER_COUNTS，
+ *      默认 30、candy 17）——多模板张数不同后不再失真；
  *   ② shell.png 1.45MB 作 LCP 图——页面侧已 eager + fetchPriority，派生
  *      preview/WebP 属数据侧后续项；
  *   ③ canonical 相对路径欠账已清——renderx 组装层按 PUBLIC_BASE_URL 绝对化
@@ -380,8 +381,9 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
                             line-clamp-2 截断（P2-7a：原 truncate 单行截词丢
                             关键词——模板名是长尾词载体，两行保词位；min-h
                             两行帽（text-base × leading-snug ≈ 2.25rem）保证
-                            单行名不塌一行、同行卡高一致）。第二行 "30 stickers"
-                            （T6 记录①：硬编码，待 DTO 透传 sheets）。 */}
+                            单行名不塌一行、同行卡高一致）。第二行件数走
+                            stickerCount(id)（2026-12-06：candy 17 件不再被
+                            硬编码 30 谎报；默认 30，见 lib/templates）。 */}
                         <div
                           className="mx-auto -mt-2.5 w-[86%] rounded-xl border-2 bg-white px-3 py-1.5"
                           style={{ borderColor: 'var(--mk-line)', boxShadow: 'var(--mk-shadow-far)' }}
@@ -393,7 +395,7 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
                             {t.name}
                           </span>
                           <span className="mt-0.5 block text-xs" style={{ color: 'var(--mk-ink-soft)' }}>
-                            30 stickers
+                            {stickerCount(t.id)} stickers
                           </span>
                           {/* 标签行（2026-11-11）：mk-pill 展示型（GalleryPage
                               卡片同款），非交互——筛选入口只有上方 chips 行。 */}
@@ -551,7 +553,7 @@ export function TemplatePickPage({ templates }: { templates?: TemplateInfo[] }) 
               </h2>
               <p className="mt-4 text-base leading-7" style={{ color: 'var(--mk-ink)' }}>
                 Every room on this page doubles as a printable sticker
-                template: the backdrop and its 30 stickers laid out on one
+                template: the backdrop and its pre-cut stickers laid out on one
                 sheet with dashed cut lines — the same sheet the editor
                 produces when you export. Open one in a new tab and print it
                 straight from your browser, or download it to your computer

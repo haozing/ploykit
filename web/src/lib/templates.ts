@@ -204,6 +204,42 @@ export function templateDescription(t: TemplateInfo): string {
 }
 
 /**
+ * 每模板贴纸件数（2026-12-06）：卡片 pill 与通用文案的计数来源。默认 30
+ * （template.json 5×6 网格）；v2 生产线主题按 pack 实际件数登记（candy 17）。
+ * 「What's inside」标题不读这里——那一节用 SSR assets.length 真值。
+ */
+export const TEMPLATE_STICKER_COUNTS: Record<string, number> = {
+  room_shell_candy: 17,
+};
+
+export function stickerCount(templateId: string): number {
+  return TEMPLATE_STICKER_COUNTS[templateId] ?? 30;
+}
+
+/**
+ * 逐模板补充段（2026-12-06 姜饼批）：默认不渲染，只给需要承接特定搜索
+ * 意图的模板加一节（heading 进 H2，body 纯文本；JSON-LD 不消费本表）。
+ * 不写进 TEMPLATE_DESCRIPTIONS 的原因：lede 是单段导语，长段会淹没首屏，
+ * 且 nativity 的 lede 内链劈段逻辑只认逐字 phrase——补充段独立渲染互不影响。
+ */
+export interface TemplateExtraSection {
+  heading: string;
+  body: string;
+  /** 可选收口内链（站内相对路径）。 */
+  linkHref?: string;
+  linkLabel?: string;
+}
+
+export const TEMPLATE_EXTRA_SECTIONS: Record<string, TemplateExtraSection> = {
+  room_shell_gingerbread: {
+    heading: 'Decorating a gingerbread house with stickers',
+    body: 'Decorating a gingerbread house usually means icing, sprinkles and a very sticky table. This template turns the same activity into stickers: the cottage is already drawn, and every gingerbread man, candy cane, gumdrop and peppermint swirl is a pre-cut piece you can place, restack and rearrange as often as you like. Print the sheet and let kids decorate the house by hand, or build the scene in the browser first to plan where each candy goes — no baking, no drying time, and nothing to clean up afterwards.',
+    linkHref: '/gallery/gingerbread-kitchen-scene',
+    linkLabel: 'See a finished gingerbread kitchen scene',
+  },
+};
+
+/**
  * lede 段的内链标记（2026-11-17 手工族批次，用户批准追加授权）：description
  * 表是纯文本，词面零改动——只在渲染层把指定括号短语升格为站内锚链接。
  * id 键控，未命中 = null（其余 5 套模板的纯文本渲染路径逐字节不变）。

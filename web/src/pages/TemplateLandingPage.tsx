@@ -1,6 +1,6 @@
 import { useSEO } from '@ploykit/hooks';
 import { SiteFooter, SiteHeader } from '../components/SiteChrome';
-import { MOCK_TEMPLATES, exportPreviewUrl, ledeSegments, normalizeTemplateSrc, sceneUrl, templateDescription, templateMetaDescription, type TemplateInfo } from '../lib/templates';
+import { MOCK_TEMPLATES, TEMPLATE_EXTRA_SECTIONS, exportPreviewUrl, ledeSegments, normalizeTemplateSrc, sceneUrl, templateDescription, templateMetaDescription, type TemplateInfo } from '../lib/templates';
 import { SITE_NAME_EN } from '../lib/site';
 import { jsonLd } from '../lib/jsonld';
 import { useEffect, useState } from 'react';
@@ -116,7 +116,7 @@ const HOW_TO_STEPS = [
   {
     n: '2',
     title: 'Place your stickers',
-    desc: 'The 30 included stickers fill your sidebar. Drag furniture onto the walls, rugs onto the floor — every piece snaps into perspective.',
+    desc: 'The included stickers fill your sidebar. Drag furniture onto the walls, rugs onto the floor — every piece snaps into perspective.',
   },
   {
     n: '3',
@@ -139,7 +139,7 @@ export function templateLandingTitle(name: string): string {
 const LANDING_FAQ = [
   {
     q: 'Is this template really free?',
-    a: 'Yes — playing the template, its 30 stickers, and the editor is free with no sign-up. Your scene is saved in your own browser. Exporting your sticker pack requires a free account — it takes one click to sign up.',
+    a: 'Yes — playing the template, its included stickers, and the editor is free with no sign-up. Your scene is saved in your own browser. Exporting your sticker pack requires a free account — it takes one click to sign up.',
   },
   {
     q: 'Can I print my scene?',
@@ -255,6 +255,10 @@ export function TemplateLandingPage({
       </div>
     );
   }
+
+  // 逐模板补充段（2026-12-06 姜饼批）：只对登记过的模板渲染；未登记模板
+  // 的 DOM 逐字节不变。
+  const extraSection = TEMPLATE_EXTRA_SECTIONS[t.id];
 
   // 直开编辑器（主 CTA）：/editor?template=<id>——2026-11-10 全站 id 化，编辑
   // 壳解析成 /api/v1/templates/<id>/project_doc 直开（EditorPage 唯一 URL 语义
@@ -565,6 +569,31 @@ export function TemplateLandingPage({
           details that apply to every template on this site.
         </p>
       </section>
+
+      {/* ---- 逐模板补充段（2026-12-06）：承接模板特有的搜索意图（姜饼 →
+          "gingerbread house decorating stickers"）。默认不渲染，只有
+          TEMPLATE_EXTRA_SECTIONS 登记的模板才有这一节。 ---- */}
+      {extraSection && (
+        <section className="mt-10" aria-labelledby="template-extra">
+          <h2 id="template-extra" className="text-2xl font-bold tracking-tight text-foreground">
+            {extraSection.heading}
+          </h2>
+          <p className="mt-3 text-base leading-7 text-muted-foreground">
+            {extraSection.body}
+          </p>
+          {extraSection.linkHref && extraSection.linkLabel && (
+            <p className="mt-3 text-base leading-7 text-muted-foreground">
+              <a
+                href={extraSection.linkHref}
+                className="font-semibold text-primary underline underline-offset-4 hover:opacity-90"
+              >
+                {extraSection.linkLabel}
+              </a>{' '}
+              in the gallery.
+            </p>
+          )}
+        </section>
+      )}
 
       {/* ---- 加厚：FAQ（吃 PAA；JSON-LD FAQPage 与此同源） ---- */}
       <section className="mt-10" aria-labelledby="template-faq">

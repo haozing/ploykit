@@ -20,6 +20,7 @@ import (
 	"myproduct/cmd/internal/worksindex"
 	"myproduct/internal/blog"
 	"myproduct/internal/sticker"
+	"myproduct/internal/theme"
 )
 
 // renderxDisallowPaths 是 robots.txt 的 Disallow 前缀清单（抽出为包级 var：
@@ -143,11 +144,14 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 		sitemapURL := baseURL + "/sitemap.xml"
 		mountRobots(sitemapURL)
 		mux.Handle("/sitemap.xml", wrap(renderx.SitemapHandler(routes, baseURL, renderx.SitemapOptions{
+			// 2026-12-06：登录/注册页从 sitemap 移出——工具页对搜索无价值，只
+			// 稀释待抓队列的质量信号；页面本身仍 200（sitemap 不是访问闸门）。
+			Filter: sitemapPathFilter,
 			// 2026-11-17：blog 三处入口带 lastmod（此前全站 sitemap 无 lastmod）。
-			// 只对 blog 生效——模板/作品的「更新时间」语义在 themes 表与静态
-			// 资产文件里，没有可信的时间戳来源，宁可省略也不编造（框架对
-			// ok=false 的处理是退化成 loc-only，不会 500）。
-			Lastmod: blogSitemapLastmod(pool),
+			// 2026-12-06：模板路由接 themes.updated_at（DB 真时间戳）。作品
+			// gallery 无逐条可信时间戳，继续省略——宁可 loc-only 也不编造
+			// （框架对 ok=false 退化成 loc-only，不会 500）。
+			Lastmod: sitemapLastmod(pool, theme.NewStore(pool)),
 		})))
 	} else {
 		mountRobots("")
@@ -292,16 +296,29 @@ func registerBlogLoaders(pool *pgxpool.Pool) {
 	renderx.RegisterDep("/blog", "/blog/:slug")
 }
 
-// blogSitemapLastmod 是 sitemap 的 lastmod 回调（2026-11-17）：只覆盖 blog 两条
-// 路由，其余一律 ok=false（退化为 loc-only）。
+// sitemapPathFilter 决定哪些路由进 sitemap（2026-12-06）：登录/注册是工具页，
+// 对搜索无价值，从 sitemap 移出可减少待抓队列噪音；页面本身仍正常服务。
+func sitemapPathFilter(route renderx.RouteSpec, _ string, _ renderx.Params) bool {
+	switch route.Path {
+	case "/login", "/register":
+		return false
+	}
+	return true
+}
+
+// sitemapLastmod 是 sitemap 的 lastmod 回调：blog 两条（2026-11-17）+
+// 模板详情（2026-12-06）。其余路由一律 ok=false（退化为 loc-only）。
 //   - '/blog/<slug>'：该文的 created_at（文章是发布日期即更新时间——改稿不
 //     动 created_at，是刻意取舍：把「内容改了多少」变成可信时间戳需要修订
 //     表，当前没有，编一个 updated_at 反而会骗爬虫）；
-//   - '/blog'：全表最大 created_at（索引页的最新变动就是最新一篇）。
+//   - '/blog'：全表最大 created_at（索引页的最新变动就是最新一篇）；
+//   - '/templates/<id>'：themes.updated_at（DB 真时间戳，行存在即带回；
+//     Update/SetProjectDoc/Promote 都会刷新它）。gallery 没有逐条可信时间戳，
+//     继续省略。
 //
 // 查询失败同样 ok=false——sitemap 的降级优先级高于完整性，绝不让一个统计
 // 查询把整份 sitemap 打成 500（框架语义同款）。
-func blogSitemapLastmod(pool *pgxpool.Pool) func(ctx context.Context, route renderx.RouteSpec, location string, params renderx.Params) (time.Time, bool) {
+func sitemapLastmod(pool *pgxpool.Pool, themes theme.Store) func(ctx context.Context, route renderx.RouteSpec, location string, params renderx.Params) (time.Time, bool) {
 	return func(ctx context.Context, route renderx.RouteSpec, location string, params renderx.Params) (time.Time, bool) {
 		switch route.Path {
 		case "/blog/:slug":
@@ -326,6 +343,16 @@ func blogSitemapLastmod(pool *pgxpool.Pool) func(ctx context.Context, route rend
 				}
 			}
 			return newest, true
+		case "/templates/:id":
+			id, ok := params["id"]
+			if !ok || id == "" || themes == nil {
+				return time.Time{}, false
+			}
+			th, err := themes.GetPublic(ctx, id)
+			if err != nil || th.UpdatedAt.IsZero() {
+				return time.Time{}, false
+			}
+			return th.UpdatedAt, true
 		}
 		return time.Time{}, false
 	}

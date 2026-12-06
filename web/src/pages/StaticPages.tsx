@@ -116,8 +116,9 @@ export function Docs() {
         <ol className="list-decimal space-y-2 pl-5">
           <li>
             Pick a theme on the <a href="/templates" className={LINK_CLS}>Templates</a> page —
-            each one is a ready-made 2.5D room with 30 AI-designed stickers (Garden
-            Cottage, Warm Cabin, Dino Kids Room, Gingerbread Kitchen, Nativity Scene).
+            each one is a ready-made 2.5D room with a shelf of pre-cut stickers (Garden
+            Cottage, Warm Cabin, Dino Kids Room, Gingerbread Kitchen, Nativity Scene, and
+            more).
           </li>
           <li>
             The scene opens in the <a href="/editor" className={LINK_CLS}>editor</a>: drag
@@ -283,11 +284,11 @@ export function About() {
       <Section title="What is it?">
         <p>
           Sticker Scene Maker is a free online editor for building 2.5D room scenes
-          from stickers. You start from one of five built-in themes — Garden Cottage,
-          Warm Cabin, Dino Kids Room, Gingerbread Kitchen, or Nativity Scene — each
-          with 30 AI-designed stickers on the shelf. Drag them into the room, arrange
-          them until it feels right, and export files you can print at home or send
-          to a sticker factory. Browse the <a href="/templates" className={LINK_CLS}>templates</a>{' '}
+          from stickers. You start from a built-in theme — Garden Cottage,
+          Warm Cabin, Dino Kids Room, Gingerbread Kitchen, Nativity Scene, and more —
+          each with a shelf of pre-cut stickers ready to drag in. Drag them into the
+          room, arrange them until it feels right, and export files you can print at
+          home or send to a sticker factory. Browse the <a href="/templates" className={LINK_CLS}>templates</a>{' '}
           or look at finished rooms in the <a href="/gallery" className={LINK_CLS}>gallery</a>{' '}
           to see what a scene can become.
         </p>
@@ -301,17 +302,17 @@ export function About() {
       <Section title="Why free?">
         <p>
           Because the whole point of this tool is a printed sheet of stickers, and a
-          printed sheet of stickers should not sit behind a paywall. The editor, all
-          five themes, local scene saving, and the gallery are free to use. A free
+          printed sheet of stickers should not sit behind a paywall. The editor, every
+          theme, local scene saving, and the gallery are free to use. A free
           account unlocks cloud saving and exports — it does not gate playing.
         </p>
       </Section>
       <Section title="How it works">
         <ol className="list-decimal space-y-2 pl-5">
           <li>
-            <strong>Pick a theme.</strong> Choose one of the five built-in rooms on
+            <strong>Pick a theme.</strong> Choose a built-in room on
             the <a href="/templates" className={LINK_CLS}>templates</a> page; it opens
-            in the editor with its 30-sticker shelf.
+            in the editor with its sticker shelf.
           </li>
           <li>
             <strong>Drag stickers in.</strong> Pull stickers from the shelf onto the
