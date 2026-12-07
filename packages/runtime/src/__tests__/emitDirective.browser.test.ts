@@ -84,6 +84,14 @@ describe('canonical 单例语义（SEO 身份标签）', () => {
     expect(document.head.querySelectorAll('link[rel="canonical"],link[rel="Canonical"]')).toHaveLength(1)
   })
 
+  it('空 href 删除 canonical 单例（404 页清除），不影响其它 link', () => {
+    document.head.innerHTML =
+      '<link rel="canonical" href="/article"><link rel="preload" href="/font.woff2">'
+    emitDirective('head', [{ tag: 'link', attrs: { rel: 'canonical', href: '' } }])
+    expect(document.head.querySelector('link[rel="canonical"]')).toBeNull()
+    expect(document.head.querySelectorAll('link[rel="preload"]')).toHaveLength(1)
+  })
+
   it('rel 匹配 trim：带空白的 rel 仍按 canonical 处理（与 Go 端 AuditSEO 口径一致）', () => {
     document.head.innerHTML = ''
     emitDirective('head', [{ tag: 'link', attrs: { rel: ' canonical ', href: '/x' } }])

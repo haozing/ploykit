@@ -47,6 +47,27 @@ func TestRenderDocumentGolden(t *testing.T) {
 	}
 }
 
+func TestRenderDocumentOmitsCanonicalClear(t *testing.T) {
+	got, err := RenderDocument(Document{
+		Lang: "en",
+		// A shell canonical must not survive an explicit page clear.
+		InheritHead: []HeadEntry{
+			{Tag: "link", Attrs: map[string]string{"rel": "canonical", "href": "/shell"}},
+		},
+		Head: []HeadEntry{
+			{Tag: "title", Children: "404"},
+			{Tag: "link", Attrs: map[string]string{"rel": "canonical", "href": ""}},
+		},
+		BodyHTML: "<p>not found</p>",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(got), `rel="canonical"`) {
+		t.Fatalf("canonical clear marker leaked into SSR HTML:\n%s", got)
+	}
+}
+
 func TestRenderDocumentXSS(t *testing.T) {
 	got, err := RenderDocument(Document{
 		Lang: `zh"><script>alert(0)</script>`,

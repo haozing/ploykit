@@ -50,12 +50,18 @@ export function useBlogHead(input: BlogHeadInput): void {
   useSEO({
     title: input.title,
     description: input.description ?? '',
-    canonical: input.canonical,
+    // false, not '': useSEO treats an explicit false as "remove the sticky
+    // canonical singleton" so a 404 SPA navigation cannot keep the previous
+    // article's canonical. (An empty string is the same clear marker, but
+    // false keeps the intent unambiguous.)
+    canonical: input.canonical || false,
     robots: input.robots,
     ogType: input.ogType ?? (input.article ? 'article' : 'website'),
     ogSiteName: SITE_NAME,
     ogLocale: ogLocale(input.lang),
-    ...(siteURL ? { ogUrl: absoluteURL(input.canonical, siteURL) } : {}),
+    ...(siteURL && input.canonical
+      ? { ogUrl: absoluteURL(input.canonical, siteURL) }
+      : {}),
     ...(image ? { ogImage: image } : {}),
   })
 

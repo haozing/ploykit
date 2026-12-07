@@ -47,6 +47,18 @@ describe('useSEO（经 @ploykit/runtime 指令通道）', () => {
     expect(links[0]).toHaveAttribute('href', 'https://x.com/b')
   })
 
+  it('canonical:false / 空字符串清除既有 canonical，不粘到 404 页', () => {
+    const { rerender } = render(<Probe title="文章" canonical="https://x.com/a" />)
+    expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
+      'href', 'https://x.com/a',
+    )
+    rerender(<Probe title="404" canonical={false} />)
+    expect(document.head.querySelector('link[rel="canonical"]')).toBeNull()
+    rerender(<Probe title="另一篇" canonical="https://x.com/b" />)
+    rerender(<Probe title="404" canonical="" />)
+    expect(document.head.querySelector('link[rel="canonical"]')).toBeNull()
+  })
+
   it('空 meta 不产生任何条目', () => {
     render(<Probe />)
     expect(document.title).toBe('')

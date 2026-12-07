@@ -19,8 +19,10 @@ export interface SeoMeta {
   /** Absolute or root-relative URL for <link rel="canonical">. The runtime
    * keeps canonical a singleton: SPA navigation updates it in place. The
    * value is sticky — a page that emits no canonical inherits the previous
-   * one, so pages that must not carry one should declare their own. */
-  canonical?: string
+   * one. Pass `false` (or an empty string) to actively REMOVE it: a 404 view
+   * that SPA-navigates in place must do that, or the previous article's
+   * canonical would point at a page that no longer exists. */
+  canonical?: string | false
   /** og:title. Defaults to `title` — a page that declares a title gets a
    * complete OG card with zero extra config (field report #22: useSEO never
    * emitted the og essentials, so social/AI scrapers saw no card text and
@@ -91,7 +93,7 @@ export function useSEO(meta: SeoMeta): void {
   // present; site_name and locale also activate the og group on their own.
   const ogTitle = meta.ogTitle ?? meta.title
   const ogDescription = meta.ogDescription ?? meta.description
-  const ogUrl = meta.ogUrl ?? meta.canonical
+  const ogUrl = meta.ogUrl ?? (meta.canonical || undefined)
   const ogType = meta.ogType ?? 'website'
   if (meta.ogImage || ogTitle || ogDescription || ogUrl || meta.ogType || meta.ogSiteName || meta.ogLocale) {
     if (ogTitle) entries.push({ tag: 'meta', attrs: { property: 'og:title', content: ogTitle } })
@@ -133,8 +135,14 @@ export function useSEO(meta: SeoMeta): void {
       entries.push({ tag: 'meta', attrs: { name: 'twitter:site', content: meta.twitterSite } })
     }
   }
-  if (meta.canonical) {
-    entries.push({ tag: 'link', attrs: { rel: 'canonical', href: meta.canonical } })
+  if (meta.canonical !== undefined) {
+    // Empty href is the clear convention (mirrors robots:false): the browser
+    // runtime removes the singleton, and SSR omits the tag entirely instead of
+    // rendering a canonical pointing at "".
+    entries.push({
+      tag: 'link',
+      attrs: { rel: 'canonical', href: meta.canonical === false ? '' : meta.canonical },
+    })
   }
   emitDirective('head', entries)
 }

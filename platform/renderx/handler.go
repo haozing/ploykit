@@ -449,6 +449,9 @@ func renderShellMeta(entries []HeadEntry) string {
 	}
 	parts := make([]string, 0, len(entries))
 	for _, e := range entries {
+		if isCanonicalClear(e) {
+			continue
+		}
 		s, err := renderHeadEntry(e)
 		if err != nil {
 			panic(fmt.Sprintf("renderx: HandlerDeps.ShellMeta 非法条目 tag=%q: %v", e.Tag, err))

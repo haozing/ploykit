@@ -206,7 +206,11 @@ func RenderDocument(doc Document) ([]byte, error) {
 	// the page's own head and before the stylesheets; page entries win on
 	// (tag, rel/name/property) collisions.
 	pageKeys := headKeys(doc.Head)
+	pageClearsCanonical := hasCanonicalClear(doc.Head)
 	for _, e := range doc.InheritHead {
+		if isCanonicalClear(e) || (pageClearsCanonical && isCanonical(e)) {
+			continue
+		}
 		if k, ok := headKey(e); ok && pageKeys[k] {
 			continue
 		}
@@ -217,6 +221,9 @@ func RenderDocument(doc Document) ([]byte, error) {
 		buf.WriteString("  " + s + "\n")
 	}
 	for _, e := range doc.Head {
+		if isCanonicalClear(e) {
+			continue
+		}
 		s, err := renderHeadEntry(absolutizeURL(e, base))
 		if err != nil {
 			return nil, err
@@ -429,6 +436,30 @@ func joinBaseURL(base, v string) string {
 		return base + v
 	}
 	return base + "/" + v
+}
+
+// isCanonical reports a link[rel=canonical] entry (rel matching is trimmed
+// and case-insensitive, same as the browser runtime and AuditSEO).
+func isCanonical(e HeadEntry) bool {
+	return strings.EqualFold(strings.TrimSpace(e.Tag), "link") &&
+		strings.EqualFold(strings.TrimSpace(e.Attrs["rel"]), "canonical")
+}
+
+func hasCanonicalClear(entries []HeadEntry) bool {
+	for _, e := range entries {
+		if isCanonicalClear(e) {
+			return true
+		}
+	}
+	return false
+}
+
+// isCanonicalClear reports the explicit clear marker emitted by
+// useSEO({ canonical: false }): link[rel=canonical][href=""]. The browser
+// runtime removes the singleton; SSR must omit it (and any inherited shell
+// canonical) rather than render a canonical that points at the empty string.
+func isCanonicalClear(e HeadEntry) bool {
+	return isCanonical(e) && strings.TrimSpace(e.Attrs["href"]) == ""
 }
 
 func renderHeadEntry(e HeadEntry) (string, error) {

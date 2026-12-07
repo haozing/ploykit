@@ -40,10 +40,20 @@ function upsertHeadEntries(entries: HeadEntry[]): void {
 // canonical is a singleton per document: emit updates the existing element's
 // attributes in place (hydrating a document whose SSR head already carries a
 // canonical adopts it rather than appending a duplicate). Semantics are
-// sticky, like title/meta — emitting no canonical leaves the current one;
-// pages that must not inherit one should declare their own.
+// sticky, like title/meta — emitting no canonical leaves the current one.
+// An empty href is the explicit clear convention (useSEO canonical:false):
+// remove the singleton instead of writing a canonical that points at "".
 function upsertCanonical(entry: HeadEntry): void {
   const attrs = entry.attrs ?? {}
+  if ((attrs.href ?? '').trim() === '') {
+    const links = document.head.getElementsByTagName('link')
+    for (let i = links.length - 1; i >= 0; i--) {
+      if ((links[i].getAttribute('rel') ?? '').trim().toLowerCase() === 'canonical') {
+        links[i].remove()
+      }
+    }
+    return
+  }
   const links = document.head.getElementsByTagName('link')
   for (let i = 0; i < links.length; i++) {
     if ((links[i].getAttribute('rel') ?? '').trim().toLowerCase() !== 'canonical') continue
