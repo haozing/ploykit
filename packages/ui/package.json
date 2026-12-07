@@ -1,6 +1,6 @@
 {
   "name": "@ploykit/ui",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -17,6 +17,86 @@
       "development": "./src/components/ui/*.tsx",
       "types": "./dist/components/ui/*.d.ts",
       "default": "./dist/components/ui/*.js"
+    },
+    "./components/*": {
+      "development": "./src/components/*.tsx",
+      "types": "./dist/components/*.d.ts",
+      "default": "./dist/components/*.js"
+    },
+    "./pages/admin/shared": {
+      "development": "./src/pages/admin/shared.ts",
+      "types": "./dist/pages/admin/shared.d.ts",
+      "default": "./dist/pages/admin/shared.js"
+    },
+    "./pages/*": {
+      "development": "./src/pages/*.tsx",
+      "types": "./dist/pages/*.d.ts",
+      "default": "./dist/pages/*.js"
+    },
+    "./layouts/*": {
+      "development": "./src/layouts/*.tsx",
+      "types": "./dist/layouts/*.d.ts",
+      "default": "./dist/layouts/*.js"
+    },
+    "./auth/SignInForm": {
+      "development": "./src/auth/SignInForm.tsx",
+      "types": "./dist/auth/SignInForm.d.ts",
+      "default": "./dist/auth/SignInForm.js"
+    },
+    "./auth/SignInFormTabs": {
+      "development": "./src/auth/SignInFormTabs.tsx",
+      "types": "./dist/auth/SignInFormTabs.d.ts",
+      "default": "./dist/auth/SignInFormTabs.js"
+    },
+    "./auth/SignInModal": {
+      "development": "./src/auth/SignInModal.tsx",
+      "types": "./dist/auth/SignInModal.d.ts",
+      "default": "./dist/auth/SignInModal.js"
+    },
+    "./auth/TurnstileWidget": {
+      "development": "./src/auth/TurnstileWidget.tsx",
+      "types": "./dist/auth/TurnstileWidget.d.ts",
+      "default": "./dist/auth/TurnstileWidget.js"
+    },
+    "./auth/sign-in-parts": {
+      "development": "./src/auth/sign-in-parts.tsx",
+      "types": "./dist/auth/sign-in-parts.d.ts",
+      "default": "./dist/auth/sign-in-parts.js"
+    },
+    "./auth/useSignInFlow": {
+      "development": "./src/auth/useSignInFlow.ts",
+      "types": "./dist/auth/useSignInFlow.d.ts",
+      "default": "./dist/auth/useSignInFlow.js"
+    },
+    "./auth/hard-navigate": {
+      "development": "./src/auth/hard-navigate.ts",
+      "types": "./dist/auth/hard-navigate.d.ts",
+      "default": "./dist/auth/hard-navigate.js"
+    },
+    "./labels/*": {
+      "development": "./src/labels/*.tsx",
+      "types": "./dist/labels/*.d.ts",
+      "default": "./dist/labels/*.js"
+    },
+    "./lib/*": {
+      "development": "./src/lib/*.ts",
+      "types": "./dist/lib/*.d.ts",
+      "default": "./dist/lib/*.js"
+    },
+    "./hooks/*": {
+      "development": "./src/hooks/*.ts",
+      "types": "./dist/hooks/*.d.ts",
+      "default": "./dist/hooks/*.js"
+    },
+    "./i18n": {
+      "development": "./src/i18n/index.ts",
+      "types": "./dist/i18n/index.d.ts",
+      "default": "./dist/i18n/index.js"
+    },
+    "./AppProviders": {
+      "development": "./src/AppProviders.tsx",
+      "types": "./dist/AppProviders.d.ts",
+      "default": "./dist/AppProviders.js"
     },
     "./router": {
       "development": "./src/router/index.tsx",

@@ -65,6 +65,44 @@ import { ConfirmProvider, Toaster } from '@ploykit/ui'
 
 要复用全局 QueryClient 实例时，自行 `new QueryClient()` 后经 `queryClient` 传给 `PloykitProvider`。默认 QueryClient 的行为：`staleTime` 30s、4xx 不重试、窗口聚焦不重取。
 
+## 按需导入与路由懒加载
+
+根入口 `@ploykit/ui` 是便利 barrel，会把所有页面/布局/组件放进同一张依赖图。**产品按路由拆包时，页面应走子路径导入**，否则页面 chunk 会把整个 barrel（以及只属于入口的模块）拖回来，形成 `entry -> page`（动态）与 `page -> entry`（静态）的环，TanStack 的 lazy route 会一直 pending。
+
+```tsx
+// 入口 / 布局：只拿自己需要的模块
+import { AppProviders } from '@ploykit/ui/AppProviders'
+import { AppShell } from '@ploykit/ui/layouts/AppShell'
+import { Button } from '@ploykit/ui/components/ui/button'
+
+// 路由页面：子路径 + lazyRouteComponent
+import { lazyRouteComponent } from '@tanstack/react-router'
+
+const LoginPage = lazyRouteComponent(
+  () => import('@ploykit/ui/pages/LoginPage'),
+  'LoginPage',
+)
+const UsersPage = lazyRouteComponent(
+  () => import('@ploykit/ui/pages/admin/UsersPage'),
+  'UsersPage',
+)
+```
+
+可用的公开子路径：
+
+| 前缀 | 内容 |
+|---|---|
+| `@ploykit/ui/pages/*` | 默认页面（含 `pages/admin/*`、`pages/account/*`、`pages/auth/*`、`pages/workspace/*`） |
+| `@ploykit/ui/layouts/*` | `AppShell` / `AuthShell` / `SettingsShell` |
+| `@ploykit/ui/components/*` | 业务组件；`components/ui/*` 为 shadcn 基础组件 |
+| `@ploykit/ui/auth/*` | 登录表单/弹窗/Turnstile 等（逐文件导出） |
+| `@ploykit/ui/lib/*` | `cn` / `api-error` / `turnstile` 等工具 |
+| `@ploykit/ui/labels/*`、`@ploykit/ui/i18n` | 文案与语言 |
+| `@ploykit/ui/router` | 路由适配层 |
+| `@ploykit/ui/AppProviders` | 全局 Provider 组合件 |
+
+chunk 分组策略（React/lucide/共享模块）由 [`@ploykit/vite`](../vite) 统一提供，不要在消费方手写 `id.includes('react')`。
+
 ## 路由适配层 `@ploykit/ui/router`
 
 `@ploykit/ui` 内部的路由原语统一从适配层导入（不直接依赖 `@tanstack/react-router`）。产品侧同样可以走公开子路径复用，免去每个项目重新踩一遍 TanStack 的语义差异：
