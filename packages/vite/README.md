@@ -114,4 +114,4 @@ npm test -w @ploykit/vite
 
 ## 发布与 example 边界
 
-`@ploykit/vite@0.1.0` 随 v0.37.0 进入仓库，但**尚未发布到 npm**：新包首次发布需要本地 `npm login` 手动 publish，再在 npmjs 注册 trusted publisher。完成前 `.github/workflows/release.yml` 的发布循环刻意不含 vite——未注册 trusted publisher 时 CI publish 会失败，把整条 tag 发布带红。因此 example/web 暂不接线：example 是产品参照，只消费 registry 上可安装的包。首发完成后按两段式采纳：把 `vite` 加入 release.yml 循环，并在 example/web 的 `vite.config.ts` 用 `ploykitVite()` 替换手写 dedupe / chunk 规则。
+`@ploykit/vite@0.1.0` 已发布到 npm（2026-12-07 手动首发；registry 版本列表里的 `0.0.0-stage` 是 npm 新包预留占位，`latest` 指向 0.1.0）。但 **trusted publisher 尚未注册**，注册前 `.github/workflows/release.yml` 的发布循环刻意不含 vite——未注册时 CI publish 会失败，把整条 tag 发布带红。后续两步：① 在 npmjs.com 的 `@ploykit/vite` → Settings → Trusted Publisher 注册 GitHub Actions（haozing/ploykit，workflow `release.yml`）；② 把 `vite` 加入 release.yml 发布循环，并在 example/web 的 `vite.config.ts` 用 `ploykitVite()` 替换手写 dedupe / chunk 规则（example 只消费 registry 上可安装的包，故采纳排在首发之后）。
