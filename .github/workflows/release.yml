@@ -80,6 +80,9 @@ jobs:
       # Publish in dependency order (ui needs client + runtime + hooks).
       # Skip packages whose current version is already on the registry —
       # a tag only republishes what actually bumped.
+      # vite is deliberately absent until its first npm publish lands and its
+      # trusted publisher is registered: an unregistered package would fail the
+      # whole loop. Add it here once both are done (see packages/vite/README.md).
       - run: |
           set -o pipefail
           for pkg in client runtime hooks ui; do

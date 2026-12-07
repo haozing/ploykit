@@ -9,6 +9,77 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [0.37.0] — 2026-12-07
+
+Feature release (Go + npm). Three themes: the AI-first, multi-language blog
+worked end-to-end in example (ingest → review → publish → hreflang/301), the
+frontend delivery layer for route-level code splitting (`@ploykit/vite` +
+`@ploykit/ui` subpaths), and the canonical lifecycle fix a 404 SPA navigation
+exposed. The video-engine batch already on master also ships here.
+
+### Added
+- **`@ploykit/vite` 0.1.0** (new package): `ploykitVite()` / `ploykitChunks()`
+  — exact React-runtime / lucide chunk groups (never `id.includes('react')`),
+  `PLOYKIT_DEDUPE`, an optional `shared` group that breaks the
+  `entry -> page` / `page -> entry` cycle, and object-form `manualChunks`
+  preserved with a warning. Guarded by two real Rollup builds, not just hook
+  shapes. **Not on npm in this release**: the first publish needs a local
+  login plus trusted-publisher registration, so the release loop deliberately
+  leaves it out (see `packages/vite/README.md`).
+- **`@ploykit/ui` subpath exports** (`pages/*`, `layouts/*`, `components/*`,
+  `auth/*`, `lib/*`, `labels/*`, `i18n`, `AppProviders`) — lazy-loaded pages
+  import their module directly instead of dragging the root barrel into every
+  page chunk. `AdminShell` also accepts `extraNav` (`AdminNavItem`) so a
+  product can mount its own admin entry without forking the shell.
+- **`useSEO` canonical clearing** (`@ploykit/hooks`): `canonical: false` (or
+  `''`) is the explicit clear marker — the browser runtime removes the sticky
+  singleton and SSR omits the tag; `og:url` no longer inherits a cleared
+  canonical.
+- **renderx `LangFor`**: optional per-path `<html lang>` override on
+  `HandlerDeps` / `Service` / `PrerenderDeps` / dev. nil keeps output
+  byte-identical; a multi-language product can serve `/blog/lang/<lang>/…`
+  under one deploy (cache key stays path × buildID).
+- **AI-first blog example**: migration 1016 (`(lang, slug)` unique, `status`
+  defaults to draft), Markdown/JSON ingest with a per-language idempotency
+  key (drafts update, published posts 409), translations + hreflang, tag
+  pages, 301 ownership with `E_REDIRECT_CONFLICT`, sitemap + IndexNow publish
+  loop, 12 review APIs (platform-admin / PAT-scoped), public pages and the
+  review console.
+- **Video**: effects recipe registry + `GET /api/video/effects`, direct frame
+  seeking (a late frame drops from a ~30s walk to one seek), real thumbnail
+  downscaling (`FrameSpec.Scale`), render cancel (row CAS + ctx cancel, quota
+  released once) with the MCP tool, larger CJK font subset (217KB → 1.9MB).
+
+### Changed
+- npm: `@ploykit/client` **0.7.10** (types-only: blog API paths),
+  `@ploykit/hooks` **0.10.2**, `@ploykit/runtime` **0.11.1**,
+  `@ploykit/ui` **2.11.0**. `@ploykit/vite` **0.1.0** source ships in this tag
+  but is not published until its first manual publish.
+- renderx SSR treats `link[rel=canonical][href=""]` as a clear marker: the
+  entry is omitted (never rendered as `href=""`) and it also suppresses an
+  inherited shell canonical.
+- example DB tests call `pgmigrate.Up` instead of replaying migrations by
+  numeric version; the SSR fidelity gate now renders the 8 blog routes and
+  its 16 head/props scenarios through the real QuickJS engine.
+
+### Fixed
+- Sticky canonical survived an SPA navigation into a 404 view, leaving the
+  previous article's canonical on a page that no longer exists; article → 404
+  → article transitions now set and clear it correctly (the regression test
+  exercises the real hook + runtime, not mocks).
+- Blog: switching the review console between translations no longer saves the
+  old form into the new language; deleting a draft no longer drops another
+  post's 301; leaving a language blog page restores `SITE_LANG`; empty SEO
+  fields are actively cleared instead of inheriting the previous page.
+
+### Tests
+- `@ploykit/vite`: matcher matrix + two real Rollup builds (object-form
+  grouping, `manualChunks` meta pass-through).
+- hooks/runtime/renderx: canonical clear on the wire, in the DOM, and in SSR
+  (including inherited shell canonical suppression).
+- example: canonical across SPA navigation; DB lane covers redirect
+  lifecycle.
+
 ## [0.36.0] — 2026-11-30
 
 Go-only release: the tag's diff touches no `packages/` code, so the npm

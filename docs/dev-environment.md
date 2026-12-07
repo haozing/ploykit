@@ -86,8 +86,8 @@ directory copies under web:
 
 ```bash
 npm install                 # install dependencies + sync bridge
-npm run build               # tsc output (dist) for the three packages + example/web vite build
-npm test                    # all vitest for packages/{client,runtime,ui}
+npm run build               # tsc output (dist) for packages/* + example/web vite build
+npm test                    # all vitest for packages/{client,runtime,hooks,ui,vite}
 npm run check:web           # example/web tsc --noEmit
 npm run dev:web             # example/web vite dev (source directly; edits hot-reload)
 ```
@@ -117,8 +117,8 @@ root `npm run build` (produces packages/*/dist) first, then the product build.
 
 ```bash
 npm install                 # install dependencies + sync bridge
-npm run build               # tsc output (dist) for the three packages + example/web vite build
-npm test                    # all vitest for packages/{client,runtime,ui}
+npm run build               # tsc output (dist) for packages/* + example/web vite build
+npm test                    # all vitest for packages/{client,runtime,hooks,ui,vite}
 npm run check:web           # example/web tsc --noEmit
 npm run dev:web             # example/web vite dev (source directly; edits hot-reload)
 ```

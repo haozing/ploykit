@@ -31,7 +31,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const ALL = ['client', 'runtime', 'hooks', 'ui']
+const ALL = ['client', 'runtime', 'hooks', 'ui', 'vite']
 
 if (Number(process.versions.node.split('.')[0]) < 20) {
   console.error(`tarball-smoke: node >= 20 required, running ${process.versions.node}`)

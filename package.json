@@ -8,6 +8,7 @@
     "packages/runtime",
     "packages/hooks",
     "packages/ui",
+    "packages/vite",
     "example/web"
   ],
   "scripts": {

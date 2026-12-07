@@ -30,7 +30,7 @@ Dependencies are strictly one-way: **product → framework**. Your repository co
 | **Business domains** (11) | identity · workspace · billing · quota · admin · notify · audit · analytics · webhooks · schedule · settings |
 | **Cross-cutting** | `authz` (simple RBAC) · `authorization` (strong profile: YAML operation catalog, staged evaluator, allow / deny / **challenge**) |
 | **Platform packages** (18) | `renderx` (SSR + prerender + QuickJS sandbox) · `pg` (tenant-scoped pools) · `pgmigrate` · `pgpart` · `events` (River) · `webx` · `wsx` (WebSocket rooms) · `egressx` (SSRF-safe egress) · `sealx` (secret sealing) · `storagex` · `redactx` · `logx` · `metrics` · `workers` · `cronx` · `redisx` · `relayx` · `ids` |
-| **Frontend** | `@ploykit/ui` (Base UI component system, 40+ pages) · `@ploykit/client` (typed API + CSRF + realtime) · `@ploykit/runtime` (hydration and prerender bridge) |
+| **Frontend** | `@ploykit/ui` (Base UI component system, 40+ pages) · `@ploykit/client` (typed API + CSRF + realtime) · `@ploykit/runtime` (hydration and prerender bridge) · `@ploykit/vite` (safe React/lucide chunk policy + dedupe preset) |
 | **Video** (`tovideo/`) | Semantic node compiler + pack SDK + free-scene (AI-drawn SVG → hashed node package) + reference hosts. A nested npm workspace with its own install; see [`tovideo/README.md`](tovideo/README.md). Drive it with `npm run video:build` / `video:test` / `video:verify`. |
 
 ## Screenshots
