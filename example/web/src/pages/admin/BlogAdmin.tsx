@@ -2,29 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@ploykit/hooks'
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  FormField,
-  Input,
-  PageEmpty,
-  PageError,
-  PageHeader,
-  PageLoading,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Textarea,
-  toast,
-  useConfirm,
-} from '@ploykit/ui'
+import { Badge } from '@ploykit/ui/components/ui/badge'
+import { Button } from '@ploykit/ui/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@ploykit/ui/components/ui/card'
+import { FormField } from '@ploykit/ui/components/FormField'
+import { Input } from '@ploykit/ui/components/ui/input'
+import { PageEmpty, PageError, PageHeader, PageLoading } from '@ploykit/ui/components/Page'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ploykit/ui/components/ui/select'
+import { Textarea } from '@ploykit/ui/components/ui/textarea'
+import { toast } from '@ploykit/ui/components/toast'
+import { useConfirm } from '@ploykit/ui/components/ConfirmDialog'
 import { BLOG_ARTICLE_STYLES } from '../../lib/blogArticleStyles'
 import { formatBlogDate } from '../../lib/blog'
 

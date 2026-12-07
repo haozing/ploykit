@@ -3,7 +3,11 @@ import { useEffect, useState } from 'react'
 import { useQueryClient } from '../deps'
 import type { WsFrame, WsStatus } from '@ploykit/client'
 import { useWorkspace, useWsStatus, useWsScope, useWsFrame, bridgeWsToQuery } from '@ploykit/hooks'
-import { PageHeader, PageEmpty, Button, Badge, StatusBadge, cn, STATUS_TONE_CLASS } from '@ploykit/ui'
+import { PageHeader, PageEmpty } from '@ploykit/ui/components/Page'
+import { Button } from '@ploykit/ui/components/ui/button'
+import { Badge } from '@ploykit/ui/components/ui/badge'
+import { StatusBadge } from '@ploykit/ui/components/StatusBadge'
+import { cn, STATUS_TONE_CLASS } from '@ploykit/ui/lib/utils'
 import { wsClient } from '../ws'
 
 const MAX_LOG = 50

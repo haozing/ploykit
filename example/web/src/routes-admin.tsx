@@ -1,19 +1,17 @@
 import { Navigate } from '@tanstack/react-router';
-import {
-  AdminShell,
-  AdminComplianceCard,
-  OverviewPage,
-  UsersPage,
-  UserDetailPage,
-  WorkspacesPage,
-  WorkspaceDetailPage,
-  OrdersPage,
-  PlansPage,
-  WebhookDeliveriesPage,
-  AuditPage,
-  SSOPage,
-  AdminSettingsPage,
-} from '@ploykit/ui';
+import { AdminShell } from '@ploykit/ui/pages/admin/AdminShell';
+import { AdminComplianceCard } from '@ploykit/ui/pages/admin/AdminComplianceCard';
+import { OverviewPage } from '@ploykit/ui/pages/admin/OverviewPage';
+import { UsersPage } from '@ploykit/ui/pages/admin/UsersPage';
+import { UserDetailPage } from '@ploykit/ui/pages/admin/UserDetailPage';
+import { WorkspacesPage } from '@ploykit/ui/pages/admin/WorkspacesPage';
+import { WorkspaceDetailPage } from '@ploykit/ui/pages/admin/WorkspaceDetailPage';
+import { OrdersPage } from '@ploykit/ui/pages/admin/OrdersPage';
+import { PlansPage } from '@ploykit/ui/pages/admin/PlansPage';
+import { WebhookDeliveriesPage } from '@ploykit/ui/pages/admin/WebhookDeliveriesPage';
+import { AuditPage } from '@ploykit/ui/pages/admin/AuditPage';
+import { SSOPage } from '@ploykit/ui/pages/admin/SSOPage';
+import { AdminSettingsPage } from '@ploykit/ui/pages/admin/AdminSettingsPage';
 import { RequirePlatformAdmin, userPanelItems } from './shell';
 import { BookOpen } from 'lucide-react';
 import { NavVisibilityCard } from './pages/admin/NavVisibilityCard';

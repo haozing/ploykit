@@ -114,4 +114,6 @@ npm test -w @ploykit/vite
 
 ## 发布与 example 边界
 
-`@ploykit/vite@0.1.0` 于 2026-12-07 手动首发（registry 版本列表里的 `0.0.0-stage` 是 npm 新包预留占位，`latest` 指向 0.1.0）。trusted publisher 已注册，`release.yml` 的发布循环已包含 `vite`（版本未 bump 时 `npm view` 检查会自动跳过）。example/web 已用 `ploykitVite()` 接线：入口 chunk 685KB → 452KB，React runtime（226KB）与 lucide（30KB）独立成 chunk，构建不再有 >500KB 警告；懒加载路由 chunk 仍静态 import 入口 chunk（默认配置未加 `shared` 匹配），产品若出现 `page -> entry` 环，按上文「验证边界」补 `shared`。
+`@ploykit/vite@0.1.0` 于 2026-12-07 手动首发（registry 版本列表里的 `0.0.0-stage` 是 npm 新包预留占位，`latest` 指向 0.1.0）。trusted publisher 已注册，`release.yml` 的发布循环已包含 `vite`（版本未 bump 时 `npm view` 检查会自动跳过）。example/web 已用 `ploykitVite()` 接线，路由与页面模块全部改为 `@ploykit/ui/...` 子路径导入：入口 chunk 685KB → 452KB，React runtime（226KB）与 lucide（30KB）独立成 chunk，构建不再有 >500KB 警告。
+
+**`shared` 在 example 刻意未启用（实测结论）**：example 的落地页与博客页是 `render: 'static'` 同步导入，组件图本来就在首包；把 `@ploykit/ui` 组件整体搬进 shared 会让首载从 452KB 涨到 796KB（管理台专用组件被提前加载），而懒加载 chunk 静态 import 入口 chunk 在「入口先求值」的前提下未观察到 lazy route 卡 pending。产品只有真的遇到 `page -> entry` 环导致 TanStack 卡 pending 时，才按上文「验证边界」定向补 `shared` 匹配。

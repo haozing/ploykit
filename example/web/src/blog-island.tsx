@@ -1,4 +1,5 @@
-import { SignInModal, toast } from '@ploykit/ui';
+import { SignInModal } from '@ploykit/ui/auth/SignInModal';
+import { toast } from '@ploykit/ui/components/toast';
 
 /**
  * 博客页的交互岛：只在用户真的点「收藏」时才加载。

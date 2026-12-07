@@ -2,7 +2,8 @@
 import { StrictMode } from 'react'
 import { createClientEntry } from '@ploykit/runtime/hydrate'
 import { matchTanstackPage } from '@ploykit/runtime/router-tanstack'
-import { ErrorBoundary, PageError } from '@ploykit/ui'
+import { ErrorBoundary } from '@ploykit/ui/components/ErrorBoundary'
+import { PageError } from '@ploykit/ui/components/Page'
 import routes from './routes'
 import './index.css'
 

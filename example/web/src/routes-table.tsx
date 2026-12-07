@@ -3,7 +3,7 @@ import { Navigate } from '@tanstack/react-router';
 import { routeTable, type RouteSpec } from '@ploykit/runtime/routes';
 import { tanstackAssembler, createPropsLoader } from '@ploykit/runtime/router-tanstack';
 import { lazyPage } from '@ploykit/runtime';
-import { LandingPage } from '@ploykit/ui';
+import { LandingPage } from '@ploykit/ui/pages/LandingPage';
 import { BlogIndex, BlogIndexPaged, BlogIndexLang, BlogIndexLangPaged } from './pages/BlogIndex';
 import { BlogPost, BlogPostLang } from './pages/BlogPost';
 import { BlogTag, BlogTagLang } from './pages/BlogTag';

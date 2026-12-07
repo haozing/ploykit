@@ -1,8 +1,6 @@
-import {
-  ForgotPasswordPage,
-  ResetPasswordPage,
-  VerifyEmailPage,
-} from '@ploykit/ui';
+import { ForgotPasswordPage } from '@ploykit/ui/pages/auth/ForgotPasswordPage';
+import { ResetPasswordPage } from '@ploykit/ui/pages/auth/ResetPasswordPage';
+import { VerifyEmailPage } from '@ploykit/ui/pages/auth/VerifyEmailPage';
 
 /**
  * 低频公开页：找回密码、重置密码、邮箱验证。

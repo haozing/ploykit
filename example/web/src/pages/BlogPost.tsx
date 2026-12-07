@@ -1,6 +1,7 @@
 import { Suspense, lazy, useMemo, useState } from 'react'
 import { isApiError } from '@ploykit/client'
-import { Button, apiErrorMessage } from '@ploykit/ui'
+import { Button } from '@ploykit/ui/components/ui/button'
+import { apiErrorMessage } from '@ploykit/ui/lib/api-error'
 import { apiFetch } from '@ploykit/client'
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import {

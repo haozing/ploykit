@@ -3,7 +3,8 @@ import { Dashboard } from './pages/Dashboard';
 import { RealtimePage } from './pages/RealtimePage';
 import { VideoStudioListPage } from './pages/VideoStudioListPage';
 import { VideoStudioPage } from './pages/VideoStudioPage';
-import { InviteAcceptPage, BillingSuccessPage } from '@ploykit/ui';
+import { InviteAcceptPage } from '@ploykit/ui/pages/auth/InviteAcceptPage';
+import { BillingSuccessPage } from '@ploykit/ui/pages/workspace/BillingSuccessPage';
 import { useParams } from '@ploykit/ui/router';
 
 /**

@@ -4,11 +4,19 @@ import { useMutation, useQuery, useQueryClient } from '../deps'
 import { apiFetch } from '@ploykit/client'
 import type { components } from '@ploykit/client'
 import { useApi, useWorkspace, useWsScope, useWsFrame, useUsagePreview, useUsage } from '@ploykit/hooks'
-import {
-  useConfirm, DataTable, PageHeader, PageEmpty, PageError, PageLoading, toast, apiErrorMessage,
-  Input, Button, Card, CardHeader, CardTitle, CardContent,
-  Field, FieldError, Spinner, Alert, AlertTitle, AlertDescription, dimLabel, type Column,
-} from '@ploykit/ui'
+import { useConfirm } from '@ploykit/ui/components/ConfirmDialog'
+import { DataTable } from '@ploykit/ui/components/DataTable'
+import { PageHeader, PageEmpty, PageError, PageLoading } from '@ploykit/ui/components/Page'
+import { toast } from '@ploykit/ui/components/toast'
+import { apiErrorMessage } from '@ploykit/ui/lib/api-error'
+import { Input } from '@ploykit/ui/components/ui/input'
+import { Button } from '@ploykit/ui/components/ui/button'
+import { Card, CardHeader, CardTitle, CardContent } from '@ploykit/ui/components/ui/card'
+import { Field, FieldError } from '@ploykit/ui/components/ui/field'
+import { Spinner } from '@ploykit/ui/components/ui/spinner'
+import { Alert, AlertTitle, AlertDescription } from '@ploykit/ui/components/ui/alert'
+import { dimLabel } from '@ploykit/ui/lib/utils'
+import type { Column } from '@ploykit/ui/components/DataTable'
 import { Pencil, Trash2, TriangleAlert } from 'lucide-react'
 
 import { wsClient } from '../ws'

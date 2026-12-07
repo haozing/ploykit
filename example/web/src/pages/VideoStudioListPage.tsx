@@ -1,12 +1,18 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '../deps'
 import { Link, useNavigate } from '@ploykit/ui/router'
-import {
-  PageHeader, PageLoading, PageError, PageEmpty, Button, Input, Field, FieldError, Textarea, Label,
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
-  Card, CardContent, CardHeader, CardTitle, CardDescription,
-  Spinner, toast, apiErrorMessage, cn, formatDate,
-} from '@ploykit/ui'
+import { PageHeader, PageLoading, PageError, PageEmpty } from '@ploykit/ui/components/Page'
+import { Button } from '@ploykit/ui/components/ui/button'
+import { Input } from '@ploykit/ui/components/ui/input'
+import { Field, FieldError } from '@ploykit/ui/components/ui/field'
+import { Textarea } from '@ploykit/ui/components/ui/textarea'
+import { Label } from '@ploykit/ui/components/ui/label'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@ploykit/ui/components/ui/dialog'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@ploykit/ui/components/ui/card'
+import { Spinner } from '@ploykit/ui/components/ui/spinner'
+import { toast } from '@ploykit/ui/components/toast'
+import { apiErrorMessage } from '@ploykit/ui/lib/api-error'
+import { cn, formatDate } from '@ploykit/ui/lib/utils'
 import { Clapperboard, Plus, Wand2, ArrowLeft, Palette } from 'lucide-react'
 import { useWorkspace } from '@ploykit/hooks'
 import { videoApi, isApiError, E_NOT_CONFIGURED, E_VIDEO_IR_INVALID, E_VIDEO_VERSION_CONFLICT } from '../api/video'

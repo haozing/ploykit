@@ -1,5 +1,5 @@
-import { LoginPage } from '@ploykit/ui';
-import type { OAuthProviderOption } from '@ploykit/ui';
+import { LoginPage } from '@ploykit/ui/pages/LoginPage';
+import type { OAuthProviderOption } from '@ploykit/ui/auth/sign-in-parts';
 import { useSEO, useSiteConfig } from '@ploykit/hooks';
 
 /**

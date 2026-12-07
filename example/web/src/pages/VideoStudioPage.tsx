@@ -1,14 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '../deps'
 import { Link } from '@ploykit/ui/router'
-import {
-  PageHeader, PageLoading, PageError, PageEmpty, Button, Textarea, Label,
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Slider,
-  DataTable, StatusBadge, Badge, Progress, ProgressValue,
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
-  Popover, PopoverContent, PopoverTrigger,
-  Spinner, toast, apiErrorMessage, cn, formatDateTime, shortID, STATUS_TONE_CLASS, type StatusTone, type Column,
-} from '@ploykit/ui'
+import { PageHeader, PageLoading, PageError, PageEmpty } from '@ploykit/ui/components/Page'
+import { Button } from '@ploykit/ui/components/ui/button'
+import { Textarea } from '@ploykit/ui/components/ui/textarea'
+import { Label } from '@ploykit/ui/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ploykit/ui/components/ui/select'
+import { Slider } from '@ploykit/ui/components/ui/slider'
+import { DataTable } from '@ploykit/ui/components/DataTable'
+import { StatusBadge } from '@ploykit/ui/components/StatusBadge'
+import { Badge } from '@ploykit/ui/components/ui/badge'
+import { Progress, ProgressValue } from '@ploykit/ui/components/ui/progress'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@ploykit/ui/components/ui/dialog'
+import { Popover, PopoverContent, PopoverTrigger } from '@ploykit/ui/components/ui/popover'
+import { Spinner } from '@ploykit/ui/components/ui/spinner'
+import { toast } from '@ploykit/ui/components/toast'
+import { apiErrorMessage } from '@ploykit/ui/lib/api-error'
+import { cn, formatDateTime, shortID, STATUS_TONE_CLASS } from '@ploykit/ui/lib/utils'
+import type { StatusTone } from '@ploykit/ui/lib/utils'
+import type { Column } from '@ploykit/ui/components/DataTable'
 import {
   ArrowLeft, Clapperboard, Download, Pause, Play, RefreshCw, Sparkles, Upload, Wand2, Copy,
 } from 'lucide-react'

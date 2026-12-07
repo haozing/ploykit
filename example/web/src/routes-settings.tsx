@@ -1,20 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Navigate } from '@tanstack/react-router';
-import {
-  NotificationPreferencesPage,
-  ProfileSettingsPage,
-  SecuritySettingsPage,
-  TokensPage,
-  MembersPage,
-  RolePermissionsPage,
-  WorkspaceGeneralPage,
-  WorkspaceAuditPage,
-  UsagePage,
-  WebhooksPage,
-  BillingPage,
-  SchedulesPage,
-} from '@ploykit/ui';
-import type { NotificationTypeMeta } from '@ploykit/ui';
+import { NotificationPreferencesPage } from '@ploykit/ui/pages/account/NotificationPreferencesPage';
+import { ProfileSettingsPage } from '@ploykit/ui/pages/account/ProfileSettingsPage';
+import { SecuritySettingsPage } from '@ploykit/ui/pages/account/SecuritySettingsPage';
+import { TokensPage } from '@ploykit/ui/pages/account/TokensPage';
+import { MembersPage } from '@ploykit/ui/pages/workspace/MembersPage';
+import { RolePermissionsPage } from '@ploykit/ui/pages/workspace/RolePermissionsPage';
+import { WorkspaceGeneralPage } from '@ploykit/ui/pages/workspace/WorkspaceGeneralPage';
+import { WorkspaceAuditPage } from '@ploykit/ui/pages/workspace/WorkspaceAuditPage';
+import { UsagePage } from '@ploykit/ui/pages/workspace/UsagePage';
+import { WebhooksPage } from '@ploykit/ui/pages/workspace/WebhooksPage';
+import { BillingPage } from '@ploykit/ui/pages/workspace/BillingPage';
+import { SchedulesPage } from '@ploykit/ui/pages/workspace/SchedulesPage';
+import type { NotificationTypeMeta } from '@ploykit/ui/pages/account/NotificationPreferencesPage';
 import { useSiteConfig } from '@ploykit/hooks';
 import { api } from '@ploykit/client';
 import { AccountLayout, SettingsLayout } from './shell';

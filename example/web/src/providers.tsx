@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { useLocation } from '@tanstack/react-router';
 import { useSiteConfig, useWorkspace, type SiteConfig } from '@ploykit/hooks';
-import { AppProviders as PloykitAppProviders } from '@ploykit/ui';
+import { AppProviders as PloykitAppProviders } from '@ploykit/ui/AppProviders';
 import { bootGA4 } from './analytics';
 import { setWsWorkspace } from './ws';
 

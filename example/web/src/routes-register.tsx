@@ -1,4 +1,4 @@
-import { RegisterPage as RegisterPageBase } from '@ploykit/ui';
+import { RegisterPage as RegisterPageBase } from '@ploykit/ui/pages/auth/RegisterPage';
 import { useSEO } from '@ploykit/hooks';
 
 /**

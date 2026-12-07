@@ -1,19 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Badge,
-  Button,
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  FormField,
-  Input,
-  PageError,
-  toast,
-} from '@ploykit/ui';
+import { Badge } from '@ploykit/ui/components/ui/badge';
+import { Button } from '@ploykit/ui/components/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@ploykit/ui/components/ui/card';
+import { FormField } from '@ploykit/ui/components/FormField';
+import { Input } from '@ploykit/ui/components/ui/input';
+import { PageError } from '@ploykit/ui/components/Page';
+import { toast } from '@ploykit/ui/components/toast';
 import { useApi } from '@ploykit/hooks';
 
 interface AdminSettingsEnvelope {

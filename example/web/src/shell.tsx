@@ -16,18 +16,14 @@ import {
   Clapperboard,
 } from 'lucide-react';
 import { useAuth } from '@ploykit/hooks';
-import {
-  AppShell,
-  PageError,
-  WorkspaceSwitcher,
-  NotificationBell,
-  SiteBannerLayer,
-} from '@ploykit/ui';
-import type {
-  AppShellNavGroup,
-  SettingsNavGroup,
-  UserMenuExtraItem,
-} from '@ploykit/ui';
+import { AppShell } from '@ploykit/ui/layouts/AppShell';
+import { PageError } from '@ploykit/ui/components/Page';
+import { WorkspaceSwitcher } from '@ploykit/ui/components/WorkspaceSwitcher';
+import { NotificationBell } from '@ploykit/ui/components/NotificationBell';
+import { SiteBannerLayer } from '@ploykit/ui/components/SiteBannerLayer';
+import type { AppShellNavGroup } from '@ploykit/ui/layouts/AppShell';
+import type { SettingsNavGroup } from '@ploykit/ui/layouts/SettingsShell';
+import type { UserMenuExtraItem } from '@ploykit/ui/components/UserMenu';
 import { ShieldOff } from 'lucide-react';
 
 /**
