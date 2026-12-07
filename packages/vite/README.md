@@ -114,4 +114,4 @@ npm test -w @ploykit/vite
 
 ## 发布与 example 边界
 
-`@ploykit/vite@0.1.0` 已发布到 npm（2026-12-07 手动首发；registry 版本列表里的 `0.0.0-stage` 是 npm 新包预留占位，`latest` 指向 0.1.0）。但 **trusted publisher 尚未注册**，注册前 `.github/workflows/release.yml` 的发布循环刻意不含 vite——未注册时 CI publish 会失败，把整条 tag 发布带红。后续两步：① 在 npmjs.com 的 `@ploykit/vite` → Settings → Trusted Publisher 注册 GitHub Actions（haozing/ploykit，workflow `release.yml`）；② 把 `vite` 加入 release.yml 发布循环，并在 example/web 的 `vite.config.ts` 用 `ploykitVite()` 替换手写 dedupe / chunk 规则（example 只消费 registry 上可安装的包，故采纳排在首发之后）。
+`@ploykit/vite@0.1.0` 于 2026-12-07 手动首发（registry 版本列表里的 `0.0.0-stage` 是 npm 新包预留占位，`latest` 指向 0.1.0）。trusted publisher 已注册，`release.yml` 的发布循环已包含 `vite`（版本未 bump 时 `npm view` 检查会自动跳过）。example/web 已用 `ploykitVite()` 接线：入口 chunk 685KB → 452KB，React runtime（226KB）与 lucide（30KB）独立成 chunk，构建不再有 >500KB 警告；懒加载路由 chunk 仍静态 import 入口 chunk（默认配置未加 `shared` 匹配），产品若出现 `page -> entry` 环，按上文「验证边界」补 `shared`。

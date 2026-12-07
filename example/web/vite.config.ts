@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { ploykitVite } from '@ploykit/vite'
 import path from 'path'
 
 
@@ -12,7 +13,7 @@ const backend = process.env.BACKEND || 'http://localhost:8030'
 
 
 export default defineConfig(({ command }) => ({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), ploykitVite()],
   
   
   build: {

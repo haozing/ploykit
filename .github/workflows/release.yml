@@ -80,12 +80,12 @@ jobs:
       # Publish in dependency order (ui needs client + runtime + hooks).
       # Skip packages whose current version is already on the registry —
       # a tag only republishes what actually bumped.
-      # vite is deliberately absent until its first npm publish lands and its
-      # trusted publisher is registered: an unregistered package would fail the
-      # whole loop. Add it here once both are done (see packages/vite/README.md).
+      # vite joined after its first manual publish (@ploykit/vite 0.1.0) and
+      # trusted-publisher registration; its `npm view` check keeps the next
+      # few tags skipping it until its version actually bumps.
       - run: |
           set -o pipefail
-          for pkg in client runtime hooks ui; do
+          for pkg in client runtime hooks ui vite; do
             v=$(node -p "require('./packages/$pkg/package.json').version")
             if [ "$(npm view @ploykit/$pkg version 2>/dev/null)" = "$v" ]; then
               echo "@ploykit/$pkg@$v already published — skipping"
