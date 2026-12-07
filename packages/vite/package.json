@@ -1,0 +1,46 @@
+{
+  "name": "@ploykit/vite",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "peerDependencies": {
+    "vite": "^6.0.0 || ^7.0.0"
+  },
+  "description": "Vite 集成：安全的 React/lucide chunk 分组、dedupe 与产品共享模块 chunk 规则。产物为 ESM；插件通过 config hook 注入策略。",
+  "keywords": [
+    "ploykit",
+    "vite",
+    "rollup",
+    "chunks"
+  ],
+  "license": "ISC",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node ../../tools/fix-esm-extensions.mjs dist",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build"
+  },
+  "devDependencies": {
+    "class-variance-authority": "^0.7.1",
+    "typescript": "^5.9.3",
+    "vite": "^6.0.0",
+    "vitest": "^5.0.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haozing/ploykit.git",
+    "directory": "packages/vite"
+  }
+}
