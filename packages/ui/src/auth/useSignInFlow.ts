@@ -64,6 +64,13 @@ export interface UseSignInFlowOptions {
   onSuccess?: () => void
   /** 回跳兜底目标（location.state.from 缺失或非法时使用）。 */
   loginRedirectTarget?: string
+  /**
+   * 密码登录是否挂人机验证（默认 false）。只有产品在服务端给 POST /auth/login
+   * 挂了守卫（identityhttp.Deps.LoginGuard）时才应打开——两端必须同开同关：
+   * 只开前端，密码表单会多出一个服务端根本不校验的挑战；只开后端，密码表单
+   * 永远发不出服务端要的 token（登录 100% 失败）。
+   */
+  turnstileOnPassword?: boolean
 }
 
 /** kit-labels 的 signIn 系键在 i18n 字典（g7 分片）里的对应键。 */
@@ -112,7 +119,11 @@ export function resolveSignInKitLabels(rawKit: Required<KitLabels>, t: (key: str
   return out
 }
 
-export function useSignInFlow({ onSuccess, loginRedirectTarget: redirectFallback }: UseSignInFlowOptions) {
+export function useSignInFlow({
+  onSuccess,
+  loginRedirectTarget: redirectFallback,
+  turnstileOnPassword = false,
+}: UseSignInFlowOptions) {
   const rawKit = useKitLabels()
   const t = useT()
   // kit 覆盖优先、其余走字典（见 resolveSignInKitLabels 注释）。
@@ -122,14 +133,22 @@ export function useSignInFlow({ onSuccess, loginRedirectTarget: redirectFallback
   const { refresh } = useAuth()
 
   // Turnstile：/auth/send-code 是邮件成本端点，/config 带回非空 site key 时
-  // 要求 token（未配置的产品零感知）。验证码提交（/auth/verify-code）与密码
-  // 登录（/auth/login）不挂——服务端不校验，不加摩擦。widget 实例与 token
-  // 状态放在 flow 里：三种形态渲染器（email-first / tabs / modal 复用）经
-  // flow 对象统一拿到 ref 与回调，不用各自再接一份。
+  // 要求 token（未配置的产品零感知）。验证码提交（/auth/verify-code）不挂。
+  // 密码登录（/auth/login）默认也不挂——服务端 BotGuard 不校验它；只有产品
+  // 显式打开 turnstileOnPassword（对应服务端 Deps.LoginGuard）时，密码表单
+  // 才带自己的 widget 实例。widget 实例与 token 状态放在 flow 里：三种形态
+  // 渲染器（email-first / tabs / modal 复用）经 flow 对象统一拿到 ref 与回调，
+  // 不用各自再接一份。
   const { data: siteCfg } = useSiteConfig()
   const turnstileRequired = turnstileSiteKey(siteCfg) !== null
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
   const turnstileRef = useRef<TurnstileWidgetHandle>(null)
+
+  // 密码表单的 widget 独立于发码那一个：token 一次性，密码提交失败后只重置
+  // 自己的实例，不碰发码侧的挑战状态（tabs 形态下来回切 Tab 时两侧互不干扰）。
+  const pwTurnstileRequired = turnstileOnPassword && turnstileRequired
+  const [pwTurnstileToken, setPwTurnstileToken] = useState<string | null>(null)
+  const pwTurnstileRef = useRef<TurnstileWidgetHandle>(null)
 
   const from = loginRedirectTarget(
     (useLocation().state as { from?: unknown } | null)?.from,
@@ -191,14 +210,27 @@ export function useSignInFlow({ onSuccess, loginRedirectTarget: redirectFallback
 
   const handlePasswordSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    // 与发码同款兜底：密码登录挂了 Turnstile 而新 token 没就绪时不发
+    // （按钮本身也被禁用）。
+    if (pwTurnstileRequired && !pwTurnstileToken) return
     setPwError(null)
     setPwLoading(true)
     try {
-      await api.post('/auth/login', { email, password })
+      if (pwTurnstileRequired) {
+        await postTurnstileProtected('/auth/login', { email, password }, pwTurnstileToken)
+      } else {
+        await api.post('/auth/login', { email, password })
+      }
       await refresh()
       succeed()
     } catch (err) {
       setPwError(apiErrorMessage(err, t('auth.signIn.signInFailed')))
+      // token 一次性：这次不论败在密码还是败在人机验证上，都已消费/作废，
+      // 重置 widget 让用户拿新挑战再试。
+      if (pwTurnstileRequired) {
+        setPwTurnstileToken(null)
+        pwTurnstileRef.current?.reset()
+      }
     } finally {
       setPwLoading(false)
     }
@@ -225,7 +257,7 @@ export function useSignInFlow({ onSuccess, loginRedirectTarget: redirectFallback
     sending, sendError, setSendError, cooldown,
     loading, codeError,
     password, setPassword,
-    pwLoading, pwError,
+    pwLoading, pwError, setPwError,
     handleSendCode,
     handleCodeSubmit,
     handlePasswordSubmit,
@@ -235,6 +267,11 @@ export function useSignInFlow({ onSuccess, loginRedirectTarget: redirectFallback
     turnstileRef,
     setTurnstileToken,
     clearTurnstileToken: () => setTurnstileToken(null),
+    pwTurnstileRequired,
+    pwTurnstileToken,
+    pwTurnstileRef,
+    setPwTurnstileToken,
+    clearPwTurnstileToken: () => setPwTurnstileToken(null),
   }
 }
 

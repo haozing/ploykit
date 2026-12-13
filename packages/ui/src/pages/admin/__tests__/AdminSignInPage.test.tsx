@@ -1,7 +1,8 @@
 import '@testing-library/jest-dom/vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { AdminSignInPage } from '../AdminSignInPage'
+import { __resetTurnstileForTests } from '../../../auth/TurnstileWidget'
 
 // 与 SignInForm/SignInModal 测试同款 hooks mock（打在 hooks 源文件上，
 // @ploykit/hooks 的 re-export 随之生效；注意本目录比 src/auth/__tests__
@@ -24,8 +25,11 @@ vi.mock('../../../../../hooks/src/hooks/useAuth', () => ({
   useAuth: () => ({ refresh: mockedRefresh, user: null, workspaces: [], loading: false, logout: vi.fn() }),
 }))
 // useSignInFlow 读 /config 判断是否要求 Turnstile token（默认未配置 → 零感知）
+const siteCfgState = vi.hoisted(() => ({
+  data: undefined as { turnstile_site_key?: string } | undefined,
+}))
 vi.mock('../../../../../hooks/src/hooks/useSiteConfig', () => ({
-  useSiteConfig: () => ({ data: undefined }),
+  useSiteConfig: () => ({ data: siteCfgState.data }),
 }))
 
 const locState = vi.hoisted(() => ({ state: null as unknown }))
@@ -44,6 +48,9 @@ beforeEach(() => {
   mockedRefresh.mockReset().mockResolvedValue(undefined)
   locState.state = null
   hardNavigateMock.mockReset()
+  siteCfgState.data = undefined
+  delete window.turnstile
+  document.querySelectorAll('script').forEach((s) => s.remove())
 })
 
 function renderPage(props: Parameters<typeof AdminSignInPage>[0] = {}) {
@@ -130,5 +137,37 @@ describe('AdminSignInPage 成功跳转（#24：整页硬跳转）', () => {
         password: 'secret-password',
       }),
     )
+  })
+})
+
+describe('AdminSignInPage × Turnstile（turnstileOnPassword 透传）', () => {
+  it('默认关闭：site key 已配置也不挂 widget，登录不带 token 头', async () => {
+    siteCfgState.data = { turnstile_site_key: '1x00000000000000000000AA' }
+    renderPage()
+    expect(screen.queryByTestId('turnstile-widget')).toBeNull()
+    await submitPassword()
+    expect(mockedPost).toHaveBeenCalledWith('/auth/login', {
+      email: 'root@example.com',
+      password: 'secret-password',
+    })
+  })
+
+  it('打开后：管理端密码表单挂 widget，挑战通过前不能提交', async () => {
+    siteCfgState.data = { turnstile_site_key: '1x00000000000000000000AA' }
+    __resetTurnstileForTests()
+    const api = { render: vi.fn(() => 'w-admin'), reset: vi.fn(), remove: vi.fn() }
+    window.turnstile = api
+    renderPage({ turnstileOnPassword: true })
+
+    expect(screen.getByTestId('turnstile-widget')).toBeInTheDocument()
+    await waitFor(() => expect(api.render).toHaveBeenCalledTimes(1))
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'root@example.com' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret-password' } })
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled()
+    expect(mockedPost).not.toHaveBeenCalled()
+
+    act(() => api.render.mock.calls[0][1].callback('tok-admin-1'))
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
   })
 })

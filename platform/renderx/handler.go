@@ -86,6 +86,30 @@ const (
 	UnknownPathNotFound UnknownPathPolicy = "not-found"
 )
 
+// MethodPolicy selects what the handler does with a request whose method is
+// neither GET nor HEAD. The document surface is read-only, so such a request
+// only ever reaches this handler because no registered route claimed it.
+type MethodPolicy string
+
+const (
+	// MethodsToSPA hands non-GET/HEAD requests to deps.SPA — the behavior
+	// since the first release and still the zero-value default, so products
+	// whose SPA handler chain answers writes of its own keep working.
+	//
+	// Mounted as the "/" catch-all (the usual shape), that answers every
+	// unmatched write — a typo'd API path, a scanner's PATCH on an auth URL —
+	// with the SPA shell and status 200: a client that checks only the status
+	// reads a successful write (zhanoo.com walkthrough, 2026-12-13).
+	MethodsToSPA MethodPolicy = "spa"
+
+	// MethodsNotAllowed answers them with 405 and `Allow: GET, HEAD` without
+	// running deps.SPA — the answer a static host gives (nginx answers 405 to
+	// POST on a static file). Flip to it once nothing behind the SPA handler
+	// serves writes; registered API routes are unaffected either way, since
+	// the mux matched them before this handler.
+	MethodsNotAllowed MethodPolicy = "method-not-allowed"
+)
+
 type HandlerDeps struct {
 	PrerenderFS fs.FS
 
@@ -122,6 +146,10 @@ type HandlerDeps struct {
 	// Zero value keeps the v0.15.0 behavior: SPA shell with 200.
 	UnknownPath UnknownPathPolicy
 
+	// Methods selects the non-GET/HEAD policy (see MethodPolicy). Zero value
+	// hands those requests to SPA, as every release has.
+	Methods MethodPolicy
+
 	// ShellMeta is injected into the <head> of every SPA shell response —
 	// both the plain fallback (spa) and its notFoundWriter-wrapped 404 form.
 	// The typical use is declaring the shell pages "not indexable" once for
@@ -155,6 +183,12 @@ func Handler(deps HandlerDeps) http.Handler {
 	default:
 		panic(fmt.Sprintf("renderx: HandlerDeps.UnknownPath 未知取值 %q（可用：%s / %s，空串=v0.15.0 默认 SPA 壳）",
 			deps.UnknownPath, UnknownPathSPAShell, UnknownPathNotFound))
+	}
+	switch deps.Methods {
+	case "", MethodsToSPA, MethodsNotAllowed:
+	default:
+		panic(fmt.Sprintf("renderx: HandlerDeps.Methods 未知取值 %q（可用：%s / %s，空串=交给 SPA 处理器）",
+			deps.Methods, MethodsToSPA, MethodsNotAllowed))
 	}
 	if deps.CacheControl == "" {
 		deps.CacheControl = DefaultCacheControl
@@ -208,6 +242,14 @@ type handler struct {
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if h.deps.Methods == MethodsNotAllowed {
+			// The read-only answer: the SPA handler never runs, so an
+			// unmatched write cannot be mistaken for a 200 with a shell body.
+			w.Header().Set(HeaderTier, TierError)
+			w.Header().Set("Allow", strings.Join([]string{http.MethodGet, http.MethodHead}, ", "))
+			http.Error(w, "405 method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		h.spa(w, r)
 		return
 	}

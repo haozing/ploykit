@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import type { ReactNode } from 'react'
 import { SignInForm } from '../SignInForm'
+import { __resetTurnstileForTests } from '../TurnstileWidget'
 import { KitLabelsProvider } from '../../labels/kit-labels'
 
 
@@ -370,5 +371,134 @@ describe('SignInForm 文案覆盖（KitLabelsProvider）', () => {
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@example.com' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send code' }))
     expect(await screen.findByRole('button', { name: '请等待 60 秒' })).toBeInTheDocument()
+  })
+})
+
+describe('SignInForm × Turnstile × 密码登录（turnstileOnPassword，对应服务端 Deps.LoginGuard）', () => {
+  /**
+   * 渲染**之前**安装 window.turnstile 并清掉模块级加载闸门：组件挂载时
+   * loadTurnstileApi 看到 window.turnstile 已就绪会立刻过闸并 render，不必再
+   * 手动派发 script load（多个用例连续用时，上一例留下的已 resolve 闸门会让
+   * 本例的 widget 等不到 render）。
+   */
+  function installTurnstile() {
+    __resetTurnstileForTests()
+    const api = {
+      render: vi.fn(() => 'w-pw'),
+      reset: vi.fn(),
+      remove: vi.fn(),
+    }
+    window.turnstile = api
+    return api
+  }
+
+  it('默认关闭：site key 已配置，passwordOnly 表单也不挂 widget，登录不带 token 头', async () => {
+    siteCfgState.data = { turnstile_site_key: '1x00000000000000000000AA' }
+    renderForm({ passwordOnly: true })
+    expect(screen.queryByTestId('turnstile-widget')).toBeNull()
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw-123456' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() =>
+      expect(mockedPost).toHaveBeenCalledWith('/auth/login', { email: 'a@b.co', password: 'pw-123456' }),
+    )
+    expect(mockedApiFetch).not.toHaveBeenCalled()
+  })
+
+  it('打开后：密码表单自带 widget，token 未就绪禁用提交，登录带 X-Turnstile-Token 头', async () => {
+    siteCfgState.data = { turnstile_site_key: '1x00000000000000000000AA' }
+    const turnstile = installTurnstile()
+    renderForm({ passwordOnly: true, turnstileOnPassword: true })
+    expect(screen.getByTestId('turnstile-widget')).toBeInTheDocument()
+    await waitFor(() => expect(turnstile.render).toHaveBeenCalledTimes(1))
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw-123456' } })
+    // 表单填齐但挑战未过：提交仍禁用
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled()
+
+    act(() => turnstile.render.mock.calls[0][1].callback('tok-pw-1'))
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() =>
+      expect(mockedApiFetch).toHaveBeenCalledWith('/auth/login', {
+        method: 'POST',
+        body: { email: 'a@b.co', password: 'pw-123456' },
+        headers: { 'X-Turnstile-Token': 'tok-pw-1' },
+      }),
+    )
+    expect(mockedPost).not.toHaveBeenCalled()
+    await waitFor(() => expect(mockedRefresh).toHaveBeenCalledTimes(1))
+  })
+
+  it('打开后登录失败：一次性 token 作废 → widget 重置、提交回到禁用、错误可见', async () => {
+    siteCfgState.data = { turnstile_site_key: 'sk' }
+    const turnstile = installTurnstile()
+    mockedApiFetch.mockRejectedValueOnce(new Error('invalid credentials'))
+    renderForm({ passwordOnly: true, turnstileOnPassword: true })
+    await waitFor(() => expect(turnstile.render).toHaveBeenCalledTimes(1))
+    act(() => turnstile.render.mock.calls[0][1].callback('tok-pw-1'))
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+    expect(turnstile.reset).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled()
+    expect(mockedRefresh).not.toHaveBeenCalled()
+  })
+
+  it('打开但 /config 未下发 site key：零感知（无 widget、不带 token 头）', async () => {
+    siteCfgState.data = {}
+    renderForm({ passwordOnly: true, turnstileOnPassword: true })
+    expect(screen.queryByTestId('turnstile-widget')).toBeNull()
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw-123456' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() =>
+      expect(mockedPost).toHaveBeenCalledWith('/auth/login', { email: 'a@b.co', password: 'pw-123456' }),
+    )
+  })
+
+  it('打开后 email-first 形态切到密码表单：发码侧 widget 卸载，密码侧 widget 接上（同屏恒一个）', async () => {
+    siteCfgState.data = { turnstile_site_key: 'sk' }
+    renderForm({ turnstileOnPassword: true })
+    expect(screen.getAllByTestId('turnstile-widget')).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use password' }))
+    await screen.findByLabelText('Password')
+    expect(screen.getAllByTestId('turnstile-widget')).toHaveLength(1)
+  })
+
+  it('tabs 形态：切到密码 Tab 提交，token 来自密码侧 widget 并进 /auth/login', async () => {
+    siteCfgState.data = { turnstile_site_key: 'sk' }
+    const turnstile = installTurnstile()
+    renderForm({ flow: 'tabs', turnstileOnPassword: true })
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Sign in with password' }))
+    await screen.findByLabelText('Password')
+    await waitFor(() => expect(turnstile.render).toHaveBeenCalled())
+
+    // 密码表单填齐但挑战未过：提交禁用
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw-123456' } })
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled()
+
+    // 用**最后一个** render 调用的回调发 token（密码侧 widget 在切 Tab 后挂载）
+    act(() => turnstile.render.mock.calls.at(-1)![1].callback('tok-pw-tabs'))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() =>
+      expect(mockedApiFetch).toHaveBeenCalledWith('/auth/login', {
+        method: 'POST',
+        body: { email: 'a@b.co', password: 'pw-123456' },
+        headers: { 'X-Turnstile-Token': 'tok-pw-tabs' },
+      }),
+    )
+    // 发码侧那条通道没有被误用
+    expect(mockedApiFetch).not.toHaveBeenCalledWith('/auth/send-code', expect.anything())
   })
 })

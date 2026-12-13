@@ -50,10 +50,25 @@ type Deps struct {
 	// human verification — e.g. webx.Turnstile (Cloudflare). On
 	// send-verification it sits OUTSIDE RequireHuman: a bot must be judged
 	// before it can elicit a session-verdict. login / verify-code /
-	// reset-password stay unguarded (per-IP rate limiting is their defense;
-	// adding the guard there is product policy, one line away). Nil = the
+	// reset-password stay unguarded by it (per-IP rate limiting is their
+	// defense; the password door has its own seam, LoginGuard). Nil = the
 	// capability is absent, behavior unchanged.
 	BotGuard func(http.Handler) http.Handler
+
+	// LoginGuard, when non-nil, wraps POST /auth/login in the product's human
+	// verification. It is a seam of its own rather than a BotGuard extension:
+	// BotGuard predates it, and every product that already configured
+	// BotGuard would otherwise wake up to a login route demanding a token its
+	// password form never sends. The seam exists for password-only products
+	// (admin-provisioned accounts, no SMTP), where /auth/login is the ONLY
+	// door and the per-(IP, account) limiter does not see one password
+	// sprayed across many accounts (zhanoo.com walkthrough, 2026-12-13: the
+	// widget, the error code and the i18n were all shipped, but nothing could
+	// guard the one route an outsider can reach). The UI half is SignInForm's
+	// turnstileOnPassword prop, which makes the password form send
+	// X-Turnstile-Token; wire both or neither. Nil = unguarded, behavior
+	// unchanged.
+	LoginGuard func(http.Handler) http.Handler
 
 	// OAuthAppURL is where OAuth success/failure 302s land (the product's
 	// public origin). When OAuth is wired and this still points at loopback,
@@ -80,6 +95,15 @@ func (d Deps) botGuard(h http.Handler) http.Handler {
 		return h
 	}
 	return d.BotGuard(h)
+}
+
+// loginGuard is botGuard's counterpart for the password door (Deps.LoginGuard):
+// same nil contract, a separate seam so BotGuard keeps its exact route set.
+func (d Deps) loginGuard(h http.Handler) http.Handler {
+	if d.LoginGuard == nil {
+		return h
+	}
+	return d.LoginGuard(h)
 }
 
 // isLoopbackURL reports whether the given absolute URL targets the local
@@ -129,7 +153,7 @@ func Mount(mux webx.Router, d Deps) {
 	mux.Handle("POST /auth/send-code", d.botGuard(http.HandlerFunc(d.handleSendCode)))
 	mux.HandleFunc("POST /auth/verify-code", d.handleVerifyCode)
 	mux.Handle("POST /auth/register", d.botGuard(http.HandlerFunc(d.handleRegister)))
-	mux.HandleFunc("POST /auth/login", d.handleLogin)
+	mux.Handle("POST /auth/login", d.loginGuard(http.HandlerFunc(d.handleLogin)))
 
 	mux.HandleFunc("GET /auth/oauth/{provider}/start", d.handleOAuthStart)
 	mux.HandleFunc("GET /auth/oauth/{provider}/callback", d.handleOAuthCallback)

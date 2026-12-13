@@ -119,3 +119,44 @@ func TestMount_NilBotGuardUnchanged(t *testing.T) {
 	code, _ := errEnvelope(t, w)
 	assert.Equal(t, "E_UNAUTHENTICATED", code)
 }
+
+// LoginGuard is a seam of its own: it guards the password door and nothing
+// else. A password-only product that sets it gets the human-verification
+// verdict before the body is even parsed (the guard answers, never the
+// handler), while the code door's routes keep their own verdicts — LoginGuard
+// is not a second BotGuard (zhanoo.com walkthrough, 2026-12-13).
+func TestMount_LoginGuardWrapsOnlyThePasswordDoor(t *testing.T) {
+	seen := map[string]int{}
+	mux := http.NewServeMux()
+	httplib.Mount(mux, httplib.Deps{AuthCfg: webx.DefaultAuthConfig(), LoginGuard: markAndBlockGuard(seen)})
+
+	w := botGuardPost(mux, "/auth/login")
+	require.Equal(t, http.StatusForbidden, w.Code)
+	assert.Equal(t, "/auth/login", w.Header().Get("X-Bot-Guard"))
+	code, _ := errEnvelope(t, w)
+	assert.Equal(t, "E_FORBIDDEN", code)
+
+	for _, path := range []string{"/auth/send-code", "/auth/register", "/auth/verify-code"} {
+		w := botGuardPost(mux, path)
+		assert.Equal(t, http.StatusBadRequest, w.Code, "LoginGuard must not leak onto %s", path)
+		assert.Empty(t, w.Header().Get("X-Bot-Guard"), path)
+	}
+	assert.Len(t, seen, 1, "exactly one route runs through LoginGuard")
+	assert.Equal(t, 1, seen["/auth/login"])
+}
+
+// The compatibility floor, both ways: nil LoginGuard leaves /auth/login to its
+// handler, and BotGuard alone (a product that configured it before LoginGuard
+// existed) still leaves the password door unguarded — its form sends no token.
+func TestMount_LoginGuardNilLeavesPasswordDoorUnchanged(t *testing.T) {
+	for name, deps := range map[string]httplib.Deps{
+		"no guards":      {AuthCfg: webx.DefaultAuthConfig()},
+		"bot guard only": {AuthCfg: webx.DefaultAuthConfig(), BotGuard: markAndBlockGuard(map[string]int{})},
+	} {
+		mux := http.NewServeMux()
+		httplib.Mount(mux, deps)
+		w := botGuardPost(mux, "/auth/login")
+		assert.Equal(t, http.StatusBadRequest, w.Code, "%s: handler answers", name)
+		assert.Empty(t, w.Header().Get("X-Bot-Guard"), name)
+	}
+}

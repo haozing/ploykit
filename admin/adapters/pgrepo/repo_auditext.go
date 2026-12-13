@@ -10,6 +10,7 @@ import (
 
 	"github.com/haozing/ploykit/admin/app"
 	"github.com/haozing/ploykit/audit"
+	"github.com/haozing/ploykit/platform/pg"
 )
 
 const auditExtPage = 500
@@ -63,6 +64,9 @@ func (r *Repo) UserIDsByEmailPrefix(ctx context.Context, emailPrefix string, lim
 	if limit <= 0 {
 		limit = 50
 	}
+	// A typed prefix is a literal, not a pattern (pg.EscapeLike): "john_doe"
+	// must not match "johnXdoe".
+	emailPrefix = pg.EscapeLike(emailPrefix)
 	rows, err := r.pool.Query(ctx, `
 		SELECT id::text FROM "user" WHERE email ILIKE $1 || '%'
 		ORDER BY created_at DESC LIMIT $2`, emailPrefix, limit)

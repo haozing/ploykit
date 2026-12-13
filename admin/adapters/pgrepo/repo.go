@@ -10,6 +10,7 @@ import (
 
 	"github.com/haozing/ploykit/admin/app"
 	"github.com/haozing/ploykit/audit"
+	"github.com/haozing/ploykit/platform/pg"
 )
 
 type Repo struct {
@@ -39,6 +40,9 @@ func (r *Repo) GetStats(ctx context.Context) (*app.PlatformStats, error) {
 }
 
 func (r *Repo) ListUsers(ctx context.Context, q, status string, limit, offset int) ([]app.AdminUser, error) {
+	// A search box is not a pattern box: `%` and `_` in the term must match
+	// themselves (pg.EscapeLike), and the empty term still means "no filter".
+	q = pg.EscapeLike(q)
 	rows, err := r.pool.Query(ctx, `
 		SELECT u.id, u.email, u.display_name, u.status, u.is_platform_admin,
 		       u.email_verified_at IS NOT NULL, u.created_at,
@@ -65,6 +69,7 @@ func (r *Repo) ListUsers(ctx context.Context, q, status string, limit, offset in
 }
 
 func (r *Repo) CountUsers(ctx context.Context, q, status string) (int, error) {
+	q = pg.EscapeLike(q)
 	var n int
 	err := r.pool.QueryRow(ctx, `
 		SELECT count(*) FROM "user" u
@@ -150,6 +155,7 @@ func (r *Repo) AllActiveUserIDs(ctx context.Context) ([]string, error) {
 }
 
 func (r *Repo) ListWorkspaces(ctx context.Context, q string, limit, offset int) ([]app.AdminWorkspace, error) {
+	q = pg.EscapeLike(q)
 	rows, err := r.pool.Query(ctx, `
 		SELECT w.id, w.slug, w.name, w.plan_code, w.created_at,
 		       (SELECT count(*) FROM member m WHERE m.workspace_id = w.id AND m.removed_at IS NULL),
@@ -214,6 +220,7 @@ func (r *Repo) ListWorkspaceMembers(ctx context.Context, workspaceID string) ([]
 }
 
 func (r *Repo) CountWorkspaces(ctx context.Context, q string) (int, error) {
+	q = pg.EscapeLike(q)
 	var n int
 	err := r.pool.QueryRow(ctx, `
 		SELECT count(*) FROM workspace w

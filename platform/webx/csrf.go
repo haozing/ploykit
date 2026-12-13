@@ -3,6 +3,7 @@ package webx
 import (
 	"crypto/sha256"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -124,13 +125,28 @@ func writeCSRFError(w http.ResponseWriter, r *http.Request, trusted []string) {
 		// "login works, reads work, every write 403s" is almost always an
 		// Origin/TrustedOrigins port mismatch; make the 403 name it instead
 		// of hiding behind "token invalid".
+		//
+		// The allowlist itself goes to the log, not the body. A request that
+		// lands here is by definition cross-origin, so this answer reaches
+		// whoever sent it — anonymous callers included — and the list is the
+		// product's own configuration, which may name hosts it does not
+		// publish (an intranet admin origin, a second domain). The body keeps
+		// the caller's own Origin; the operator matches it against the logged
+		// list by request id (zhanoo.com walkthrough, 2026-12-13: the 403
+		// echoed the list to an unauthenticated probe).
+		slog.Warn("webx: CSRF origin check failed",
+			"path", r.URL.Path,
+			"request_origin", r.Header.Get("Origin"),
+			"request_referer", r.Referer(),
+			"trusted_origins", trusted,
+			"reason", reason.Error(),
+			"request_id", RequestIDFromCtx(r.Context()))
 		WriteError(w, http.StatusForbidden, CodeForbidden,
 			"CSRF origin check failed: request Origin is not in the trusted origins list",
 			map[string]any{
 				"origin_check":    "failed",
 				"request_origin":  r.Header.Get("Origin"),
 				"request_referer": r.Referer(),
-				"trusted_origins": trusted,
 				"reason":          reason.Error(),
 
 				// Machine-readable marker: the API client keys on this to

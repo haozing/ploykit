@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -33,12 +35,7 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			WriteError(w, http.StatusRequestEntityTooLarge, CodePayloadTooLarge, "request body too large", err.Error())
-			return false
-		}
-		WriteError(w, http.StatusBadRequest, "E_BAD_JSON", "invalid request body", err.Error())
+		writeDecodeError(w, err)
 		return false
 	}
 	if dec.More() {
@@ -46,6 +43,129 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 		return false
 	}
 	return true
+}
+
+// writeDecodeError answers a failed request-body decode: 413 when the body
+// exceeded the read limit, 400 for everything else. Both carry a client-safe
+// detail from decodeErrorDetail.
+func writeDecodeError(w http.ResponseWriter, err error) {
+	var maxBytesErr *http.MaxBytesError
+	if errors.As(err, &maxBytesErr) {
+		WriteError(w, http.StatusRequestEntityTooLarge, CodePayloadTooLarge, "request body too large", decodeErrorDetail(err))
+		return
+	}
+	WriteError(w, http.StatusBadRequest, "E_BAD_JSON", "invalid request body", decodeErrorDetail(err))
+}
+
+// decodeErrorDetail turns a request-body decoding failure into a detail string
+// an API client can act on, WITHOUT exposing Go internals.
+//
+// The raw error used to go out verbatim. encoding/json composes it from the
+// destination's Go type names — "json: cannot unmarshal number into Go struct
+// field LoginRequest.password of type string" — so every malformed request
+// was a probe for the server's internal type names (zhanoo.com walkthrough,
+// 2026-12-13: the login endpoint answered with the Go field name). What the
+// client legitimately needs is the JSON view of the same fact: which field,
+// what was expected, what arrived. The detail stays a string because
+// @ploykit/ui renders `details` verbatim when it is one.
+//
+//   - type mismatch   → `field "password": expected string, got number`
+//   - unknown field   → `unknown field "extra"` (strict decoding)
+//   - syntax          → the decoder's position message (offending character
+//     and position only; never a type name)
+//   - too large       → the read limit in bytes
+//   - anything else   → a fixed sentence; the raw error goes to the debug log
+func decodeErrorDetail(err error) string {
+	var maxBytesErr *http.MaxBytesError
+	if errors.As(err, &maxBytesErr) {
+		if maxBytesErr.Limit > 0 {
+			return "request body too large (limit " + strconv.FormatInt(maxBytesErr.Limit, 10) + " bytes)"
+		}
+		return "request body too large"
+	}
+	var typeErr *json.UnmarshalTypeError
+	if errors.As(err, &typeErr) {
+		return typeMismatchDetail(typeErr)
+	}
+	if name, ok := unknownFieldName(err); ok {
+		return "unknown field " + strconv.Quote(name)
+	}
+	var syntaxErr *json.SyntaxError
+	if errors.As(err, &syntaxErr) {
+		return syntaxErr.Error()
+	}
+	switch {
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return "unexpected end of JSON input"
+	case errors.Is(err, io.EOF):
+		return "empty request body"
+	}
+	// Read failures and anything unrecognized: fixed sentence on the wire, the
+	// real cause in the debug log.
+	slog.Debug("webx: request body could not be decoded", "err", err)
+	return "request body could not be read"
+}
+
+// typeMismatchDetail names a JSON type mismatch in JSON terms. UnmarshalTypeError
+// carries the Go view (Struct = Go type name, Type.String() = possibly a
+// package-qualified type); only Field — the path built from JSON key names the
+// client itself sent — and the kind words survive.
+func typeMismatchDetail(e *json.UnmarshalTypeError) string {
+	// Value is a kind word, optionally followed by the literal ("number -5").
+	got := e.Value
+	if i := strings.IndexByte(got, ' '); i >= 0 {
+		got = got[:i]
+	}
+	if got == "bool" {
+		got = "boolean"
+	}
+	msg := "expected " + jsonTypeName(e.Type)
+	if got != "" {
+		msg += ", got " + got
+	}
+	if e.Field != "" {
+		msg = "field " + strconv.Quote(e.Field) + ": " + msg
+	}
+	return msg
+}
+
+// jsonTypeName maps a Go type to the JSON type a client must send for it.
+func jsonTypeName(t reflect.Type) string {
+	if t == nil {
+		return "value"
+	}
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	switch t.Kind() {
+	case reflect.Bool:
+		return "boolean"
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
+		reflect.Uintptr, reflect.Float32, reflect.Float64:
+		return "number"
+	case reflect.String:
+		return "string"
+	case reflect.Slice, reflect.Array:
+		return "array"
+	case reflect.Struct, reflect.Map:
+		return "object"
+	}
+	return "value"
+}
+
+// unknownFieldName extracts the key from the strict decoder's unknown-field
+// error ("json: unknown field \"extra\""). ok is false for every other error.
+func unknownFieldName(err error) (name string, ok bool) {
+	rest, ok := strings.CutPrefix(err.Error(), "json: unknown field ")
+	if !ok {
+		return "", false
+	}
+	name, qerr := strconv.Unquote(strings.TrimSpace(rest))
+	if qerr != nil {
+		return "", false
+	}
+	return name, true
 }
 
 // DecodeJSONKnown is the evolution-friendly counterpart of DecodeJSON
@@ -57,23 +177,13 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 func DecodeJSONKnown(w http.ResponseWriter, r *http.Request, dst any) (unknown []string, ok bool) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			WriteError(w, http.StatusRequestEntityTooLarge, CodePayloadTooLarge, "request body too large", err.Error())
-			return nil, false
-		}
-		WriteError(w, http.StatusBadRequest, "E_BAD_JSON", "invalid request body", err.Error())
+		writeDecodeError(w, err)
 		return nil, false
 	}
 
 	strict := json.NewDecoder(bytes.NewReader(body))
 	if err := strict.Decode(dst); err != nil {
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			WriteError(w, http.StatusRequestEntityTooLarge, CodePayloadTooLarge, "request body too large", err.Error())
-			return nil, false
-		}
-		WriteError(w, http.StatusBadRequest, "E_BAD_JSON", "invalid request body", err.Error())
+		writeDecodeError(w, err)
 		return nil, false
 	}
 	if strict.More() {
@@ -83,7 +193,7 @@ func DecodeJSONKnown(w http.ResponseWriter, r *http.Request, dst any) (unknown [
 
 	var probe map[string]json.RawMessage
 	if err := json.Unmarshal(body, &probe); err != nil {
-		WriteError(w, http.StatusBadRequest, "E_BAD_JSON", "invalid request body", err.Error())
+		writeDecodeError(w, err)
 		return nil, false
 	}
 	known := map[string]struct{}{}

@@ -28,6 +28,22 @@ type SessionConfig struct {
 
 	MaxAttemptsPerIP int
 	AttemptWindow    time.Duration
+
+	// MaxFailuresPerIP caps failed password logins per IP fingerprint across
+	// ALL accounts inside AttemptWindow. 0 keeps the historical behavior (no
+	// cross-account ceiling). MaxAttemptsPerIP above counts per (IP, account):
+	// it stops one account being brute-forced from one address, but cannot see
+	// one password sprayed across many accounts, which is bounded only by a
+	// webx.RateLimit the product mounts on /auth/ itself
+	// (zhanoo.com walkthrough, 2026-12-13).
+	//
+	// Opt-in on purpose, and only behind a correctly configured
+	// TRUSTED_PROXIES: the ceiling is keyed on the client IP fingerprint, and
+	// when every caller collapses onto the proxy's address (no trusted proxy
+	// listed) an attacker burns the ceiling for the whole site with
+	// MaxFailuresPerIP bad logins per window — a login outage, not a
+	// protection. devx.TrustedProxyCheck flags that deployment at boot.
+	MaxFailuresPerIP int
 }
 
 func (c SessionConfig) withDefaults() SessionConfig {
@@ -157,6 +173,36 @@ func (s *SessionService) rateLimitedError(ctx context.Context, ipHash, email str
 	const msg = "too many attempts, retry later"
 	since := s.now().Add(-s.cfg.AttemptWindow)
 	earliest, found, err := s.repo.EarliestRecentAttempt(ctx, ipHash, email, since)
+	if err != nil || !found {
+		return webx.NewRateLimited(msg)
+	}
+	wait := earliest.Add(s.cfg.AttemptWindow).Sub(s.now())
+	if wait <= 0 {
+		return webx.NewRateLimited(msg)
+	}
+	return webx.NewRateLimitedRetry(msg, wait)
+}
+
+// tooManyIPFailures reports whether ipHash has exhausted the cross-account
+// ceiling (SessionConfig.MaxFailuresPerIP). A disabled ceiling never limits.
+func (s *SessionService) tooManyIPFailures(ctx context.Context, ipHash string) (bool, error) {
+	if s.cfg.MaxFailuresPerIP <= 0 {
+		return false, nil
+	}
+	n, err := s.repo.CountRecentFailuresByIP(ctx, ipHash, s.now().Add(-s.cfg.AttemptWindow))
+	if err != nil {
+		return false, err
+	}
+	return n >= s.cfg.MaxFailuresPerIP, nil
+}
+
+// ipRateLimitedError is rateLimitedError for the per-IP ceiling: the same 429
+// body, so the answer does not reveal which of the two limiters tripped, with
+// the wait computed from this IP's oldest failure in the window.
+func (s *SessionService) ipRateLimitedError(ctx context.Context, ipHash string) error {
+	const msg = "too many attempts, retry later"
+	since := s.now().Add(-s.cfg.AttemptWindow)
+	earliest, found, err := s.repo.EarliestRecentFailureByIP(ctx, ipHash, since)
 	if err != nil || !found {
 		return webx.NewRateLimited(msg)
 	}
@@ -349,6 +395,15 @@ func (s *SessionService) Register(ctx context.Context, ipHash, userAgent, rawEma
 
 func (s *SessionService) LoginWithPassword(ctx context.Context, ipHash, userAgent, rawEmail, password string) (*LoginResult, error) {
 	email := domain.NormalizeEmail(rawEmail)
+	// The cross-account ceiling is checked ahead of every RecordAttempt below:
+	// an IP already over it is answered without appending another row, so a
+	// spraying address cannot grow login_attempt for the rest of the window.
+	// (Disabled ceiling = no query, the historical path byte for byte.)
+	if limited, err := s.tooManyIPFailures(ctx, ipHash); err != nil {
+		return nil, err
+	} else if limited {
+		return nil, s.ipRateLimitedError(ctx, ipHash)
+	}
 	if !domain.EmailOK(email) || password == "" {
 		_ = s.repo.RecordAttempt(ctx, ipHash, email, false, s.now())
 		s.fireLoginFailed(ctx, email, ipHash)

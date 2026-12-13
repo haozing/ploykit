@@ -9,6 +9,69 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [0.38.0] — 2026-12-13
+
+Go + npm release. One theme: **the password door**. A live walkthrough of a
+password-only product (admin-provisioned accounts, no SMTP) found the framework's
+human-verification seam covering only the code flow — the one route an outsider
+could reach had no bot gate and no cross-account throttle, and the SPA catch-all
+answered unmatched writes with `200` + shell. Every item below is additive with
+the historical behavior as the zero value; nothing changes for a product that does
+not opt in. `@ploykit/ui` 2.12.0; client / runtime / hooks / vite unchanged and
+skipped by the release loop.
+
+### Added
+- **`identityhttp.Deps.LoginGuard`** — human verification for `POST /auth/login`,
+  a seam of its own rather than a `BotGuard` extension: every product that already
+  configured `BotGuard` keeps its exact login behavior (its password form sends no
+  token), and a password-only product can now guard its only door. Pairs with the
+  UI prop below; wire both or neither.
+- **`SessionConfig.MaxFailuresPerIP`** (0 = off) — the cross-account per-IP login
+  ceiling. The per-(IP, account) limiter bounds brute force against one account; a
+  spray of one password across many accounts stayed invisible to it. An IP over the
+  ceiling is answered before it records another row, and its 429 is byte-identical
+  to the per-account one, so the response never reveals which limit tripped. Off by
+  default because it needs a correctly configured `TRUSTED_PROXIES` first.
+- **`renderx.HandlerDeps.Methods: MethodsNotAllowed`** — answers a non-GET/HEAD
+  request that matched no route with 405 + `Allow: GET, HEAD` instead of the SPA
+  shell with 200. Zero value (`MethodsToSPA`) keeps the historical behavior.
+- **`pg.EscapeLike`** — makes a search term match literally inside LIKE/ILIKE.
+  The framework's own admin search (users / workspaces / audit email-prefix) now
+  escapes all five call sites: `%` and `_` typed into a search box were pattern
+  syntax, and a lone `%` returned the whole table.
+- **`devx.TrustedProxyCheck` / `devx.MetricsExposureCheck`** — deployment-posture
+  siblings of the auth-posture trio: a production deployment trusting no reverse
+  proxy collapses every client onto the proxy's IP (ten bad passwords from anyone
+  then lock known accounts out), and an enabled metrics endpoint with an empty
+  token is readable by anyone. Both report through `/dev/doctor` on demand.
+- **`@ploykit/ui` 2.12.0: `turnstileOnPassword`** on `SignInForm`, `SignInModal`
+  and `AdminSignInPage` — the password form renders its own Turnstile widget and
+  sends `X-Turnstile-Token`; the token is one-shot, a failed submit resets the
+  widget, and an unconfigured site key changes nothing. Default off.
+
+### Changed
+- **`webx.DecodeJSON` / `DecodeJSONKnown` detail text is client-safe**: a type
+  mismatch reads `field "password": expected string, got number` instead of the
+  raw `encoding/json` error, whose text is composed from the destination struct's
+  Go type name. Unknown fields name the JSON key; read failures become a fixed
+  sentence with the cause in the debug log. Statuses and codes are unchanged.
+- **The CSRF origin-check 403 no longer echoes `trusted_origins`** — that answer
+  reaches the cross-origin caller by definition, anonymous probes included. The
+  list goes to the `webx: CSRF origin check failed` warn line (`X-Request-Id`
+  matches it to the response); the body keeps the caller's own Origin and the
+  `csrf_rejected` self-heal marker.
+- **example wiring**: `/api/` responses now pass through `webx.Gzip` (the
+  middleware's own contract already claimed API JSON; only the render handler was
+  inside it), path-scoped so `/ws` and `/mcp` keep clean writers;
+  `frontendHandler` and `renderx` both answer unmatched writes with 405; the two
+  new doctor checks are registered; `AUTH_MAX_FAILURES_PER_IP` is wired
+  (empty = off).
+
+### Tests
+- 45 new cases across webx / devx / pg / renderx / identity / admin / ui, plus two
+  DB-gated ones (per-IP counters over `login_attempt`; search terms through the
+  real LIKE default escape).
+
 ## [0.37.0] — 2026-12-07
 
 Feature release (Go + npm). Three themes: the AI-first, multi-language blog

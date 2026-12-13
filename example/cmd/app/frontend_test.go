@@ -53,6 +53,37 @@ func TestFrontendClientRouteFallsBackToShell(t *testing.T) {
 	}
 }
 
+// 文档面只读：frontendHandler 作为 "/" 兜底会接到所有没有路由认领的请求，
+// 未匹配的写请求（打错的 API 路径、扫描器的 PATCH）过去回壳页 + 200——只看
+// 状态码的客户端会读成"写入成功"（zhanoo.com 走查 2026-12-13）。与 renderx 的
+// MethodsNotAllowed 策略同语义（接线见 cmd/app/renderx.go 的 Methods）。
+// 不依赖前端产物是否构建，所以不像回壳用例那样 skip。
+func TestFrontendRejectsUnsafeMethods(t *testing.T) {
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		rec := httptest.NewRecorder()
+		frontendHandler().ServeHTTP(rec, httptest.NewRequest(method, "/app/overview", nil))
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("%s 未匹配路径应 405, got %d", method, rec.Code)
+		}
+		if allow := rec.Header().Get("Allow"); allow != "GET, HEAD" {
+			t.Errorf("%s Allow = %q, want %q", method, allow, "GET, HEAD")
+		}
+		if strings.Contains(rec.Body.String(), "<div id=\"root\">") {
+			t.Errorf("%s 不应回壳页", method)
+		}
+	}
+
+	// 机器前缀下的未知路径维持 404（对任何方法）：未知资源是"没有"，不是
+	// "方法不对"。
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		rec := httptest.NewRecorder()
+		frontendHandler().ServeHTTP(rec, httptest.NewRequest(method, "/api/definitely-missing", nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s /api/<missing> 应 404, got %d", method, rec.Code)
+		}
+	}
+}
+
 // 资产清单接线（webx.AssetCacheManifest）：清单内的构建产物强缓存，清单外的
 // 一律不碰。这条守的是"接线错到没用上清单"——接错时 Cache-Control 会整体消失
 // （回落到裸 FileServer），而不是缓存错文件。

@@ -36,6 +36,14 @@ export interface AdminSignInPageProps {
 
   /** 门头副标题。缺省走字典 admin.signIn.defaultDescription。 */
   description?: string
+
+  /**
+   * 管理端密码登录挂人机验证（默认关）。前提是产品在服务端给 POST /auth/login
+   * 挂了守卫（identityhttp.Deps.LoginGuard，如 webx.Turnstile）——两端同开同关。
+   * 管理端是提权门，纯密码产品尤其应开：账号由管理员开通时，这扇门没有发码
+   * 流程可护，密码喷洒只能靠人机验证与限流挡。
+   */
+  turnstileOnPassword?: boolean
 }
 
 export function AdminSignInPage({
@@ -43,6 +51,7 @@ export function AdminSignInPage({
   resetPath,
   title,
   description,
+  turnstileOnPassword = false,
 }: AdminSignInPageProps) {
   const t = useT()
   // 回跳目标与软导航同一守卫：AdminShell 未登录重定向带来的 state.from
@@ -59,6 +68,7 @@ export function AdminSignInPage({
           passwordOnly
           registerPath=""
           resetPath={resetPath ?? ''}
+          turnstileOnPassword={turnstileOnPassword}
           onSuccess={() => hardNavigate(from)}
           title={title ?? t('admin.signIn.defaultTitle')}
           description={description ?? t('admin.signIn.defaultDescription')}

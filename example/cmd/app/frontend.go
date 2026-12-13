@@ -103,9 +103,23 @@ func frontendHandler() http.Handler {
 	// the direct mux fallback and the renderx SPA delegation point alike.
 	return webx.HTMLNoCache(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
+		// Reserved prefixes keep their 404 for every method: an unknown path
+		// under a machine surface is a missing resource, not a method problem.
 		if strings.HasPrefix(p, "/api") || strings.HasPrefix(p, "/auth") ||
 			strings.HasPrefix(p, "/webhook") || p == "/healthz" {
 			http.NotFound(w, r)
+			return
+		}
+		// The document surface is read-only. Mounted as the "/" fallback this
+		// handler receives every request no registered route claimed, and an
+		// unmatched write (a scanner's PATCH on an app URL) used to be answered
+		// with the shell and 200 — a success to any client that checks only the
+		// status. Same answer renderx gives under its MethodsNotAllowed policy,
+		// so both mounts of this handler agree (zhanoo.com walkthrough,
+		// 2026-12-13).
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "405 method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		f, err := sub.Open(strings.TrimPrefix(p, "/"))

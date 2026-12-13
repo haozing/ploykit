@@ -492,6 +492,15 @@ func main() {
 		AllowedDomains: signupDomains,
 		DevCode:        env("DEV_CODE", devCodeDefault),
 		Production:     production,
+		// Cross-account login ceiling (identity SessionConfig.MaxFailuresPerIP):
+		// the service limiter is per (IP, account), so this is what bounds one
+		// password sprayed across many accounts from a single address. Off by
+		// default — enable only together with TRUSTED_PROXIES naming the real
+		// reverse proxy (devx.TrustedProxyCheck flags that deployment in the
+		// /dev/doctor report): behind an unlisted proxy every caller shares one
+		// fingerprint, and the ceiling would degrade into a site-wide login
+		// lockout.
+		MaxFailuresPerIP: envInt("AUTH_MAX_FAILURES_PER_IP", 0),
 	}
 
 	now := func() time.Time { return time.Now().UTC() }
@@ -818,6 +827,14 @@ func main() {
 	doctor.Register(devx.AuthSecretCheck(sessCfg.SecretPepper, "dev-pepper-change-me", production))
 	doctor.Register(devx.IPHashSaltCheck(authCfg.IPHashSecret, production))
 	doctor.Register(devx.DevCodeCheck(sessCfg.DevCode, production))
+	// Deployment-posture pair (zhanoo.com walkthrough, 2026-12-13): behind the
+	// documented reverse-proxy topology an empty TRUSTED_PROXIES collapses every
+	// client onto the proxy's IP fingerprint (ten bad passwords from anyone then
+	// lock a known account out), and an untokened /metrics publishes process and
+	// business counters to anyone who finds the URL.
+	trustedProxies := webx.ParseTrustedProxies(env("TRUSTED_PROXIES", ""))
+	doctor.Register(devx.TrustedProxyCheck(trustedProxies, production))
+	doctor.Register(devx.MetricsExposureCheck(metricsOn, env("PLOYKIT_METRICS_TOKEN", ""), production))
 	const eventsSoftStop = 30 * time.Second // platform/events SoftStopTimeout
 	drainWindow := 10 * time.Second
 	if devOn || mcpOn || env("DEV_DOCTOR_DRAIN", "") != "" {
@@ -899,7 +916,7 @@ func main() {
 		OAuth: oauthSvc, OAuthAppURL: env("APP_URL", "http://localhost:5173"),
 		Fed: fedSvc,
 
-		TrustedProxies: webx.ParseTrustedProxies(env("TRUSTED_PROXIES", "")),
+		TrustedProxies: trustedProxies,
 
 		// AAL2 step-up machinery (ADR 0013 batch 2): TOTP flows mounted only
 		// when the seal key exists — MFA secrets are stored sealed, so without
@@ -1714,20 +1731,6 @@ func main() {
 		}
 	}
 
-	pathGate := func(wrap func(http.Handler) http.Handler, prefixes ...string) func(http.Handler) http.Handler {
-		return func(next http.Handler) http.Handler {
-			gated := wrap(next)
-			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				for _, p := range prefixes {
-					if strings.HasPrefix(r.URL.Path, p) {
-						gated.ServeHTTP(w, r)
-						return
-					}
-				}
-				next.ServeHTTP(w, r)
-			})
-		}
-	}
 	// 资产上传走 BodyLimitExcept 豁免（AGENTS.md 挂载陷阱 #2）：pathGate 的
 	// /api/ 1MiB 门罩住 POST /api/video/assets（multipart）。豁免语义 = 绕过
 	// 1MiB reader，真实大小由 service 分通道上限校验兜住（视频资产：一首
@@ -1789,6 +1792,15 @@ func main() {
 			"/mcp")
 	}
 
+	// API JSON goes through the runtime compression lane too. webx.Gzip's own
+	// contract says it covers "everything dynamic (renderx HTML, API JSON)",
+	// but until this wiring only the render handler sat inside it — so a
+	// product copied from the reference served every list page uncompressed
+	// (zhanoo.com walkthrough, 2026-12-13). Path-gated to /api/ on purpose:
+	// /ws upgrades and the /mcp stream are long-lived transports that must
+	// not grow a compressor in front of them.
+	apiGzip := pathGate(webx.Gzip, "/api/")
+
 	// /mcp joins /ws on the timeout exemption: MCP sessions (and tool calls
 	// over the streamable transport) outlive the 5s default — pitfall #1 of
 	// the non-browser mounting checklist. Timeouts is the multi-tier form
@@ -1817,8 +1829,8 @@ func main() {
 		webx.CORS([]string{frontendOrigin}, true)(
 			csrfMW(
 				webx.Recover(log)(
-
-					webx.Authenticate(&authCfg, idRepo, idRepo)(apiUserRateLimitMW(mcpRateLimitMW(mux)))))))
+					apiGzip(
+						webx.Authenticate(&authCfg, idRepo, idRepo)(apiUserRateLimitMW(mcpRateLimitMW(mux))))))))
 	handler := mnt.Middleware(authRateLimitMW(webx.PrincipalHolder()(
 		webx.RequestIDMiddleware(
 			// LC-3: client IP + metadata into ctx — the legal acceptance
@@ -1955,6 +1967,25 @@ func indexNowPushHandler(baseURL, key string, client *http.Client, audit devx.Au
 // (the doctor's river schema probe) without dragging pgx into devx.
 func stdlibDB(pool *pgxpool.Pool) *sql.DB {
 	return stdlib.OpenDB(*pool.Config().ConnConfig)
+}
+
+// pathGate applies wrap only to requests under one of the prefixes; every
+// other path reaches next untouched. It is how the chain scopes a middleware
+// (body limits, gzip) to the routes that need it without stacking a second
+// instance of it over the whole mux.
+func pathGate(wrap func(http.Handler) http.Handler, prefixes ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		gated := wrap(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			for _, p := range prefixes {
+				if strings.HasPrefix(r.URL.Path, p) {
+					gated.ServeHTTP(w, r)
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 type attemptsCleanupWorker struct {

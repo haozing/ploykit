@@ -174,6 +174,12 @@ func renderxHandler(ctx context.Context, mux *webx.Mux, pool *pgxpool.Pool, cach
 		// 渲染照常、不被收录，符合预期；静态内容页走 embed/cache/render
 		// 层不受此策略影响。
 		UnknownPath: renderx.UnknownPathNotFound,
+		// 未匹配的写请求按 405 兜底：renderx 作为 "/" 兜底会接到所有没有
+		// 路由认领的请求，过去对 POST/PATCH/DELETE 一律回 SPA 壳 + 200——
+		// 只看状态码的客户端会读成"写入成功"（zhanoo.com 走查 2026-12-13）。
+		// example 的 SPA 处理器链不承接任何写请求，可以切到 405；
+		// frontendHandler 自身也补了同一语义，两个挂载点行为一致。
+		Methods: renderx.MethodsNotAllowed,
 	})
 	return h, eng, true, nil
 }

@@ -101,6 +101,18 @@ type Repo interface {
 	// "429, retry in N seconds": the limiter releases only when that oldest
 	// row ages out of the sliding window.
 	EarliestRecentAttempt(ctx context.Context, ipHash, identity string, since time.Time) (at time.Time, found bool, err error)
+	// CountRecentFailuresByIP is the cross-account view of the same table:
+	// every failed attempt from one IP fingerprint, whatever identity it
+	// targeted. It backs SessionConfig.MaxFailuresPerIP — the ceiling that
+	// sees one password sprayed across many accounts, which the (ipHash,
+	// identity) pair above cannot. An IP over that ceiling is answered before
+	// it records another row, so the scan stays bounded by the ceiling itself
+	// and the existing (ip_hash, identity, created_at) index prefix serves it.
+	CountRecentFailuresByIP(ctx context.Context, ipHash string, since time.Time) (int, error)
+	// EarliestRecentFailureByIP is EarliestRecentAttempt's counterpart for the
+	// per-IP ceiling: the oldest failure from this IP inside the window, which
+	// is when the ceiling can first release.
+	EarliestRecentFailureByIP(ctx context.Context, ipHash string, since time.Time) (at time.Time, found bool, err error)
 	RecordAttempt(ctx context.Context, ipHash, identity string, success bool, at time.Time) error
 	CleanupAttempts(ctx context.Context, before time.Time) error
 

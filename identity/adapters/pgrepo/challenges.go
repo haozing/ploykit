@@ -76,6 +76,37 @@ func (r *Repo) EarliestRecentAttempt(ctx context.Context, ipHash, identity strin
 	return at, true, nil
 }
 
+// The per-IP pair drops the identity predicate. idx_login_attempt_window
+// (ip_hash, identity, created_at) serves it from the leading ip_hash column;
+// the created_at bound is a filter, not an index range, so the scan length is
+// the number of rows this address left in the window — bounded in practice by
+// the ceiling itself, because an over-ceiling IP is answered before it records
+// another row.
+func (r *Repo) CountRecentFailuresByIP(ctx context.Context, ipHash string, since time.Time) (int, error) {
+	var n int
+	err := r.pool.QueryRow(ctx, `
+		SELECT count(*) FROM login_attempt
+		WHERE ip_hash = $1 AND created_at >= $2 AND NOT success`,
+		ipHash, since).Scan(&n)
+	return n, err
+}
+
+func (r *Repo) EarliestRecentFailureByIP(ctx context.Context, ipHash string, since time.Time) (time.Time, bool, error) {
+	var at time.Time
+	err := r.pool.QueryRow(ctx, `
+		SELECT created_at FROM login_attempt
+		WHERE ip_hash = $1 AND created_at >= $2 AND NOT success
+		ORDER BY created_at ASC LIMIT 1`,
+		ipHash, since).Scan(&at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return at, true, nil
+}
+
 func (r *Repo) RecordAttempt(ctx context.Context, ipHash, identity string, success bool, at time.Time) error {
 	_, err := r.pool.Exec(ctx, `INSERT INTO login_attempt (ip_hash, identity, success, created_at) VALUES ($1, $2, $3, $4)`,
 		ipHash, identity, success, at)

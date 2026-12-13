@@ -2,6 +2,7 @@ package devx
 
 import (
 	"context"
+	"net"
 	"testing"
 )
 
@@ -78,6 +79,60 @@ func TestAuthSecretCheck(t *testing.T) {
 	// An empty devDefault must not turn "any secret" into a false positive.
 	if got := runPostureCheck(t, AuthSecretCheck("anything", "", true)); !got.Pass {
 		t.Errorf("no default marker means no default comparison: %+v", got)
+	}
+}
+
+func TestTrustedProxyCheck(t *testing.T) {
+	_, cidr, err := net.ParseCIDR("127.0.0.1/32")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The incident shape: production behind the documented reverse-proxy
+	// topology with no proxy trusted, so all callers share one IP fingerprint.
+	got := runPostureCheck(t, TrustedProxyCheck(nil, true))
+	if got.Pass {
+		t.Fatal("production with no trusted proxy must fail")
+	}
+	if got.FixHint == "" {
+		t.Error("failing check must carry a fix hint")
+	}
+	if !contains(got.Detail, "lock a known account out") {
+		t.Errorf("detail should name the consequence, got %q", got.Detail)
+	}
+
+	if got := runPostureCheck(t, TrustedProxyCheck([]*net.IPNet{cidr}, true)); !got.Pass {
+		t.Errorf("production with a trusted proxy must pass: %+v", got)
+	}
+	// Outside production an empty list is the normal direct-exposure shape.
+	if got := runPostureCheck(t, TrustedProxyCheck(nil, false)); !got.Pass {
+		t.Errorf("empty list outside production must pass: %+v", got)
+	}
+}
+
+func TestMetricsExposureCheck(t *testing.T) {
+	cases := []struct {
+		name       string
+		enabled    bool
+		token      string
+		production bool
+		wantPass   bool
+	}{
+		{"production + enabled + no token", true, "", true, false},
+		{"production + enabled + token", true, "s3cret", true, true},
+		{"production + disabled", false, "", true, true},
+		{"dev + enabled + no token", true, "", false, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := runPostureCheck(t, MetricsExposureCheck(c.enabled, c.token, c.production))
+			if got.Pass != c.wantPass {
+				t.Errorf("pass=%v want %v (detail=%q)", got.Pass, c.wantPass, got.Detail)
+			}
+			if !got.Pass && got.FixHint == "" {
+				t.Error("failing check must carry a fix hint")
+			}
+		})
 	}
 }
 

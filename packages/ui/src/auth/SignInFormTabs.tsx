@@ -29,7 +29,9 @@ export default function SignInFormTabs({ flow }: { flow: SignInFlow }) {
         <form onSubmit={flow.handleCodeSubmit} className="space-y-4 pt-2">
           <SignInEmailField flow={flow} />
           <SignInCodeField flow={flow} />
-          {/* Turnstile 只护发码（验证码 Tab 的发送/重发按钮），密码 Tab 不挂。 */}
+          {/* Turnstile 只护发码（验证码 Tab 的发送/重发按钮）。密码 Tab 默认
+              不挂；产品打开 turnstileOnPassword（对应服务端 Deps.LoginGuard）
+              时由 SignInPasswordForm 渲染密码表单自己的 widget 实例。 */}
           <TurnstileWidget
             ref={flow.turnstileRef}
             onToken={flow.setTurnstileToken}

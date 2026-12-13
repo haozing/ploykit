@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -318,6 +319,70 @@ func AuthSecretCheck(secret, devDefault string, production bool) Check {
 				}
 			}
 			return Result{Pass: true, Detail: "set (non-default)"}
+		},
+	}
+}
+
+// ---------- Deployment-posture checks (edge / proxy wiring) ----------
+//
+// Same failure shape as the auth-posture trio above, one layer out: the
+// deployment sits behind a reverse proxy (the documented production topology)
+// and a setting that only matters there silently holds its empty value.
+
+// TrustedProxyCheck flags a production deployment that trusts no reverse
+// proxy. Behind the proxy RemoteAddr is the proxy's own address; the real
+// client travels only in X-Forwarded-For, which webx.ClientIP honours solely
+// for listed proxies. With an empty list every caller shares the proxy's IP
+// fingerprint: the login limiter is keyed per IP + account, so ten bad
+// passwords from anyone lock a known account out for the whole window, and
+// every per-IP rate limit throttles all users as one (zhanoo.com walkthrough,
+// 2026-12-13: the compose template shipped `TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}`).
+//
+// Skip the check only for a deployment that receives real client addresses on
+// the socket (an L4 passthrough), where there is no proxy to trust.
+func TrustedProxyCheck(trusted []*net.IPNet, production bool) Check {
+	return Check{
+		Name:    "trusted_proxies",
+		Summary: "reverse proxies are trusted for client addresses in production",
+		Run: func(ctx context.Context) Result {
+			switch {
+			case !production:
+				return Result{Pass: true, Detail: "not applicable outside production"}
+			case len(trusted) == 0:
+				return Result{
+					Pass:    false,
+					Detail:  "production deployment trusts no reverse proxy: every client address collapses to the proxy's, so the login limiter (keyed per IP + account) lets ten bad passwords from anyone lock a known account out, and every per-IP rate limit throttles all users as one",
+					FixHint: "set TRUSTED_PROXIES to the proxy's CIDR (127.0.0.1/32,::1/128 for a host nginx) and pass webx.ParseTrustedProxies(...) to identity Deps.TrustedProxies and to every webx.ClientIP / webx.RateLimit call site; skip this check only when the app receives real client addresses on the socket",
+				}
+			}
+			return Result{Pass: true, Detail: fmt.Sprintf("%d proxy CIDR(s) trusted", len(trusted))}
+		},
+	}
+}
+
+// MetricsExposureCheck flags a production deployment that serves the metrics
+// endpoint without an access token. The mount's gate is opt-in — an empty
+// token is "open" — so an endpoint added for a scraper quietly publishes
+// process and business counters to anyone who finds the URL. Products that
+// publish their metrics deliberately skip the check.
+func MetricsExposureCheck(enabled bool, token string, production bool) Check {
+	return Check{
+		Name:    "metrics_exposure",
+		Summary: "the metrics endpoint is token-gated (or disabled) in production",
+		Run: func(ctx context.Context) Result {
+			switch {
+			case !enabled:
+				return Result{Pass: true, Detail: "metrics endpoint disabled"}
+			case !production:
+				return Result{Pass: true, Detail: "open outside production (expected)"}
+			case token == "":
+				return Result{
+					Pass:    false,
+					Detail:  "production deployment serves the metrics endpoint without an access token: process and business counters are readable by anyone who finds the URL",
+					FixHint: "set the mount token (PLOYKIT_METRICS_TOKEN) and pass it to metrics.Config.Token, or restrict the path at the reverse proxy; skip this check if the endpoint is meant to be public",
+				}
+			}
+			return Result{Pass: true, Detail: "token-gated"}
 		},
 	}
 }

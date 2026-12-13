@@ -34,8 +34,11 @@ or middleware-ordering problem. Remember this line before debugging.
   permission problem. In development set `TrustLocalhostAnyPort: true` (the example derives
   it from `PRODUCTION`): the loopback family (`localhost`, `127.0.0.1`, `[::1]`) is then
   trusted on any port. Production must enumerate exact origins. A failed origin check now
-  self-describes - the 403 details carry `request_origin` and `trusted_origins` next to an
-  "origin check failed" message, instead of hiding behind "token missing or invalid".
+  self-describes - the 403 details carry `request_origin` next to an
+  "origin check failed" message, instead of hiding behind "token missing or invalid". The
+  allowlist itself is logged, not returned: that 403 reaches the cross-origin caller
+  (anonymous probes included), so `trusted_origins` appears only in the server's
+  `webx: CSRF origin check failed` warn line, matched to the response by `X-Request-Id`.
 - **PAT (Bearer) requests are exempt from CSRF by design** - server-to-server integrations
   need no CSRF handling at all.
 - For product-exposed **server-to-server APIs** (no browser session, own auth such as an
@@ -118,6 +121,36 @@ Common misconception: sending `code` to register. openapi.yaml is the field-cont
 > username/host/port to anonymous visitors during an outage. Handlers emit errors through
 > `webx.WriteError(...)` / the `webx.ErrInternal(w)` shorthand (500 `E_INTERNAL`, no
 > detail); the underlying error goes to the log with the request ID, never the body.
+
+## Login throttling (identity): two limits, one answer
+
+`SessionService.LoginWithPassword` counts failed attempts in `login_attempt`
+over a sliding window (`SessionConfig.AttemptWindow`, 15 minutes by default):
+
+- **per (IP, account)** — `SessionConfig.MaxAttemptsPerIP`, 10 by default. Stops one
+  account being brute-forced from one address.
+- **per IP, across all accounts** — `SessionConfig.MaxFailuresPerIP`, 0 = off (the
+  default). This is the ceiling that sees one password sprayed across many
+  accounts, which the pair above cannot. Enable it only behind a correctly
+  configured `TRUSTED_PROXIES`: when every caller collapses onto the proxy's
+  address the ceiling degrades into a site-wide login lockout. `devx.TrustedProxyCheck`
+  flags that deployment in the `/dev/doctor` report — the checks run on demand
+  (`GET /dev/doctor` under `PLOYKIT_DEV_ENABLED=1`, or the `run_doctor` MCP tool),
+  they are not boot gates.
+
+Both answer with the same 429 `E_RATE_LIMITED` body plus `Retry-After`, so the
+response never tells which limit tripped. An IP over the cross-account ceiling is
+answered before it records another row, so spraying cannot grow `login_attempt`
+either. With the ceiling off, a spray is bounded only by a `webx.RateLimit` the
+product mounts on `/auth/` (example: `authRateLimitMW`).
+
+Neither limit is human verification. `Deps.BotGuard` deliberately leaves
+`POST /auth/login` alone, so a password-only product (admin-provisioned accounts,
+no SMTP) whose only door is the password form wires `Deps.LoginGuard` — the same
+`webx.Turnstile` instance — and sets `turnstileOnPassword` on `SignInForm` /
+`AdminSignInPage`, which makes the password form send `X-Turnstile-Token`. Wire
+both or neither: only the server side logs everybody out, only the client side
+adds a challenge nobody verifies.
 
 ## Housekeeping tables you must sweep (identity login_attempt / auth_challenge)
 

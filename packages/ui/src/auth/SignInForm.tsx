@@ -71,6 +71,14 @@ export interface SignInFormProps {
   /** 纯密码形态（企业内部工具）：直接给邮箱 + 密码，不渲染验证码与 Tab。 */
   passwordOnly?: boolean
 
+  /**
+   * 密码登录挂人机验证（默认关）。前提是产品在服务端给 POST /auth/login 挂了
+   * 守卫（identityhttp.Deps.LoginGuard，如 webx.Turnstile）——两端必须同开
+   * 同关。适用场景：账号由管理员开通、密码登录是唯一入口的产品（无发码流程，
+   * BotGuard 护不到这扇门）。/config 未下发 site key 时本开关零感知。
+   */
+  turnstileOnPassword?: boolean
+
   onSuccess?: () => void
 
   /**
@@ -112,6 +120,7 @@ export function SignInForm({
   onRegister,
   renderOAuth,
   passwordOnly = false,
+  turnstileOnPassword = false,
   onSuccess,
   loginRedirectTarget: redirectFallback,
   title,
@@ -122,7 +131,7 @@ export function SignInForm({
   flow = 'email-first',
   showHeading = true,
 }: SignInFormProps) {
-  const signIn = useSignInFlow({ onSuccess, loginRedirectTarget: redirectFallback })
+  const signIn = useSignInFlow({ onSuccess, loginRedirectTarget: redirectFallback, turnstileOnPassword })
   const kit = signIn.kit
   const t = useT() // i18n（B 方案）：默认标题等走字典，title prop 优先
   const heading = title ?? t('auth.signIn.title')
@@ -187,7 +196,8 @@ export function SignInForm({
           >
             <SignInEmailField flow={signIn} />
             {signIn.codeSent && <SignInCodeField flow={signIn} />}
-            {/* Turnstile 只护发码（邮件成本端点）：验证码提交/密码登录不挂。 */}
+            {/* Turnstile 只护发码（邮件成本端点）：验证码提交不挂；密码登录
+                默认不挂，turnstileOnPassword 打开时密码表单自带 widget 实例。 */}
             {!signIn.codeSent && (
               <TurnstileWidget
                 ref={signIn.turnstileRef}

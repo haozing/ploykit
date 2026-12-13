@@ -6,6 +6,7 @@ import { PasswordField } from '../components/PasswordField'
 import { FieldSeparator } from '../components/ui/field'
 import { Spinner } from '../components/ui/spinner'
 import { useT } from '../i18n'
+import { TurnstileWidget } from './TurnstileWidget'
 import type { SignInFlow } from './useSignInFlow'
 
 /**
@@ -109,6 +110,11 @@ export function SignInFooterLinks({
 /**
  * 邮箱 + 密码表单。同时用于 `passwordOnly`（企业内部工具直接给密码）与
  * 邮箱先行形态的"使用密码登录"切换——同一份实现，行为不会分叉。
+ *
+ * Turnstile 默认不挂（服务端 BotGuard 不校验 /auth/login）；产品打开
+ * `turnstileOnPassword`（对应服务端 Deps.LoginGuard）后，这里渲染密码表单
+ * 自己的 widget 实例，token 未就绪时禁用提交，提交经 postTurnstileProtected
+ * 带 X-Turnstile-Token 头。
  */
 export function SignInPasswordForm({ flow }: { flow: SignInFlow }) {
   const t = useT()
@@ -128,11 +134,25 @@ export function SignInPasswordForm({ flow }: { flow: SignInFlow }) {
           autoComplete="current-password"
         />
       </FormField>
+      {flow.pwTurnstileRequired && (
+        <TurnstileWidget
+          ref={flow.pwTurnstileRef}
+          onToken={flow.setPwTurnstileToken}
+          onExpire={flow.clearPwTurnstileToken}
+          onError={(msg) => flow.setPwError(msg)}
+        />
+      )}
       {flow.pwError && <p role="alert" className="text-destructive text-sm">{flow.pwError}</p>}
       <Button
         type="submit"
         className="w-full"
-        disabled={flow.pwLoading || !flow.email || !flow.password}
+        disabled={
+          flow.pwLoading ||
+          !flow.email ||
+          !flow.password ||
+          // 密码登录挂了 Turnstile 时，一次性 token 没就绪不允许提交。
+          (flow.pwTurnstileRequired && !flow.pwTurnstileToken)
+        }
       >
         {flow.pwLoading ? (
           <>

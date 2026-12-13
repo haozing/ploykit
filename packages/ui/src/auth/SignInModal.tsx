@@ -49,6 +49,9 @@ export interface SignInModalProps {
   /** 纯密码形态（语义同 SignInForm）。 */
   passwordOnly?: boolean
 
+  /** 密码登录挂人机验证（语义同 SignInForm.turnstileOnPassword，默认关）。 */
+  turnstileOnPassword?: boolean
+
   /**
    * 成功回调。**不传 = 默认整页硬跳转**到回跳目标（location.state.from，
    * 守卫同 loginRedirectTarget，缺省 /app）；传入则完全接管成功语义，
@@ -90,6 +93,7 @@ export function SignInModal({
   renderOAuth,
   enableFedLogin = false,
   passwordOnly = false,
+  turnstileOnPassword = false,
   onSuccess,
   title,
   description,
@@ -136,6 +140,7 @@ export function SignInModal({
           renderOAuth={renderOAuth}
           enableFedLogin={enableFedLogin}
           passwordOnly={passwordOnly}
+          turnstileOnPassword={turnstileOnPassword}
           onSuccess={handleSuccess}
           title={modalTitle}
           description={description}

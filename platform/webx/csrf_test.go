@@ -1,8 +1,10 @@
 package webx
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -277,8 +279,12 @@ func TestCSRFTrustLocalhostAnyPort(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, w.Code)
 		body := w.Body.String()
 		assert.Contains(t, body, "origin check failed")
+		assert.Contains(t, body, `"origin_check":"failed"`)
 		assert.Contains(t, body, "http://localhost:5176")
-		assert.Contains(t, body, "localhost:5173")
+		// The diagnosis names the caller's Origin; the allowlist it missed is
+		// product configuration and stays in the log (see
+		// TestCSRFOriginRejectionDoesNotEchoTrustedOrigins).
+		assert.NotContains(t, body, "localhost:5173")
 		assert.NotContains(t, body, "CSRF token missing or invalid")
 	})
 
@@ -420,4 +426,45 @@ func TestCSRFRejectionDetailsMarker(t *testing.T) {
 		assert.Equal(t, "failed", details["origin_check"], "must be the origin branch of writeCSRFError")
 		assert.Equal(t, "http://evil.example", details["request_origin"])
 	})
+}
+
+// The origin-check 403 reaches whoever sent the request — anonymous callers
+// included, since a request that fails the origin check is cross-origin by
+// definition. The allowlist is product configuration and may name hosts the
+// product does not publish (an intranet admin origin, a second domain), so it
+// goes to the log and never the body (zhanoo.com walkthrough, 2026-12-13: the
+// 403 echoed the list to an unauthenticated probe). The body still names the
+// caller's own Origin, and the log line carries the same request id.
+func TestCSRFOriginRejectionDoesNotEchoTrustedOrigins(t *testing.T) {
+	key := make([]byte, 32)
+	_, err := rand.Read(key)
+	require.NoError(t, err)
+	const internalOrigin = "admin.corp.internal:8443"
+	h := CSRFConditional(&CSRFConfig{
+		Key:            key,
+		TrustedOrigins: []string{"app.example.com", internalOrigin},
+	}, false)(http.HandlerFunc(csrfOk))
+
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	r := httptest.NewRequest(http.MethodPost, "/api/tasks", strings.NewReader(`{}`))
+	r.Header.Set("Origin", "http://evil.example")
+	r = r.WithContext(withRequestID(r.Context(), "req-42"))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+
+	require.Equal(t, http.StatusForbidden, w.Code)
+	body := w.Body.String()
+	assert.NotContains(t, body, internalOrigin, "the allowlist must not reach the caller")
+	assert.NotContains(t, body, "trusted_origins")
+	assert.Contains(t, body, `"request_origin":"http://evil.example"`)
+	assert.Contains(t, body, `"csrf_rejected":true`)
+
+	logLine := logs.String()
+	assert.Contains(t, logLine, "webx: CSRF origin check failed")
+	assert.Contains(t, logLine, internalOrigin, "the operator reads the allowlist from the log")
+	assert.Contains(t, logLine, `"req-42"`, "log line is matched to the response by request id")
 }

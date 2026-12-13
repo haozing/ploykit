@@ -409,10 +409,13 @@ mux.Handle("/", renderx.Handler(renderx.HandlerDeps{
     Lang:        "zh-CN",
     LangFor:     langForPath,   // optional: per-path <html lang> (multilingual)
     UnknownPath: renderx.UnknownPathNotFound, // recommended: see below
+    Methods:     renderx.MethodsNotAllowed,   // recommended: see below
 }))
 ```
 
 **Unknown-path policy (recommended: `UnknownPathNotFound`)**: a GET to a path that matched no route, embed snapshot or runtime layer still gets the SPA shell body — human visitors keep their client-side routing — but wrapped in an honest 404 status instead of the v0.15.0 default 200 (which turns every garbage URL into an indexable soft-404 with a generic title; field report: braceletmakeronline.com, GSC exposure on shell URLs). Enumerate the product's CSR routes in the route table (or serve them ahead of renderx) before flipping the policy, and consider `ShellMeta` with `noindex` for deployments that keep the 200 shell. The prerender path needs no policy decision — it only renders routes it was asked to render.
+
+**Method policy (recommended: `MethodsNotAllowed`)**: what a POST/PUT/PATCH/DELETE gets when no registered route claimed it. Mounted as the `"/"` catch-all, the handler receives every such request; the zero-value default hands it to the SPA handler, which answers with the shell and a 200 — a success to any client that checks only the status (zhanoo.com walkthrough, 2026-12-13: a PATCH against an auth URL came back `200 text/html`). `MethodsNotAllowed` answers 405 with `Allow: GET, HEAD` without running the SPA handler, the way a static host does. Flip to it once nothing behind the SPA handler chain serves writes of its own (the example's `frontendHandler` gives the same 405 itself, so its renderx and non-renderx mounts agree); registered API routes are matched by the mux first and are unaffected either way.
 
 ```makefile
 build:

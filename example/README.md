@@ -79,6 +79,7 @@ example 同时示范 step-up 的两条路，**同一操作只挂一条**（双�
 | PUBLIC_BASE_URL | 空 | 公开站点绝对源（如 https://example.com）。未设置时 /sitemap.xml 不挂载（robots.txt 仍服务并省略 Sitemap 行）——占位域名比错的域名更糟 |
 | PLOYKIT_METRICS_ENABLED | true | /metrics 总开关（`false` 完全关闭）。公开面流量计数（bot×tier×status）经 /metrics 出口，无独立开关 |
 | PLOYKIT_METRICS_PATH / PLOYKIT_METRICS_TOKEN | /metrics / 空 | 指标出口路径与可选 bearer 门（token 不匹配答 404） |
+| AUTH_MAX_FAILURES_PER_IP | 空（关闭） | 跨账号的按 IP 登录失败上限（15 分钟窗口内失败次数）：拦住"一个密码喷洒多个账号"，单账号限流看不见这一形态。**只在 `TRUSTED_PROXIES` 配好后再开**——代理未受信时所有访客共用一个指纹，开了会把全站登录锁死。显式填 0 等价于关闭（envInt 不接受 0，会告警后回落默认） |
 
 ## AI 博客
 
