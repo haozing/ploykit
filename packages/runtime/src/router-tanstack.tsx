@@ -635,6 +635,39 @@ if (typeof globalThis.URLSearchParams === 'undefined') {
   };
   globalThis.URLSearchParams.prototype.set = function (k, v) { this._m.set(k, [String(v)]); };
   globalThis.URLSearchParams.prototype.append = function (k, v) { this._appendRaw(k, v); };
+  globalThis.URLSearchParams.prototype.get = function (k) {
+    var vs = this._m.get(k);
+    return vs && vs.length ? vs[0] : null;
+  };
+  globalThis.URLSearchParams.prototype.getAll = function (k) {
+    var vs = this._m.get(k);
+    return vs ? vs.slice() : [];
+  };
+  globalThis.URLSearchParams.prototype.has = function (k) { return this._m.has(k); };
+  globalThis.URLSearchParams.prototype.delete = function (k) { this._m.delete(k); };
+  globalThis.URLSearchParams.prototype.keys = function () {
+    var out = [];
+    this._m.forEach(function (vs, k) { out.push(k); });
+    return out;
+  };
+  globalThis.URLSearchParams.prototype.values = function () {
+    var out = [];
+    this._m.forEach(function (vs, k) { vs.forEach(function (v) { out.push(v); }); });
+    return out;
+  };
+  globalThis.URLSearchParams.prototype.forEach = function (fn, thisArg) {
+    var self = this;
+    this._m.forEach(function (vs, k) { vs.forEach(function (v) { fn.call(thisArg, v, k, self); }); });
+  };
+  globalThis.URLSearchParams.prototype.sort = function () {
+    var self = this;
+    var keys = [];
+    this._m.forEach(function (vs, k) { keys.push(k); });
+    keys.sort();
+    var sorted = new Map();
+    keys.forEach(function (k) { sorted.set(k, self._m.get(k)); });
+    this._m = sorted;
+  };
   globalThis.URLSearchParams.prototype.entries = function () {
     // plain array: iterable in QuickJS without custom Symbol.iterator plumbing
     var out = [];

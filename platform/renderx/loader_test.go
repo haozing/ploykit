@@ -51,9 +51,9 @@ func TestMatch(t *testing.T) {
 }
 
 func TestValidParamValue(t *testing.T) {
-	valid := []string{"a", "A-b_0", "hello-world", strings.Repeat("x", 256)}
+	valid := []string{"a", "A-b_0", "hello-world", "github.com", "sub.example.co.uk", strings.Repeat("x", 256)}
 	invalid := []string{
-		"", "..", "../x", "a/b", "a b", "a.b", "a%20b", "%2e%2e", "a\\b", "a:b",
+		"", ".", "..", "../x", "a/b", "a b", "a%20b", "%2e%2e", "a\\b", "a:b",
 		"café", strings.Repeat("x", 257),
 	}
 	for _, v := range valid {

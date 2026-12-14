@@ -204,15 +204,21 @@ func ValidParamValue(v string) bool {
 	if v == "" || len(v) > 256 {
 		return false
 	}
+	// A domain-shaped parameter (/sites/github.com) needs dots. A segment of
+	// only dots is still rejected: cacheKey builds filesystem paths from path
+	// segments, and "." / ".." must never reach them.
+	nonDot := false
 	for i := 0; i < len(v); i++ {
 		c := v[i]
 		switch {
 		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '_':
+			nonDot = true
+		case c == '.':
 		default:
 			return false
 		}
 	}
-	return true
+	return nonDot
 }
 
 func ValidateParams(p Params) error {

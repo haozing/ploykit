@@ -238,13 +238,18 @@ func TestCacheKey(t *testing.T) {
 		{"/", "index.html", false},
 		{"/blog/hello", "blog/hello", false},
 		{"/blog/my-post_1", "blog/my-post_1", false},
+		// Domain-shaped params (/sites/github.com) are legal path segments:
+		// a dot is allowed as long as the segment is not only dots.
+		{"/sites/github.com", "sites/github.com", false},
+		{"/sites/sub.example.co.uk", "sites/sub.example.co.uk", false},
 		{"", "", true},
 		{"blog/hello", "", true},
 		{"/blog/", "", true},
 		{"/blog//hello", "", true},
 		{"/blog/../etc", "", true},
+		{"/blog/..", "", true},
+		{"/blog/.", "", true},
 		{"/blog/%2e%2e", "", true},
-		{"/blog/a.b", "", true},
 		{"/blog/a b", "", true},
 		{"/blog/hello?x=1", "", true},
 	}
