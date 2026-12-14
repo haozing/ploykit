@@ -63,12 +63,14 @@ function ssrRender(routesElement: React.ReactNode, location: string): string {
 }
 
 describe('@ploykit/runtime/router-tanstack（版本钉死哨兵）', () => {
-  it('package.json 将 @tanstack/react-router 精确 pin 在 TANSTACK_PINNED_VERSION（无 caret）', () => {
+  it('package.json 以 peerDependency 精确 pin @tanstack/react-router，避免消费方出现第二份实例', () => {
     const manifest = JSON.parse(readFileSync(join(srcDir, '..', 'package.json'), 'utf8')) as {
-      dependencies: Record<string, string>
+      dependencies?: Record<string, string>
+      peerDependencies?: Record<string, string>
     }
     expect(TANSTACK_PINNED_VERSION).toBe('1.170.45')
-    expect(manifest.dependencies['@tanstack/react-router']).toBe(TANSTACK_PINNED_VERSION)
+    expect(manifest.peerDependencies?.['@tanstack/react-router']).toBe(TANSTACK_PINNED_VERSION)
+    expect(manifest.dependencies?.['@tanstack/react-router']).toBeUndefined()
   })
 
   it('组装器 routes() 对 / 渲染首页内容（loader 无关路由同步出匹配链）', () => {

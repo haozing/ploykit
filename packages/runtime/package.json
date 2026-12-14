@@ -66,7 +66,9 @@
   ],
   "peerDependencies": {
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "@tanstack/react-router": "1.170.45",
+    "react-router": "^7.0.0"
   },
   "devDependencies": {
     "@types/react": "19.3.0",
@@ -76,15 +78,20 @@
     "react-dom": "19.3.0",
     "react-router": "7.18.4",
     "typescript": "5.9.3",
-    "vitest": "5.0.3"
+    "vitest": "5.0.3",
+    "@tanstack/react-router": "1.170.45"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/haozing/ploykit.git",
     "directory": "packages/runtime"
   },
-  "dependencies": {
-    "@tanstack/react-router": "1.170.45",
-    "react-router": "^7.0.0"
+  "peerDependenciesMeta": {
+    "@tanstack/react-router": {
+      "optional": true
+    },
+    "react-router": {
+      "optional": true
+    }
   }
 }

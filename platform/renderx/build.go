@@ -108,6 +108,11 @@ func DefaultSSRAliases(webDir, packagesDir string) map[string]string {
 		"react-router":          filepath.Join(nodeModules, "react-router"),
 		"react-router/dom":      filepath.Join(nodeModules, "react-router", "dist", "development", "dom-export.mjs"),
 		"react-router-dom":      filepath.Join(nodeModules, "react-router-dom"),
+		// Pinned to the consumer's copy: the runtime package imports the same
+		// module for its RouterProvider/hooks, and two copies (a nested node_modules
+		// copy next to a hoisted one) mean two React contexts — the router hooks
+		// read null and every static route suspends to an empty page.
+		"@tanstack/react-router": filepath.Join(nodeModules, "@tanstack", "react-router"),
 
 		"@tanstack/react-query": filepath.Join(nodeModules, "@tanstack", "react-query"),
 		"@ploykit/ui":           filepath.Join(packagesDir, "ui", "src"),

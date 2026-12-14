@@ -42,9 +42,11 @@ import type { PageSpec, RouteAssembler } from './routes'
 
 /**
  * The exact @tanstack/react-router version the renderx PoC validated.
- * package.json must pin dependencies["@tanstack/react-router"] to this value
- * (no caret); the runtime test asserts both the constant and the manifest so
- * an accidental widen fails CI instead of production.
+ * package.json declares it as a peerDependency pinned to this value (no
+ * caret); as a peer the consumer supplies the single copy (two copies mean
+ * two React contexts, and every useRouter/useLocation call goes null). The
+ * runtime test asserts both the constant and the manifest so an accidental
+ * widen fails CI instead of production.
  */
 export const TANSTACK_PINNED_VERSION = '1.170.45'
 

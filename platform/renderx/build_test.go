@@ -147,17 +147,18 @@ func TestDefaultSSRAliases(t *testing.T) {
 
 	nodeModules := filepath.Join(webDir, "node_modules")
 	want := map[string]string{
-		"react":                 filepath.Join(nodeModules, "react"),
-		"react/jsx-runtime":     filepath.Join(nodeModules, "react", "jsx-runtime.js"),
-		"react/jsx-dev-runtime": filepath.Join(nodeModules, "react", "jsx-dev-runtime.js"),
-		"react-dom":             filepath.Join(nodeModules, "react-dom"),
-		"react-router":          filepath.Join(nodeModules, "react-router"),
-		"react-router/dom":      filepath.Join(nodeModules, "react-router", "dist", "development", "dom-export.mjs"),
-		"react-router-dom":      filepath.Join(nodeModules, "react-router-dom"),
-		"@tanstack/react-query": filepath.Join(nodeModules, "@tanstack", "react-query"),
-		"@ploykit/ui":           filepath.Join(packagesDir, "ui", "src"),
-		"@ploykit/client":       filepath.Join(packagesDir, "client", "src"),
-		"@ploykit/runtime":      filepath.Join(packagesDir, "runtime", "src"),
+		"react":                  filepath.Join(nodeModules, "react"),
+		"react/jsx-runtime":      filepath.Join(nodeModules, "react", "jsx-runtime.js"),
+		"react/jsx-dev-runtime":  filepath.Join(nodeModules, "react", "jsx-dev-runtime.js"),
+		"react-dom":              filepath.Join(nodeModules, "react-dom"),
+		"react-router":           filepath.Join(nodeModules, "react-router"),
+		"react-router/dom":       filepath.Join(nodeModules, "react-router", "dist", "development", "dom-export.mjs"),
+		"react-router-dom":       filepath.Join(nodeModules, "react-router-dom"),
+		"@tanstack/react-router": filepath.Join(nodeModules, "@tanstack", "react-router"),
+		"@tanstack/react-query":  filepath.Join(nodeModules, "@tanstack", "react-query"),
+		"@ploykit/ui":            filepath.Join(packagesDir, "ui", "src"),
+		"@ploykit/client":        filepath.Join(packagesDir, "client", "src"),
+		"@ploykit/runtime":       filepath.Join(packagesDir, "runtime", "src"),
 	}
 
 	if !reflect.DeepEqual(got, want) {
