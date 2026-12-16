@@ -20,6 +20,15 @@
 - Phase 7 的「每站月度运维耗时记录」为运营指标（模板 README 已声明），无代码产物；「触发后再评估」项保持 defer。
 - 本地验证：根 `go build/vet/test ./...`（capx 用 `CAPX_TEST_CHROME` 指定 Chrome）、example `go test -short ./...` + fidelity（冷启动/预渲染）、`internal/arch`、`content`/`app`/`admin`/`identity` DB 车道、`@ploykit/ui` vitest 1077、`cmd/ploykit` + `versions`、`templates/site` 构建、`python tools/check_api.py`（191/191）、`python tools/check_docs_language.py` 全绿。
 
+**审计复审修复（2026-12-16 第二轮）：** 外部审计确认 7 项问题（trusted proxies 未入中间件链、模板 uploads 无持久卷、manifest 路径越界、factory 快照 SSRF、site-up 管理员失败误判、部分快照覆盖、sitemap 分片规模放大）全部属实并已修复：
+- `6bcbea2` 审计 #1：trusted proxies 贯穿限流/allowlist/ClientMetadata/AccessLog + 非法 CIDR 门禁
+- `5c11a21` 审计 #2/#5：`uploads` 命名卷 + 重建容器后上传校验；site-up 仅对明确重复账号继续且校验 `promoted=true`
+- `63102c3` 审计 #3：manifest 路径校验 + upgrade 全部 I/O 限站点根内（含符号链接逃逸）
+- `04dd158` 审计 #4/#6：factory 同源/重定向/私网拨号守卫 + 完整性状态（部分失败保留旧快照）
+- `eb865a9` / `ad41722` 审计 #7：sitemap 共享 service、索引不做 lastmod/alternates、分片只物化本区间、批量查询 + 规模计数测试
+- `8857e7c` DoD：100 条程序化内容实际生成 sitemap 并运行 `AuditRoutes`（110 页，0 issue）
+- `19ea819` DoD：10 站 fleet 一次升级演练（407ms，10 升级/10 部署/二次幂等）
+
 ---
 
 ## 0. 成功判据（可测）
