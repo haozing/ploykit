@@ -38,7 +38,7 @@ var (
 	langRE = regexp.MustCompile(`^[a-z]{2,8}(?:-[A-Z]{2,8})?$`)
 	// Template names select the page shell on the frontend. Lowercase ASCII
 	// identifier so it can be safely used as a registry key / class token.
-	templateRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+	templateRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 )
 
 // NormalizeLang canonicalizes a language tag so zh-cn and zh-CN are one
@@ -210,7 +210,7 @@ func normalizeTemplate(s string) (string, error) {
 		return DefaultTemplate, nil
 	}
 	if utf8.RuneCountInString(s) > MaxTemplateRunes || !templateRE.MatchString(s) {
-		return "", fmt.Errorf("template %q must be lowercase a-z/0-9/.-_ and at most %d characters", s, MaxTemplateRunes)
+		return "", fmt.Errorf("template %q must be lowercase a-z/0-9/-_ and at most %d characters", s, MaxTemplateRunes)
 	}
 	return s, nil
 }
