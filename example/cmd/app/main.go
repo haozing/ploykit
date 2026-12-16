@@ -63,13 +63,40 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if isAdminCommand(os.Args) {
+		os.Exit(runAdminCommand(ctx))
+	}
+
+	cfg := loadConfig()
+
+	videoStore, err := video.NewLocalStore(env("VIDEO_DATA_DIR", "data/video"))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "video store: %v\n", err)
+		os.Exit(1)
+	}
+
+	a, err := app.New(ctx, cfg,
+		app.Full(fullProfileOptions(cfg, videoStore), task.NewFeature(), video.NewFeature()),
+		shellOptions()...)
+	if err != nil {
+		os.Exit(1)
+	}
+	if err := a.Run(ctx); err != nil {
+		os.Exit(1)
+	}
+}
+
+// loadConfig builds the runtime Config from env. Shared by the server path and
+// the headless `admin` subcommands (`admin create`) so both read the same
+// DATABASE_URL / AUTH_SECRET / product migrations.
+func loadConfig() app.Config {
 	production := false
 	switch strings.ToLower(env("PRODUCTION", "false")) {
 	case "1", "true":
 		production = true
 	}
 
-	cfg := app.Config{
+	return app.Config{
 		Addr:        env("ADDR", ":8030"),
 		DatabaseURL: env("DATABASE_URL", "postgres://pk:pk@localhost:5437/pk?sslmode=disable"),
 		BaseURL:     env("PUBLIC_BASE_URL", ""),
@@ -104,22 +131,6 @@ func main() {
 		MCPServerVersion: "0.0.0-dev",
 		DevDebugPool:     os.Getenv("DEV_DEBUG_POOL") == "1",
 		Env:              os.Getenv,
-	}
-
-	videoStore, err := video.NewLocalStore(env("VIDEO_DATA_DIR", "data/video"))
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "video store: %v\n", err)
-		os.Exit(1)
-	}
-
-	a, err := app.New(ctx, cfg,
-		app.Full(fullProfileOptions(cfg, videoStore), task.NewFeature(), video.NewFeature()),
-		shellOptions()...)
-	if err != nil {
-		os.Exit(1)
-	}
-	if err := a.Run(ctx); err != nil {
-		os.Exit(1)
 	}
 }
 
