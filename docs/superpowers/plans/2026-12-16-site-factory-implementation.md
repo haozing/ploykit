@@ -14,6 +14,12 @@
 
 **前置基线（输入，不是本计划产物）:** 工作树里已存在但未提交的 `identityhttp.Deps.PasswordOnly`、`@ploykit/hooks` `useJsonLd`、`@ploykit/runtime` `installDomCompatGuard`、renderx JSON-LD head 例外——Phase 0 Task 0.1 先收口并发版，后续阶段依赖它们。
 
+**执行状态（2026-12-16，分支 `feat/site-factory`）：** 全部阶段的任务代码已落地并本地验证通过。未执行项仅限需要外部环境的动作：
+- 发版（`git push` + tag / npm OIDC 发布）尚未执行（需用户确认后推送；`published-site` 门禁等待首次 tag 运行）。
+- 本机 Docker 引擎不可用：`site-template` / `published-site` CI job、`scripts/site-up.sh` 与 `make fresh-site` 的容器链路已做语法/脚本/本地等价构建验证，未在本机执行 `docker compose`。
+- Phase 7 的「每站月度运维耗时记录」为运营指标（模板 README 已声明），无代码产物；「触发后再评估」项保持 defer。
+- 本地验证：根 `go build/vet/test ./...`（capx 用 `CAPX_TEST_CHROME` 指定 Chrome）、example `go test -short ./...` + fidelity（冷启动/预渲染）、`internal/arch`、`content`/`app`/`admin`/`identity` DB 车道、`@ploykit/ui` vitest 1077、`cmd/ploykit` + `versions`、`templates/site` 构建、`python tools/check_api.py`（191/191）、`python tools/check_docs_language.py` 全绿。
+
 ---
 
 ## 0. 成功判据（可测）
