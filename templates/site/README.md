@@ -213,6 +213,123 @@ Ownership rules during upgrade:
 Re-running `ploykit site upgrade` after a successful upgrade reports the site as
 up to date. `ploykit site upgrade --check` writes nothing and is safe for CI.
 
+## Managing several sites (fleet)
+
+When you run several generated sites (the trigger in `docs/ROADMAP.md` is
+≥5 sites), `ploykit` can operate on all of them from one `fleet.yaml`
+configuration. A documented example lives at
+`cmd/ploykit/fleet.example.yaml`. Copy it to `fleet.yaml`:
+
+```yaml
+sites:
+  - name: beadsize
+    dir: /srv/sites/beadsize        # site checkout/generated directory
+    url: https://beadsize.com       # public origin for /healthz + /readyz probes
+    # deploy_cmd: optional override for the upgrade deploy step
+  - name: example
+    dir: ../sites/example           # relative dirs resolve against fleet.yaml's directory
+    url: https://example.com
+```
+
+Rules:
+
+- `name` must be unique; unknown fields are rejected; each site needs at least
+  one of `dir` or `url`.
+- `dir` is the generated site directory containing `.ploykit-template.json`.
+  It is optional for status-only sites (with `url` only) but required by
+  `fleet upgrade`.
+- `url` is the public origin; probes GET `<url>/healthz` and `<url>/readyz`
+  with a 5s timeout (2xx is ok). No `url` means the probes are skipped and
+  shown as `n/a`.
+- `deploy_cmd` overrides the default deploy step:
+  `docker compose -f deploy/docker-compose.yml --env-file .env up -d --build --wait`
+  (custom values run through `sh -c` in the site directory).
+
+### Status
+
+```sh
+ploykit fleet status --config fleet.yaml
+ploykit fleet status --config fleet.yaml --json
+```
+
+For each site `status` probes `/healthz` and `/readyz`, reads the recorded
+template version from `.ploykit-template.json`, compares it with the target
+version from ploykit's versions manifest, and runs the upgrade engine in
+read-only check mode to report pending updates and conflicts (no files are
+written). The table columns are `NAME`, `HEALTH`, `READYZ`, `TEMPLATE`,
+`TARGET`, `PENDING`, `CONFLICTS`, `HEALTHY`.
+
+A site is `healthy` when every configured probe returns 2xx **and** (when
+`dir` is set) its manifest is readable and the read-only upgrade check
+succeeds. Pending updates or conflicts do not make a site unhealthy. `--json`
+prints:
+
+```json
+{
+  "sites": [
+    {
+      "name": "beadsize",
+      "dir": "/srv/sites/beadsize",
+      "url": "https://beadsize.com",
+      "health": {"ok": true, "status": 200, "url": "https://beadsize.com/healthz"},
+      "readyz": {"ok": true, "status": 200, "url": "https://beadsize.com/readyz"},
+      "template_version": "0.1.0",
+      "target_version": "0.1.0",
+      "outdated": false,
+      "pending": false,
+      "conflicts": 0,
+      "healthy": true
+    }
+  ]
+}
+```
+
+Exit codes: `0` all sites healthy, `1` any unhealthy site/config/error,
+`2` usage error.
+
+### Upgrading
+
+```sh
+ploykit fleet upgrade --config fleet.yaml --check --diff   # plan only, exit 3 if pending
+ploykit fleet upgrade --config fleet.yaml --site beadsize  # upgrade + deploy one site
+ploykit fleet upgrade --config fleet.yaml --no-deploy      # upgrade all, skip deploy
+ploykit fleet upgrade --config fleet.yaml                 # upgrade + deploy all
+```
+
+Sites run in config order (`--site <name>` is repeatable and filters the
+selection; unknown names exit 2). Each site first goes through the read-only
+upgrade check:
+
+1. If the site is up to date, it is reported as up to date and its deploy is
+   skipped.
+2. If updates are pending, the plan is printed followed by a unified diff of
+   the planned file changes (`--- a/<path>` / `+++ b/<path>`, 3 lines of
+   context; added/deleted files use `/dev/null`; binary or large files are
+   summarized as `binary changed`). `--check` stops here with no writes and no
+   deploy; `--diff` enables the diff body in check mode (applying an upgrade
+   always prints the diff it is about to apply).
+3. Without `--check`, the upgrade is applied with the same engine as
+   `ploykit site upgrade` (manifest update, `.ploykit-new` / `.ploykit-local`
+   sidecars, conflict report). If the site has conflicts, the deploy is
+   skipped for that site (a human must merge) while remaining sites continue.
+4. Otherwise, unless `--no-deploy`, the deploy command runs in the site
+   directory; stdout/stderr are inherited. A non-zero deploy exit fails that
+   site, continues with the other sites, and makes the summary exit non-zero.
+   If an upgrade succeeded but its deploy failed, the site is already
+   up-to-date so a later `fleet upgrade` skips it; run the deploy command in
+   the site directory (or fix the failure) manually.
+
+Exit codes: `0` all selected sites succeeded/up to date; `1` any site error,
+conflict, or deploy failure (or config error); `2` usage error (bad flags,
+unknown `--site`); `3` `--check` found pending updates or conflicts (same
+convention as `ploykit site upgrade --check`).
+
+Retrospective metric (manually recorded in the ops log; no code): monthly
+per-site operations time, used to check the acceptance target that marginal
+ops time per site approaches zero. The deferred fleet evaluation items —
+renderx site dimension, per-language cache keys, shared redis cache, and CDN
+purge — are trigger-gated and are not built now.
+
 ## How it fits together
 
 - `cmd/app/main.go` loads env into `app.Config` and calls
