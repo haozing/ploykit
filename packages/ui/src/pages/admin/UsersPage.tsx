@@ -1,9 +1,10 @@
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParamsCompat } from '../../router';
 import {
   MoreHorizontal,
   LogIn,
+  Plus,
   ShieldCheck,
   ShieldOff,
   UserCog,
@@ -13,6 +14,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@ploykit/client';
 import { useConfirm } from '../../components/ConfirmDialog';
 import { DataTable, type Column } from '../../components/DataTable';
+import { FormField } from '../../components/FormField';
+import { PasswordField } from '../../components/PasswordField';
 import { PageEmpty, PageError, PageHeader } from '../../components/Page';
 import { ImpactConfirmation } from '../../components/SecretModal';
 import { toast } from '../../components/toast';
@@ -20,6 +23,14 @@ import { Badge } from '../../components/ui/badge'
 import { StatusBadge } from '../../components/StatusBadge';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -98,6 +109,10 @@ export function UsersPage({ impersonatePath = '/app' }: UsersPageProps = {}) {
   };
   const [searchInput, setSearchInput] = useState(q);
   const [action, setAction] = useState<RowAction | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createEmail, setCreateEmail] = useState('');
+  const [createDisplayName, setCreateDisplayName] = useState('');
+  const [createPassword, setCreatePassword] = useState('');
 
   
   useEffect(() => {
@@ -138,6 +153,36 @@ export function UsersPage({ impersonatePath = '/app' }: UsersPageProps = {}) {
     },
     onError: (e) => toast.error(adminError(e, t('admin.users.actionFailed'))),
   });
+
+  const resetCreateForm = () => {
+    setCreateEmail('');
+    setCreateDisplayName('');
+    setCreatePassword('');
+  };
+  const closeCreate = () => {
+    setCreateOpen(false);
+    resetCreateForm();
+  };
+  const createM = useMutation({
+    mutationFn: (body: { email: string; password: string; display_name: string }) =>
+      api.post<AdminUser>('/api/admin/users', body),
+    onSuccess: (u) => {
+      toast.success(t('admin.users.createToast', { email: u?.email || createEmail.trim() }));
+      closeCreate();
+      void invalidate();
+    },
+    onError: (e) => toast.error(adminError(e, t('admin.users.createFailed'))),
+  });
+  const submitCreate = (e: FormEvent) => {
+    e.preventDefault();
+    const email = createEmail.trim();
+    const displayName = createDisplayName.trim();
+    if (!email || !displayName || !createPassword) {
+      toast.error(t('admin.users.createRequired'));
+      return;
+    }
+    createM.mutate({ email, password: createPassword, display_name: displayName });
+  };
 
   const adminFlagM = useMutation({
     mutationFn: (v: { user: AdminUser; isAdmin: boolean }) =>
@@ -328,7 +373,14 @@ export function UsersPage({ impersonatePath = '/app' }: UsersPageProps = {}) {
 
   return (
     <div>
-      <PageHeader title={t('admin.users.title')} />
+      <PageHeader
+        title={t('admin.users.title')}
+        actions={
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus aria-hidden="true" /> {t('admin.users.createAction')}
+          </Button>
+        }
+      />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Input
@@ -477,6 +529,62 @@ export function UsersPage({ impersonatePath = '/app' }: UsersPageProps = {}) {
           if (action?.kind === 'impersonate') impersonateM.mutate(action.user);
         }}
       />
+
+      {/* 新建用户：POST /api/admin/users（无邮件；密码由管理员设定并线下告知） */}
+      <Dialog
+        open={createOpen}
+        onOpenChange={(o) => {
+          if (o) setCreateOpen(true);
+          else closeCreate();
+        }}
+      >
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle>{t('admin.users.createTitle')}</DialogTitle>
+            <DialogDescription>{t('admin.users.createDesc')}</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={submitCreate}>
+            <FormField label={t('admin.users.fieldEmail')} htmlFor="new-user-email" required>
+              <Input
+                id="new-user-email"
+                type="email"
+                autoComplete="off"
+                value={createEmail}
+                onChange={(e) => setCreateEmail(e.target.value)}
+              />
+            </FormField>
+            <FormField label={t('admin.users.fieldDisplayName')} htmlFor="new-user-display-name" required>
+              <Input
+                id="new-user-display-name"
+                autoComplete="off"
+                value={createDisplayName}
+                onChange={(e) => setCreateDisplayName(e.target.value)}
+              />
+            </FormField>
+            <FormField
+              label={t('admin.users.fieldPassword')}
+              description={t('admin.users.passwordHint')}
+              htmlFor="new-user-password"
+              required
+            >
+              <PasswordField
+                id="new-user-password"
+                autoComplete="new-password"
+                value={createPassword}
+                onChange={(e) => setCreatePassword(e.target.value)}
+              />
+            </FormField>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={closeCreate}>
+                {t('admin.users.cancel')}
+              </Button>
+              <Button type="submit" disabled={createM.isPending}>
+                {createM.isPending ? t('admin.users.creating') : t('admin.users.createSubmit')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

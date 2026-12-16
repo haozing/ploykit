@@ -2,6 +2,21 @@
 export const en: Record<string, string> = {
   // ---- UsersPage（admin.users.*）----
   'admin.users.title': 'Users',
+  'admin.users.createAction': 'New user',
+  'admin.users.createTitle': 'New user',
+  'admin.users.createDesc':
+    'Create an account with an initial password. No email is sent; share the password with the user out of band.',
+  'admin.users.fieldEmail': 'Email',
+  'admin.users.fieldDisplayName': 'Display name',
+  'admin.users.fieldPassword': 'Initial password',
+  'admin.users.passwordHint':
+    '10+ characters with at least 3 of: lowercase, uppercase, digits, symbols',
+  'admin.users.createSubmit': 'Create user',
+  'admin.users.creating': 'Creating…',
+  'admin.users.cancel': 'Cancel',
+  'admin.users.createRequired': 'Email, display name and password are required',
+  'admin.users.createToast': 'User {email} created',
+  'admin.users.createFailed': 'Failed to create user',
   'admin.users.searchPlaceholder': 'Search by email prefix or display name…',
   'admin.users.searchAria': 'Search users',
   'admin.users.filterStatusAria': 'Filter by status',
@@ -174,6 +189,19 @@ export const en: Record<string, string> = {
 export const zh: Record<string, string> = {
   // ---- UsersPage（admin.users.*）----
   'admin.users.title': '用户',
+  'admin.users.createAction': '新建用户',
+  'admin.users.createTitle': '新建用户',
+  'admin.users.createDesc': '创建一个带初始密码的账号。不会发送邮件；请通过安全渠道将密码告知用户。',
+  'admin.users.fieldEmail': '邮箱',
+  'admin.users.fieldDisplayName': '显示名称',
+  'admin.users.fieldPassword': '初始密码',
+  'admin.users.passwordHint': '至少 10 位，且包含小写字母、大写字母、数字、符号中的至少 3 类',
+  'admin.users.createSubmit': '创建用户',
+  'admin.users.creating': '创建中…',
+  'admin.users.cancel': '取消',
+  'admin.users.createRequired': '邮箱、显示名称和初始密码均为必填',
+  'admin.users.createToast': '已创建用户 {email}',
+  'admin.users.createFailed': '创建用户失败',
   'admin.users.searchPlaceholder': '按邮箱前缀 / 昵称搜索…',
   'admin.users.searchAria': '搜索用户',
   'admin.users.filterStatusAria': '按状态过滤',
