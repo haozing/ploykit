@@ -70,6 +70,20 @@ type Deps struct {
 	// unchanged.
 	LoginGuard func(http.Handler) http.Handler
 
+	// PasswordOnly is the admin-provisioned, no-SMTP wiring switch: when
+	// true, Mount does not register the self-service email/third-party auth
+	// routes (register, send-code, verify-code, forgot-password,
+	// reset-password, send-verification, verify-email, OAuth start/callback,
+	// federated start/callback) — those URLs fall through to the router's
+	// 404 instead of answering a half-configured handler. The password door
+	// (/auth/login), session/me, change-password, confirm-password, MFA,
+	// sessions and PAT routes stay mounted. Pair it with the UI's
+	// `passwordOnly` LoginPage (registerPath/resetPath empty, no OAuth
+	// providers) so no link advertises an unmounted route. Zero value keeps
+	// every route mounted (historical behavior). Boundary: example does not
+	// wire it (example keeps signup + the dev verification code).
+	PasswordOnly bool
+
 	// OAuthAppURL is where OAuth success/failure 302s land (the product's
 	// public origin). When OAuth is wired and this still points at loopback,
 	// Mount logs a warning — the shuijing 2026-10-31 deployment enabled
@@ -150,21 +164,28 @@ func Mount(mux webx.Router, d Deps) {
 	// Deps.BotGuard — OUTERMOST on send-verification (a bot is judged before
 	// it can elicit a session verdict). Pattern literals stay inline: the
 	// check_api route scanner greps them off these calls.
-	mux.Handle("POST /auth/send-code", d.botGuard(http.HandlerFunc(d.handleSendCode)))
-	mux.HandleFunc("POST /auth/verify-code", d.handleVerifyCode)
-	mux.Handle("POST /auth/register", d.botGuard(http.HandlerFunc(d.handleRegister)))
+	//
+	// PasswordOnly skips the email + third-party family entirely: an
+	// admin-provisioned deployment has no mailer to send codes or reset
+	// links, and those routes used to force products into a hand-written
+	// blocking middleware that shadowed every path one by one.
+	if !d.PasswordOnly {
+		mux.Handle("POST /auth/send-code", d.botGuard(http.HandlerFunc(d.handleSendCode)))
+		mux.HandleFunc("POST /auth/verify-code", d.handleVerifyCode)
+		mux.Handle("POST /auth/register", d.botGuard(http.HandlerFunc(d.handleRegister)))
+
+		mux.HandleFunc("GET /auth/oauth/{provider}/start", d.handleOAuthStart)
+		mux.HandleFunc("GET /auth/oauth/{provider}/callback", d.handleOAuthCallback)
+
+		mux.HandleFunc("GET /auth/fed/start", d.handleFedStart)
+		mux.HandleFunc("GET /auth/fed/callback", d.handleFedCallback)
+
+		mux.Handle("POST /auth/forgot-password", d.botGuard(http.HandlerFunc(d.handleForgotPassword)))
+		mux.HandleFunc("POST /auth/reset-password", d.handleResetPassword)
+		mux.Handle("POST /auth/send-verification", d.botGuard(webx.RequireHuman(d.handle(d.sendVerification))))
+		mux.HandleFunc("POST /auth/verify-email", d.handleVerifyEmail)
+	}
 	mux.Handle("POST /auth/login", d.loginGuard(http.HandlerFunc(d.handleLogin)))
-
-	mux.HandleFunc("GET /auth/oauth/{provider}/start", d.handleOAuthStart)
-	mux.HandleFunc("GET /auth/oauth/{provider}/callback", d.handleOAuthCallback)
-
-	mux.HandleFunc("GET /auth/fed/start", d.handleFedStart)
-	mux.HandleFunc("GET /auth/fed/callback", d.handleFedCallback)
-
-	mux.Handle("POST /auth/forgot-password", d.botGuard(http.HandlerFunc(d.handleForgotPassword)))
-	mux.HandleFunc("POST /auth/reset-password", d.handleResetPassword)
-	mux.Handle("POST /auth/send-verification", d.botGuard(webx.RequireHuman(d.handle(d.sendVerification))))
-	mux.HandleFunc("POST /auth/verify-email", d.handleVerifyEmail)
 
 	mux.HandleFunc("POST /auth/logout", d.requireAuthFunc(d.logout))
 	// GET /auth/me 走 meOptional：匿名 200 {authenticated:false}（见

@@ -149,6 +149,93 @@ func TestHeadEntryDenyList(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+// The script tag stays denied except for the one deliberate allowlist
+// exception: a well-formed JSON-LD data block (type only, valid JSON body).
+func TestHeadEntryJSONLdAllowlist(t *testing.T) {
+	jsonLdAttrs := map[string]string{"type": "application/ld+json"}
+
+	got, err := renderHeadEntry(HeadEntry{
+		Tag:      "script",
+		Attrs:    jsonLdAttrs,
+		Children: `{"@context":"https://schema.org","@type":"WebSite","name":"A </script><b>B</b>"}`,
+	})
+	require.NoError(t, err)
+	want := `<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"A \u003c/script>\u003cb>B\u003c/b>"}</script>`
+	assert.Equal(t, want, got)
+	assert.NotContains(t, got, "</script><", "JSON-LD 正文不得提前闭合 script")
+	assert.Contains(t, got, `\u003c/script>`, "`<` 必须按 JSON 转义")
+
+	// Type matching is trimmed and case-insensitive; the emitted tag is canonical.
+	got, err = renderHeadEntry(HeadEntry{
+		Tag:      "SCRIPT",
+		Attrs:    map[string]string{"Type": " Application/LD+JSON "},
+		Children: `{"@type":"Thing"}`,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, `<script type="application/ld+json">{"@type":"Thing"}</script>`, got)
+
+	badEntries := map[string]HeadEntry{
+		"no type":           {Tag: "script", Children: `{"@type":"Thing"}`},
+		"executable type":   {Tag: "script", Attrs: map[string]string{"type": "text/javascript"}, Children: `alert(1)`},
+		"src attribute":     {Tag: "script", Attrs: map[string]string{"type": "application/ld+json", "src": "/a.js"}, Children: `{"@type":"Thing"}`},
+		"extra attribute":   {Tag: "script", Attrs: map[string]string{"type": "application/ld+json", "id": "x"}, Children: `{"@type":"Thing"}`},
+		"invalid JSON body": {Tag: "script", Attrs: map[string]string{"type": "application/ld+json"}, Children: `{"@type":}`},
+		"empty JSON body":   {Tag: "script", Attrs: map[string]string{"type": "application/ld+json"}, Children: ``},
+	}
+	for name, e := range badEntries {
+		_, err := renderHeadEntry(e)
+		require.Error(t, err, name)
+		assert.ErrorIs(t, err, ErrInvalidHeadTag, name)
+	}
+}
+
+func TestRenderDocumentOmitsJsonLdClearMarker(t *testing.T) {
+	got, err := RenderDocument(Document{
+		Lang: "en",
+		InheritHead: []HeadEntry{
+			{Tag: "script", Attrs: map[string]string{"type": "application/ld+json"}, Children: `{"@type":"Shell"}`},
+		},
+		Head: []HeadEntry{
+			{Tag: "title", Children: "404"},
+			{Tag: "script", Attrs: map[string]string{"type": "application/ld+json"}, Children: ""},
+		},
+		BodyHTML: "<p>not found</p>",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(got), `<script type="application/ld+json">{"@type":"Shell"}</script>`) {
+		t.Fatalf("clear marker must also drop inherited shell JSON-LD:\n%s", got)
+	}
+	if strings.Contains(string(got), `<script type="application/ld+json"></script>`) {
+		t.Fatalf("clear marker leaked as an empty script:\n%s", got)
+	}
+	if strings.Count(string(got), `application/ld+json`) != 0 {
+		t.Fatalf("no JSON-LD should be rendered on a clearing page:\n%s", got)
+	}
+}
+
+func TestRenderDocumentEmitsJsonLdInHead(t *testing.T) {
+	got, err := RenderDocument(Document{
+		Lang: "zh-CN",
+		Head: []HeadEntry{
+			{Tag: "title", Children: "价格"},
+			{Tag: "script", Attrs: map[string]string{"type": "application/ld+json"}, Children: `{"@type":"FAQPage"}`},
+		},
+		BodyHTML: "<main>pricing</main>",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(got)
+	if !strings.Contains(s, "  <script type=\"application/ld+json\">{\"@type\":\"FAQPage\"}</script>\n") {
+		t.Fatalf("JSON-LD entry missing from head:\n%s", s)
+	}
+	if strings.Index(s, `application/ld+json`) > strings.Index(s, `<div id="root">`) {
+		t.Fatalf("JSON-LD must render inside <head>:\n%s", s)
+	}
+}
+
 type bodyTitleRenderer struct{}
 
 func (bodyTitleRenderer) Routes(context.Context) ([]RouteSpec, error) { return nil, nil }

@@ -1,6 +1,7 @@
 
 import type { ReactElement } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
+import { installDomCompatGuard } from './dom-compat'
 import { matchPageByPath } from './match'
 import type { PageSpec, RouteTable } from './routes'
 
@@ -163,6 +164,7 @@ export function createClientEntry({
   container,
   matchPage,
 }: ClientEntryOptions): void {
+  installDomCompatGuard()
   const rootEl = container ?? document.getElementById('root')
   if (!rootEl) throw new Error('[ploykit/runtime] 未找到挂载点 #root')
   const hydrated = readPropsScript()

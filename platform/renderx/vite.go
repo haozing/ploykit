@@ -73,7 +73,11 @@ func ParseViteManifest(data []byte, entryKey string) (ViteAssets, error) {
 	return assets, nil
 }
 
-const OutputVersion = "rv1"
+// OutputVersion is mixed into ViteBuildID so a renderx release that changes
+// rendered document output invalidates cached HTML even when the frontend
+// manifest is byte-identical (rendering.md §5.8).
+// rv2: JSON-LD <script type="application/ld+json"> head allowlist.
+const OutputVersion = "rv2"
 
 func ViteBuildID(data []byte) string {
 	h := sha256.New()

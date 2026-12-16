@@ -152,6 +152,17 @@ no SMTP) whose only door is the password form wires `Deps.LoginGuard` — the sa
 both or neither: only the server side logs everybody out, only the client side
 adds a challenge nobody verifies.
 
+The same password-only deployment can drop its hand-written route blocker by
+setting `identityhttp.Deps.PasswordOnly: true`: `Mount` then skips registering
+the email and third-party family (`register`, `send-code`, `verify-code`,
+`forgot-password`, `reset-password`, `send-verification`, `verify-email`,
+OAuth start/callback, federated start/callback) — those URLs fall through to
+404 — while `/auth/login`, session/me, change-password, confirm-password, MFA,
+sessions and PAT routes stay mounted. Pair it with the `passwordOnly` LoginPage
+(empty `registerPath`/`resetPath`, no OAuth providers) so the UI advertises no
+route that does not exist. Boundary: example does not wire it (example keeps
+signup + the dev verification code).
+
 ## Housekeeping tables you must sweep (identity login_attempt / auth_challenge)
 
 `identity` records login/auth-challenge attempts for its rate limiters and

@@ -112,3 +112,55 @@ describe('canonical 单例语义（SEO 身份标签）', () => {
     expect(document.head.querySelectorAll('link[rel="preload"]')).toHaveLength(2)
   })
 })
+
+describe('JSON-LD 单例语义（结构化数据数据块）', () => {
+  const jsonLd = (body: string) =>
+    ({ tag: 'script', attrs: { type: 'application/ld+json' }, children: body }) as const
+
+  it('首次追加：写入 head，type=application/ld+json，正文原样落为 textContent', () => {
+    document.head.innerHTML = ''
+    const body = '{"@context":"https://schema.org","@type":"WebSite","name":"A"}'
+    emitDirective('head', [jsonLd(body)])
+    const scripts = document.head.querySelectorAll('script[type="application/ld+json"]')
+    expect(scripts).toHaveLength(1)
+    expect(scripts[0].textContent).toBe(body)
+  })
+
+  it('水合采纳 SSR 元素：原位更新正文，不追加第二份；多余副本收口', () => {
+    document.head.innerHTML =
+      '<script type="application/ld+json">{"@type":"Old"}</script>' +
+      '<script type="application/ld+json">{"@type":"Old2"}</script>'
+    emitDirective('head', [jsonLd('{"@type":"New"}')])
+    const scripts = document.head.querySelectorAll('script[type="application/ld+json"]')
+    expect(scripts).toHaveLength(1)
+    expect(scripts[0].textContent).toBe('{"@type":"New"}')
+  })
+
+  it('SPA 导航换页原位替换正文，不残留上一页结构化数据', () => {
+    document.head.innerHTML = ''
+    emitDirective('head', [jsonLd('{"@type":"Article"}')])
+    emitDirective('head', [jsonLd('{"@type":"FAQPage"}')])
+    const scripts = document.head.querySelectorAll('script[type="application/ld+json"]')
+    expect(scripts).toHaveLength(1)
+    expect(scripts[0].textContent).toBe('{"@type":"FAQPage"}')
+  })
+
+  it('空正文是显式清除约定（useJsonLd(false)），不影响其它 head 元素', () => {
+    document.head.innerHTML =
+      '<script type="application/ld+json">{"@type":"Old"}</script><meta name="description" content="d">'
+    emitDirective('head', [jsonLd('')])
+    expect(document.head.querySelector('script[type="application/ld+json"]')).toBeNull()
+    expect(document.head.querySelector('meta[name="description"]')).not.toBeNull()
+  })
+
+  it('匹配 type 时 trim + 大小写不敏感（与 Go 端 head fence 口径一致）', () => {
+    document.head.innerHTML = ''
+    emitDirective('head', [
+      { tag: 'SCRIPT', attrs: { Type: ' Application/LD+JSON ' }, children: '{"@type":"Thing"}' },
+    ])
+    const scripts = document.head.querySelectorAll('script')
+    expect(scripts).toHaveLength(1)
+    expect(scripts[0].getAttribute('type')).toBe('application/ld+json')
+    expect(scripts[0].textContent).toBe('{"@type":"Thing"}')
+  })
+})

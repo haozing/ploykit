@@ -1,4 +1,4 @@
-import { useSEO } from '@ploykit/hooks';
+import { useJsonLd, useSEO } from '@ploykit/hooks';
 
 /**
  * 静态营销/内容页：定价、文档、关于。
@@ -62,6 +62,26 @@ export function Pricing() {
     ogSiteName: 'MyProduct',
     ogLocale: 'zh_CN',
   });
+  // Structured data mirrors the visible FAQ below (one source for both).
+  const faq = [
+    {
+      question: '可以随时取消吗？',
+      answer: '可以。取消后当前计费周期内仍可使用，周期结束自动降级到免费版。',
+    },
+    {
+      question: '价格会变吗？',
+      answer: '已订阅周期内不会。价格调整只影响新订阅。',
+    },
+  ];
+  useJsonLd({
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faq.map((item) => ({
+      '@type': 'Question',
+      name: item.question,
+      acceptedAnswer: { '@type': 'Answer', text: item.answer },
+    })),
+  });
   const plans = [
     {
       name: '免费版',
@@ -115,14 +135,12 @@ export function Pricing() {
         ))}
       </div>
       <Section title="常见问题">
-        <p>
-          <strong className="text-foreground">可以随时取消吗？</strong>{' '}
-          可以。取消后当前计费周期内仍可使用，周期结束自动降级到免费版。
-        </p>
-        <p>
-          <strong className="text-foreground">价格会变吗？</strong>{' '}
-          已订阅周期内不会。价格调整只影响新订阅。
-        </p>
+        {faq.map((item) => (
+          <p key={item.question}>
+            <strong className="text-foreground">{item.question}</strong>{' '}
+            {item.answer}
+          </p>
+        ))}
       </Section>
       <SiteFooter />
     </main>

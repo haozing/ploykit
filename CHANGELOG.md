@@ -9,6 +9,51 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [Unreleased]
+
+Go + npm release (Go tag v0.39.0; npm: `@ploykit/runtime` 0.11.2, `@ploykit/hooks` 0.10.3; additive with the historical behavior as the zero value).
+
+### Added
+- **`@ploykit/hooks` `useJsonLd(data)`** — emits one
+  `<script type="application/ld+json">` head entry through the same directive
+  channel as `useSEO` (object or array of node objects; `undefined` / `null` /
+  `false` / `[]` emit the clear marker). JSON is serialized with `<` escaped to
+  `\u003c`.
+- **renderx JSON-LD head allowlist exception** — head entries still deny
+  executable scripts; the one exception is
+  `<script type="application/ld+json">` with no other attributes, a
+  JSON-validated body, and `<` escaped to `\u003c`. The clear marker
+  (`children: ""`) is omitted from SSR and also suppresses inherited shell
+  JSON-LD (same contract as canonical clear).
+- **`@ploykit/runtime` JSON-LD singleton upsert** — hydration adopts the
+  SSR-emitted script, SPA navigation replaces its `textContent` in place, and
+  an empty body removes it, so structured data never leaks across routes.
+- **`@ploykit/runtime` `installDomCompatGuard()`** — patches
+  `Node.prototype.removeChild` / `insertBefore` to turn the mismatched-parent
+  calls caused by Chrome/Edge auto-translate (#11538) into safe no-ops;
+  idempotent, SSR/QuickJS no-op, auto-installed by `createClientEntry`.
+- **`identityhttp.Deps.PasswordOnly`** — skips mounting the self-service email
+  and third-party auth route family (register / send-code / verify-code /
+  forgot-password / reset-password / send-verification / verify-email / OAuth /
+  fed) so admin-provisioned no-SMTP deployments no longer need a hand-written
+  blocking middleware; `/auth/login`, session/me, change-password,
+  confirm-password, MFA, sessions and PAT routes stay mounted. Zero value keeps
+  the historical route set.
+- **example**: `/pricing` uses `useJsonLd` with an `FAQPage` node mirroring its
+  visible FAQ copy (one source for both).
+
+### Changed
+- **`renderx.OutputVersion` rv1 → rv2** — mixes the JSON-LD head allowlist
+  change into `ViteBuildID` (cached HTML invalidates across the release).
+
+### Tests
+- renderx: JSON-LD allowlist accept/reject cases, clear-marker omission, head
+  placement; runtime: JSON-LD singleton (SSR adoption, SPA replace, clear,
+  type matching) + DOM guard (normal, mismatch, idempotent, node/SSR no-op);
+  hooks: `useJsonLd` object/array/update/clear/escape/SSR-adopt; identity:
+  `PasswordOnly` mounted/dropped route sets, default compatibility floor, 404
+  on unmounted paths.
+
 ## [0.38.0] — 2026-12-13
 
 Go + npm release. One theme: **the password door**. A live walkthrough of a

@@ -15,6 +15,8 @@ export type { ApiFetchOptions } from './hooks/useApi'
 
 export { useSEO } from './hooks/useSEO'
 export type { SeoMeta } from './hooks/useSEO'
+export { useJsonLd } from './hooks/useJsonLd'
+export type { JsonLdObject, JsonLdInput } from './hooks/useJsonLd'
 
 
 export { useWsStatus, useWsScope, useWsFrame } from './hooks/ws'

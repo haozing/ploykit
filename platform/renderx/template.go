@@ -2,6 +2,7 @@ package renderx
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -81,6 +82,46 @@ var (
 var denyTags = map[string]bool{
 	"script": true, "iframe": true, "object": true, "embed": true,
 	"frame": true, "applet": true, "base": true,
+}
+
+const jsonLdType = "application/ld+json"
+
+// isScriptTag reports whether e is a <script> head entry (case-insensitive).
+func isScriptTag(e HeadEntry) bool {
+	return strings.EqualFold(strings.TrimSpace(e.Tag), "script")
+}
+
+// isJsonLdEntry reports whether e is the one script shape the head fence
+// allows: <script type="application/ld+json"> and nothing else. JSON-LD is a
+// data block — browsers never execute it — which is why it can ride a narrow
+// allowlist exception while executable scripts stay denied. Any extra
+// attribute (src, nonce, id …) or another type is rejected.
+func isJsonLdEntry(e HeadEntry) bool {
+	if !isScriptTag(e) || len(e.Attrs) != 1 {
+		return false
+	}
+	for k, v := range e.Attrs {
+		return strings.EqualFold(strings.TrimSpace(k), "type") &&
+			strings.EqualFold(strings.TrimSpace(v), jsonLdType)
+	}
+	return false
+}
+
+// isJsonLdClear reports the explicit clear marker emitted by
+// useJsonLd(false): script[type=application/ld+json] with an empty body. The
+// browser runtime removes the singleton; SSR omits the marker (and any
+// inherited shell JSON-LD) rather than rendering an empty data block.
+func isJsonLdClear(e HeadEntry) bool {
+	return isJsonLdEntry(e) && strings.TrimSpace(e.Children) == ""
+}
+
+func hasJsonLdClear(entries []HeadEntry) bool {
+	for _, e := range entries {
+		if isJsonLdClear(e) {
+			return true
+		}
+	}
+	return false
 }
 
 // denyAttr reports whether an attribute name is rejected outright. Matching
@@ -207,8 +248,10 @@ func RenderDocument(doc Document) ([]byte, error) {
 	// (tag, rel/name/property) collisions.
 	pageKeys := headKeys(doc.Head)
 	pageClearsCanonical := hasCanonicalClear(doc.Head)
+	pageClearsJsonLd := hasJsonLdClear(doc.Head)
 	for _, e := range doc.InheritHead {
-		if isCanonicalClear(e) || (pageClearsCanonical && isCanonical(e)) {
+		if isCanonicalClear(e) || isJsonLdClear(e) ||
+			(pageClearsCanonical && isCanonical(e)) || (pageClearsJsonLd && isJsonLdEntry(e)) {
 			continue
 		}
 		if k, ok := headKey(e); ok && pageKeys[k] {
@@ -221,7 +264,7 @@ func RenderDocument(doc Document) ([]byte, error) {
 		buf.WriteString("  " + s + "\n")
 	}
 	for _, e := range doc.Head {
-		if isCanonicalClear(e) {
+		if isCanonicalClear(e) || isJsonLdClear(e) {
 			continue
 		}
 		s, err := renderHeadEntry(absolutizeURL(e, base))
@@ -463,6 +506,9 @@ func isCanonicalClear(e HeadEntry) bool {
 }
 
 func renderHeadEntry(e HeadEntry) (string, error) {
+	if isScriptTag(e) {
+		return renderJsonLdEntry(e)
+	}
 	if !tagRE.MatchString(e.Tag) || denyTags[e.Tag] {
 		return "", fmt.Errorf("%w: tag %q", ErrInvalidHeadTag, e.Tag)
 	}
@@ -488,4 +534,19 @@ func renderHeadEntry(e HeadEntry) (string, error) {
 	b.WriteString(escapeHTML(e.Children))
 	b.WriteString("</" + e.Tag + ">")
 	return b.String(), nil
+}
+
+// renderJsonLdEntry is the deliberate allowlist exception to the head tag
+// fence: a structured-data <script type="application/ld+json"> block. The
+// body must be valid JSON, and `<` is escaped to \u003c so a `</script>`
+// inside a JSON string cannot close the raw-text element; JSON.parse returns
+// the original value.
+func renderJsonLdEntry(e HeadEntry) (string, error) {
+	if !isJsonLdEntry(e) {
+		return "", fmt.Errorf("%w: script head entries are only allowed with type=%q and no other attributes", ErrInvalidHeadTag, jsonLdType)
+	}
+	if !json.Valid([]byte(e.Children)) {
+		return "", fmt.Errorf("%w: JSON-LD script body must be valid JSON", ErrInvalidHeadTag)
+	}
+	return `<script type="application/ld+json">` + strings.ReplaceAll(e.Children, "<", `\u003c`) + `</script>`, nil
 }

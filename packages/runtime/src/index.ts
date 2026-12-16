@@ -8,6 +8,7 @@ export type {
   PloykitHost,
 } from './types'
 export { emitDirective } from './browser'
+export { installDomCompatGuard } from './dom-compat'
 
 
 // 路由真源与水合/SSR 入口工厂均为 router 无关：本桶不 import 任何具体

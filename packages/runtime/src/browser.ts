@@ -22,6 +22,10 @@ export function emitDirective(kind: DirectiveKind, payload: DirectivePayload): v
 
 function upsertHeadEntries(entries: HeadEntry[]): void {
   for (const entry of entries) {
+    if (isJsonLdScript(entry)) {
+      upsertJsonLd(entry)
+      continue
+    }
     if (entry.tag === 'title') {
       
       document.title = entry.children ?? ''
@@ -34,6 +38,46 @@ function upsertHeadEntries(entries: HeadEntry[]): void {
     }
     upsertOther(entry)
   }
+}
+
+// JSON-LD is the one script head entry the renderer allows: a non-executable
+// data block (<script type="application/ld+json">). It is a singleton per
+// document like canonical — SPA navigation updates the existing element's text
+// in place (hydration adopts the SSR-emitted script instead of appending a
+// second one), and an empty body is the explicit clear convention
+// (useJsonLd(false) / no schema on the current page).
+function isJsonLdScript(entry: HeadEntry): boolean {
+  if ((entry.tag ?? '').trim().toLowerCase() !== 'script') return false
+  for (const [k, v] of Object.entries(entry.attrs ?? {})) {
+    if (k.trim().toLowerCase() === 'type') {
+      return (v ?? '').trim().toLowerCase() === 'application/ld+json'
+    }
+  }
+  return false
+}
+
+function upsertJsonLd(entry: HeadEntry): void {
+  const scripts: HTMLScriptElement[] = []
+  const all = document.head.getElementsByTagName('script')
+  for (let i = 0; i < all.length; i++) {
+    if ((all[i].getAttribute('type') ?? '').trim().toLowerCase() === 'application/ld+json') {
+      scripts.push(all[i])
+    }
+  }
+  const body = entry.children ?? ''
+  if (body.trim() === '') {
+    for (const el of scripts) el.remove()
+    return
+  }
+  if (scripts.length > 0) {
+    scripts[0].textContent = body
+    for (let i = 1; i < scripts.length; i++) scripts[i].remove()
+    return
+  }
+  const el = document.createElement('script')
+  el.setAttribute('type', 'application/ld+json')
+  el.textContent = body
+  document.head.appendChild(el)
 }
 
 
