@@ -8,93 +8,120 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/haozing/ploykit/content"
 	"github.com/haozing/ploykit/platform/renderx"
-
-	"myproduct/internal/blog"
 )
 
-// globalBlogRegistrar adapts renderx's package-level registration functions to
-// the blog.RegisterRoutes interface (cmd/render passes its own Registry; one
+// globalRenderRegistrar adapts renderx's package-level registration functions
+// to content.RouteRegistrar (cmd/render passes its own Registry; one
 // registration source, two hosts).
-type globalBlogRegistrar struct{}
+type globalRenderRegistrar struct{}
 
-func (globalBlogRegistrar) RegisterPaths(pattern string, fn renderx.PathsFn) {
+func (globalRenderRegistrar) RegisterPaths(pattern string, fn renderx.PathsFn) {
 	renderx.RegisterPaths(pattern, fn)
 }
 
-func (globalBlogRegistrar) RegisterLoader(pattern string, fn renderx.LoaderFn) {
+func (globalRenderRegistrar) RegisterLoader(pattern string, fn renderx.LoaderFn) {
 	renderx.RegisterLoader(pattern, fn)
 }
 
-func (globalBlogRegistrar) RegisterDep(pagePattern, dependsOnPattern string) {
+func (globalRenderRegistrar) RegisterDep(pagePattern, dependsOnPattern string) {
 	renderx.RegisterDep(pagePattern, dependsOnPattern)
 }
 
-func blogDefaultLang(siteLang string) string {
-	lang := blog.NormalizeLang(env("BLOG_DEFAULT_LANG", siteLang))
-	if !blog.ValidLang(lang) {
-		slog.Warn("BLOG_DEFAULT_LANG 非法，回落到站点语言", "value", lang)
+// contentDefaultLang resolves the default content language: CONTENT_DEFAULT_LANG,
+// falling back to the legacy BLOG_DEFAULT_LANG, then the site language.
+func contentDefaultLang(siteLang string) string {
+	raw := env("CONTENT_DEFAULT_LANG", "")
+	if raw == "" {
+		raw = env("BLOG_DEFAULT_LANG", siteLang)
+	}
+	lang := content.NormalizeLang(raw)
+	if !content.ValidLang(lang) {
+		slog.Warn("CONTENT_DEFAULT_LANG 非法，回落到站点语言", "value", lang)
 		return siteLang
 	}
 	return lang
 }
 
-// blogLangFor picks <html lang> per path: a language-prefixed blog page uses
-// its own language, an unprefixed blog page uses BLOG_DEFAULT_LANG, and every
-// non-blog page keeps SITE_LANG.
-func blogLangFor(defaultLang, site string) func(string) string {
+// contentLangFor picks <html lang> per path: a language-prefixed content page
+// uses its own language, an unprefixed content page uses the default content
+// language, and every non-content page keeps SITE_LANG.
+func contentLangFor(defaultLang, site string, collections []content.Collection) func(string) string {
 	return func(path string) string {
-		const prefix = "/blog/lang/"
-		if strings.HasPrefix(path, prefix) {
-			rest := strings.TrimPrefix(path, prefix)
-			if i := strings.IndexByte(rest, '/'); i > 0 {
-				if lang := rest[:i]; blog.ValidLang(lang) {
-					return lang
+		for _, col := range collections {
+			prefix := col.BasePath + "/lang/"
+			if strings.HasPrefix(path, prefix) {
+				rest := strings.TrimPrefix(path, prefix)
+				if i := strings.IndexByte(rest, '/'); i > 0 {
+					if lang := rest[:i]; content.ValidLang(lang) {
+						return lang
+					}
+				} else if content.ValidLang(rest) {
+					return rest
 				}
-			} else if blog.ValidLang(rest) {
-				return rest
+				return defaultLang
 			}
-			return defaultLang
-		}
-		if path == "/blog" || strings.HasPrefix(path, "/blog/") {
-			return defaultLang
+			if path == col.BasePath || strings.HasPrefix(path, col.BasePath+"/") {
+				return defaultLang
+			}
 		}
 		return site
 	}
 }
 
-// blogSitemapLastmod gives each blog URL an honest modified timestamp. Query
-// failures degrade to a plain <loc> (never a 500 sitemap).
-func blogSitemapLastmod(pool *pgxpool.Pool, defaultLang string) func(context.Context, renderx.RouteSpec, string, renderx.Params) (time.Time, bool) {
+// collectionForLocation picks the configured collection whose base path is the
+// longest segment-prefix of location.
+func collectionForLocation(collections []content.Collection, location string) (content.Collection, bool) {
+	var best content.Collection
+	found := false
+	for _, c := range collections {
+		if location != c.BasePath && !strings.HasPrefix(location, c.BasePath+"/") {
+			continue
+		}
+		if !found || len(c.BasePath) > len(best.BasePath) {
+			best, found = c, true
+		}
+	}
+	return best, found
+}
+
+// contentSitemapLastmod gives each content URL an honest modified timestamp.
+// Query failures degrade to a plain <loc> (never a 500 sitemap).
+func contentSitemapLastmod(pool *pgxpool.Pool, defaultLang string, collections []content.Collection) func(context.Context, renderx.RouteSpec, string, renderx.Params) (time.Time, bool) {
 	return func(ctx context.Context, _ renderx.RouteSpec, location string, params renderx.Params) (time.Time, bool) {
+		col, ok := collectionForLocation(collections, location)
+		if !ok {
+			return time.Time{}, false
+		}
 		lang := defaultLang
 		if params != nil && params["lang"] != "" {
 			lang = params["lang"]
 		}
 		switch {
 		case params != nil && params["slug"] != "":
-			t, ok, err := blog.PostUpdated(ctx, pool, lang, params["slug"])
+			t, ok, err := content.EntryUpdated(ctx, pool, col.Key, lang, params["slug"])
 			if err != nil {
-				slog.Warn("sitemap lastmod post", "location", location, "err", err)
+				slog.Warn("sitemap lastmod entry", "location", location, "err", err)
 				return time.Time{}, false
 			}
 			return t, ok
 		case params != nil && params["tag"] != "":
-			t, ok, err := blog.TagUpdated(ctx, pool, lang, params["tag"])
+			t, ok, err := content.TagUpdated(ctx, pool, col.Key, lang, params["tag"])
 			if err != nil {
 				slog.Warn("sitemap lastmod tag", "location", location, "err", err)
 				return time.Time{}, false
 			}
 			return t, ok
-		case strings.HasPrefix(location, "/blog/lang/") && params != nil && params["lang"] != "":
-			t, ok, err := blog.MaxPublishedUpdated(ctx, pool, lang)
+		case strings.HasPrefix(location, col.BasePath+"/lang/") && params != nil && params["lang"] != "":
+			t, ok, err := content.MaxPublishedUpdated(ctx, pool, col.Key, lang)
 			if err != nil {
 				slog.Warn("sitemap lastmod language", "location", location, "err", err)
 				return time.Time{}, false
 			}
 			return t, ok
-		case location == "/blog" || strings.HasPrefix(location, "/blog/page/"):
-			t, ok, err := blog.MaxPublishedUpdated(ctx, pool, defaultLang)
+		case location == col.BasePath || strings.HasPrefix(location, col.BasePath+"/page/"):
+			t, ok, err := content.MaxPublishedUpdated(ctx, pool, col.Key, defaultLang)
 			if err != nil {
 				slog.Warn("sitemap lastmod list", "location", location, "err", err)
 				return time.Time{}, false

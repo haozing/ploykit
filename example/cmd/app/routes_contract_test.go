@@ -22,10 +22,10 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	adminhttp "github.com/haozing/ploykit/admin/adapters/http"
-	"github.com/haozing/ploykit/audit"
 	audithttp "github.com/haozing/ploykit/audit/adapters/http"
 	"github.com/haozing/ploykit/authz"
 	billinghttp "github.com/haozing/ploykit/billing/adapters/http"
+	"github.com/haozing/ploykit/content"
 	identityhttp "github.com/haozing/ploykit/identity/adapters/http"
 	identityapp "github.com/haozing/ploykit/identity/app"
 	"github.com/haozing/ploykit/legal"
@@ -40,7 +40,7 @@ import (
 	webhookhttp "github.com/haozing/ploykit/webhooks/adapters/http"
 	workspacehttp "github.com/haozing/ploykit/workspace/adapters/http"
 
-	"myproduct/internal/blog"
+	"myproduct/internal/contentcfg"
 	"myproduct/internal/task"
 	videohttp "myproduct/internal/video/adapters/http"
 )
@@ -55,6 +55,9 @@ import (
 // 入口，与 MCP 共用 IngestNodePackage）。
 // 177 = 176 + 1（效果注册表 2026-12：GET /api/video/effects——动效选单，
 // 注册表的投影；compose 的 motion.enter/exit 取值域）。
+// 190 stays 190 after Task 3.2: the 12 old /api/blog + /api/admin/blog
+// endpoints were replaced one-for-one by the 12 /api/content/{collection}/...
+// endpoints (2 ingest + 10 admin/config).
 const expectedRouteCount = 190
 
 // passthrough mirrors main.go's identity/schedule middleware shape for Mounts
@@ -129,15 +132,16 @@ func mountProductionRoutes(mux *webx.Mux) {
 	// and the reference upload endpoint.
 	mux.Handle("GET /uploads/", http.NotFoundHandler())
 	mux.HandleFunc("POST /api/uploads/avatar", noopHandler)
-	// AI blog: the zero-value deps are registration-safe (Mount only closes
-	// over them; this test never sends a request).
-	blog.MountIngest(mux, blog.IngestDeps{
+	// Content domain (example's blog collection): the zero-value deps are
+	// registration-safe (Mount only closes over them; this test never sends a
+	// request).
+	content.MountIngest(mux, content.IngestDeps{
 		Pool: &pgxpool.Pool{}, Uploads: &storagex.LocalBackend{},
-		Auditor: &audit.Recorder{}, DefaultLang: "zh-CN",
+		Collections: contentcfg.Collections(), DefaultLang: "zh-CN",
 	})
-	blog.MountAdmin(mux, blog.AdminDeps{
+	content.MountAdmin(mux, content.AdminDeps{
 		Pool: &pgxpool.Pool{}, Uploads: &storagex.LocalBackend{},
-		Auditor: &audit.Recorder{}, Guard: passthrough, DefaultLang: "zh-CN",
+		Guard: passthrough, Collections: contentcfg.Collections(), DefaultLang: "zh-CN",
 	})
 	mux.HandleFunc("GET /config", noopHandler)
 	mux.HandleFunc("GET /healthz", noopHandler)

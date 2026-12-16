@@ -15,8 +15,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/haozing/ploykit/app"
+	"github.com/haozing/ploykit/content"
 	"github.com/haozing/ploykit/platform/renderx"
-	"myproduct/internal/blog"
+
+	"myproduct/internal/contentcfg"
 )
 
 func main() {
@@ -48,24 +50,24 @@ func main() {
 		os.Exit(1)
 	}
 	siteLanguage := siteLang()
-	defaultLang := blogDefaultLang()
+	defaultLang := contentDefaultLang()
 
 	err = app.Prerender(ctx, app.PrerenderConfig{
 		WebDir:      filepath.Join(wd, "web"),
 		PackagesDir: filepath.Join(wd, "..", "packages"),
 		BaseURL:     os.Getenv("PUBLIC_BASE_URL"),
 		Lang:        siteLanguage,
-		LangFor:     blogLangFor(defaultLang, siteLanguage),
+		LangFor:     contentLangFor(defaultLang, siteLanguage),
 		Warm:        warm,
 		Log:         log,
 		Register: func(reg *renderx.Registry, baseURL string) error {
-			blog.RegisterRoutes(reg, db, blog.RouteOptions{
+			return content.RegisterRoutes(reg, db, content.RouteOptions{
 				DefaultLang: defaultLang,
 				SiteLang:    siteLanguage,
 				SiteURL:     baseURL,
-				PageSize:    12,
+				MultiLang:   true,
+				Collections: contentcfg.Collections(),
 			})
-			return nil
 		},
 	})
 	if err != nil {
@@ -101,42 +103,48 @@ func db(ctx context.Context) (*pgxpool.Pool, error) {
 }
 
 func siteLang() string {
-	lang := blog.NormalizeLang(envOr("SITE_LANG", "zh-CN"))
-	if !blog.ValidLang(lang) {
+	lang := content.NormalizeLang(envOr("SITE_LANG", "zh-CN"))
+	if !content.ValidLang(lang) {
 		slog.Warn("SITE_LANG 非法，回落到 zh-CN", "value", lang)
 		return "zh-CN"
 	}
 	return lang
 }
 
-func blogDefaultLang() string {
-	lang := blog.NormalizeLang(envOr("BLOG_DEFAULT_LANG", siteLang()))
-	if !blog.ValidLang(lang) {
-		slog.Warn("BLOG_DEFAULT_LANG 非法，回落到站点语言", "value", lang)
+func contentDefaultLang() string {
+	raw := envOr("CONTENT_DEFAULT_LANG", "")
+	if raw == "" {
+		raw = envOr("BLOG_DEFAULT_LANG", siteLang())
+	}
+	lang := content.NormalizeLang(raw)
+	if !content.ValidLang(lang) {
+		slog.Warn("CONTENT_DEFAULT_LANG 非法，回落到站点语言", "value", lang)
 		return siteLang()
 	}
 	return lang
 }
 
-// blogLangFor picks <html lang> per path: a language-prefixed blog page uses
-// its own language, an unprefixed blog page uses BLOG_DEFAULT_LANG, and every
-// non-blog page keeps SITE_LANG.
-func blogLangFor(defaultLang, site string) func(string) string {
+// contentLangFor picks <html lang> per path: a language-prefixed content page
+// uses its own language, an unprefixed content page uses the default content
+// language, and every non-content page keeps SITE_LANG.
+func contentLangFor(defaultLang, site string) func(string) string {
 	return func(path string) string {
-		const prefix = "/blog/lang/"
-		if strings.HasPrefix(path, prefix) {
-			rest := strings.TrimPrefix(path, prefix)
-			if i := strings.IndexByte(rest, '/'); i > 0 {
-				if lang := rest[:i]; blog.ValidLang(lang) {
-					return lang
+		for _, col := range contentcfg.Collections() {
+			prefix := col.BasePath + "/lang/"
+			if strings.HasPrefix(path, prefix) {
+				rest := strings.TrimPrefix(path, prefix)
+				if i := strings.IndexByte(rest, '/'); i > 0 {
+					if lang := rest[:i]; content.ValidLang(lang) {
+						return lang
+					}
+				} else if content.ValidLang(rest) {
+					return rest
 				}
-			} else if blog.ValidLang(rest) {
-				return rest
+				return defaultLang
 			}
-			return defaultLang
-		}
-		if path == "/blog" || strings.HasPrefix(path, "/blog/") {
-			return defaultLang
+			if path == col.BasePath || strings.HasPrefix(path, col.BasePath+"/") {
+				return defaultLang
+			}
 		}
 		return site
 	}

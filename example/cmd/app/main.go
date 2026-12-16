@@ -22,6 +22,8 @@ import (
 	"github.com/haozing/ploykit/app"
 	"github.com/haozing/ploykit/authz"
 	"github.com/haozing/ploykit/billing"
+	"github.com/haozing/ploykit/content"
+	contentmcp "github.com/haozing/ploykit/content/adapters/mcp"
 	"github.com/haozing/ploykit/platform/events"
 	"github.com/haozing/ploykit/platform/pg"
 	"github.com/haozing/ploykit/platform/storagex"
@@ -30,7 +32,7 @@ import (
 	"github.com/haozing/ploykit/schedule"
 
 	"myproduct/internal/authorization"
-	"myproduct/internal/blog"
+	"myproduct/internal/contentcfg"
 	"myproduct/internal/devtools"
 	"myproduct/internal/eventsdemo"
 	"myproduct/internal/task"
@@ -147,6 +149,7 @@ func fullProfileOptions(cfg app.Config, videoStore storagex.Store) app.FullOptio
 		ConfigureAuthz: func(catalog *authz.Catalog, roles *authz.RoleSet) {
 			catalog.Register("tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage")
 			catalog.Register("video:read", "video:write", "video:render")
+			catalog.Register(content.ScopeContentRead, content.ScopeContentWrite)
 			roles.Grant(authz.RoleOwner, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage",
 				"video:read", "video:write", "video:render")
 			roles.Grant(authz.RoleAdmin, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage",
@@ -172,7 +175,7 @@ func fullProfileOptions(cfg app.Config, videoStore storagex.Store) app.FullOptio
 }
 
 // installExampleProducts is the product-side hook run after the framework
-// domains and Product Features (task/video) are installed: blog seed and
+// domains and Product Features (task/video) are installed: content seed and
 // wiring, plan seed, uploads surface, eventsdemo subscription, product MCP
 // tools and the task.cleanup schedule kind.
 func installExampleProducts(ctx context.Context, a *app.App) error {
@@ -180,10 +183,10 @@ func installExampleProducts(ctx context.Context, a *app.App) error {
 	pool := a.Pool()
 	mux := a.Mux()
 	siteLanguage := a.Config().Lang
-	defaultLang := blogDefaultLang(siteLanguage)
+	defaultLang := contentDefaultLang(siteLanguage)
 
-	if err := blog.Seed(ctx, pool); err != nil {
-		return fail(log, "blog seed", err)
+	if err := seedContent(ctx, pool); err != nil {
+		return fail(log, "content seed", err)
 	}
 	// 套餐种子：声明式覆盖框架 007 的中文名/CNY 基线（英文站给英文名 + USD）。
 	// limits 故意不声明——保留 007 的 free=1/50、pro=无限 语义，后台管理员对
@@ -200,15 +203,25 @@ func installExampleProducts(ctx context.Context, a *app.App) error {
 		return fail(log, "uploads store", err)
 	}
 
-	installBlogRenderHooks(a, defaultLang, siteLanguage)
-	if err := mountBlog(ctx, a, uploadsStore, defaultLang, defaultLang); err != nil {
-		return fail(log, "blog mount", err)
-	}
+	installContentRenderHooks(a, defaultLang, siteLanguage)
+	contentRT := mountContent(a, uploadsStore, defaultLang)
 
 	events.Subscribe(task.KindTaskCreated, eventsdemo.Handlers(a.NotifyService(), nil))
 
 	a.MCP().OnMCP(func(s *mcp.Server) {
 		devtools.RegisterProductTools(s, pool, log)
+		// Content MCP tool family (Task 3.3 reverse-clause witness). Doctor is
+		// intentionally nil: site_doctor reports not configured; the devx
+		// run_doctor tool remains the dev-surface doctor entry.
+		contentmcp.RegisterTools(s, contentmcp.Deps{
+			Service:      content.NewService(pool, contentRT.hooks),
+			Collections:  contentcfg.Collections(),
+			DefaultLang:  defaultLang,
+			Auditor:      a.Auditor(),
+			AllowedUsers: contentRT.allowedUsers,
+			SiteURL:      contentRT.siteURL,
+			IndexNow:     contentRT.indexNow,
+		})
 	})
 
 	schedule.RegisterKind("task.cleanup", func(ctx context.Context, plan schedule.SchedulePlan, scheduledFor time.Time) error {
@@ -234,12 +247,12 @@ func shellOptions() []app.Option {
 		// 豁免请求超时（陷阱 #2 配对规则）。
 		app.WithBodyLimit(50<<20,
 			"/api/video/assets", "/api/video/nodes",
-			"/api/blog/assets", "/api/admin/blog/upload"),
+			"/api/content/blog/assets", "/api/content/blog/admin/assets"),
 		app.WithTimeoutOverrides(map[string]time.Duration{
-			"/api/video/assets":      120 * time.Second,
-			"/api/video/nodes":       60 * time.Second,
-			"/api/blog/assets":       30 * time.Second,
-			"/api/admin/blog/upload": 30 * time.Second,
+			"/api/video/assets":              120 * time.Second,
+			"/api/video/nodes":               60 * time.Second,
+			"/api/content/blog/assets":       30 * time.Second,
+			"/api/content/blog/admin/assets": 30 * time.Second,
 			// IndexNow 推送是一次出站 POST（协议按万级 URL 分批），5s 基线会截断
 			// 真实推送——与装配处注入的 egressx 客户端 30s 超时对齐。
 			"/dev/indexnow": 30 * time.Second,

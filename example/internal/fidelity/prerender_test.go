@@ -15,15 +15,15 @@ package fidelity
 // BuildSSRBundle call the product uses, same aliases including the TanStack
 // isServer alias), boot the real engine pool with the product prelude, ask it
 // for routes, and render pages — the home page (the original escape) and the
-// AI-blog pages — asserting non-empty HTML with expected content.
+// generic content pages — asserting non-empty HTML with expected content.
 //
 // It needs no database: the home page is loader-free (it renders from its
-// route table), and the blog pages touch the database only through their
+// route table), and the content pages touch the database only through their
 // loaders, which this test replaces with hand-written props shaped exactly
-// like the loaders' output (example/internal/blog/props.go). Build-time
-// prerender skips loader pages, so without this lane the blog pages would
-// first meet the sandbox in production. It runs in any CI environment with
-// node_modules.
+// like content's loader output (content/routes.go loadList/loadDetail/loadTag).
+// Build-time prerender skips loader pages, so without this lane the content
+// pages would first meet the sandbox in production. It runs in any CI
+// environment with node_modules.
 
 import (
 	"context"
@@ -125,7 +125,7 @@ func TestPrerenderProductionFidelity(t *testing.T) {
 		t.Logf("home render %d bytes", len(res.HTML))
 	})
 
-	for _, tc := range blogPageCases() {
+	for _, tc := range contentPageCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			res := renderPage(t, pool, pageID(t, tc.path), tc.location, tc.props)
 			if len(res.HTML) < 200 {
@@ -158,6 +158,27 @@ func TestPrerenderProductionFidelity(t *testing.T) {
 					t.Errorf("%s: head must not carry %+v", tc.location, unwanted)
 				}
 			}
+			for _, want := range tc.wantJSONLD {
+				body, ok := jsonLdBody(entries)
+				if !ok {
+					t.Errorf("%s: head is missing an application/ld+json script (got %+v)", tc.location, entries)
+					break
+				}
+				if !strings.Contains(body, want) {
+					t.Errorf("%s: JSON-LD missing %q (got %s)", tc.location, want, body)
+				}
+			}
+			if len(tc.wantJSONLD) > 0 {
+				if strings.Contains(html, `<script type="application/ld+json"`) {
+					t.Errorf("%s: JSON-LD must live in <head> via useJsonLd, not the body", tc.location)
+				}
+			}
+			for _, want := range tc.noJSONLD {
+				body, _ := jsonLdBody(entries)
+				if strings.Contains(body, want) {
+					t.Errorf("%s: JSON-LD must not contain %q (got %s)", tc.location, want, body)
+				}
+			}
 		})
 	}
 }
@@ -183,6 +204,15 @@ func hasHead(entries []renderx.HeadEntry, want renderx.HeadEntry) bool {
 	return false
 }
 
+func jsonLdBody(entries []renderx.HeadEntry) (string, bool) {
+	for _, e := range entries {
+		if e.Tag == "script" && e.Attrs["type"] == "application/ld+json" {
+			return e.Children, true
+		}
+	}
+	return "", false
+}
+
 func meta(name, content string) renderx.HeadEntry {
 	return renderx.HeadEntry{Tag: "meta", Attrs: map[string]string{"name": name, "content": content}}
 }
@@ -199,45 +229,47 @@ func title(text string) renderx.HeadEntry {
 	return renderx.HeadEntry{Tag: "title", Children: text}
 }
 
-// Fixtures mirror example/internal/blog/props.go (SummaryJSON / PostJSON /
-// Alternates / Languages). ASCII only: expected strings are matched against
-// React's HTML output byte for byte.
+// Fixtures mirror content's loader props (content/props.go CardJSON /
+// DetailJSON / Alternates / Languages). ASCII only: expected strings are
+// matched against React's HTML output byte for byte.
 const (
-	blogPostA = `{"slug":"hello-renderx","title":"Hello renderx","excerpt":"SSR without the reload",` +
-		`"cover_url":"/uploads/blog/assets/cover.jpg","tags":["renderx","ssr"],"lang":"zh-CN",` +
+	contentCardA = `{"slug":"hello-renderx","title":"Hello renderx","excerpt":"SSR without the reload",` +
+		`"cover_url":"/uploads/content/blog/assets/cover.jpg","tags":["renderx","ssr"],"lang":"zh-CN",` +
 		`"published_at":"2026-12-06T23:30:00Z"}`
-	blogPostB = `{"slug":"quickjs-inside","title":"QuickJS inside","excerpt":"A sandbox in the loop",` +
+	contentCardB = `{"slug":"quickjs-inside","title":"QuickJS inside","excerpt":"A sandbox in the loop",` +
 		`"cover_url":"","tags":["renderx","quickjs"],"lang":"zh-CN","published_at":"2026-11-01T08:00:00Z"}`
-	blogPostEn = `{"slug":"hello-renderx","title":"Hello renderx","excerpt":"e","cover_url":"",` +
+	contentCardEn = `{"slug":"hello-renderx","title":"Hello renderx","excerpt":"e","cover_url":"",` +
 		`"tags":["renderx"],"lang":"en","published_at":"2026-12-06T23:30:00Z"}`
-	blogDetail = `{"slug":"hello-renderx","title":"Hello renderx","excerpt":"SSR without the reload",` +
+	contentDetail = `{"collection":"blog","slug":"hello-renderx","title":"Hello renderx","excerpt":"SSR without the reload",` +
 		`"content_html":"<h2>Body</h2><p>Rendered <strong>Markdown</strong>.</p>","seo_title":"Hello renderx - SEO",` +
 		`"keywords":"renderx,ssr","description":"meta description","cover_url":"","tags":["renderx"],` +
-		`"lang":"zh-CN","published_at":"2026-12-06T23:30:00Z","updated_at":"2026-12-07T00:00:00Z"}`
-	blogAlternates = `[{"lang":"zh-CN","url":"/blog/hello-renderx"},` +
+		`"lang":"zh-CN","template":"article","data":{},"published_at":"2026-12-06T23:30:00Z","updated_at":"2026-12-07T00:00:00Z"}`
+	contentAlternates = `[{"lang":"zh-CN","url":"/blog/hello-renderx"},` +
 		`{"lang":"en","url":"/blog/lang/en/hello-renderx"}]`
-	blogLanguages = `["zh-CN","en"]`
+	contentLanguages = `["zh-CN","en"]`
 )
 
-type blogPageCase struct {
-	name     string
-	path     string // route pattern, resolved to its pageId through the route table
-	location string
-	props    string
-	wantHTML []string
-	noHTML   []string
-	wantHead []renderx.HeadEntry
-	noHead   []renderx.HeadEntry
+type contentPageCase struct {
+	name       string
+	path       string // route pattern, resolved to its pageId through the route table
+	location   string
+	props      string
+	wantHTML   []string
+	noHTML     []string
+	wantHead   []renderx.HeadEntry
+	noHead     []renderx.HeadEntry
+	wantJSONLD []string
+	noJSONLD   []string
 }
 
-func blogPageCases() []blogPageCase {
-	cases := []blogPageCase{
+func contentPageCases() []contentPageCase {
+	cases := []contentPageCase{
 		{
 			name: "index", path: "/blog", location: "/blog",
-			props: `{"posts":[` + blogPostA + `,` + blogPostB + `],"page":1,"totalPages":3,"lang":"zh-CN",` +
-				`"defaultLang":"zh-CN","siteLang":"zh-CN","siteURL":"https://example.com","languages":` + blogLanguages + `}`,
+			props: `{"collection":"blog","basePath":"/blog","entries":[` + contentCardA + `,` + contentCardB + `],"page":1,"totalPages":3,"lang":"zh-CN",` +
+				`"defaultLang":"zh-CN","siteLang":"zh-CN","siteURL":"https://example.com","languages":` + contentLanguages + `}`,
 			wantHTML: []string{
-				`<h1 class="text-3xl font-bold tracking-tight text-slate-900 md:text-4xl">Blog</h1>`,
+				`<h1 class="text-3xl font-bold tracking-tight text-foreground md:text-4xl">Blog</h1>`,
 				`href="/blog/hello-renderx"`, `href="/blog/quickjs-inside"`, `href="/blog/tag/renderx"`,
 				`Page 1 of 3`, `href="/blog/page/2"`, `href="/blog/lang/en"`,
 				`<time dateTime="2026-12-06T23:30:00Z">2026-12-06</time>`,
@@ -251,7 +283,7 @@ func blogPageCases() []blogPageCase {
 		},
 		{
 			name: "index page 2", path: "/blog/page/:n", location: "/blog/page/2",
-			props: `{"posts":[` + blogPostA + `],"page":2,"totalPages":3,"lang":"zh-CN",` +
+			props: `{"collection":"blog","basePath":"/blog","entries":[` + contentCardA + `],"page":2,"totalPages":3,"lang":"zh-CN",` +
 				`"defaultLang":"zh-CN","siteURL":"https://example.com","languages":["zh-CN"]}`,
 			wantHTML: []string{`Page 2 of 3`, `Newer`, `Older`, `href="/blog/page/3"`},
 			// Page 2 links back to the canonical index, never to /blog/page/1.
@@ -260,8 +292,8 @@ func blogPageCases() []blogPageCase {
 		},
 		{
 			name: "index, language variant", path: "/blog/lang/:lang", location: "/blog/lang/en",
-			props: `{"posts":[` + blogPostEn + `],"page":1,"totalPages":1,"lang":"en","defaultLang":"zh-CN",` +
-				`"siteURL":"https://example.com","languages":` + blogLanguages + `}`,
+			props: `{"collection":"blog","basePath":"/blog","entries":[` + contentCardEn + `],"page":1,"totalPages":1,"lang":"en","defaultLang":"zh-CN",` +
+				`"siteURL":"https://example.com","languages":` + contentLanguages + `}`,
 			wantHTML: []string{
 				`href="/blog/lang/en/hello-renderx"`, `href="/blog/lang/en/tag/renderx"`,
 				`href="/blog"`, // the language switch back to the default language
@@ -275,13 +307,12 @@ func blogPageCases() []blogPageCase {
 		},
 		{
 			name: "detail", path: "/blog/:slug", location: "/blog/hello-renderx",
-			props: `{"post":` + blogDetail + `,"alternates":` + blogAlternates + `,"lang":"zh-CN",` +
+			props: `{"collection":"blog","basePath":"/blog","entry":` + contentDetail + `,"alternates":` + contentAlternates + `,"lang":"zh-CN",` +
 				`"defaultLang":"zh-CN","siteURL":"https://example.com"}`,
 			wantHTML: []string{
-				`<h1 class="mt-4 text-3xl font-bold leading-tight tracking-tight text-slate-900 md:text-4xl">Hello renderx</h1>`,
+				`<h1 class="mt-4 text-3xl font-bold leading-tight tracking-tight text-foreground md:text-4xl">Hello renderx</h1>`,
 				// content_html is server-sanitized Markdown; the page injects it as HTML.
 				`<h2>Body</h2><p>Rendered <strong>Markdown</strong>.</p>`,
-				`"@type":"BlogPosting"`, `"inLanguage":"zh-CN"`, `"@type":"BreadcrumbList"`,
 				`href="/blog/tag/renderx"`, `href="/blog/lang/en/hello-renderx"`,
 			},
 			wantHead: []renderx.HeadEntry{
@@ -293,18 +324,20 @@ func blogPageCases() []blogPageCase {
 				link(map[string]string{"rel": "alternate", "hreflang": "en", "href": "https://example.com/blog/lang/en/hello-renderx"}),
 				link(map[string]string{"rel": "alternate", "hreflang": "x-default", "href": "https://example.com/blog/hello-renderx"}),
 			},
+			wantJSONLD: []string{`"@type":"BlogPosting"`, `"inLanguage":"zh-CN"`, `"@type":"BreadcrumbList"`},
 		},
 		{
 			name: "detail without translations", path: "/blog/:slug", location: "/blog/hello-renderx",
-			props:    `{"post":` + blogDetail + `,"lang":"zh-CN","defaultLang":"zh-CN"}`,
+			props:    `{"collection":"blog","basePath":"/blog","entry":` + contentDetail + `,"lang":"zh-CN","defaultLang":"zh-CN"}`,
 			wantHTML: []string{`Hello renderx`, `<h2>Body</h2>`},
 			// hreflang must be absolute; without a site URL none are emitted.
 			noHead: []renderx.HeadEntry{link(map[string]string{"rel": "alternate"})},
 		},
 		{
 			name: "detail, language variant", path: "/blog/lang/:lang/:slug", location: "/blog/lang/en/hello-renderx",
-			props: `{"post":{"slug":"hello-renderx","title":"Hello renderx","excerpt":"e","content_html":"<p>Body</p>",` +
-				`"tags":["renderx"],"lang":"en","published_at":"2026-12-06T23:30:00Z"},"alternates":` + blogAlternates + `,"lang":"en",` +
+			props: `{"collection":"blog","basePath":"/blog","entry":{"collection":"blog","slug":"hello-renderx","title":"Hello renderx","excerpt":"e",` +
+				`"content_html":"<p>Body</p>","tags":["renderx"],"lang":"en","template":"article","data":{},` +
+				`"published_at":"2026-12-06T23:30:00Z"},"alternates":` + contentAlternates + `,"lang":"en",` +
 				`"defaultLang":"zh-CN","siteURL":"https://example.com"}`,
 			wantHTML: []string{
 				`<p>Body</p>`, `href="/blog/lang/en/tag/renderx"`, `href="/blog/lang/en"`, `href="/blog/hello-renderx"`,
@@ -313,18 +346,21 @@ func blogPageCases() []blogPageCase {
 		},
 		{
 			name: "detail escapes JSON-LD", path: "/blog/:slug", location: "/blog/angle-brackets",
-			props: `{"post":{"slug":"angle-brackets","title":"A <b>bold</b> claim","excerpt":"e",` +
-				`"content_html":"<p>ok</p>","tags":[],"lang":"zh-CN"},"lang":"zh-CN","defaultLang":"zh-CN"}`,
-			// "<" is the only character that can close the body-slot script
-			// element; it must arrive JSON-escaped, never raw.
-			wantHTML: []string{`A &lt;b&gt;bold&lt;/b&gt; claim`, `\u003cb>bold\u003c/b>`},
-			noHTML:   []string{`<b>bold</b>`},
+			props: `{"collection":"blog","basePath":"/blog","entry":{"collection":"blog","slug":"angle-brackets","title":"A <b>bold</b> claim","excerpt":"e",` +
+				`"content_html":"<p>ok</p>","tags":[],"lang":"zh-CN","template":"article","data":{}},"lang":"zh-CN","defaultLang":"zh-CN"}`,
+			// "<" is the only character that can close the JSON-LD script body;
+			// the heading escapes it as HTML and the head script escapes it for
+			// JSON (`\u003c`).
+			wantHTML:   []string{`A &lt;b&gt;bold&lt;/b&gt; claim`},
+			noHTML:     []string{`<b>bold</b>`},
+			wantJSONLD: []string{`A \u003cb>bold\u003c/b> claim`},
+			noJSONLD:   []string{`<b>bold</b>`},
 		},
 		{
 			name: "detail without seo text", path: "/blog/:slug", location: "/blog/plain",
-			props: `{"post":{"slug":"plain","title":"Plain post","excerpt":"","content_html":"<p>x</p>",` +
-				`"tags":[],"lang":"zh-CN","published_at":null,"updated_at":null},"lang":"zh-CN",` +
-				`"defaultLang":"zh-CN","siteLang":"zh-CN"}`,
+			props: `{"collection":"blog","basePath":"/blog","entry":{"collection":"blog","slug":"plain","title":"Plain post","excerpt":"",` +
+				`"content_html":"<p>x</p>","tags":[],"lang":"zh-CN","template":"article","data":{},"published_at":null,"updated_at":null},` +
+				`"lang":"zh-CN","defaultLang":"zh-CN","siteLang":"zh-CN"}`,
 			wantHTML: []string{`Plain post`},
 			// Empty values must be emitted, not omitted: meta upserts are
 			// sticky, so omitting them inherits the previous article's text.
@@ -338,7 +374,7 @@ func blogPageCases() []blogPageCase {
 		},
 		{
 			name: "tag archive", path: "/blog/tag/:tag", location: "/blog/tag/renderx",
-			props: `{"tag":"renderx","posts":[` + blogPostA + `,` + blogPostB + `],"count":2,"lang":"zh-CN",` +
+			props: `{"collection":"blog","basePath":"/blog","tag":"renderx","entries":[` + contentCardA + `,` + contentCardB + `],"count":2,"lang":"zh-CN",` +
 				`"defaultLang":"zh-CN","siteURL":"https://example.com"}`,
 			wantHTML: []string{`Tag: renderx`, `2 posts`, `href="/blog/hello-renderx"`, `href="/blog"`},
 			wantHead: []renderx.HeadEntry{
@@ -348,44 +384,44 @@ func blogPageCases() []blogPageCase {
 		},
 		{
 			name: "thin tag archive", path: "/blog/tag/:tag", location: "/blog/tag/quickjs",
-			props:    `{"tag":"quickjs","posts":[` + blogPostB + `],"count":1,"lang":"zh-CN","defaultLang":"zh-CN"}`,
+			props:    `{"collection":"blog","basePath":"/blog","tag":"quickjs","entries":[` + contentCardB + `],"count":1,"lang":"zh-CN","defaultLang":"zh-CN"}`,
 			wantHTML: []string{`1 post`},
 			wantHead: []renderx.HeadEntry{meta("robots", "noindex, follow")},
 		},
 	}
 
 	// Empty props are what a loader failure or a stale props-on-navigation
-	// payload delivers: every blog page must degrade, never throw.
-	empty := []blogPageCase{
+	// payload delivers: every content page must degrade, never throw.
+	empty := []contentPageCase{
 		{
 			name: "index with empty props", path: "/blog", location: "/blog", props: `{}`,
-			wantHTML: []string{`No posts yet`}, noHTML: []string{`NaN`, `undefined`},
+			wantHTML: []string{`No entries yet`}, noHTML: []string{`NaN`, `undefined`},
 		},
 		{
 			name: "index page 2 with empty props", path: "/blog/page/:n", location: "/blog/page/2", props: `{}`,
-			wantHTML: []string{`No posts yet`}, noHTML: []string{`NaN`, `undefined`},
+			wantHTML: []string{`No entries yet`}, noHTML: []string{`NaN`, `undefined`},
 		},
 		{
 			name: "language index with empty props", path: "/blog/lang/:lang", location: "/blog/lang/en", props: `{}`,
-			wantHTML: []string{`No posts yet`}, noHTML: []string{`NaN`, `undefined`},
+			wantHTML: []string{`No entries yet`}, noHTML: []string{`NaN`, `undefined`},
 		},
 		{
 			name: "detail with empty props", path: "/blog/:slug", location: "/blog/gone", props: `{}`,
-			wantHTML: []string{`Post not found`, `href="/blog"`},
-			// No canonical: og:url must be blanked rather than keep the last post's.
+			wantHTML: []string{`Not found`, `Back to`},
+			// No canonical: og:url must be blanked rather than keep the last entry's.
 			wantHead: []renderx.HeadEntry{prop("og:url", "")},
 		},
 		{
 			name: "language detail with empty props", path: "/blog/lang/:lang/:slug", location: "/blog/lang/en/gone", props: `{}`,
-			wantHTML: []string{`Post not found`},
+			wantHTML: []string{`Not found`},
 		},
 		{
 			name: "tag with empty props", path: "/blog/tag/:tag", location: "/blog/tag/unknown", props: `{}`,
-			wantHTML: []string{`No posts with this tag yet.`},
+			wantHTML: []string{`No entries with this tag yet.`},
 		},
 		{
 			name: "language tag with empty props", path: "/blog/lang/:lang/tag/:tag", location: "/blog/lang/en/tag/unknown", props: `{}`,
-			wantHTML: []string{`No posts with this tag yet.`},
+			wantHTML: []string{`No entries with this tag yet.`},
 		},
 	}
 	return append(cases, empty...)
