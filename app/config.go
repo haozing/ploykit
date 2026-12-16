@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/haozing/ploykit/content"
 	"github.com/haozing/ploykit/platform/devx"
 	"github.com/haozing/ploykit/platform/sealx"
 )
@@ -92,26 +93,23 @@ type Integrations struct {
 	GSCVerification string
 }
 
-// Collection is a placeholder for the content domain's Collection declaration
-// until the content package lands (Phase 3 replaces this type with
-// content.Collection in SiteConfig).
-type Collection struct {
-	Key      string
-	BasePath string
-	PageSize int
-	Tags     bool
-}
-
 // SiteConfig is the site declaration generated code (internal/site/site.go)
 // references. It is rendered from site.yaml at generation time; the runtime
 // never parses yaml (one source of truth).
+//
+// Integrations declares site-level third-party defaults: GA4 feeds the
+// ga4_measurement_id settings key's Default (still overridable from admin
+// settings / GA4_MEASUREMENT_ID), while IndexNow and GSCVerification are
+// carried for the generator contract — runtime IndexNow push enablement is
+// driven by Config.IndexNowKey and verification meta by the built-in
+// site_verification_meta setting (env SITE_VERIFICATION_META or admin UI).
 type SiteConfig struct {
 	Name         string
 	Domain       string
 	Lang         string // SITE_LANG
 	DefaultLang  string // CONTENT_DEFAULT_LANG (defaults to Lang)
 	MultiLang    bool   // whether the /lang/:lang/... route family is registered
-	Collections  []Collection
+	Collections  []content.Collection
 	Integrations Integrations
 }
 

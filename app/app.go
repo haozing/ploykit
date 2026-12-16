@@ -42,6 +42,7 @@ import (
 	"github.com/haozing/ploykit/authz"
 	"github.com/haozing/ploykit/migrations"
 	notifyapp "github.com/haozing/ploykit/notify/app"
+	"github.com/haozing/ploykit/platform/devx"
 	"github.com/haozing/ploykit/platform/events"
 	logring "github.com/haozing/ploykit/platform/logring"
 	logx "github.com/haozing/ploykit/platform/logx"
@@ -147,6 +148,7 @@ type App struct {
 	engPool        *renderx.EnginePool
 	handler        http.Handler
 	verifyMeta     *verifyMetaProvider
+	doctor         *devx.Doctor
 
 	authSessions webx.SessionStore
 	authPATs     webx.PATLookup
@@ -665,6 +667,22 @@ func (a *App) SetHub(h *wsx.Hub) { a.hub = h }
 
 // SetStorage supplies the object store exposed through SaaSRuntime.Storagex.
 func (a *App) SetStorage(s storagex.Store) { a.storage = s }
+
+// InstallFeatures installs Runtime-profile Features (app.Site) in order
+// against the App runtime. It must be called from the profile (before the
+// HTTP shell mounts) so Features can register routes, MCP tools, workers and
+// shutdown hooks.
+func (a *App) InstallFeatures(ctx context.Context, features ...Feature) error {
+	for _, f := range features {
+		if f == nil {
+			continue
+		}
+		if err := f.Install(ctx, a); err != nil {
+			return fmt.Errorf("app: feature %q: %w", f.Name(), err)
+		}
+	}
+	return nil
+}
 
 // InstallSaaSFeatures installs Full-profile Features in order against the App
 // runtime. It must be called from the profile (before the HTTP shell mounts)

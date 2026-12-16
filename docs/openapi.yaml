@@ -45,7 +45,7 @@ tags:
   - name: audit
     description: audit 域——工作区审计查询/导出
   - name: admin
-    description: admin 域——平台管理（要求 platform admin）
+    description: "admin 域——平台管理（要求 platform admin）；x-site-profile: core 表示由 app.Site 的 adminhttp.MountCore 挂载（settings 域三个 admin 端点同样属站点面），x-site-profile: full-only 仅 app.Full/example 挂载"
   - name: webhooks
     description: webhooks 域——出站 webhook 订阅管理。投递签名头：X-Signature（当前钥
       HMAC-SHA256）+ X-Signature-Old（secret 轮换后 24h 宽限期内的旧钥双签名，接收方可
@@ -2002,6 +2002,7 @@ paths:
   # ---------- admin（platform admin） ----------
   /api/admin/stats:
     get:
+      x-site-profile: core
       operationId: adminStats
       tags: [admin]
       summary: 平台统计概览（platform admin）
@@ -2020,6 +2021,7 @@ paths:
           $ref: '#/components/responses/DefaultError'
   /api/admin/users:
     get:
+      x-site-profile: core
       operationId: adminListUsers
       tags: [admin]
       summary: 用户列表（platform admin；分页）
@@ -2048,6 +2050,7 @@ paths:
         default:
           $ref: '#/components/responses/DefaultError'
     post:
+      x-site-profile: core
       operationId: adminCreateUser
       tags: [admin]
       summary: 管理员创建用户（platform admin；无邮件、密码由管理员设定）
@@ -2083,6 +2086,7 @@ paths:
           $ref: '#/components/responses/DefaultError'
   /api/admin/users/{id}/status:
     patch:
+      x-site-profile: core
       operationId: adminSetUserStatus
       tags: [admin]
       summary: 启用/禁用用户（platform admin）
@@ -2113,6 +2117,7 @@ paths:
           $ref: '#/components/responses/DefaultError'
   /api/admin/users/{id}/admin:
     patch:
+      x-site-profile: core
       operationId: adminSetPlatformAdmin
       tags: [admin]
       summary: 授予/撤销 platform admin（platform admin）
@@ -2143,6 +2148,7 @@ paths:
           $ref: '#/components/responses/DefaultError'
   /api/admin/users/{id}/impersonate:
     post:
+      x-site-profile: core
       operationId: adminImpersonate
       tags: [admin]
       summary: 模拟用户登录（platform admin；签发目标用户会话 Cookie）
@@ -2178,6 +2184,7 @@ paths:
           $ref: '#/components/responses/DefaultError'
   /api/admin/workspaces:
     get:
+      x-site-profile: full-only
       operationId: adminListWorkspaces
       tags: [admin]
       summary: 工作区列表（platform admin；分页 + 搜索）
@@ -2212,6 +2219,7 @@ paths:
           $ref: '#/components/responses/DefaultError'
   /api/admin/workspaces/{id}/plan:
     patch:
+      x-site-profile: full-only
       operationId: adminChangePlan
       tags: [admin]
       summary: 手动改工作区套餐（platform admin；审计留痕）
@@ -2242,6 +2250,7 @@ paths:
           $ref: '#/components/responses/DefaultError'
   /api/admin/audit:
     get:
+      x-site-profile: core
       operationId: adminListAudit
       tags: [admin]
       summary: 平台级审计查询（platform admin；跨工作区过滤）
@@ -2271,6 +2280,7 @@ paths:
           $ref: '#/components/responses/DefaultError'
   /api/admin/audit/export.csv:
     get:
+      x-site-profile: core
       operationId: adminExportAuditCsv
       tags: [admin]
       summary: 平台级审计 CSV 导出（platform admin；同 adminListAudit 过滤参数）
@@ -2301,6 +2311,7 @@ paths:
   # ---------- admin 操作面：用户/工作区/计费/设置管理 ----------
   /api/admin/users/{id}:
     get:
+      x-site-profile: core
       operationId: adminGetUserDetail
       tags: [admin]
       summary: 用户详情聚合（资料+在途会话+PAT+所属工作区；platform admin）
@@ -2313,6 +2324,7 @@ paths:
         '404': { $ref: '#/components/responses/DefaultError' }
         default: { $ref: '#/components/responses/DefaultError' }
     delete:
+      x-site-profile: core
       operationId: adminDeleteUser
       tags: [admin]
       summary: 软删账号（?confirm=<email> 二次确认；不可删自己/另一平台管理员）
@@ -2334,6 +2346,7 @@ paths:
         default: { $ref: '#/components/responses/DefaultError' }
   /api/admin/users/{id}/kick:
     post:
+      x-site-profile: core
       operationId: adminKickUser
       tags: [admin]
       summary: 踢下线（吊销目标全部在途会话）
@@ -2352,6 +2365,7 @@ paths:
         default: { $ref: '#/components/responses/DefaultError' }
   /api/admin/users/{id}/sessions/{sid}/revoke:
     post:
+      x-site-profile: core
       operationId: adminRevokeUserSession
       tags: [admin]
       summary: 吊销单个会话（不存在/已吊销/非本人会话 → 404 幂等）
@@ -2371,6 +2385,7 @@ paths:
         default: { $ref: '#/components/responses/DefaultError' }
   /api/admin/users/{id}/password-reset:
     post:
+      x-site-profile: core
       operationId: adminResetUserPassword
       tags: [admin]
       summary: 触发密码重置邮件（复用自助流：防枚举/1 分钟冷却）
@@ -2388,6 +2403,7 @@ paths:
         default: { $ref: '#/components/responses/DefaultError' }
   /api/admin/users/{id}/resend-verification:
     post:
+      x-site-profile: core
       operationId: adminResendVerification
       tags: [admin]
       summary: 补发邮箱验证邮件（已验证 409 / 冷却 429）
@@ -2407,6 +2423,7 @@ paths:
         default: { $ref: '#/components/responses/DefaultError' }
   /api/admin/users/{id}/mark-verified:
     post:
+      x-site-profile: core
       operationId: adminMarkVerified
       tags: [admin]
       summary: 直接标记邮箱已验证（幂等）
@@ -2424,6 +2441,7 @@ paths:
         default: { $ref: '#/components/responses/DefaultError' }
   /api/admin/users/{id}/pats:
     get:
+      x-site-profile: core
       operationId: adminListUserPATs
       tags: [admin]
       summary: 目标用户 PAT 元数据列表（只读，不含凭据材料）
@@ -2434,6 +2452,7 @@ paths:
         default: { $ref: '#/components/responses/DefaultError' }
   /api/admin/users/{id}/pats/{patID}/revoke:
     post:
+      x-site-profile: core
       operationId: adminRevokeUserPAT
       tags: [admin]
       summary: 吊销目标用户 PAT（404 幂等）
@@ -3093,6 +3112,7 @@ paths:
         default: { $ref: '#/components/responses/DefaultError' }
   /api/admin/settings:
     get:
+      x-site-profile: core
       operationId: adminGetSettings
       tags: [admin]
       summary: 站点设置四面（当前值/生效值/默认值/键说明；8 键白名单）
@@ -3117,6 +3137,7 @@ paths:
         default: { $ref: '#/components/responses/DefaultError' }
   /api/admin/settings/{key}:
     put:
+      x-site-profile: core
       operationId: adminPutSetting
       tags: [admin]
       summary: 更新站点设置键（白名单外 400）
@@ -3137,6 +3158,7 @@ paths:
         default: { $ref: '#/components/responses/DefaultError' }
   /api/admin/settings/test-email:
     post:
+      x-site-profile: core
       operationId: adminTestEmail
       tags: [admin]
       summary: 发送测试邮件（dev 通道回 mode=dev 提示；smtp 回 sent）
@@ -3215,6 +3237,7 @@ paths:
         default: { $ref: '#/components/responses/DefaultError' }
   /api/admin/users/{id}/export:
     get:
+      x-site-profile: core
       operationId: adminExportUserdata
       tags: [admin]
       summary: GDPR 用户数据导出（JSON 附件；password_hash/token_hash 类字段源头不选）
@@ -3230,6 +3253,7 @@ paths:
 
   /api/admin/analytics:
     get:
+      x-site-profile: core
       operationId: adminAnalyticsSummary
       tags: [admin]
       summary: 事件埋点汇总（platform admin；按 event_type 聚合）

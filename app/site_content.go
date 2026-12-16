@@ -1,0 +1,487 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	adminhttp "github.com/haozing/ploykit/admin/adapters/http"
+	"github.com/haozing/ploykit/content"
+	contentmcp "github.com/haozing/ploykit/content/adapters/mcp"
+	"github.com/haozing/ploykit/platform/egressx"
+	"github.com/haozing/ploykit/platform/renderx"
+	"github.com/haozing/ploykit/platform/storagex"
+)
+
+// siteContentRouteOptions is the single content RouteOptions source for the
+// Site profile (render hooks, feeds, redirects all derive from it).
+func siteContentRouteOptions(site SiteConfig, defaultLang, siteURL string) content.RouteOptions {
+	return content.RouteOptions{
+		DefaultLang: defaultLang,
+		SiteLang:    site.Lang,
+		SiteURL:     siteURL,
+		MultiLang:   site.MultiLang,
+		Collections: site.Collections,
+	}
+}
+
+// siteContentURL resolves the origin content links/feeds absolutize against:
+// PUBLIC_BASE_URL when valid, else APP_URL (Config.SiteURL). Empty disables
+// absolutization (relative links).
+func siteContentURL(cfg Config, baseURL string) string {
+	if baseURL != "" {
+		return baseURL
+	}
+	if v, _ := ValidatedBaseURL(cfg.SiteURL); v != "" {
+		return v
+	}
+	return ""
+}
+
+// installSiteContent wires the content domain into the Site profile: public
+// render hooks, ingest/admin HTTP behind PlatformAdminGuard, feeds, /uploads
+// serving and (when MCP is enabled) the content MCP tool family.
+func installSiteContent(_ context.Context, a *App, cfg Config, site SiteConfig, log *slog.Logger) error {
+	pool := a.pool
+	baseURL, baseWarn := ValidatedBaseURL(cfg.BaseURL)
+	if baseWarn != "" {
+		log.Warn(baseWarn)
+	}
+	contentURL := siteContentURL(cfg, baseURL)
+	collections := site.Collections
+	defaultLang := site.DefaultLang
+	idx := contentIndexNow(cfg, baseURL, log)
+	allowed := contentIngestUsers(cfg)
+	hooks := content.Hooks{
+		OnChanged: contentOnChanged(log, pool, defaultLang, collections, baseURL, idx),
+	}
+
+	uploadsDir := envString(cfg, "UPLOADS_DIR", "uploads")
+	uploadsStore, err := storagex.NewLocal(uploadsDir)
+	if err != nil {
+		return fmt.Errorf("uploads store: %w", err)
+	}
+	a.mux.Handle("GET /uploads/", http.StripPrefix("", storagex.ServeUploads(uploadsStore)))
+
+	content.MountIngest(a.mux, content.IngestDeps{
+		Pool: pool, Uploads: uploadsStore, Auditor: a.auditor, Hooks: hooks,
+		Collections: collections, DefaultLang: defaultLang, AllowedUsers: allowed,
+	})
+	content.MountAdmin(a.mux, content.AdminDeps{
+		Pool: pool, Uploads: uploadsStore, Auditor: a.auditor, Hooks: hooks,
+		Collections: collections, DefaultLang: defaultLang,
+		Guard: adminhttp.PlatformAdminGuard(),
+	})
+	// Public RSS 2.0 / JSON Feed 1.1 endpoints, one pair per configured
+	// collection and language, sharing RouteOptions with the content routes.
+	content.MountFeeds(a.mux,
+		func(context.Context) (*pgxpool.Pool, error) { return pool, nil },
+		siteContentRouteOptions(site, defaultLang, contentURL))
+
+	a.SetRenderHooks(RenderHooks{
+		Routes: func(_ context.Context, db *pgxpool.Pool, baseURL string) error {
+			return content.RegisterRoutes(packageRenderRegistrar{},
+				func(context.Context) (*pgxpool.Pool, error) { return db, nil },
+				siteContentRouteOptions(site, defaultLang, baseURL))
+		},
+		LangFor:            contentLangFor(defaultLang, site.Lang, collections),
+		SitemapLastmod:     contentSitemapLastmod(pool, defaultLang, collections),
+		SitemapShardSize:   contentSitemapShardSize(cfg),
+		SitemapShardPrefix: renderx.DefaultSitemapShardPathPrefix,
+		SitemapAlternates:  contentSitemapAlternates(pool, defaultLang, collections),
+		WrapDocument: func(next http.Handler) http.Handler {
+			return content.RedirectMiddleware(pool, siteContentRouteOptions(site, defaultLang, ""), next)
+		},
+	})
+
+	if cfg.MCPEnabled {
+		mcpContentSvc := content.NewService(pool, hooks)
+		a.MCP().OnMCP(func(s *mcp.Server) {
+			contentmcp.RegisterTools(s, contentmcp.Deps{
+				Service:      mcpContentSvc,
+				Collections:  collections,
+				DefaultLang:  defaultLang,
+				Auditor:      a.auditor,
+				AllowedUsers: allowed,
+				SiteURL:      contentURL,
+				IndexNow:     idx,
+				Doctor: func(ctx context.Context) (any, error) {
+					if a.doctor == nil {
+						return nil, errors.New("site_doctor: doctor not configured")
+					}
+					return a.doctor.RunDoctor(ctx, 0), nil
+				},
+			})
+		})
+	}
+	return nil
+}
+
+// contentLangFor picks <html lang> per path: a language-prefixed content page
+// uses its own language, an unprefixed content page uses the default content
+// language, and every non-content page keeps SITE_LANG.
+func contentLangFor(defaultLang, site string, collections []content.Collection) func(string) string {
+	return func(path string) string {
+		for _, col := range collections {
+			prefix := col.BasePath + "/lang/"
+			if strings.HasPrefix(path, prefix) {
+				rest := strings.TrimPrefix(path, prefix)
+				if i := strings.IndexByte(rest, '/'); i > 0 {
+					if lang := rest[:i]; content.ValidLang(lang) {
+						return lang
+					}
+				} else if content.ValidLang(rest) {
+					return rest
+				}
+				return defaultLang
+			}
+			if path == col.BasePath || strings.HasPrefix(path, col.BasePath+"/") {
+				return defaultLang
+			}
+		}
+		return site
+	}
+}
+
+// collectionForLocation picks the configured collection whose base path is the
+// longest segment-prefix of location.
+func collectionForLocation(collections []content.Collection, location string) (content.Collection, bool) {
+	var best content.Collection
+	found := false
+	for _, c := range collections {
+		if location != c.BasePath && !strings.HasPrefix(location, c.BasePath+"/") {
+			continue
+		}
+		if !found || len(c.BasePath) > len(best.BasePath) {
+			best, found = c, true
+		}
+	}
+	return best, found
+}
+
+// contentSitemapLastmod gives each content URL an honest modified timestamp.
+// Query failures degrade to a plain <loc> (never a 500 sitemap).
+func contentSitemapLastmod(pool *pgxpool.Pool, defaultLang string, collections []content.Collection) func(context.Context, renderx.RouteSpec, string, renderx.Params) (time.Time, bool) {
+	return func(ctx context.Context, _ renderx.RouteSpec, location string, params renderx.Params) (time.Time, bool) {
+		col, ok := collectionForLocation(collections, location)
+		if !ok {
+			return time.Time{}, false
+		}
+		lang := defaultLang
+		if params != nil && params["lang"] != "" {
+			lang = params["lang"]
+		}
+		switch {
+		case params != nil && params["slug"] != "":
+			t, ok, err := content.EntryUpdated(ctx, pool, col.Key, lang, params["slug"])
+			if err != nil {
+				slog.Warn("sitemap lastmod entry", "location", location, "err", err)
+				return time.Time{}, false
+			}
+			return t, ok
+		case params != nil && params["tag"] != "":
+			t, ok, err := content.TagUpdated(ctx, pool, col.Key, lang, params["tag"])
+			if err != nil {
+				slog.Warn("sitemap lastmod tag", "location", location, "err", err)
+				return time.Time{}, false
+			}
+			return t, ok
+		case strings.HasPrefix(location, col.BasePath+"/lang/") && params != nil && params["lang"] != "":
+			t, ok, err := content.MaxPublishedUpdated(ctx, pool, col.Key, lang)
+			if err != nil {
+				slog.Warn("sitemap lastmod language", "location", location, "err", err)
+				return time.Time{}, false
+			}
+			return t, ok
+		case location == col.BasePath || strings.HasPrefix(location, col.BasePath+"/page/"):
+			t, ok, err := content.MaxPublishedUpdated(ctx, pool, col.Key, defaultLang)
+			if err != nil {
+				slog.Warn("sitemap lastmod list", "location", location, "err", err)
+				return time.Time{}, false
+			}
+			return t, ok
+		}
+		return time.Time{}, false
+	}
+}
+
+// contentSitemapAlternates returns hreflang alternates for content detail
+// pages in /sitemap.xml. For a detail location (/<base>/<slug> or
+// /<base>/lang/<lang>/<slug>) it resolves the published entry's
+// translation_key and emits one alternate per published language version
+// (including the page itself — hreflang sets are self-referential), plus
+// x-default pointing at the default-language URL when that version exists.
+// Content without a translation group, non-detail locations and lookup
+// failures return nil.
+func contentSitemapAlternates(pool *pgxpool.Pool, defaultLang string, collections []content.Collection) func(location string) []renderx.SitemapAlternate {
+	return func(location string) []renderx.SitemapAlternate {
+		if pool == nil {
+			return nil
+		}
+		col, lang, slug, ok := contentDetailLocation(collections, defaultLang, location)
+		if !ok {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		entry, found, err := content.BySlugPublished(ctx, pool, col.Key, lang, slug)
+		if err != nil {
+			slog.Warn("content sitemap alternates entry", "location", location, "err", err)
+			return nil
+		}
+		if !found || entry.TranslationKey == "" {
+			return nil
+		}
+		trs, err := content.Translations(ctx, pool, col.Key, entry.TranslationKey, true)
+		if err != nil {
+			slog.Warn("content sitemap alternates translations", "location", location, "err", err)
+			return nil
+		}
+		if len(trs) == 0 {
+			return nil
+		}
+		out := make([]renderx.SitemapAlternate, 0, len(trs)+1)
+		defaultHref := ""
+		for _, t := range trs {
+			href := content.DetailPath(col.BasePath, t.Lang, t.Slug, defaultLang)
+			out = append(out, renderx.SitemapAlternate{Hreflang: t.Lang, Href: href})
+			if t.Lang == defaultLang {
+				defaultHref = href
+			}
+		}
+		if defaultHref != "" {
+			out = append(out, renderx.SitemapAlternate{Hreflang: "x-default", Href: defaultHref})
+		}
+		return out
+	}
+}
+
+// contentDetailLocation parses a sitemap location into collection/lang/slug
+// for content detail routes only: /<base>/<slug> (default language) or
+// /<base>/lang/<lang>/<slug>. List, paged, tag and feed paths return false.
+func contentDetailLocation(collections []content.Collection, defaultLang, location string) (content.Collection, string, string, bool) {
+	col, ok := collectionForLocation(collections, location)
+	if !ok {
+		return content.Collection{}, "", "", false
+	}
+	rel := strings.TrimPrefix(location, col.BasePath)
+	if !strings.HasPrefix(rel, "/") {
+		return content.Collection{}, "", "", false
+	}
+	rel = strings.TrimPrefix(rel, "/")
+	if rel == "" {
+		return content.Collection{}, "", "", false
+	}
+	if strings.HasPrefix(rel, "lang/") {
+		parts := strings.Split(strings.TrimPrefix(rel, "lang/"), "/")
+		if len(parts) != 2 {
+			return content.Collection{}, "", "", false
+		}
+		lang, slug := parts[0], parts[1]
+		if !content.ValidLang(lang) || lang == defaultLang || !contentDetailSlugOK(slug) {
+			return content.Collection{}, "", "", false
+		}
+		return col, lang, slug, true
+	}
+	if strings.Contains(rel, "/") || !contentDetailSlugOK(rel) {
+		return content.Collection{}, "", "", false
+	}
+	return col, defaultLang, rel, true
+}
+
+func contentDetailSlugOK(slug string) bool {
+	if slug == "" {
+		return false
+	}
+	// Feed files share the one-segment namespace with default-language slugs.
+	switch slug {
+	case "feed.xml", "feed.json":
+		return false
+	}
+	return true
+}
+
+// contentSitemapShardSize reads SITEMAP_SHARD_SIZE via Config.Env: 0/empty
+// keeps the single-file sitemap; a positive size turns /sitemap.xml into a
+// sitemap index once the URL count exceeds it. Malformed/negative degrades to
+// 0 with a warning.
+func contentSitemapShardSize(cfg Config) int {
+	raw := ""
+	if cfg.Env != nil {
+		raw = strings.TrimSpace(cfg.Env("SITEMAP_SHARD_SIZE"))
+	}
+	if raw == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		slog.Warn("SITEMAP_SHARD_SIZE 非法（须为非负整数），按 0 处理", "value", raw)
+		return 0
+	}
+	return n
+}
+
+// contentIngestUsers parses the optional non-admin ingest allowlist from
+// Config.Env. CONTENT_INGEST_USER_IDS is the framework-era name;
+// BLOG_INGEST_USER_IDS is kept as a fallback for existing deployments.
+func contentIngestUsers(cfg Config) map[string]bool {
+	if cfg.Env == nil {
+		return map[string]bool{}
+	}
+	raw := cfg.Env("CONTENT_INGEST_USER_IDS")
+	if raw == "" {
+		raw = cfg.Env("BLOG_INGEST_USER_IDS")
+	}
+	users := map[string]bool{}
+	for _, id := range strings.Split(raw, ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			users[id] = true
+		}
+	}
+	return users
+}
+
+// contentIndexNow builds the IndexNow push dependency from Config.IndexNowKey
+// (ownership file and push share one key) and the validated PUBLIC_BASE_URL
+// host, with an egressx-injected outbound client (ADR 0007).
+func contentIndexNow(cfg Config, baseURL string, log *slog.Logger) renderx.IndexNowDeps {
+	key := strings.TrimSpace(cfg.IndexNowKey)
+	var client *http.Client
+	if baseURL != "" && key != "" {
+		c, err := egressx.NewHTTPClient(egressx.Opts{Timeout: 30 * time.Second})
+		if err != nil {
+			log.Warn("content indexnow client", "err", err)
+		} else {
+			client = c
+		}
+	}
+	host := ""
+	if u, err := url.Parse(baseURL); err == nil {
+		host = u.Host
+	}
+	return renderx.IndexNowDeps{Key: key, Host: host, Client: client}
+}
+
+// contentOnChanged invalidates renderx caches (detail, list/tag dependency
+// graph, translations, old slug/tag/translation group) and pushes IndexNow on
+// published changes. Draft creates/updates have no public surface and skip.
+func contentOnChanged(log *slog.Logger, pool *pgxpool.Pool, defaultLang string, collections []content.Collection, baseURL string, idx renderx.IndexNowDeps) func(context.Context, content.Change) {
+	return func(_ context.Context, c content.Change) {
+		if c.Status != content.StatusPublished && c.Kind != content.ChangeUnpublished && c.Kind != content.ChangeDeleted {
+			return
+		}
+		col, err := content.ResolveCollection(collections, c.Collection)
+		if err != nil {
+			log.Warn("content change collection", "collection", c.Collection, "err", err)
+			return
+		}
+		bctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		invalidate := func(pattern string, params renderx.Params) {
+			if err := renderx.Invalidate(bctx, pattern, params); err != nil {
+				log.Warn("content invalidate", "collection", col.Key, "pattern", pattern, "err", err)
+			}
+		}
+		invalidateEntry := func(lang, slug string) {
+			if lang == defaultLang {
+				invalidate(col.BasePath+"/:slug", renderx.Params{"slug": slug})
+				return
+			}
+			invalidate(col.BasePath+"/lang/:lang/:slug", renderx.Params{"lang": lang, "slug": slug})
+		}
+		invalidateTag := func(lang, tag string) {
+			if tag == "" {
+				return
+			}
+			if lang == defaultLang {
+				invalidate(col.BasePath+"/tag/:tag", renderx.Params{"tag": tag})
+				return
+			}
+			invalidate(col.BasePath+"/lang/:lang/tag/:tag", renderx.Params{"lang": lang, "tag": tag})
+		}
+
+		invalidateEntry(c.Lang, c.Slug)
+		if c.OldSlug != "" && c.OldSlug != c.Slug {
+			invalidateEntry(c.Lang, c.OldSlug)
+		}
+		seenTags := map[string]bool{}
+		for _, tag := range append(append([]string{}, c.Tags...), c.OldTags...) {
+			if tag == "" || seenTags[tag] {
+				continue
+			}
+			seenTags[tag] = true
+			invalidateTag(c.Lang, tag)
+		}
+		if c.TranslationKey != "" {
+			tr, err := content.Translations(bctx, pool, col.Key, c.TranslationKey, false)
+			if err != nil {
+				log.Warn("content translations", "key", c.TranslationKey, "err", err)
+			}
+			for _, t := range tr {
+				if t.Lang != c.Lang || t.Slug != c.Slug {
+					invalidateEntry(t.Lang, t.Slug)
+				}
+			}
+		}
+		// A rename or a regrouping changes the old hreflang set as well.
+		if c.OldTranslationKey != "" && c.OldTranslationKey != c.TranslationKey {
+			tr, err := content.Translations(bctx, pool, col.Key, c.OldTranslationKey, false)
+			if err != nil {
+				log.Warn("content old translations", "key", c.OldTranslationKey, "err", err)
+			}
+			for _, t := range tr {
+				invalidateEntry(t.Lang, t.Slug)
+			}
+		}
+
+		if c.Status == content.StatusPublished && idx.Client != nil && baseURL != "" {
+			u, err := url.Parse(baseURL)
+			if err != nil {
+				return
+			}
+			seen := map[string]bool{}
+			urls := make([]string, 0, 4+len(c.Tags))
+			add := func(path string) {
+				if path == "" || seen[path] {
+					return
+				}
+				seen[path] = true
+				urls = append(urls, baseURL+path)
+			}
+			add(content.DetailPath(col.BasePath, c.Lang, c.Slug, defaultLang))
+			if c.OldSlug != "" {
+				add(content.DetailPath(col.BasePath, c.Lang, c.OldSlug, defaultLang))
+			}
+			add(content.IndexPath(col.BasePath, c.Lang, defaultLang))
+			for _, tag := range c.Tags {
+				add(content.TagPath(col.BasePath, c.Lang, tag, defaultLang))
+			}
+			if c.TranslationKey != "" {
+				tr, err := content.Translations(bctx, pool, col.Key, c.TranslationKey, true)
+				if err != nil {
+					log.Warn("content indexnow translations", "key", c.TranslationKey, "err", err)
+				}
+				for _, t := range tr {
+					add(content.DetailPath(col.BasePath, t.Lang, t.Slug, defaultLang))
+				}
+			}
+			go func() {
+				ictx, icancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer icancel()
+				if err := renderx.IndexNow(ictx, renderx.IndexNowDeps{Key: idx.Key, Host: u.Host, Client: idx.Client}, urls); err != nil {
+					log.Warn("content indexnow", "err", err)
+				}
+			}()
+		}
+	}
+}

@@ -230,6 +230,8 @@ type SiteOptions struct {
 }
 ```
 
+> **落地定稿（Task 4.1，2026-12-16）：** `SiteConfig.Collections` 已由占位类型替换为 `[]content.Collection`（占位 `app.Collection` 删除）。`SiteOptions` 保持恰好两个字段（`Site`、`Notify`）。`NotifyOptions` 最小化为 SMTP 配置：`SMTPHost/SMTPPort/SMTPUsername/SMTPPassword/SMTPFrom/Templates`；`Notify == nil` 时不建邮件通道（identity 用 no-op sender、settings test-email 503），非 nil 时用 SMTP sender（未显式配置 host 时回落到数据库/环境变量 `SMTP_*` 设置；仍为空则启动失败）。`Integrations.GA4` 作为 `ga4_measurement_id` 的 Default（仍可被后台 settings / `GA4_MEASUREMENT_ID` 覆盖）；`Integrations.IndexNow` / `GSCVerification` 仅为生成器契约保留，运行时分别由 `Config.IndexNowKey` 与内建 `site_verification_meta` 设置驱动。管理面走 `adminhttp.MountCore`（19 条核心路由：stats/users/status/admin/impersonate、完整 user-ops 含 `POST /api/admin/users`、audit、analytics）——不含 workspaces/orders/plans/billing/SSO/webhooks。
+
 **边界拍板（审计 #8）：** `app.Site` 本期**不提供** `WithBilling` / `WithSchedule` 布尔开关。原因：`billing/adapters/http` 依赖 `WsMW` + `Authz`（`billing/adapters/http/routes.go:17-19`），且订单/订阅以 workspace 为主体；`schedule` 需要 `RegisterKind` 注册、River client/worker 与到期发布处理，都不是一个开关的能量。两者如要进站点，必须单独写完整依赖 profile 与端到端验收（放到 §9 非目标；触发条件：第一个站点真要收 Pro 费 / 定时发稿）。
 
 **`FullOptions` / example 迁移：** `Full` 必然覆盖全部域，`example` 从 `main.go` 逐域切换到 `app.Full(app.FullOptions{ ...产品可调参数... }, productFeatures...)`；产品自有 `task`/`video`/`eventsdemo`/`content seed` 作为 `SaaSFeature`/`Feature` 传入。`example/cmd/app/renderx.go`、`frontend.go` 的可复用部分（中间件、AssetCacheManifest、`UnknownPathNotFound`/`MethodsNotAllowed` 默认、props-on-navigation、traffic 计数、健康检查、devx 挂载、MCP + 限流、优雅关闭）整体进 `app`；example 只留薄入口与产品参数。

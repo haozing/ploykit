@@ -68,6 +68,7 @@ func (a *App) mountDevx(mux *webx.Mux) error {
 	log := a.log
 
 	doctor := devx.NewDoctor()
+	a.doctor = doctor
 	doctor.Register(devx.RiverSchemaCheck(stdlibDB(a.pool)))
 	doctor.Register(devx.RLSCheck(stdlibDB(a.pool)))
 	doctor.Register(devx.SealKeyCheck(sealx.EnvKey))
