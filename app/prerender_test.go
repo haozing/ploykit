@@ -1,6 +1,8 @@
-package main
+package app
 
 import (
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -40,4 +42,26 @@ func TestAuditSEOFilesMissingArtifact(t *testing.T) {
 		Pages: []renderx.PrerenderManifestEntry{{Path: "/x", File: "x.html"}},
 	})
 	assert.Error(t, err, "产物缺失应报错（manifest 与磁盘不一致）")
+}
+
+func slogDiscard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+func TestPrerenderBaseURL(t *testing.T) {
+	log := slogDiscard()
+	cases := []struct {
+		in   string
+		want string
+		note string
+	}{
+		{"", "", "未设置 = no-op"},
+		{"   ", "", "空白 = no-op"},
+		{"https://example.test", "https://example.test", "正例"},
+		{"https://example.test/", "https://example.test", "尾斜杠剥除"},
+		{" http://127.0.0.1:8030 ", "http://127.0.0.1:8030", "trim + 端口"},
+		{"example.test", "", "漏 scheme = no-op（带告警）"},
+		{"/foo", "", "相对路径 = no-op"},
+	}
+	for _, c := range cases {
+		assert.Equal(t, c.want, PrerenderBaseURL(c.in, log), c.note)
+	}
 }

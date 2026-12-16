@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/haozing/ploykit/app"
 	"github.com/haozing/ploykit/platform/renderx"
 )
 
@@ -29,7 +30,7 @@ func TestPrerenderBaseURL(t *testing.T) {
 		{"/foo", "", "相对路径 = no-op"},
 	}
 	for _, c := range cases {
-		assert.Equal(t, c.want, prerenderBaseURL(c.in, log), c.note)
+		assert.Equal(t, c.want, app.PrerenderBaseURL(c.in, log), c.note)
 	}
 }
 

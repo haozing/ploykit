@@ -1,0 +1,66 @@
+package app
+
+import (
+	"context"
+
+	admin "github.com/haozing/ploykit/admin"
+	"github.com/haozing/ploykit/admin/adapters/bridge"
+	adminhttp "github.com/haozing/ploykit/admin/adapters/http"
+	adminpg "github.com/haozing/ploykit/admin/adapters/pgrepo"
+	adminapp "github.com/haozing/ploykit/admin/app"
+	billingpg "github.com/haozing/ploykit/billing/adapters/pgrepo"
+	billingapp "github.com/haozing/ploykit/billing/app"
+	"github.com/haozing/ploykit/platform/webx"
+)
+
+// installAdmin bootstraps the first platform admin while zero admins exist.
+func (s *fullState) installAdmin(ctx context.Context) error {
+	if err := admin.BootstrapPlatformAdmin(ctx, s.a.pool, s.opts.BootstrapAdminEmail, s.a.log); err != nil {
+		s.a.log.Error("bootstrap platform admin", "err", err)
+		return err
+	}
+	return nil
+}
+
+// mountAdmin mounts the admin domain: stats/users/workspaces/audit/analytics
+// plus the user-ops, workspace-ops and billing-ops surfaces.
+func (s *fullState) mountAdmin(mux *webx.Mux) {
+	log := s.a.log
+	adminRepo := adminpg.New(s.a.pool)
+	adminSvc := adminapp.NewAdminService(adminRepo, s.now).
+		WithAuditor(s.a.auditor).
+		WithSessionRevoker(s.idRepo)
+	adminhttp.Mount(mux, adminhttp.Deps{
+		Svc:      adminSvc,
+		Rec:      s.a.auditor,
+		Sessions: s.idRepo,
+		AuthCfg:  &s.a.authCfg,
+		Hooks: &admin.Hooks{
+			OnImpersonation: func(_ context.Context, adminUserID, targetUserID string) error {
+				log.Info("admin impersonation", "admin", adminUserID, "target", targetUserID)
+				return nil
+			},
+		},
+	})
+
+	userOpsSvc := adminapp.NewUserOpsService(adminSvc).
+		WithUserOps(bridge.NewUserOps(s.sessionsSvc, s.tokenSvc, s.accountSvc, adminRepo)).
+		WithWorkspaceLister(bridge.NewWorkspaceLister(adminRepo))
+	adminhttp.MountUserOps(mux, adminhttp.UserOpsDeps{Deps: adminhttp.Deps{Svc: adminSvc}, Ops: userOpsSvc})
+
+	wsOpsSvc := adminapp.NewWsOpsService(adminSvc).
+		WithWorkspaceOps(&bridge.WsOps{Svc: s.workspaces}).
+		WithQuotaGranter(s.quotaSvc).
+		WithAnnouncer(bridge.NewAnnouncer(s.notifySvc, adminRepo)).
+		WithAnalyticsEvents(analyticsRecentAdapter{svc: s.analyticsSvc})
+	adminhttp.MountWsOps(mux, adminhttp.WsOpsDeps{Svc: wsOpsSvc})
+
+	billingAdminSvc := billingapp.NewBillingAdminService(s.billingSvc, billingpg.New(s.a.pool), s.now, log).
+		WithUsage(s.quotaSvc.Usage).
+		WithChannelSettings(s.a.settings).
+		WithChannelRefresher(s.channels)
+	billingOpsSvc := adminapp.NewBillingOpsService(adminSvc).
+		WithBillingOps(&bridge.BillingOps{Svc: billingAdminSvc}).
+		WithWebhookOps(&bridge.WebhookOps{Svc: s.whkSvc})
+	adminhttp.MountBillingOps(mux, adminhttp.BillingOpsDeps{Svc: billingOpsSvc})
+}

@@ -4,96 +4,30 @@ import (
 	"bytes"
 	"context"
 	"embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"net/mail"
-	"net/url"
 	"os"
 	"os/signal"
 	"path"
-	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/haozing/ploykit/admin"
-	"github.com/haozing/ploykit/admin/adapters/bridge"
-	adminhttp "github.com/haozing/ploykit/admin/adapters/http"
-	adminpg "github.com/haozing/ploykit/admin/adapters/pgrepo"
-	adminapp "github.com/haozing/ploykit/admin/app"
-	analyticspg "github.com/haozing/ploykit/analytics/adapters/pgrepo"
-	analyticsworkers "github.com/haozing/ploykit/analytics/adapters/workers"
-	analyticsapp "github.com/haozing/ploykit/analytics/app"
 	"github.com/haozing/ploykit/app"
-	audithttp "github.com/haozing/ploykit/audit/adapters/http"
-	auditworkers "github.com/haozing/ploykit/audit/adapters/workers"
 	"github.com/haozing/ploykit/authz"
-	authzpg "github.com/haozing/ploykit/authz/adapters/pgrepo"
 	"github.com/haozing/ploykit/billing"
-	billinghttp "github.com/haozing/ploykit/billing/adapters/http"
-	paypal "github.com/haozing/ploykit/billing/adapters/paypal"
-	billingpg "github.com/haozing/ploykit/billing/adapters/pgrepo"
-	sim "github.com/haozing/ploykit/billing/adapters/sim"
-	simhttp "github.com/haozing/ploykit/billing/adapters/sim/simhttp"
-	stripe "github.com/haozing/ploykit/billing/adapters/stripe"
-	waffo "github.com/haozing/ploykit/billing/adapters/waffo"
-	billingapp "github.com/haozing/ploykit/billing/app"
-	"github.com/haozing/ploykit/identity"
-	identityhttp "github.com/haozing/ploykit/identity/adapters/http"
-	oauthgh "github.com/haozing/ploykit/identity/adapters/oauth/github"
-	oauthgoogle "github.com/haozing/ploykit/identity/adapters/oauth/googleoidc"
-	oidcfed "github.com/haozing/ploykit/identity/adapters/oauth/oidcfed"
-	identitypg "github.com/haozing/ploykit/identity/adapters/pgrepo"
-	identityapp "github.com/haozing/ploykit/identity/app"
-	legal "github.com/haozing/ploykit/legal"
-	legalhttp "github.com/haozing/ploykit/legal/adapters/http"
-	bellog "github.com/haozing/ploykit/notify/adapters/bell"
-	emaildev "github.com/haozing/ploykit/notify/adapters/email/emaildev"
-	notifyresend "github.com/haozing/ploykit/notify/adapters/email/resend"
-	notifysmtp "github.com/haozing/ploykit/notify/adapters/email/smtp"
-	notifyhttp "github.com/haozing/ploykit/notify/adapters/http"
-	notifyworkers "github.com/haozing/ploykit/notify/adapters/workers"
-	notifyapp "github.com/haozing/ploykit/notify/app"
-	"github.com/haozing/ploykit/platform/egressx"
 	"github.com/haozing/ploykit/platform/events"
-	"github.com/haozing/ploykit/platform/pgpart"
-	"github.com/haozing/ploykit/platform/renderx"
+	"github.com/haozing/ploykit/platform/pg"
 	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
-	"github.com/haozing/ploykit/platform/wsx"
 	"github.com/haozing/ploykit/provisioning"
-
-	billingworkers "github.com/haozing/ploykit/billing/adapters/workers"
-	"github.com/haozing/ploykit/platform/ids"
-	"github.com/haozing/ploykit/platform/redisx"
-	"github.com/haozing/ploykit/platform/relayx"
-	"github.com/haozing/ploykit/quota"
-	quotahttp "github.com/haozing/ploykit/quota/adapters/http"
-	quotaworkers "github.com/haozing/ploykit/quota/adapters/workers"
 	"github.com/haozing/ploykit/schedule"
-	schedulehttp "github.com/haozing/ploykit/schedule/adapters/http"
-	"github.com/haozing/ploykit/settings"
-	settingshttp "github.com/haozing/ploykit/settings/adapters/http"
-	webhookhttp "github.com/haozing/ploykit/webhooks/adapters/http"
-	webhookpg "github.com/haozing/ploykit/webhooks/adapters/pgrepo"
-	webhookworkers "github.com/haozing/ploykit/webhooks/adapters/workers"
-	webhooksapp "github.com/haozing/ploykit/webhooks/app"
-	"github.com/haozing/ploykit/workspace"
-	workspacehttp "github.com/haozing/ploykit/workspace/adapters/http"
-	workspacepg "github.com/haozing/ploykit/workspace/adapters/pgrepo"
-	workspaceapp "github.com/haozing/ploykit/workspace/app"
-
-	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"myproduct/internal/authorization"
 	"myproduct/internal/blog"
@@ -106,49 +40,9 @@ import (
 //go:embed migrations/*.sql
 var productMigrations embed.FS
 
-// ga4IDRe pins the GA4 Measurement ID shape (G- followed by 4..32
-// alphanumeric chars; real IDs are ~10). Validation only — the value is a
-// public identifier that ships in every page's HTML, not a credential.
-var ga4IDRe = regexp.MustCompile(`^G-[A-Za-z0-9]{4,32}$`)
-
-// ga4KeySpec is the product-registered settings key behind the admin GA4
-// field (docs/visitor-analytics.md Route 1 wired in example): the Measurement
-// ID is a public identifier — it ships in every page's HTML once configured —
-// so the key is NOT Sensitive (no sealing, rides the public /config for the
-// frontend GA4Boot). Env fallback follows the "never seeded" generation: the
-// env value stays live on every boot until an admin saves a DB row.
-func ga4KeySpec() settings.KeySpec {
-	return settings.KeySpec{
-		Key:         "ga4_measurement_id",
-		Env:         "GA4_MEASUREMENT_ID",
-		Description: "Google Analytics 4 Measurement ID（G- 开头，GA4 管理后台 → 数据流 → 网页流详情）：配置后全站页面注入 gtag.js 统计；清空 = 停用。注意 EEA 访客需自担同意横幅合规",
-		Validate: func(v string) error {
-			if v == "" {
-				return nil // 空 = 未配置
-			}
-			// 管理台 PUT 是 Validate(原始值) 在前、Normalize 在后
-			// （settings/adapters/http/http.go），所以剪空白必须发生在
-			// 校验内部——否则粘贴带尾随空格的 ID 会得到格式错误而非静默剪裁。
-			if !ga4IDRe.MatchString(strings.TrimSpace(v)) {
-				return errors.New("ga4_measurement_id 必须形如 G-XXXXXXXXXX（GA4 管理后台 → 数据流获取；空 = 停用统计）")
-			}
-			return nil
-		},
-	}
-}
-
 func env(key, def string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
-	}
-	return def
-}
-
-func envDuration(key string, def time.Duration) time.Duration {
-	if v := os.Getenv(key); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			return d
-		}
 	}
 	return def
 }
@@ -161,85 +55,6 @@ func envInt(key string, def int) int {
 		slog.Warn("invalid int env, using default", "key", key, "value", v, "default", def)
 	}
 	return def
-}
-
-type mailerChannel interface {
-	identityapp.EmailSender
-	notifyapp.EmailSender
-}
-
-// exampleMailTemplates is the English copy set shared by every real email
-// channel (UP-7 seam: per-product copy). One Templates value drives both the
-// SMTP and the Resend adapter — notifysmtp.Templates is a mailtpl.Templates
-// alias, so both channels compile the same copy (single source of copy).
-func exampleMailTemplates() notifysmtp.Templates {
-	return notifysmtp.Templates{
-		LoginCode: notifysmtp.Template{
-			Subject: "Your sign-in code",
-			Body:    "Your sign-in code is {{.Code}}.\n\nIf you did not request it, you can ignore this email.",
-		},
-		Invite: notifysmtp.Template{
-			Subject: "Workspace invitation",
-			Body:    "You have been invited to join workspace \"{{.Workspace}}\".\n\nInvitation reference: {{.InvitationID}}",
-		},
-		PasswordReset: notifysmtp.Template{
-			Subject: "Reset your password",
-			Body:    "Open the link below to reset your password (it expires; ignore this email if it wasn't you):\n{{.Link}}",
-		},
-		EmailVerification: notifysmtp.Template{
-			Subject: "Verify your email",
-			Body:    "Open the link below to verify your email:\n{{.Link}}",
-		},
-	}
-}
-
-// assembleMailer picks the outbound mail channel (shuijing batch 2026-10-25):
-// Resend HTTP first (resend_api_key + resend_from via the settings registry —
-// DB row sealed at rest > env RESEND_API_KEY/RESEND_FROM), then SMTP (env),
-// then the log-only dev channel. Boot-time resolution: admin edits to the
-// registered keys apply after restart, same contract as the rate-limit keys.
-func assembleMailer(log *slog.Logger, siteSettings *settings.Store) (mailerChannel, string) {
-	tpl := exampleMailTemplates()
-	eff, err := siteSettings.Effective(context.Background())
-	if err != nil {
-		log.Error("settings effective for mail channel", "err", err)
-		os.Exit(1)
-	}
-	if key, from := eff["resend_api_key"], eff["resend_from"]; key != "" && from != "" {
-		sender, err := notifyresend.NewWithTemplates(notifyresend.Config{
-			APIKey: key,
-			From:   from,
-		}, tpl, log)
-		if err != nil {
-			log.Error("resend templates invalid", "err", err)
-			os.Exit(1)
-		}
-		log.Info("mail channel: resend HTTP API")
-		return sender, settingshttp.MailModeResend
-	}
-
-	if host := env("SMTP_HOST", ""); host != "" {
-		sender, err := notifysmtp.NewWithTemplates(notifysmtp.Config{
-			Host:     host,
-			Port:     envInt("SMTP_PORT", 587),
-			Username: env("SMTP_USER", ""),
-			Password: env("SMTP_PASS", ""),
-			From:     env("SMTP_FROM", "no-reply@localhost"),
-		}, tpl, log)
-		if err != nil {
-			log.Error("smtp templates invalid", "err", err)
-			os.Exit(1)
-		}
-		if key, from := eff["resend_api_key"], eff["resend_from"]; key != "" || from != "" {
-			log.Warn("Resend channel partially configured (needs BOTH resend_api_key and resend_from); falling through to SMTP until both are set")
-		}
-		return sender, settingshttp.MailModeSMTP
-	}
-	if key := eff["resend_api_key"]; key != "" {
-		log.Warn("resend_api_key set but resend_from (or SMTP_HOST) missing — no real mail channel; set resend_from to activate Resend")
-	}
-	log.Warn("SMTP_HOST not set; mail channel degraded to emaildev (log-only) — set RESEND_API_KEY/RESEND_FROM or SMTP_HOST/PORT/USER/PASS/FROM to enable real email")
-	return emaildev.New(), settingshttp.MailModeDev
 }
 
 func main() {
@@ -288,15 +103,126 @@ func main() {
 		DevDebugPool:     os.Getenv("DEV_DEBUG_POOL") == "1",
 		Env:              os.Getenv,
 	}
-	a, err := app.New(ctx, cfg, app.ProfileFunc(func(a *app.App, cfg app.Config) error {
-		return installExample(ctx, a, cfg)
-	}), shellOptions()...)
+
+	videoStore, err := video.NewLocalStore(env("VIDEO_DATA_DIR", "data/video"))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "video store: %v\n", err)
+		os.Exit(1)
+	}
+
+	a, err := app.New(ctx, cfg,
+		app.Full(fullProfileOptions(cfg, videoStore), task.NewFeature(), video.NewFeature()),
+		shellOptions()...)
 	if err != nil {
 		os.Exit(1)
 	}
 	if err := a.Run(ctx); err != nil {
 		os.Exit(1)
 	}
+}
+
+// fullProfileOptions is the product-specific part of the Full profile: OAuth
+// credentials, billing env, product settings keys, authz grants, mail copy,
+// provisioning credits, storage and the product wiring hook.
+func fullProfileOptions(cfg app.Config, videoStore storagex.Store) app.FullOptions {
+	production := cfg.Production
+	return app.FullOptions{
+		SettingsKeys:         exampleSettingsKeys(),
+		AuthMaxFailuresPerIP: envInt("AUTH_MAX_FAILURES_PER_IP", 0),
+		OAuth: app.OAuthOptions{
+			GitHubClientID:     env("GITHUB_CLIENT_ID", ""),
+			GitHubClientSecret: env("GITHUB_CLIENT_SECRET", ""),
+			GoogleClientID:     env("GOOGLE_CLIENT_ID", ""),
+			GoogleClientSecret: env("GOOGLE_CLIENT_SECRET", ""),
+		},
+		OAuthCallbackBaseURL: env("SITE_BASE_URL", env("APP_URL", "http://localhost:8030")),
+		MailTemplates:        exampleMailTemplates(),
+		Billing: app.BillingOptions{
+			Currency:      env("BILLING_CURRENCY", "CNY"),
+			SuccessURL:    env("BILLING_SUCCESS_URL", "http://localhost:5173/billing/success"),
+			Locale:        env("BILLING_LOCALE", ""),
+			ManualInfoURL: env("BILLING_MANUAL_INFO_URL", ""),
+		},
+		DevBillingSim: !production && env("PLOYKIT_DEV_ENABLED", "") == "1",
+		ConfigureAuthz: func(catalog *authz.Catalog, roles *authz.RoleSet) {
+			catalog.Register("tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage")
+			catalog.Register("video:read", "video:write", "video:render")
+			roles.Grant(authz.RoleOwner, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage",
+				"video:read", "video:write", "video:render")
+			roles.Grant(authz.RoleAdmin, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage",
+				"video:read", "video:write", "video:render")
+			roles.Grant(authz.RoleMember, "tasks:read", "tasks:write", "video:read", "video:write")
+		},
+		StrongAuthorization: func(db *pg.DB, authCfg webx.AuthConfig, log *slog.Logger) (func(http.Handler) http.Handler, error) {
+			strong, err := authorization.New(db, authCfg, log)
+			if err != nil {
+				return nil, err
+			}
+			return strong.Middleware(), nil
+		},
+		BootstrapAdminEmail: env("BOOTSTRAP_ADMIN_EMAIL", ""),
+		ProvisioningCredits: []provisioning.Credit{{Key: "tasks_monthly", Amount: 5}},
+		NotificationTypes: []app.NotificationType{
+			{Type: "task.created", Label: "任务已创建", Description: "创建任务后即时站内通知（含任务编号与标题）"},
+		},
+		Storage:      videoStore,
+		RedisURL:     env("REDIS_URL", ""),
+		AfterInstall: installExampleProducts,
+	}
+}
+
+// installExampleProducts is the product-side hook run after the framework
+// domains and Product Features (task/video) are installed: blog seed and
+// wiring, plan seed, uploads surface, eventsdemo subscription, product MCP
+// tools and the task.cleanup schedule kind.
+func installExampleProducts(ctx context.Context, a *app.App) error {
+	log := a.Logger()
+	pool := a.Pool()
+	mux := a.Mux()
+	siteLanguage := a.Config().Lang
+	defaultLang := blogDefaultLang(siteLanguage)
+
+	if err := blog.Seed(ctx, pool); err != nil {
+		return fail(log, "blog seed", err)
+	}
+	// 套餐种子：声明式覆盖框架 007 的中文名/CNY 基线（英文站给英文名 + USD）。
+	// limits 故意不声明——保留 007 的 free=1/50、pro=无限 语义，后台管理员对
+	// limits 的编辑也不会被每次启动回滚（种子只改它声明过的字段）。
+	if err := billing.SeedPlans(ctx, pool, log, []billing.PlanSeed{
+		{Code: "free", Name: "Free", Currency: "USD"},
+		{Code: "pro", Name: "Pro", Currency: "USD"},
+	}); err != nil {
+		return fail(log, "plan seed", err)
+	}
+
+	uploadsStore, err := mountUploadsRoutes(mux)
+	if err != nil {
+		return fail(log, "uploads store", err)
+	}
+
+	installBlogRenderHooks(a, defaultLang, siteLanguage)
+	if err := mountBlog(ctx, a, uploadsStore, defaultLang, defaultLang); err != nil {
+		return fail(log, "blog mount", err)
+	}
+
+	events.Subscribe(task.KindTaskCreated, eventsdemo.Handlers(a.NotifyService(), nil))
+
+	a.MCP().OnMCP(func(s *mcp.Server) {
+		devtools.RegisterProductTools(s, pool, log)
+	})
+
+	schedule.RegisterKind("task.cleanup", func(ctx context.Context, plan schedule.SchedulePlan, scheduledFor time.Time) error {
+		tag, err := pool.Exec(ctx,
+			`UPDATE task SET removed_at = now()
+			  WHERE removed_at IS NULL AND created_at < now() - interval '30 days'`)
+		if err != nil {
+			return err
+		}
+		log.Info("schedule fire: task.cleanup", "plan_id", plan.ID,
+			"scheduled_for", scheduledFor, "soft_deleted", tag.RowsAffected())
+		return nil
+	})
+	return nil
 }
 
 func shellOptions() []app.Option {
@@ -322,707 +248,17 @@ func shellOptions() []app.Option {
 	}
 }
 
-func productMigrationFS() fs.FS {
-	sub, err := fs.Sub(productMigrations, "migrations")
-	if err != nil {
-		panic(err)
-	}
-	return sub
-}
-
-func fail(log *slog.Logger, label string, err error) error {
-	log.Error(label, "err", err)
-	return fmt.Errorf("%s: %w", label, err)
-}
-
-func installExample(ctx context.Context, a *app.App, cfg app.Config) error {
-	log := a.Logger()
-	pool := a.Pool()
-	db := a.DB()
-	siteSettings := a.Settings()
-	auditor := a.Auditor()
-	secrets := a.Secrets()
-	authCfg := a.AuthConfig()
-	wk := a.Workers()
-	mux := a.Mux()
-	emitter := a.Events()
-	production := cfg.Production
-	siteLanguage := cfg.Lang
-	defaultLang := blogDefaultLang(siteLanguage)
-	trustedProxies := a.TrustedProxies()
-
-	a.SetRenderHooks(app.RenderHooks{
-		Routes: func(ctx context.Context, pool *pgxpool.Pool, baseURL string) error {
-			blog.RegisterRoutes(globalBlogRegistrar{}, func(context.Context) (*pgxpool.Pool, error) { return pool, nil },
-				blog.RouteOptions{DefaultLang: defaultLang, SiteLang: siteLanguage, SiteURL: baseURL, PageSize: 12})
-			return nil
-		},
-		LangFor:        blogLangFor(defaultLang, siteLanguage),
-		SitemapLastmod: blogSitemapLastmod(pool, defaultLang),
-		WrapDocument:   func(next http.Handler) http.Handler { return blog.RedirectMiddleware(pool, defaultLang, next) },
-	})
-
-	if err := blog.Seed(ctx, pool); err != nil {
-		return fail(log, "blog seed", err)
-	}
-	// 套餐种子：声明式覆盖框架 007 的中文名/CNY 基线（英文站给英文名 + USD）。
-	// limits 故意不声明——保留 007 的 free=1/50、pro=无限 语义，后台管理员对
-	// limits 的编辑也不会被每次启动回滚（种子只改它声明过的字段）。
-	if err := billing.SeedPlans(ctx, pool, log, []billing.PlanSeed{
-		{Code: "free", Name: "Free", Currency: "USD"},
-		{Code: "pro", Name: "Pro", Currency: "USD"},
-	}); err != nil {
-		return fail(log, "plan seed", err)
-	}
-	log.Info("migrations applied")
-	// shuijing batch (2026-10-25): product-registered settings keys for the
-	// Resend email channel — the settings.RegisterKeys seam. Registered keys
-	// ride the generic admin settings API and the admin UI's generic card
-	// (validate + seal + mask), with a live env fallback until an admin saves
-	// a DB row — zero product-owned endpoints.
-	if err := siteSettings.RegisterKeys(
-		settings.KeySpec{
-			Key:         "resend_api_key",
-			Description: "Resend API key（re_ 开头，控制台 API Keys 页获取）：启用 Resend 邮件通道；保存后仅以掩码回显，落库前经 PLOYKIT_SEAL_KEY 加密",
-			Sensitive:   true,
-			Env:         "RESEND_API_KEY",
-			Validate: func(v string) error {
-				if v != "" && !strings.HasPrefix(v, "re_") {
-					return errors.New("resend_api_key 必须以 re_ 开头（Resend 控制台 → API Keys）")
-				}
-				return nil
-			},
-		},
-		settings.KeySpec{
-			Key:         "resend_from",
-			Description: "Resend 发件人地址（需先在 Resend 控制台完成域名验证），如 no-reply@example.com；与 resend_api_key 同时配置后启用 Resend 通道",
-			Env:         "RESEND_FROM",
-			Validate: func(v string) error {
-				if v == "" {
-					return nil // 空 = 未配置
-				}
-				if _, err := mail.ParseAddress(v); err != nil {
-					return errors.New("resend_from 必须是合法邮箱地址")
-				}
-				return nil
-			},
-		},
-		// GA4 统计（docs/visitor-analytics.md Route 1 的 example 接线）：
-		// spec 见 ga4KeySpec——抽出函数供 ga4_settings_test 共用同一份定义。
-		ga4KeySpec(),
-	); err != nil {
-		return fail(log, "settings key registration", err)
-	}
-	// UP-4 (shuijing upstream batch): first platform-admin bootstrap —
-	// promotes BOOTSTRAP_ADMIN_EMAIL only while zero platform admins exist
-	// (never demotes, never mints a second admin). A misconfigured value
-	// refuses to start, same severity as the settings bootstrap above.
-	if err := admin.BootstrapPlatformAdmin(ctx, pool, env("BOOTSTRAP_ADMIN_EMAIL", ""), log); err != nil {
-		return fail(log, "bootstrap platform admin", err)
-	}
-
-	signupAllowed, signupDomains, err := siteSettings.RegistrationGate(ctx)
-	if err != nil {
-		return fail(log, "registration gate", err)
-	}
-
-	sessCfg := identityapp.SessionConfig{
-		SecretPepper:   cfg.AuthSecret,
-		AllowSignup:    signupAllowed,
-		AllowedEmails:  cfg.AllowedEmails,
-		AllowedDomains: signupDomains,
-		DevCode:        cfg.DevCode,
-		Production:     production,
-		// Cross-account login ceiling (identity SessionConfig.MaxFailuresPerIP):
-		// the service limiter is per (IP, account), so this is what bounds one
-		// password sprayed across many accounts from a single address. Off by
-		// default — enable only together with TRUSTED_PROXIES naming the real
-		// reverse proxy (devx.TrustedProxyCheck flags that deployment in the
-		// /dev/doctor report): behind an unlisted proxy every caller shares one
-		// fingerprint, and the ceiling would degrade into a site-wide login
-		// lockout.
-		MaxFailuresPerIP: envInt("AUTH_MAX_FAILURES_PER_IP", 0),
-	}
-
-	now := func() time.Time { return time.Now().UTC() }
-
-	idRepo := identitypg.New(pool, identitypg.Config{
-		SessionTTL:  authCfg.SessionTTL,
-		AbsoluteTTL: authCfg.AbsoluteTTL,
-	})
-	wsRepo := workspacepg.New(pool)
-	a.SetAuth(idRepo, idRepo)
-	quotaSvc := quota.NewService(pool)
-
-	mailer, mailMode := assembleMailer(log, siteSettings)
-	notifyRepo := bellog.New(pool)
-
-	notifySvc := notifyapp.NewNotifyService(notifyRepo, mailer, now).WithPrefGate(notifyRepo)
-	analyticsRepo := analyticspg.New(pool, log)
-	analyticsSvc := analyticsapp.NewTrackService(analyticsRepo, log)
-
-	sessions := identityapp.NewSessionService(idRepo, mailer, sessCfg, authCfg.SessionTTL, authCfg.AbsoluteTTL, now).
-		WithSignupGate(func() (bool, []string) {
-			a, d, _ := siteSettings.RegistrationGate(context.Background())
-			return a, d
-		})
-
-	accountSvc := identityapp.NewAccountService(idRepo, mailer, identityapp.AccountConfig{
-		SecretPepper: sessCfg.SecretPepper,
-		LinkBaseURL:  env("APP_URL", "http://localhost:5173"),
-	}, now).WithAuditor(auditor)
-
-	authzCatalog := authz.NewCatalog(authz.DefaultPerms()...)
-	authzCatalog.Register("tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage")
-	// Video studio permission keys (plan-agent-video-studio §5.1): the owner
-	// carries the full catalog by design; admin gets full video surface,
-	// member read+write (renders stay admin/owner — they consume quota).
-	authzCatalog.Register("video:read", "video:write", "video:render")
-	roles := authz.DefaultRoles().Clone()
-	roles.Grant(authz.RoleOwner, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage",
-		"video:read", "video:write", "video:render")
-	roles.Grant(authz.RoleAdmin, "tasks:read", "tasks:write", "tasks:delete_own", "schedules:manage",
-		"video:read", "video:write", "video:render")
-	roles.Grant(authz.RoleMember, "tasks:read", "tasks:write", "video:read", "video:write")
-	authorizer := authz.New(authzCatalog, roles, authz.WithProvider(authzpg.New(pool)))
-	a.SetAuthorizer(authorizer)
-
-	workspaces := workspaceapp.NewWorkspaceService(wsRepo, authorizer, mailer, auditor, workspaceapp.WorkspaceConfig{MaxPerUser: 5}, now)
-
-	oauthEgress, err := egressx.NewHTTPClient(egressx.Opts{Timeout: 10 * time.Second})
-	if err != nil {
-		return fail(log, "oauth egress client", err)
-	}
-	var oauthProviders []identityapp.OAuthProvider
-	if id, secret := env("GITHUB_CLIENT_ID", ""), env("GITHUB_CLIENT_SECRET", ""); id != "" && secret != "" {
-		oauthProviders = append(oauthProviders, oauthgh.New(id, secret).WithHTTPClient(oauthEgress))
-	}
-	if id, secret := env("GOOGLE_CLIENT_ID", ""), env("GOOGLE_CLIENT_SECRET", ""); id != "" && secret != "" {
-		oauthProviders = append(oauthProviders, oauthgoogle.New(id, secret).WithHTTPClient(oauthEgress))
-	}
-	var oauthSvc *identityapp.OAuthService
-	if len(oauthProviders) > 0 {
-
-		oauthSvc = identityapp.NewOAuthService(idRepo, oauthProviders, now).WithSecureCookie(authCfg.Secure)
-		log.Info("oauth providers registered", "providers", oauthSvc.Names())
-	}
-
-	fedOpts := []identityapp.FedOption{}
-	if secrets != nil {
-		fedOpts = append(fedOpts, identityapp.WithSecrets(secrets))
-	}
-
-	fedSvc := identityapp.NewFedService(idRepo, wsRepo.FindWorkspaceIDBySlug, oidcfed.NewResolver(), now, fedOpts...).
-		WithSecureCookie(authCfg.Secure)
-
-	// LC-1 legal module — the compliance P0 batch. Docs register BEFORE Wire
-	// (Wire reconciles every doc's BillingModel against the legal_billing_model
-	// setting and fails fast on mismatch or emptiness); channels is declared
-	// here and assigned below because the ProcessorName callback must read the
-	// LIVE registry (hot-configured payment channels update every legal text
-	// referencing the processor, audit L5/L7) while the hooks need legalMod
-	// before the registry exists. ChainHooks composes provisioning and legal
-	// onto the same identity hook slots (both AfterRegister/AfterLogin).
-	var channels *billingapp.AtomicRegistry
-	if err := legal.RegisterDocs(
-		legal.Doc{
-			Key:           "tos",
-			Version:       "1.0",
-			EffectiveFrom: time.Date(2026, 10, 25, 0, 0, 0, 0, time.UTC),
-			BillingModel:  legal.BillingV1Subscription,
-			Placeholders:  []string{"legal_entity_name", "legal_jurisdiction", "payment_processor_name"},
-		},
-		legal.Doc{
-			Key:           "privacy",
-			Version:       "1.0",
-			EffectiveFrom: time.Date(2026, 10, 25, 0, 0, 0, 0, time.UTC),
-			BillingModel:  legal.BillingV1Subscription,
-			Placeholders:  []string{"legal_entity_name", "payment_processor_name"},
-		},
-	); err != nil {
-		return fail(log, "legal docs registration", err)
-	}
-	legalMod, err := legal.Wire(legal.Config{
-		Pool:    pool,
-		Store:   siteSettings,
-		Log:     log,
-		Auditor: auditor,
-		ProcessorName: func() string {
-			if channels == nil {
-				return ""
-			}
-			ns := channels.OrderedNames()
-			if len(ns) == 0 {
-				return ""
-			}
-			return billingapp.ProcessorDisplayName(ns[0])
-		},
-		SiteURL: func() string { return env("APP_URL", "http://localhost:5173") },
-	})
-	if err != nil {
-		return fail(log, "legal wire", err)
-	}
-
-	// ADR 0016: personal-workspace provisioning as one wiring line, replacing
-	// the old hand-written AfterRegister literal (which only logged a welcome
-	// line — PersonalWorkspace's "personal workspace provisioned" info log
-	// subsumes it). The factory wires AfterRegister (ensure once) and
-	// AfterLogin (re-ensure every login: JIT half-provisioning, crashes
-	// mid-provision and lost races converge); OnRegisterTx stays nil because
-	// a workspace insert must never roll a registration back. Idempotency is
-	// the uq_workspace_personal partial unique index, not code discipline.
-	// legalMod.Hooks() rides the same slots via ChainHooks (LC-3: signup
-	// acceptance on every registration path incl. OAuth/code JIT, implicit
-	// login acceptance backfill — both idempotent by the hooks contract).
-	sessions.WithHooks(identity.ChainHooks(
-		provisioning.PersonalWorkspace(provisioning.PersonalConfig{
-			Pool:       pool,
-			Workspaces: wsRepo,
-			Quota:      quotaSvc,
-			Credits:    []provisioning.Credit{{Key: "tasks_monthly", Amount: 5}},
-			Log:        log,
-		}),
-		legalMod.Hooks(),
-	))
-
-	workspaces.WithHooks(workspace.WorkspaceHooks{
-		OnTeardown: func(_ context.Context, _ pgx.Tx, workspaceID string) error {
-			log.Info("workspace teardown", "ws", workspaceID)
-			return nil
-		},
-	})
-
-	notifyOwner := func(ctx context.Context, workspaceID, typ, title, body, dedupKey string) error {
-		for page := 1; ; page++ {
-			pg, err := wsRepo.ListMembers(ctx, workspaceID, page, 200)
-			if err != nil {
-				return err
-			}
-			for _, m := range pg.Items {
-				if m.Role != authz.RoleOwner {
-					continue
-				}
-				if err := notifySvc.Notify(ctx, notifyapp.NotifyInput{
-					UserID: m.UserID, Type: typ, Title: title, Body: body, DedupKey: dedupKey,
-				}); err != nil {
-					return err
-				}
-			}
-			if len(pg.Items) == 0 || page*200 >= pg.Total {
-				return nil
-			}
-		}
-	}
-
-	quotaSvc.WithHooks(quota.QuotaHooks{
-		OnNearLimit: func(ctx context.Context, wsID, key string, used, limit int64) error {
-			return notifyOwner(ctx, wsID, "quota_near_limit", "配额即将用尽",
-				fmt.Sprintf("%s 已用 %d/%d，接近套餐上限", key, used, limit),
-				"quota_near:"+wsID+":"+key+":"+quota.Period(now()))
-		},
-		OnExhausted: func(ctx context.Context, wsID, key string) error {
-			return notifyOwner(ctx, wsID, "quota_exhausted", "配额已用尽",
-				fmt.Sprintf("%s 已达套餐上限，升级套餐解锁更多用量", key),
-				"quota_exhausted:"+wsID+":"+key+":"+quota.Period(now()))
-		},
-	})
-
-	// BC-5 热生效渠道注册表：billing_channel.<name>.* 设置行（DB 凭据）优
-	// 先、env 回退（fields 空时 FromEnv/构造走 env——未迁移产品零影响），
-	// 每 30s 轮询重建、原子换指针；后台保存渠道字段后同步 RefreshNow。
-	// 未配置渠道返回 *app.DisabledChannel 桩（waffo/paypal 的 NewFromFields
-	// 与 stripe.Disabled）：后台渠道页出卡可贴密钥（鸡生蛋断链修复——
-	// 凭据齐才注册则永远没有卡可贴），活动渠道集（OrderedNames → /config
-	// billing_channels/checkout）过滤掉桩；接口直返也消掉了工厂里
-	// nil 重包装的 typed-nil 陷阱。
-	channelFactories := map[string]func(fields map[string]string) (billingapp.PaymentChannel, error){
-		"stripe": func(fields map[string]string) (billingapp.PaymentChannel, error) {
-			get := func(field, envName string) string {
-				if v := fields[field]; v != "" {
-					return v
-				}
-				return os.Getenv(envName)
-			}
-			if k := get("secret_key", "STRIPE_SECRET_KEY"); k != "" {
-				return stripe.New(k, get("webhook_signing_key", "STRIPE_WEBHOOK_SIGNING_KEY")), nil
-			}
-			return stripe.Disabled(), nil // 未配置：注册桩（后台可贴密钥），活动渠道集不含它
-		},
-		"waffo": func(fields map[string]string) (billingapp.PaymentChannel, error) {
-			return waffo.NewFromFields(fields, os.Getenv, log, production)
-		},
-		"paypal": func(fields map[string]string) (billingapp.PaymentChannel, error) {
-			return paypal.NewFromFields(fields, os.Getenv, log, production)
-		},
-		"manual": func(fields map[string]string) (billingapp.PaymentChannel, error) {
-			infoURL := fields["info_url"]
-			if infoURL == "" {
-				infoURL = env("BILLING_MANUAL_INFO_URL", "")
-			}
-			return &billingapp.ManualChannel{InfoURL: infoURL}, nil
-		},
-	}
-	// SIM 渠道（DEV-ONLY 测试接口）：simwaffo/simpaypal/simstripe 三个模拟
-	// 渠道方言，镜像真渠道的事件协议形状，用于驱动 billing 全管线验收
-	// （billing/adapters/sim）。**绝不能进生产**——双重门控：非 production 且
-	// PLOYKIT_DEV_ENABLED=1（与 devx.Mount 同一 dev 开关）。DisplayOrder
-	// 950+ 排在一切真渠道（含 manual 900）之后，不挤占 /config 推荐位。
-	simDev := !production && env("PLOYKIT_DEV_ENABLED", "") == "1"
-	if simDev {
-		for name, factory := range sim.Factories(os.Getenv) {
-			channelFactories[name] = factory
-		}
-		log.Info("sim payment channels registered (DEV-ONLY)", "channels", []string{sim.NameWaffo, sim.NamePaypal, sim.NameStripe})
-	}
-	channels = billingapp.NewAtomicRegistry(ctx, log, siteSettings.BillingChannelFields, channelFactories, 30*time.Second)
-
-	billingRepo := billingpg.New(pool)
-	billingSvc := billingapp.NewBillingService(
-		billingRepo,
-		channels,
-		billingapp.Config{
-			Currency:   env("BILLING_CURRENCY", "CNY"),
-			SuccessURL: env("BILLING_SUCCESS_URL", "http://localhost:5173/billing/success"),
-			Locale:     env("BILLING_LOCALE", ""),
-		},
-		billingapp.BillingHooks{
-
-			OnPaymentFailed: func(_ context.Context, workspaceID, orderID, reason string) error {
-				log.Info("billing payment failed", "workspace", workspaceID, "order", orderID, "reason", reason)
-				return nil
-			},
-		}, auditor, now, log,
-	).
-		WithMeterRegistry(billingRepo).
-		// F2: billing stays identity-free — the email lookup is injected here.
-		// A lookup failure only drops the checkout email prefill, never fails checkout.
-		WithBuyerEmailResolver(func(ctx context.Context, userID string) (string, error) {
-			u, err := idRepo.GetUser(ctx, userID)
-			if err != nil {
-				return "", err
-			}
-			return u.Email, nil
-		})
-
-	whkCatalog := webhooksapp.NewEventCatalog()
-	whkCatalog.Register(billingapp.KindPaymentFailed, "支付失败")
-	whkCatalog.Register(billingapp.KindOrderMarkedPaid, "订单核销（manual 标记已付）")
-	whkSvc := webhooksapp.NewWebhookService(webhookpg.New(pool), whkCatalog, log, now)
-
-	if secrets != nil {
-		whkSvc = whkSvc.WithSecrets(secrets)
-	}
-
-	billingSvc.WithEventEmitter(func(ctx context.Context, tx pgx.Tx, ev events.Event) error {
-		return emitter.Emit(ctx, tx, ev)
-	})
-
-	// SIM DEV HTTP 面（「模拟三个支付渠道的测试接口」）：POST /dev/billing-sim/
-	// {channel}/checkout 与 /event，给人工 curl / 外部脚本驱动全管线。
-	// **DEV-ONLY, 绝不能进生产（DEV-ONLY, 绝不能进生产）**——它伪造支付
-	// webhook。门控与 sim 渠道注册同一 simDev（!production 且
-	// PLOYKIT_DEV_ENABLED=1）；simhttp.Mount 内部还有 Production=true 即
-	// panic 的兜底。边界声明：本面是测试设施，不入 OpenAPI 契约（包置于
-	// billing/adapters/sim/simhttp，check_api 不扫描），生产构建不挂载。
-	if simDev {
-		simhttp.Mount(mux, simhttp.Deps{
-			Svc:        billingSvc,
-			Channels:   channels,
-			Repo:       billingRepo,
-			Pool:       pool,
-			Now:        now,
-			Log:        log,
-			Production: production,
-		})
-	}
-	a.MCP().OnMCP(func(s *mcp.Server) {
-		devtools.RegisterProductTools(s, pool, log)
-	})
-	idDeps := identityhttp.Deps{
-		AuthCfg: authCfg, Sessions: idRepo, PATs: idRepo, Account: accountSvc,
-		SessionsSvc: sessions, Tokens: identityapp.NewTokenService(idRepo, auditor, now),
-		OAuth: oauthSvc, OAuthAppURL: env("APP_URL", "http://localhost:5173"),
-		Fed: fedSvc,
-
-		TrustedProxies: trustedProxies,
-
-		// AAL2 step-up machinery (ADR 0013 batch 2): TOTP flows mounted only
-		// when the seal key exists — MFA secrets are stored sealed, so without
-		// PLOYKIT_SEAL_KEY enrollment is refused upstream and the capability
-		// stays absent rather than degraded.
-		MFA: identityapp.NewMFAService(idRepo, sessions, secrets, "ploykit-example", now),
-		// MFA settings changes (disable / regenerate backup codes) sit behind
-		// the password step-up — GitHub's sudo-guarded 2FA settings shape.
-		// The window is product policy: explicit per mount site.
-		MFAChangeGuard: webx.RequireRecentAuth(15 * time.Minute),
-
-		// BotGuard (human verification) intentionally NOT wired here: example
-		// has no Turnstile keys and nil = capability absent (see
-		// docs/platform-api-index.md). A product wires it in one line:
-		//   BotGuard: webx.Turnstile(provider, nil, log)
-		// where provider reads the product's settings keys (both non-empty =
-		// enabled, 30s TTL hot-reload); it then guards register / send-code /
-		// forgot-password / send-verification.
-	}
-	// Strong-profile reference wiring (ADR 0005 restart / ADR 0013 batch 1):
-	// the destructive pair (workspace delete / transfer ownership) is gated
-	// by the catalog evaluator — closed-set catalog + route resolver +
-	// in-tx facts — instead of the static webx step-up. The challenge projects
-	// onto the same webx flow (403 E_REAUTH_REQUIRED → POST /auth/confirm-password
-	// → retry), so clients see one protocol on both roads. StepUp remains for
-	// the role-perms routes (simple profile); double-mounting both on one
-	// operation is forbidden (ADR 0011/0013).
-	strongAuthz, err := authorization.New(db, authCfg, log)
-	if err != nil {
-		return fail(log, "strong-profile authorization", err)
-	}
-	// AAL2-grade operation over the computed road (ADR 0013 batch 2): PAT
-	// creation requires a fresh password AND MFA proof — the catalog's
-	// password_and_mfa rule projects the challenge, /auth/verify-mfa clears it.
-	idDeps.PATCreateGuard = strongAuthz.Middleware()
-
-	identityhttp.Mount(mux, idDeps)
-
-	// webx.RequireRecentAuth(15m) still guards the role-perms routes: the
-	// simple-profile road. The window is product policy — pick per mount
-	// site, there is no default.
-	wsDeps := workspacehttp.Deps{Svc: workspaces, Members: wsRepo, Authz: authorizer,
-		StepUp:      webx.RequireRecentAuth(15 * time.Minute),
-		StrongGuard: strongAuthz.Middleware()}
-	workspacehttp.Mount(mux, wsDeps)
-
-	wsMW := workspacehttp.WorkspaceHeaderCtx(wsRepo)
-
-	identityhttp.MountFedAdmin(mux, identityhttp.Deps{
-		Fed: fedSvc,
-		FedAdminGuard: func(next http.Handler) http.Handler {
-			return wsMW(authz.Require(authorizer, "workspace:update")(next.ServeHTTP))
-		},
-	})
-
-	billinghttp.Mount(mux, billinghttp.Deps{Svc: billingSvc, WsMW: wsMW, Authz: authorizer, Usage: quotaSvc.Usage})
-	// LC-3/LC-9: user-facing re-acceptance endpoint (webx.P rejects
-	// anonymous callers); the admin mounts live next to settingshttp below.
-	legalhttp.Mount(mux, legalhttp.Deps{Svc: legalMod.Service()})
-
-	notifyhttp.Mount(mux, notifyhttp.Deps{Svc: notifySvc})
-
-	mux.HandleFunc("GET /api/notification-types", webx.P(func(w http.ResponseWriter, _ *http.Request, _ *webx.Principal) {
-		webx.WriteJSON(w, http.StatusOK, map[string]any{
-			"items": []map[string]string{
-				{"type": "quota_near_limit", "label": "配额即将用尽", "description": "任一配额维度达到套餐上限 80% 时站内提醒"},
-				{"type": "quota_exhausted", "label": "配额已用尽", "description": "任一配额维度达到套餐上限时站内提醒"},
-				{"type": "task.created", "label": "任务已创建", "description": "创建任务后即时站内通知（含任务编号与标题）"},
-			},
-		})
-	}))
-
-	quotahttp.Mount(mux, quotahttp.Deps{
-		Svc: quotaSvc, WsMW: wsMW, Authz: authorizer,
-		AccountScopedDims: map[string]quotahttp.AccountUsageFunc{
-			"workspaces": func(ctx context.Context, userID string) (int64, error) {
-				n, err := wsRepo.CountWorkspacesByUser(ctx, userID)
-				return int64(n), err
-			},
-		},
-	})
-
-	hub := wsx.NewHub(log)
-	hub.AllowedOrigins = []string{cfg.FrontendOrigin}
-
-	hub.WorkspaceMember = wsx.MemberGate(func(ctx context.Context, wsID, uid string) (bool, error) {
-		_, ok, err := wsRepo.GetMember(ctx, wsID, uid)
-		return ok, err
-	})
-
-	hub.PATResolve = func(ctx context.Context, token string) (*webx.Principal, error) {
-		return idRepo.ResolvePAT(ctx, token, time.Now())
-	}
-
-	// SaaSRuntime seams + product Features (Task 1.2 vertical slices): task and
-	// video receive every dependency through app.SaaSRuntime. Video installs
-	// BEFORE hub.Capabilities is snapshotted below (its feature registers the
-	// "video" WS scope and hub.Authorize).
-	a.SetWorkspace(wsRepo)
-	a.SetWsMW(wsMW)
-	a.SetQuota(quotaSvc)
-	a.SetAnalytics(analyticsSvc)
-	a.SetWebhooks(whkSvc)
-	a.SetHub(hub)
-	videoStore, err := video.NewLocalStore(env("VIDEO_DATA_DIR", "data/video"))
-	if err != nil {
-		return fail(log, "video store", err)
-	}
-	a.SetStorage(videoStore)
-	if err := a.InstallSaaSFeatures(ctx, task.NewFeature(), video.NewFeature()); err != nil {
-		return err
-	}
-
-	if ru := env("REDIS_URL", ""); ru != "" {
-		if rclient, ok := redisx.New(ctx, ru); ok {
-			relay := relayx.NewRelay(ids.NewV7().String(), relayx.NewRedisTransport(rclient), log)
-			hub.Relay = relay
-			go relay.Run(ctx, func(env relayx.Envelope) {
-				hub.DeliverRemote(env.Scope, env.Frame)
-			})
-			log.Info("ws relay enabled", "channel", relayx.Channel)
-		} else {
-			log.Warn("REDIS_URL set but redis unreachable, running single-instance")
-		}
-	}
-	mux.HandleFunc("GET /ws", hub.ServeWS)
-
-	hub.Capabilities = wsx.Capabilities()
-
-	events.Subscribe(task.KindTaskCreated, eventsdemo.Handlers(notifySvc, nil))
-
-	for _, kind := range []string{billingapp.KindPaymentFailed, billingapp.KindOrderMarkedPaid} {
-		events.Subscribe(kind, func(ctx context.Context, ev events.Event) error {
-			var payload map[string]any
-			if len(ev.Payload) > 0 {
-				if err := json.Unmarshal(ev.Payload, &payload); err != nil {
-					slog.Warn("billing webhook bridge: bad payload", "kind", ev.Kind, "err", err)
-					return nil
-				}
-			}
-			// P0-2 reference guard: a bus event without an idempotency key
-			// would arrive here with an empty event id and webhooks.Emit now
-			// rejects it — log-and-skip (observing the handler must not
-			// crash the whole event stream) instead of the old silent drop
-			// that hid missing outbox wiring until end-to-end runs.
-			if ev.IDempotencyKey == "" {
-				slog.Warn("billing webhook bridge: event without idempotency key — not deliverable as a webhook",
-					"kind", ev.Kind, "workspace_id", ev.WorkspaceID)
-				return nil
-			}
-			_, err := whkSvc.Emit(ctx, ev.WorkspaceID.String(), webhooksapp.OutboundEvent{
-				ID: ev.IDempotencyKey, Type: ev.Kind, Payload: payload,
-			})
-			return err
-		})
-	}
-
-	fireWorkers := river.NewWorkers()
-	river.AddWorker(fireWorkers, schedule.NewFireWorker(pool, log))
-	fireClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 5}},
-		Workers: fireWorkers,
-	})
-
-	schedule.RegisterKind("task.cleanup", func(ctx context.Context, plan schedule.SchedulePlan, scheduledFor time.Time) error {
-		tag, err := pool.Exec(ctx,
-			`UPDATE task SET removed_at = now()
-			  WHERE removed_at IS NULL AND created_at < now() - interval '30 days'`)
-		if err != nil {
-			return err
-		}
-		log.Info("schedule fire: task.cleanup", "plan_id", plan.ID,
-			"scheduled_for", scheduledFor, "soft_deleted", tag.RowsAffected())
-		return nil
-	})
-	scheduleSvc := schedule.NewService(schedule.NewPGRepo(pool), fireClient, now)
-	schedulehttp.Mount(mux, schedulehttp.Deps{
-		Service: scheduleSvc,
-		Guard: func(next http.Handler) http.Handler {
-			return wsMW(authz.Require(authorizer, "schedules:manage")(next.ServeHTTP))
-		},
-	})
-
-	adminRepo := adminpg.New(pool)
-
-	adminSvc := adminapp.NewAdminService(adminRepo, now).WithAuditor(auditor).WithSessionRevoker(idRepo)
-	adminhttp.Mount(mux, adminhttp.Deps{
-		Svc: adminSvc, Rec: auditor,
-		Sessions: idRepo, AuthCfg: &authCfg,
-		Hooks: &admin.Hooks{
-
-			OnImpersonation: func(_ context.Context, adminUserID, targetUserID string) error {
-				log.Info("admin impersonation", "admin", adminUserID, "target", targetUserID)
-				return nil
-			},
-		},
-	})
-
-	userOpsSvc := adminapp.NewUserOpsService(adminSvc).
-		WithUserOps(bridge.NewUserOps(sessions, identityapp.NewTokenService(idRepo, auditor, now), accountSvc, adminRepo)).
-		WithWorkspaceLister(bridge.NewWorkspaceLister(adminRepo))
-	adminhttp.MountUserOps(mux, adminhttp.UserOpsDeps{Deps: adminhttp.Deps{Svc: adminSvc}, Ops: userOpsSvc})
-
-	wsOpsSvc := adminapp.NewWsOpsService(adminSvc).
-		WithWorkspaceOps(&bridge.WsOps{Svc: workspaces}).
-		WithQuotaGranter(quotaSvc).
-		WithAnnouncer(bridge.NewAnnouncer(notifySvc, adminRepo)).
-		WithAnalyticsEvents(analyticsRecentAdapter{svc: analyticsSvc})
-	adminhttp.MountWsOps(mux, adminhttp.WsOpsDeps{Svc: wsOpsSvc})
-
-	billingAdminSvc := billingapp.NewBillingAdminService(billingSvc, billingpg.New(pool), now, log).
-		WithUsage(quotaSvc.Usage).
-		// BC-5/BC-6：渠道卡读写 billing_channel.* 设置行；保存后同步触发
-		// AtomicRegistry 重建，PUT 响应里的卡片即生效态（无需重启/等轮询）。
-		WithChannelSettings(siteSettings).
-		WithChannelRefresher(channels)
-	billingOpsSvc := adminapp.NewBillingOpsService(adminSvc).
-		WithBillingOps(&bridge.BillingOps{Svc: billingAdminSvc}).
-		WithWebhookOps(&bridge.WebhookOps{Svc: whkSvc})
-	adminhttp.MountBillingOps(mux, adminhttp.BillingOpsDeps{Svc: billingOpsSvc})
-
-	oauthNames := []string{}
-	if oauthSvc != nil {
-		oauthNames = oauthSvc.Names()
-	}
-
-	// UP-6: the admin settings OAuth card shows the *expected* callback per
-	// provider, derived from the public base URL; the runtime callback is
-	// computed per request from Host/X-Forwarded-Proto (identity service).
-	oauthBase := env("SITE_BASE_URL", env("APP_URL", "http://localhost:8030"))
-	// UP-3: the exported four-check guard (401 / platform-admin / no
-	// impersonated sessions / no PATs) replaces the hand-written two-check
-	// closure — reverse clause, framework grows the capability and the
-	// hand-written copy goes away.
-	settingshttp.MountAdmin(mux, settingshttp.AdminDeps{
-		Store:      siteSettings,
-		Guard:      adminhttp.PlatformAdminGuard(),
-		Mailer:     mailer,
-		MailModeFn: func() string { return mailMode },
-		OAuthInfo: func() []settingshttp.OAuthProviderInfo {
-			out := make([]settingshttp.OAuthProviderInfo, 0, len(oauthNames))
-			for _, n := range oauthNames {
-				out = append(out, settingshttp.OAuthProviderInfo{
-					Name:        n,
-					CallbackURL: oauthBase + "/auth/oauth/" + n + "/callback",
-				})
-			}
-			return out
-		},
-		Log: log,
-	})
-
-	// LC-4 operator queue + LC-9 compliance surface: both behind the
-	// platform-admin guard, same injected-guard discipline as settingshttp.
-	billinghttp.MountAdmin(mux, billinghttp.AdminDeps{Svc: billingSvc, Guard: adminhttp.PlatformAdminGuard()})
-	legalhttp.MountAdmin(mux, legalhttp.AdminDeps{Mod: legalMod, Svc: legalMod.Service(), Guard: adminhttp.PlatformAdminGuard()})
-
-	audithttp.Mount(mux, audithttp.Deps{Rec: auditor, WsMW: wsMW, Authz: authorizer})
-
-	whkMembers := func(ctx context.Context, workspaceID, userID string) (string, bool, error) {
-		m, ok, err := wsRepo.GetMember(ctx, workspaceID, userID)
-		if err != nil || !ok {
-			return "", false, err
-		}
-		return m.Role, true, nil
-	}
-	webhookhttp.Mount(mux, webhookhttp.Deps{Service: whkSvc, MemberCheck: whkMembers, Log: log, Authz: authorizer})
-
-	// storage-walk #14 wiring: /uploads serving (read-only, safe defaults) +
-	// a reference upload endpoint. Auth/policy live HERE in product code on
-	// purpose — the framework ships the building blocks, not the policy.
+// mountUploadsRoutes wires /uploads serving and the reference avatar upload
+// endpoint (product policy for the generic storagex building blocks). Kept in
+// main.go so tools/check_api.py's inline-route scan covers it.
+func mountUploadsRoutes(mux *webx.Mux) (*storagex.LocalBackend, error) {
 	uploadsDir := os.Getenv("UPLOADS_DIR")
 	if uploadsDir == "" {
 		uploadsDir = "uploads"
 	}
 	uploadsStore, err := storagex.NewLocal(uploadsDir)
 	if err != nil {
-		return fail(log, "uploads store", err)
+		return nil, err
 	}
 	mux.Handle("GET /uploads/", http.StripPrefix("", storagex.ServeUploads(uploadsStore)))
 	mux.HandleFunc("POST /api/uploads/avatar", webx.P(func(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
@@ -1047,230 +283,21 @@ func installExample(ctx context.Context, a *app.App, cfg app.Config) error {
 		}
 		webx.WriteJSON(w, http.StatusOK, map[string]any{"key": obj.Key, "url": uploadsStore.URL(obj.Key), "size": obj.Size})
 	}))
-
-	// AI blog surface: PAT-scoped ingest (agents) + platform-admin review API.
-	// The same table and renderx routes serve both; no public JSON API —
-	// props-on-navigation feeds SPA navigation from the same Loaders.
-	blogLang := defaultLang
-	// Optional allowlist for non-admin service accounts. Empty (the default)
-	// means only platform admins can ingest; scope is a second, narrowing gate.
-	blogAllowedUsers := map[string]bool{}
-	for _, id := range strings.Split(env("BLOG_INGEST_USER_IDS", ""), ",") {
-		if id = strings.TrimSpace(id); id != "" {
-			blogAllowedUsers[id] = true
-		}
-	}
-	blogIndexNowClient := (*http.Client)(nil)
-	blogIndexNowBase, _ := app.ValidatedBaseURL(env("PUBLIC_BASE_URL", ""))
-	blogIndexNowKey := env("INDEXNOW_KEY", "")
-	if blogIndexNowBase != "" && blogIndexNowKey != "" {
-		c, err := egressx.NewHTTPClient(egressx.Opts{Timeout: 30 * time.Second})
-		if err != nil {
-			log.Warn("blog indexnow client", "err", err)
-		} else {
-			blogIndexNowClient = c
-		}
-	}
-	onBlogChanged := func(ctx context.Context, c blog.Change) {
-		// Draft create/update has no public surface; unpublish/delete do.
-		if c.Status != blog.StatusPublished && c.Kind != blog.ChangeUnpublished && c.Kind != blog.ChangeDeleted {
-			return
-		}
-		bctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		invalidate := func(lang, slug string) {
-			pattern := "/blog/:slug"
-			params := renderx.Params{"slug": slug}
-			if lang != blogLang {
-				pattern = "/blog/lang/:lang/:slug"
-				params = renderx.Params{"lang": lang, "slug": slug}
-			}
-			if err := renderx.Invalidate(bctx, pattern, params); err != nil {
-				log.Warn("blog invalidate", "lang", lang, "slug", slug, "err", err)
-			}
-		}
-		invalidate(c.Lang, c.Slug)
-		if c.OldSlug != "" && c.OldSlug != c.Slug {
-			invalidate(c.Lang, c.OldSlug)
-		}
-		if c.TranslationKey != "" {
-			tr, err := blog.Translations(bctx, pool, c.TranslationKey, false)
-			if err != nil {
-				log.Warn("blog translations", "key", c.TranslationKey, "err", err)
-			}
-			for _, t := range tr {
-				if t.Lang != c.Lang || t.Slug != c.Slug {
-					invalidate(t.Lang, t.Slug)
-				}
-			}
-		}
-		// A rename or a regrouping changes the old hreflang set as well.
-		if c.OldTranslationKey != "" && c.OldTranslationKey != c.TranslationKey {
-			tr, err := blog.Translations(bctx, pool, c.OldTranslationKey, false)
-			if err != nil {
-				log.Warn("blog old translations", "key", c.OldTranslationKey, "err", err)
-			}
-			for _, t := range tr {
-				invalidate(t.Lang, t.Slug)
-			}
-		}
-		if c.Status == blog.StatusPublished && blogIndexNowClient != nil {
-			base, key := blogIndexNowBase, blogIndexNowKey
-			u, err := url.Parse(base)
-			if err != nil {
-				return
-			}
-			seen := map[string]bool{}
-			urls := make([]string, 0, 4+len(c.Tags))
-			add := func(path string) {
-				if path == "" || seen[path] {
-					return
-				}
-				seen[path] = true
-				urls = append(urls, base+path)
-			}
-			add(blog.DetailPath(c.Lang, c.Slug, blogLang))
-			if c.OldSlug != "" {
-				add(blog.DetailPath(c.Lang, c.OldSlug, blogLang))
-			}
-			add(blog.IndexPath(c.Lang, blogLang))
-			for _, tag := range c.Tags {
-				add(blog.TagPath(c.Lang, tag, blogLang))
-			}
-			// Publishing a translation changes every language version's
-			// hreflang set, so each published sibling is re-announced.
-			if c.TranslationKey != "" {
-				tr, err := blog.Translations(bctx, pool, c.TranslationKey, true)
-				if err != nil {
-					log.Warn("blog indexnow translations", "key", c.TranslationKey, "err", err)
-				}
-				for _, t := range tr {
-					add(blog.DetailPath(t.Lang, t.Slug, blogLang))
-				}
-			}
-			go func() {
-				ictx, icancel := context.WithTimeout(context.Background(), 30*time.Second)
-				defer icancel()
-				if err := renderx.IndexNow(ictx, renderx.IndexNowDeps{Key: key, Host: u.Host, Client: blogIndexNowClient}, urls); err != nil {
-					log.Warn("blog indexnow", "err", err)
-				}
-			}()
-		}
-	}
-	blog.MountIngest(mux, blog.IngestDeps{
-		Pool: pool, Uploads: uploadsStore, Auditor: auditor, DefaultLang: blogLang,
-		AllowedUsers: blogAllowedUsers,
-	})
-	blog.MountAdmin(mux, blog.AdminDeps{
-		Pool: pool, Uploads: uploadsStore, Auditor: auditor,
-		Guard: adminhttp.PlatformAdminGuard(), DefaultLang: blogLang,
-		OnChanged: onBlogChanged,
-	})
-
-	a.SetConfigHooks(app.ConfigHooks{
-		OAuthProviders:  func() []string { return oauthNames },
-		BillingChannels: channels.OrderedNames,
-		Extra: func() map[string]any {
-			eff, err := siteSettings.Effective(context.Background())
-			if err != nil {
-				log.Error("config extra: site settings effective", "err", err)
-				return nil
-			}
-			out := make(map[string]any, len(eff)+1)
-			for k, v := range eff {
-				// UP-1: /config is public — sensitive keys (smtp_pass,
-				// registered resend_api_key) must never ride along, not even
-				// masked. Store-level check so registry keys are covered too.
-				if siteSettings.IsSensitive(k) {
-					continue
-				}
-				out[k] = v
-			}
-
-			out["mail_mode"] = mailMode
-			// LC-6: the legal block rides the existing public /config —
-			// products render their copy placeholders (entity, jurisdiction,
-			// live payment-processor name, doc versions) from here instead of
-			// hardcoding them into i18n files.
-			out["legal"] = legalMod.PublicConfig(context.Background())
-			return out
-		},
-	})
-	wk.Add(&webhookworkers.DeliveryWorker{Service: whkSvc})
-	wk.Add(&notifyworkers.RetentionWorker{Repo: notifyRepo})
-	wk.Add(&billingworkers.ExpiryWorker{Service: billingSvc})
-	wk.Add(&billingworkers.OrderExpiryWorker{Service: billingSvc})
-	wk.Add(&billingworkers.MeteredOverageWorker{Billing: billingSvc, Usage: quotaSvc.Usage, Every: time.Hour})
-	wk.Add(&quotaworkers.ExpiryWorker{Service: quotaSvc})
-
-	wk.Add(&quotaworkers.RefreshWorker{Service: quotaSvc})
-	wk.Add(&schedule.ScannerWorker{Repo: schedule.NewPGRepo(pool), Fire: scheduleSvc.Fire})
-	wk.Add(schedule.NewFireRunner(fireClient))
-
-	wk.Add(&attemptsCleanupWorker{Repo: idRepo})
-
-	wk.Add(&auditworkers.RetentionWorker{Table: &pgpart.Table{
-		Pool: pool, Parent: "audit_event",
-		RetentionMonths: envInt("AUDIT_RETENTION_MONTHS", pgpart.DefaultRetentionMonths),
-	}})
-	wk.Add(&analyticsworkers.RetentionWorker{Table: &pgpart.Table{
-		Pool: pool, Parent: "analytics_event",
-		RetentionMonths: envInt("ANALYTICS_RETENTION_MONTHS", pgpart.DefaultRetentionMonths),
-	}})
-	return nil
+	return uploadsStore, nil
 }
 
-type attemptsCleanupWorker struct {
-	Repo  *identitypg.Repo
-	Every time.Duration
-}
-
-func (w *attemptsCleanupWorker) Name() string { return "identity_attempts_cleanup" }
-
-func (w *attemptsCleanupWorker) Run(ctx context.Context) error {
-	if w.Every <= 0 {
-		w.Every = 24 * time.Hour
-	}
-	ticker := time.NewTicker(w.Every)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-
-			if err := w.Repo.CleanupAttempts(ctx, time.Now().UTC().Add(-30*24*time.Hour)); err != nil {
-				slog.Warn("worker round failed, will retry next tick", "worker", w.Name(), "err", err)
-			}
-		}
-	}
-}
-
-type analyticsRecentAdapter struct{ svc *analyticsapp.TrackService }
-
-func (a analyticsRecentAdapter) Recent(ctx context.Context, eventType string, limit int) ([]adminapp.AnalyticsEventRow, error) {
-	var rows []analyticsapp.EventRow
-	var err error
-	if eventType == "" {
-		rows, err = a.svc.Recent(ctx, limit)
-	} else {
-		rows, err = a.svc.RecentByType(ctx, eventType, limit)
-	}
+func productMigrationFS() fs.FS {
+	sub, err := fs.Sub(productMigrations, "migrations")
 	if err != nil {
-		return nil, err
+		panic(err)
 	}
-	out := make([]adminapp.AnalyticsEventRow, len(rows))
-	for i, r := range rows {
-		out[i] = adminapp.AnalyticsEventRow{
-			ID: r.ID, WorkspaceID: r.WorkspaceID, UserID: r.UserID,
-			Type: r.Type, EntityType: r.EntityType, EntityID: r.EntityID,
-			Payload: r.Payload, CreatedAt: r.CreatedAt,
-		}
-	}
-	return out, nil
+	return sub
 }
 
-var _ adminapp.AnalyticsRecentEvents = analyticsRecentAdapter{}
+func fail(log *slog.Logger, label string, err error) error {
+	log.Error(label, "err", err)
+	return fmt.Errorf("%s: %w", label, err)
+}
 
 func splitCSV(s string) []string {
 	if s == "" {

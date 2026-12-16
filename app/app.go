@@ -41,6 +41,7 @@ import (
 	auditrec "github.com/haozing/ploykit/audit"
 	"github.com/haozing/ploykit/authz"
 	"github.com/haozing/ploykit/migrations"
+	notifyapp "github.com/haozing/ploykit/notify/app"
 	"github.com/haozing/ploykit/platform/events"
 	logring "github.com/haozing/ploykit/platform/logring"
 	logx "github.com/haozing/ploykit/platform/logx"
@@ -124,6 +125,7 @@ type ConfigHooks struct {
 // routes, the HTTP middleware shell and the render pipeline. Construct with
 // New; Run serves until ctx is cancelled.
 type App struct {
+	ctx      context.Context
 	cfg      Config
 	opts     options
 	db       *pg.DB
@@ -159,6 +161,7 @@ type App struct {
 	webhookSvc    *webhooksapp.WebhookService
 	hub           *wsx.Hub
 	storage       storagex.Store
+	notifySvc     *notifyapp.NotifyService
 
 	mu            sync.Mutex
 	shutdownHooks []func(context.Context) error
@@ -214,6 +217,7 @@ func New(ctx context.Context, cfg Config, profile Profile, opts ...Option) (*App
 		return nil, fmt.Errorf("connect db: %w", err)
 	}
 	a := &App{
+		ctx:     ctx,
 		cfg:     cfg,
 		opts:    o,
 		db:      db,
@@ -517,6 +521,10 @@ func (a *App) Audit() AuditRecorder { return auditRecorderAdapter{rec: a.auditor
 
 // Auditor exposes the concrete audit recorder to the product profile.
 func (a *App) Auditor() *auditrec.Recorder { return a.auditor }
+
+// NotifyService exposes the notify domain service assembled by the Full
+// profile to product wiring hooks.
+func (a *App) NotifyService() *notifyapp.NotifyService { return a.notifySvc }
 
 // auditRecorderAdapter bridges *audit.Recorder to AuditRecorder. RecordTx
 // translates the Feature-facing pgx.Tx signature onto the Recorder's internal

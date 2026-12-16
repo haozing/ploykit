@@ -22,6 +22,7 @@ const targets = [
   'react-router',
   'react-router-dom',
   '@tanstack/react-query',
+  '@tanstack/react-router',
 ]
 
 for (const name of targets) {
