@@ -111,6 +111,62 @@ func TestNewProductionConfigGate(t *testing.T) {
 	assert.NotContains(t, err.Error(), "invalid production config")
 }
 
+// TestNewProductionConfigGatesTable drives app.New through each single-gate
+// failure: every missing/default production setting must refuse to start
+// before any DB connection attempt (the per-issue detail and fix hint are
+// emitted by New's logged config check), and AllowInsecure must let the same
+// config past the gate (failing later on the intentionally bad DSN, never on
+// the config gate).
+func TestNewProductionConfigGatesTable(t *testing.T) {
+	base := validProductionConfig()
+	base.DatabaseURL = "://not-a-dsn" // gate fails first; allows the insecure run to fail fast on DSN parse
+	base.LogLevel = "error"
+	base.LogFormat = "text"
+
+	cases := []struct {
+		name   string
+		mutate func(*Config)
+	}{
+		{"empty AUTH_SECRET", func(c *Config) { c.AuthSecret = "" }},
+		{"default AUTH_SECRET", func(c *Config) { c.AuthSecret = DevAuthSecretDefault }},
+		{"empty IP_HASH_SECRET", func(c *Config) { c.IPHashSecret = "" }},
+		{"DEV_CODE set", func(c *Config) { c.DevCode = "000000" }},
+		{"SECURE_COOKIE false", func(c *Config) { c.SecureCookie = false }},
+		{"empty PUBLIC_BASE_URL", func(c *Config) { c.BaseURL = "" }},
+		{"invalid PUBLIC_BASE_URL", func(c *Config) { c.BaseURL = "example.com" }},
+		{"seal key and master secret empty", func(c *Config) { c.SealKey = ""; c.MasterSecret = "" }},
+		{"metrics enabled without token", func(c *Config) { c.Metrics.Token = "" }},
+		{"empty TRUSTED_PROXIES", func(c *Config) { c.TrustedProxies = "" }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := base
+			tc.mutate(&cfg)
+
+			_, err := New(context.Background(), cfg, nil)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "invalid production config")
+			assert.NotContains(t, err.Error(), "connect db", "the gate must fail before any DB connection attempt")
+
+			_, err = New(context.Background(), cfg, nil, AllowInsecure())
+			require.Error(t, err)
+			assert.NotContains(t, err.Error(), "invalid production config")
+		})
+	}
+
+	t.Run("non-production passes without AllowInsecure", func(t *testing.T) {
+		cfg := Config{
+			Production:  false,
+			DatabaseURL: "://not-a-dsn",
+			LogLevel:    "error",
+			LogFormat:   "text",
+		}
+		_, err := New(context.Background(), cfg, nil)
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "invalid production config")
+	})
+}
+
 func TestNormalizeConfigDefaults(t *testing.T) {
 	cfg := normalizeConfig(Config{Lang: "zh_cn"}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	assert.Equal(t, DefaultAddr, cfg.Addr)

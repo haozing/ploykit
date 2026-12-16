@@ -47,10 +47,11 @@ func SealKeyCheck(keyEnv string) Check {
 	}
 	return Check{
 		Name:    "seal_key",
-		Summary: "credential encryption key (" + keyEnv + ") is configured",
+		Summary: fmt.Sprintf(sealKeyCheckSummaryFmt, keyEnv),
 		Run: func(ctx context.Context) Result {
-			if os.Getenv(keyEnv) == "" {
-				return Result{Pass: false, Detail: keyEnv + " is not set", FixHint: "generate with `openssl rand -base64 32`; without it tenants cannot store new credentials (sealx contract)"}
+			issue := CheckSealKey(ConfigInput{SealKey: os.Getenv(keyEnv)})
+			if issue != nil {
+				return Result{Pass: false, Detail: keyEnv + " is not set", FixHint: issue.Fix}
 			}
 			return Result{Pass: true, Detail: "set"}
 		},
@@ -61,17 +62,12 @@ func SealKeyCheck(keyEnv string) Check {
 // HTTPS (session cookies leaked over plain HTTP) and the inverse dev trap of
 // forcing Secure on local HTTP (logins fail with an opaque CSRF error).
 func CookieSecureCheck(secureCookie, production bool) Check {
+	in := ConfigInput{Production: production, SecureCookie: secureCookie}
 	return Check{
 		Name:    "cookie_secure",
-		Summary: "auth cookie Secure flag matches the deployment shape",
+		Summary: cookieSecureCheckSummary,
 		Run: func(ctx context.Context) Result {
-			switch {
-			case production && !secureCookie:
-				return Result{Pass: false, Detail: "production deployment with Secure=false auth cookies", FixHint: "set cfg.Secure = true (wire SECURE_COOKIE) — sessions must not go over plain HTTP in production"}
-			case !production && secureCookie:
-				return Result{Pass: false, Detail: "local/insecure deployment with Secure=true cookies", FixHint: "leave SECURE_COOKIE unset locally; Secure cookies on plain HTTP make login fail with an opaque CSRF error"}
-			}
-			return Result{Pass: true, Detail: "consistent"}
+			return cookieSecureCheckResult(in)
 		},
 	}
 }
@@ -247,23 +243,12 @@ func quoteIdent(s string) string {
 // therefore silently accepts the dev code for any email. That state is
 // otherwise completely silent.
 func DevCodeCheck(devCode string, production bool) Check {
+	in := ConfigInput{Production: production, DevCode: devCode}
 	return Check{
 		Name:    "dev_code",
-		Summary: "universal dev login code is absent (or explicitly acknowledged outside production)",
+		Summary: devCodeCheckSummary,
 		Run: func(ctx context.Context) Result {
-			if production && devCode != "" {
-				// Unreachable in practice (session service panics at boot), but
-				// the check stays correct if that guard ever moves.
-				return Result{Pass: false, Detail: "Production=true with a dev code configured", FixHint: "remove DEV_CODE; production must never have a universal login code"}
-			}
-			if !production && devCode != "" {
-				return Result{
-					Pass:    true,
-					Detail:  "dev code is ENABLED (" + devCode + ") — any email can log in with it; fine for local development only",
-					FixHint: "if this is a shared/staging deployment, set PRODUCTION=true and drop DEV_CODE",
-				}
-			}
-			return Result{Pass: true, Detail: "not configured"}
+			return devCodeCheckResult(in)
 		},
 	}
 }
@@ -273,18 +258,12 @@ func DevCodeCheck(devCode string, production bool) Check {
 // re-authentication; without it the fingerprints are enumerable by rainbow
 // table, weakening both. Outside production an empty salt is expected.
 func IPHashSaltCheck(salt string, production bool) Check {
+	in := ConfigInput{Production: production, IPHashSalt: salt}
 	return Check{
 		Name:    "ip_hash_salt",
-		Summary: "IP fingerprint salt is configured for production",
+		Summary: ipHashSaltCheckSummary,
 		Run: func(ctx context.Context) Result {
-			if production && salt == "" {
-				return Result{
-					Pass:    false,
-					Detail:  "production deployment with an empty AuthConfig.IPHashSecret: IP fingerprints are unkeyed and enumerable",
-					FixHint: "set authCfg.IPHashSecret (wire it to an env var generated with `openssl rand -base64 32`)",
-				}
-			}
-			return Result{Pass: true, Detail: "set"}
+			return ipHashSaltCheckResult(in)
 		},
 	}
 }
@@ -298,27 +277,12 @@ func IPHashSaltCheck(salt string, production bool) Check {
 // literal the wiring uses); comparison is exact so a rotated secret that merely
 // looks similar does not trip the check.
 func AuthSecretCheck(secret, devDefault string, production bool) Check {
+	in := ConfigInput{Production: production, AuthSecret: secret, DevSecretDefault: devDefault}
 	return Check{
 		Name:    "auth_secret",
-		Summary: "session pepper is not the development default in production",
+		Summary: authSecretCheckSummary,
 		Run: func(ctx context.Context) Result {
-			if !production {
-				if secret == "" || secret == devDefault {
-					return Result{Pass: true, Detail: "development default in use (expected outside production)"}
-				}
-				return Result{Pass: true, Detail: "set"}
-			}
-			if secret == "" {
-				return Result{Pass: false, Detail: "production deployment with an empty session pepper", FixHint: "set AUTH_SECRET to 32+ random bytes; sessions and the CSRF key both derive from it"}
-			}
-			if devDefault != "" && secret == devDefault {
-				return Result{
-					Pass:    false,
-					Detail:  "production deployment is running with the documented development pepper",
-					FixHint: "set AUTH_SECRET to a unique random value (e.g. `openssl rand -base64 32`); the public default lets leaked tokens be forged offline",
-				}
-			}
-			return Result{Pass: true, Detail: "set (non-default)"}
+			return authSecretCheckResult(in)
 		},
 	}
 }
@@ -341,21 +305,12 @@ func AuthSecretCheck(secret, devDefault string, production bool) Check {
 // Skip the check only for a deployment that receives real client addresses on
 // the socket (an L4 passthrough), where there is no proxy to trust.
 func TrustedProxyCheck(trusted []*net.IPNet, production bool) Check {
+	in := ConfigInput{Production: production, TrustedProxyCount: len(trusted)}
 	return Check{
 		Name:    "trusted_proxies",
-		Summary: "reverse proxies are trusted for client addresses in production",
+		Summary: trustedProxyCheckSummary,
 		Run: func(ctx context.Context) Result {
-			switch {
-			case !production:
-				return Result{Pass: true, Detail: "not applicable outside production"}
-			case len(trusted) == 0:
-				return Result{
-					Pass:    false,
-					Detail:  "production deployment trusts no reverse proxy: every client address collapses to the proxy's, so the login limiter (keyed per IP + account) lets ten bad passwords from anyone lock a known account out, and every per-IP rate limit throttles all users as one",
-					FixHint: "set TRUSTED_PROXIES to the proxy's CIDR (127.0.0.1/32,::1/128 for a host nginx) and pass webx.ParseTrustedProxies(...) to identity Deps.TrustedProxies and to every webx.ClientIP / webx.RateLimit call site; skip this check only when the app receives real client addresses on the socket",
-				}
-			}
-			return Result{Pass: true, Detail: fmt.Sprintf("%d proxy CIDR(s) trusted", len(trusted))}
+			return trustedProxyCheckResult(in)
 		},
 	}
 }
@@ -366,23 +321,12 @@ func TrustedProxyCheck(trusted []*net.IPNet, production bool) Check {
 // process and business counters to anyone who finds the URL. Products that
 // publish their metrics deliberately skip the check.
 func MetricsExposureCheck(enabled bool, token string, production bool) Check {
+	in := ConfigInput{Production: production, MetricsEnabled: enabled, MetricsToken: token}
 	return Check{
 		Name:    "metrics_exposure",
-		Summary: "the metrics endpoint is token-gated (or disabled) in production",
+		Summary: metricsExposureCheckSummary,
 		Run: func(ctx context.Context) Result {
-			switch {
-			case !enabled:
-				return Result{Pass: true, Detail: "metrics endpoint disabled"}
-			case !production:
-				return Result{Pass: true, Detail: "open outside production (expected)"}
-			case token == "":
-				return Result{
-					Pass:    false,
-					Detail:  "production deployment serves the metrics endpoint without an access token: process and business counters are readable by anyone who finds the URL",
-					FixHint: "set the mount token (PLOYKIT_METRICS_TOKEN) and pass it to metrics.Config.Token, or restrict the path at the reverse proxy; skip this check if the endpoint is meant to be public",
-				}
-			}
-			return Result{Pass: true, Detail: "token-gated"}
+			return metricsExposureCheckResult(in)
 		},
 	}
 }

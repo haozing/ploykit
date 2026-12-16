@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/haozing/ploykit/platform/devx"
 	"github.com/haozing/ploykit/platform/sealx"
 )
 
@@ -29,8 +30,7 @@ const (
 // Config is the runtime configuration. Every value is populated by the
 // product's main.go after reading the environment; framework packages never
 // read os.Getenv for these values. ValidateConfig reads the security-relevant
-// fields below (the same predicates the devx doctor uses, refactored to a
-// shared implementation in a later task).
+// fields below through the shared devx production-posture rules.
 type Config struct {
 	Addr        string // listen address; empty defaults to ":8030"
 	DatabaseURL string
@@ -124,114 +124,45 @@ type ConfigViolation struct {
 
 func (v ConfigViolation) Error() string { return v.Key + ": " + v.Detail }
 
-// configGate pairs a predicate with its operator-facing explanation. Kept as
-// a first-class slice so the production fail-fast wiring and the devx doctor
-// can share the same rule predicates.
-type configGate struct {
-	key      string
-	violated func(Config) bool
-	detail   string
-	fix      string
+// configInput maps Config's security-relevant fields onto the shared devx
+// production-posture input. The rules themselves (predicates, thresholds and
+// operator-facing text) live once in platform/devx/configcheck.go.
+func configInput(cfg Config) devx.ConfigInput {
+	// Config carries TRUSTED_PROXIES as the raw comma list; the gate judges
+	// presence (0 vs >0 proxies), not the parsed CIDRs (parsing belongs to
+	// boot and logs/skips invalid entries).
+	trustedProxies := 0
+	if strings.TrimSpace(cfg.TrustedProxies) != "" {
+		trustedProxies = 1
+	}
+	return devx.ConfigInput{
+		Production:        cfg.Production,
+		AuthSecret:        cfg.AuthSecret,
+		DevSecretDefault:  DevAuthSecretDefault,
+		DevCode:           cfg.DevCode,
+		SecureCookie:      cfg.SecureCookie,
+		IPHashSalt:        cfg.IPHashSecret,
+		SealKey:           cfg.SealKey,
+		MasterSecret:      cfg.MasterSecret,
+		BaseURL:           cfg.BaseURL,
+		MetricsEnabled:    cfg.Metrics.Enabled,
+		MetricsToken:      cfg.Metrics.Token,
+		TrustedProxyCount: trustedProxies,
+	}
 }
 
-// Isolated rule predicates (one place; table-driven tests pin each one).
-func gateAuthSecret(c Config) bool {
-	return strings.TrimSpace(c.AuthSecret) == "" || c.AuthSecret == DevAuthSecretDefault
-}
-
-func gateIPHashSecret(c Config) bool {
-	return strings.TrimSpace(c.IPHashSecret) == ""
-}
-
-func gateDevCode(c Config) bool {
-	return c.DevCode != ""
-}
-
-func gateSecureCookie(c Config) bool {
-	return !c.SecureCookie
-}
-
-func gateBaseURL(c Config) bool {
-	base, _ := ValidatedBaseURL(c.BaseURL)
-	return base == ""
-}
-
-func gateSealKey(c Config) bool {
-	return strings.TrimSpace(c.SealKey) == "" && strings.TrimSpace(c.MasterSecret) == ""
-}
-
-func gateMetricsExposure(c Config) bool {
-	return c.Metrics.Enabled && strings.TrimSpace(c.Metrics.Token) == ""
-}
-
-func gateTrustedProxies(c Config) bool {
-	return strings.TrimSpace(c.TrustedProxies) == ""
-}
-
-var productionGates = []configGate{
-	{
-		key:      "AUTH_SECRET",
-		violated: gateAuthSecret,
-		detail:   "AUTH_SECRET is empty or holds the documented development default",
-		fix:      "set AUTH_SECRET to 32+ random bytes (e.g. openssl rand -base64 32); sessions and CSRF tokens derive from it",
-	},
-	{
-		key:      "IP_HASH_SECRET",
-		violated: gateIPHashSecret,
-		detail:   "IP_HASH_SECRET is empty: IP fingerprints would be unkeyed and enumerable",
-		fix:      "set IP_HASH_SECRET to a random salt (e.g. openssl rand -base64 32)",
-	},
-	{
-		key:      "DEV_CODE",
-		violated: gateDevCode,
-		detail:   "DEV_CODE is set while PRODUCTION=true",
-		fix:      "remove DEV_CODE; production must never accept a universal login code",
-	},
-	{
-		key:      "SECURE_COOKIE",
-		violated: gateSecureCookie,
-		detail:   "SECURE_COOKIE is not true in production",
-		fix:      "set SECURE_COOKIE=true so session and CSRF cookies are only sent over HTTPS",
-	},
-	{
-		key:      "PUBLIC_BASE_URL",
-		violated: gateBaseURL,
-		detail:   "PUBLIC_BASE_URL is empty or not an absolute http(s) origin",
-		fix:      "set PUBLIC_BASE_URL to the public origin (e.g. https://example.com); sitemap/canonical/og URLs depend on it",
-	},
-	{
-		key:      "PLOYKIT_SEAL_KEY",
-		violated: gateSealKey,
-		detail:   "neither PLOYKIT_SEAL_KEY nor PLOYKIT_MASTER_SECRET is set: sensitive settings cannot be sealed",
-		fix:      "set PLOYKIT_SEAL_KEY to base64 of 32 random bytes (e.g. openssl rand -base64 32) or set PLOYKIT_MASTER_SECRET",
-	},
-	{
-		key:      "PLOYKIT_METRICS_TOKEN",
-		violated: gateMetricsExposure,
-		detail:   "metrics are enabled without PLOYKIT_METRICS_TOKEN: counters would be publicly readable",
-		fix:      "set PLOYKIT_METRICS_TOKEN or disable metrics (PLOYKIT_METRICS_ENABLED=false)",
-	},
-	{
-		key:      "TRUSTED_PROXIES",
-		violated: gateTrustedProxies,
-		detail:   "TRUSTED_PROXIES is empty: every client address collapses to the reverse proxy's address",
-		fix:      "set TRUSTED_PROXIES to the proxy CIDR(s), e.g. 127.0.0.1/32,::1/128",
-	},
-}
-
-// ValidateConfig is the pure production gate: it returns every security
-// violation for a Production=true config (nil outside production, and nil
-// when production is fully configured). It performs no I/O and never mutates
-// cfg.
+// ValidateConfig is the pure production gate: it maps Config to the shared
+// devx rule layer and returns every security violation for a Production=true
+// config (nil outside production, and nil when production is fully
+// configured). It performs no I/O and never mutates cfg.
 func ValidateConfig(cfg Config) []ConfigViolation {
-	if !cfg.Production {
+	issues := devx.CheckConfig(configInput(cfg))
+	if len(issues) == 0 {
 		return nil
 	}
-	var out []ConfigViolation
-	for _, g := range productionGates {
-		if g.violated(cfg) {
-			out = append(out, ConfigViolation{Key: g.key, Detail: g.detail, Fix: g.fix})
-		}
+	out := make([]ConfigViolation, 0, len(issues))
+	for _, issue := range issues {
+		out = append(out, ConfigViolation{Key: issue.Key, Detail: issue.Detail, Fix: issue.Fix})
 	}
 	return out
 }
