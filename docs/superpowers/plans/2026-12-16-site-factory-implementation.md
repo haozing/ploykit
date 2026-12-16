@@ -173,7 +173,7 @@ type Runtime interface {
     Logger() *slog.Logger
     Mux() *webx.Mux
     Settings() *settings.Store
-    Audit() AuditRecorder            // app 侧适配 *audit.Recorder（窄接口，避免 Feature 依赖 audit 域）
+    Audit() AuditRecorder            // app 侧适配 *audit.Recorder（窄接口：Record/RecordTx，避免 Feature 依赖 audit 域）
     Authz() *authz.Authorizer
     Events() *events.Emitter
     Workers() WorkerRegistrar        // Add(w workers.Worker)
@@ -185,14 +185,11 @@ type Runtime interface {
 // SaaSRuntime：Full 才有的域服务。Site 的 Feature 声明 Runtime；Full 的 Feature 声明 SaaSRuntime。
 type SaaSRuntime interface {
     Runtime
-    Identity() IdentityRuntime      // SessionService/TokenService/AccountService/Fed/OAuth/MFA...
-    Workspace() WorkspaceRuntime    // Service/Repo/WsMW（WorkspaceHeaderCtx）
+    Workspace() WorkspaceRuntime    // Repo()（成员查询）
     Quota() *quota.Service
     Analytics() *analyticsapp.TrackService
     Webhooks() *webhooksapp.WebhookService
-    Billing() BillingRuntime
-    Notify() *notifyapp.NotifyService
-    Admin() *adminapp.AdminService
+    Storagex() storagex.Store       // 产品对象存储（example: VIDEO_DATA_DIR/assets）
     Hub() *wsx.Hub
     WsMW() func(http.Handler) http.Handler
 }
@@ -584,6 +581,8 @@ factory/internal/mcp/              # gsc_sync / seo_opportunities / seo_pages �
 - [ ] 把两个切片暴露出的、无法用现有 getter 表达的依赖写成清单，决定是加压型 getter 还是把构造放进 Feature 内部（**优先后者**）。
 - [ ] 冻结 `Runtime`/`SaaSRuntime` 字段清单（写入 §4.1 代码块）；未用到的 getter 不加。
 - [ ] 测试：两个切片各自的装配测试（路由集、MCP 工具数、worker 注册数、关闭钩子调用）。
+
+> **Runtime/SaaSRuntime 冻结（2026-12-16，Task 1.2）：** §4.1 的 getter 清单以 `task` + `video` 两个垂直切片实际消费为准（`SaaSRuntime` = `Workspace/Quota/Analytics/Webhooks/Storagex/Hub/WsMW`；未用到的 `Identity/Billing/Notify/Admin` 已移除）；后续新增 getter 需 ADR 附注。
 
 **Acceptance:** `task` 与 `video` 都能经 `SaaSFeature` 装配且行为不变；`Runtime` 字段清单不再变动（后续改动需 ADR 附注）。
 

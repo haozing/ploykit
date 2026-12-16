@@ -34,8 +34,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	analyticsapp "github.com/haozing/ploykit/analytics/app"
 	auditrec "github.com/haozing/ploykit/audit"
 	"github.com/haozing/ploykit/authz"
 	"github.com/haozing/ploykit/migrations"
@@ -48,9 +50,14 @@ import (
 	"github.com/haozing/ploykit/platform/redactx"
 	"github.com/haozing/ploykit/platform/renderx"
 	"github.com/haozing/ploykit/platform/sealx"
+	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
 	"github.com/haozing/ploykit/platform/workers"
+	"github.com/haozing/ploykit/platform/wsx"
+	"github.com/haozing/ploykit/quota"
 	"github.com/haozing/ploykit/settings"
+	webhooksapp "github.com/haozing/ploykit/webhooks/app"
+	workspaceapp "github.com/haozing/ploykit/workspace/app"
 )
 
 // Option configures App.New.
@@ -142,6 +149,16 @@ type App struct {
 	authPATs     webx.PATLookup
 	configHooks  ConfigHooks
 	renderHooks  RenderHooks
+
+	// SaaSRuntime services supplied by the profile until Full owns the domain
+	// wiring (Task 1.2 seams).
+	workspaceRepo workspaceapp.Repo
+	wsMW          func(http.Handler) http.Handler
+	quotaSvc      *quota.Service
+	analyticsSvc  *analyticsapp.TrackService
+	webhookSvc    *webhooksapp.WebhookService
+	hub           *wsx.Hub
+	storage       storagex.Store
 
 	mu            sync.Mutex
 	shutdownHooks []func(context.Context) error
@@ -496,10 +513,31 @@ func (a *App) Settings() *settings.Store { return a.settings }
 
 // Audit exposes the audit recorder through the narrow Feature-facing
 // interface.
-func (a *App) Audit() AuditRecorder { return a.auditor }
+func (a *App) Audit() AuditRecorder { return auditRecorderAdapter{rec: a.auditor} }
 
 // Auditor exposes the concrete audit recorder to the product profile.
 func (a *App) Auditor() *auditrec.Recorder { return a.auditor }
+
+// auditRecorderAdapter bridges *audit.Recorder to AuditRecorder. RecordTx
+// translates the Feature-facing pgx.Tx signature onto the Recorder's internal
+// execer parameter (same value, narrower method signature).
+type auditRecorderAdapter struct {
+	rec *auditrec.Recorder
+}
+
+func (a auditRecorderAdapter) Record(ctx context.Context, workspaceID *string, p *webx.Principal, action, resourceType, resourceID string, meta map[string]any) {
+	if a.rec == nil {
+		return
+	}
+	a.rec.Record(ctx, workspaceID, p, action, resourceType, resourceID, meta)
+}
+
+func (a auditRecorderAdapter) RecordTx(ctx context.Context, tx pgx.Tx, workspaceID *string, p *webx.Principal, action, resourceType, resourceID string, meta map[string]any) error {
+	if a.rec == nil {
+		return nil
+	}
+	return a.rec.RecordTx(ctx, tx, workspaceID, p, action, resourceType, resourceID, meta)
+}
 
 // Secrets exposes the resolved credential sealer (nil = None form).
 func (a *App) Secrets() *sealx.Secrets { return a.secrets }
@@ -512,6 +550,25 @@ func (a *App) AuthConfig() webx.AuthConfig { return a.authCfg }
 func (a *App) TrustedProxies() []*net.IPNet { return a.trustedProxies }
 
 func (a *App) Authz() *authz.Authorizer { return a.authorizer }
+
+// Workspace exposes the workspace runtime (repository) to Full-profile
+// Features.
+func (a *App) Workspace() WorkspaceRuntime {
+	return workspaceRuntime{s: a}
+}
+
+// workspaceRuntime is a live view over App so the getter reflects the seam set
+// at any point during profile installation.
+type workspaceRuntime struct{ s *App }
+
+func (w workspaceRuntime) Repo() workspaceapp.Repo { return w.s.workspaceRepo }
+
+func (a *App) Quota() *quota.Service                 { return a.quotaSvc }
+func (a *App) Analytics() *analyticsapp.TrackService { return a.analyticsSvc }
+func (a *App) Webhooks() *webhooksapp.WebhookService { return a.webhookSvc }
+func (a *App) Storagex() storagex.Store              { return a.storage }
+func (a *App) Hub() *wsx.Hub                         { return a.hub }
+func (a *App) WsMW() func(http.Handler) http.Handler { return a.wsMW }
 
 func (a *App) Events() *events.Emitter { return a.emitter }
 
@@ -563,6 +620,50 @@ func (a *App) SetConfigHooks(hooks ConfigHooks) {
 func (a *App) SetRenderHooks(hooks RenderHooks) {
 	a.renderHooks = hooks
 }
+
+// SetWorkspace supplies the workspace repository exposed through SaaSRuntime.
+func (a *App) SetWorkspace(repo workspaceapp.Repo) { a.workspaceRepo = repo }
+
+// SetWsMW supplies the workspace header middleware exposed through
+// SaaSRuntime.WsMW.
+func (a *App) SetWsMW(wsMW func(http.Handler) http.Handler) { a.wsMW = wsMW }
+
+// SetQuota supplies the quota service exposed through SaaSRuntime.
+func (a *App) SetQuota(s *quota.Service) { a.quotaSvc = s }
+
+// SetAnalytics supplies the analytics tracker exposed through SaaSRuntime.
+func (a *App) SetAnalytics(s *analyticsapp.TrackService) { a.analyticsSvc = s }
+
+// SetWebhooks supplies the webhook service exposed through SaaSRuntime.
+func (a *App) SetWebhooks(s *webhooksapp.WebhookService) { a.webhookSvc = s }
+
+// SetHub supplies the WebSocket hub exposed through SaaSRuntime.
+func (a *App) SetHub(h *wsx.Hub) { a.hub = h }
+
+// SetStorage supplies the object store exposed through SaaSRuntime.Storagex.
+func (a *App) SetStorage(s storagex.Store) { a.storage = s }
+
+// InstallSaaSFeatures installs Full-profile Features in order against the App
+// runtime. It must be called from the profile (before the HTTP shell mounts)
+// so Features can register routes, MCP tools, workers and shutdown hooks.
+func (a *App) InstallSaaSFeatures(ctx context.Context, features ...SaaSFeature) error {
+	for _, f := range features {
+		if f == nil {
+			continue
+		}
+		if err := f.Install(ctx, a); err != nil {
+			return fmt.Errorf("app: feature %q: %w", f.Name(), err)
+		}
+	}
+	return nil
+}
+
+// Compile-time confirmation that App is the Runtime/SaaSRuntime implementation
+// handed to Features.
+var (
+	_ Runtime     = (*App)(nil)
+	_ SaaSRuntime = (*App)(nil)
+)
 
 // Run starts workers and the HTTP server, waits for ctx cancellation, then
 // shuts the server down and drains workers (45s, covering the events

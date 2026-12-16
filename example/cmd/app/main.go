@@ -15,7 +15,6 @@ import (
 	"os"
 	"os/signal"
 	"path"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -35,7 +34,6 @@ import (
 	analyticsworkers "github.com/haozing/ploykit/analytics/adapters/workers"
 	analyticsapp "github.com/haozing/ploykit/analytics/app"
 	"github.com/haozing/ploykit/app"
-	auditrec "github.com/haozing/ploykit/audit"
 	audithttp "github.com/haozing/ploykit/audit/adapters/http"
 	auditworkers "github.com/haozing/ploykit/audit/adapters/workers"
 	"github.com/haozing/ploykit/authz"
@@ -97,20 +95,12 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
-	"github.com/haozing/ploykit/platform/capx"
-	"github.com/haozing/ploykit/platform/wswire"
-
 	"myproduct/internal/authorization"
 	"myproduct/internal/blog"
 	"myproduct/internal/devtools"
 	"myproduct/internal/eventsdemo"
 	"myproduct/internal/task"
-	videohttp "myproduct/internal/video/adapters/http"
-	videomcp "myproduct/internal/video/adapters/mcp"
-	videoapp "myproduct/internal/video/app"
-	"myproduct/internal/video/app/scriptgen"
-	"myproduct/internal/video/app/template"
-	videorender "myproduct/internal/video/render"
+	"myproduct/internal/video"
 )
 
 //go:embed migrations/*.sql
@@ -357,7 +347,6 @@ func installExample(ctx context.Context, a *app.App, cfg app.Config) error {
 	mux := a.Mux()
 	emitter := a.Events()
 	production := cfg.Production
-	mcpOn := cfg.MCPEnabled
 	siteLanguage := cfg.Lang
 	defaultLang := blogDefaultLang(siteLanguage)
 	trustedProxies := a.TrustedProxies()
@@ -716,20 +705,12 @@ func installExample(ctx context.Context, a *app.App, cfg app.Config) error {
 		})
 
 	whkCatalog := webhooksapp.NewEventCatalog()
-	whkCatalog.Register("task.created", "任务创建")
-	whkCatalog.Register("task.completed", "任务完成")
-
 	whkCatalog.Register(billingapp.KindPaymentFailed, "支付失败")
 	whkCatalog.Register(billingapp.KindOrderMarkedPaid, "订单核销（manual 标记已付）")
 	whkSvc := webhooksapp.NewWebhookService(webhookpg.New(pool), whkCatalog, log, now)
 
 	if secrets != nil {
 		whkSvc = whkSvc.WithSecrets(secrets)
-	}
-
-	taskDeps := task.Deps{
-		Pool: pool, Quota: quotaSvc, Analytics: analyticsSvc, Authz: authorizer,
-		Webhooks: whkSvc, QuotaReleaser: quotaSvc,
 	}
 
 	billingSvc.WithEventEmitter(func(ctx context.Context, tx pgx.Tx, ev events.Event) error {
@@ -858,32 +839,23 @@ func installExample(ctx context.Context, a *app.App, cfg app.Config) error {
 		return idRepo.ResolvePAT(ctx, token, time.Now())
 	}
 
-	// Video studio WS scope (plan-agent-video-studio §4.8): the scope must be
-	// registered BEFORE hub.Capabilities is snapshotted below, and the custom
-	// scope's subscribe gate is hub.Authorize (fail-closed when nil —
-	// hub.go:437), so video:<projectID> subscriptions verify project
-	// membership here. Existing workspace/user scope behavior is untouched.
-	if err := wswire.RegisterScope("video"); err != nil {
-		return fail(log, "register video ws scope", err)
+	// SaaSRuntime seams + product Features (Task 1.2 vertical slices): task and
+	// video receive every dependency through app.SaaSRuntime. Video installs
+	// BEFORE hub.Capabilities is snapshotted below (its feature registers the
+	// "video" WS scope and hub.Authorize).
+	a.SetWorkspace(wsRepo)
+	a.SetWsMW(wsMW)
+	a.SetQuota(quotaSvc)
+	a.SetAnalytics(analyticsSvc)
+	a.SetWebhooks(whkSvc)
+	a.SetHub(hub)
+	videoStore, err := video.NewLocalStore(env("VIDEO_DATA_DIR", "data/video"))
+	if err != nil {
+		return fail(log, "video store", err)
 	}
-	hub.Authorize = func(ctx context.Context, p *webx.Principal, connWorkspace, scopePrefix, id string) bool {
-		if scopePrefix != "video" {
-			return true
-		}
-		if p == nil || videoSvcForAccess == nil {
-			return false
-		}
-		// id is the SCOPE ID, i.e. the project id ("video:<projectID>"), not a
-		// workspace id: resolve project → workspace and apply membership +
-		// video:read (delivery audit P1 — this used to pass the project id to a
-		// workspace-membership lookup, so every non-admin subscription was
-		// rejected and the live feed was dead).
-		ok, err := videoSvcForAccess.CanAccessProject(ctx, p, id)
-		if err != nil {
-			log.Warn("video ws authorize", "err", err)
-			return false
-		}
-		return ok
+	a.SetStorage(videoStore)
+	if err := a.InstallSaaSFeatures(ctx, task.NewFeature(), video.NewFeature()); err != nil {
+		return err
 	}
 
 	if ru := env("REDIS_URL", ""); ru != "" {
@@ -929,25 +901,6 @@ func installExample(ctx context.Context, a *app.App, cfg app.Config) error {
 			return err
 		})
 	}
-
-	taskDeps.Emitter = emitter
-	taskDeps.Publish = func(event string, payload any) {
-		m, ok := payload.(map[string]any)
-		if !ok {
-			return
-		}
-		wsID, _ := m["workspace_id"].(string)
-		if wsID == "" {
-			return
-		}
-		data, err := json.Marshal(payload)
-		if err != nil {
-			return
-		}
-		_ = hub.BroadcastEvent(context.Background(), wsx.WorkspaceScope(wsID), event, data, "")
-	}
-
-	task.Mount(mux, taskDeps, wsMW)
 
 	fireWorkers := river.NewWorkers()
 	river.AddWorker(fireWorkers, schedule.NewFireWorker(pool, log))
@@ -1214,189 +1167,6 @@ func installExample(ctx context.Context, a *app.App, cfg app.Config) error {
 		OnChanged: onBlogChanged,
 	})
 
-	// --- Video studio (plan-agent-video-studio-architecture §4.3/§4.9): ---
-	// assets live in their own store root (NOT the generic /uploads/ space —
-	// downloads go through the domain's authorized Range handler only).
-	videoDataDir := env("VIDEO_DATA_DIR", "data/video")
-	videoStore, err := storagex.NewLocal(filepath.Join(videoDataDir, "assets"))
-	if err != nil {
-		return fail(log, "video store", err)
-	}
-	videoTmpDir := env("VIDEO_TMP_DIR", filepath.Join(videoDataDir, "tmp"))
-	if err := os.MkdirAll(videoTmpDir, 0o755); err != nil {
-		return fail(log, "video tmp dir", err)
-	}
-
-	// capx runtime: env-gated, inert when Chrome/ffmpeg are missing — every
-	// consumer degrades to structured E_NOT_CONFIGURED, boot stays green.
-	capxRuntime, capxErr := capx.New(capx.Config{
-		Enabled:    &mcpOn, // reuse the agent-facing gate: video studio is an agent-driven surface
-		ChromePath: env("CAPX_CHROME_PATH", ""),
-		FFMpegPath: env("CAPX_FFMPEG_PATH", ""),
-	})
-	if capxErr != nil {
-		log.Warn("capx runtime degraded", "err", capxErr)
-	}
-	// Inject the runtime into the capx-tagged render pipeline (L3 smoke
-	// finding F3: the var existed but was never assigned — every render
-	// failed ErrNotConfigured 97ms in). main.go is the only production
-	// assigner; CapxRuntime lives behind the capx build tag, so the default
-	// build has no such symbol and pipeline callers are tag-gated to match.
-	videorender.SetCapxRuntime(capxRuntime)
-	// Same injection for the single-frame snapshot bridge (video_snapshot_frame
-	// MCP tool — the agent's visual feedback loop): the capx build stores a
-	// runtime-backed cached snapshotter, the default build discards it and the
-	// tool degrades to E_NOT_CONFIGURED. Tag-portable like SetCapxRuntime.
-	videorender.SetSnapshotter(capxRuntime)
-
-	videoMembership := videomcpMemberAdapter{repo: wsRepo}
-	videoAud := videoAuditAdapter{rec: auditor}
-	videoPub := videoPublishAdapter{hub: hub}
-	videoQuota := videoQuotaAdapter{svc: quotaSvc}
-	videoEnq := &videoEnqueuer{}
-
-	videoSvc := videoapp.NewProjectService(pool, videoapp.Ports{
-		Enqueue:    videoEnq,
-		Publish:    videoPub,
-		Audit:      videoAud,
-		Quota:      videoQuota,
-		Membership: videoMembership,
-		Store:      videoStore,
-		Cap:        videoCapProbe{rt: capxRuntime},
-		// MCP role enforcement: the tool face builds its own principal from a
-		// PAT (no role), so it resolves the role and asks the same authorizer
-		// the REST face uses (delivery audit P1: REST 403 vs MCP 200).
-		Authz: videoAuthorizeAdapter{a: authorizer},
-	}, log)
-
-	// 剧本→视频生成器（2026-11 批次）：scriptgen/template 注入（app 不能
-	// import scriptgen/template——包环，函数注入是官方对接点）。未注入时
-	// POST compose 返回 503 E_NOT_CONFIGURED、模板目录返回空目录。
-	videoSvc.WithEffectsCatalog(scriptgen.EffectsCatalog)
-	videoSvc.WithScriptComposer(scriptgen.Prepare, func(script, templateKey string) ([]videoapp.CardInfo, error) {
-		cis, err := scriptgen.SplitCardInfos(script, templateKey)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]videoapp.CardInfo, 0, len(cis))
-		for _, ci := range cis {
-			out = append(out, videoapp.CardInfo{Role: ci.Role, Title: ci.Title})
-		}
-		return out, nil
-	})
-	videoSvc.WithTemplateCatalog(
-		func() []videoapp.TemplateCatalogEntry {
-			var out []videoapp.TemplateCatalogEntry
-			for _, tp := range template.Catalog() {
-				out = append(out, videoapp.TemplateCatalogEntry{
-					Key: tp.Key, Name: tp.Name, Description: tp.Description,
-					CanvasW: tp.CanvasW, CanvasH: tp.CanvasH, FPS: tp.FPS, SafeMargin: tp.SafeMargin,
-					Layout: tp.Layout,
-				})
-			}
-			return out
-		},
-		func() []videoapp.ThemeCatalogEntry {
-			var out []videoapp.ThemeCatalogEntry
-			for _, th := range template.ThemeCatalog() {
-				out = append(out, videoapp.ThemeCatalogEntry{
-					Key: th.Key, Name: th.Name, BG: th.BG, FG: th.FG,
-					Accent: th.Accent, Muted: th.Muted, FontScale: th.FontScale,
-				})
-			}
-			return out
-		})
-
-	videoSvcForAccess = videoSvc
-	// wsMW fills principal.WorkspaceID from the X-Workspace-Id header
-	// (delivery-audit-video-studio §3 N2: without it every session/PAT
-	// request carries an empty workspace and dies at membership); authz
-	// gates the registered video:* role keys per route.
-	videohttp.Mount(mux, videohttp.Deps{Svc: videoSvc, Store: videoStore, Authz: authorizer}, wsMW)
-
-	// video render worker: dedicated river client on the "video" queue
-	// (MaxWorkers env-tunable, default 1). The client starts/drains inside a
-	// workers.Runner wrapper mirroring schedule.NewFireRunner.
-	videoWorkers := river.NewWorkers()
-	videoWorker := videorender.NewWorker(videorender.WorkerDeps{
-		Pool:         pool,
-		Store:        videoStore,
-		Publish:      videoPub,
-		Audit:        videoAud,
-		QuotaRelease: videoQuota,
-		Log:          log,
-		TmpDir:       videoTmpDir,
-	})
-	river.AddWorker(videoWorkers, videoWorker)
-	// User-facing cancel surface (freefilm P1-12): the HTTP/MCP cancel
-	// endpoint shares the worker's wiring (pool/quota/audit/publish) so the
-	// row CAS and the in-flight context cancel see the same values.
-	videorender.SetCancelEnv(pool, videoQuota, videoAud, videoPub, log)
-	// Lifecycle knobs (delivery-audit-video-studio §4 P1 — all three were
-	// left at river defaults before: JobTimeout 1min killed every >60s
-	// render into a retry-discard loop, MaxAttempts defaulted to 25, and an
-	// unset SoftStopTimeout made drain cancel in-flight work instantly).
-	// 95min sits above the worker's frame-scaled renderJobBudget cap (90min,
-	// freefilm P0-8) so the WORKER's budget fires first with a precise
-	// message; this client-level timeout is the backstop for a job whose ctx
-	// never reaches the worker.
-	JobTimeout := envDuration("CAPX_RENDER_JOB_TIMEOUT", 95*time.Minute)
-	videoClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues: map[string]river.QueueConfig{
-			videorender.QueueName: {MaxWorkers: envInt("CAPX_RENDER_WORKERS", 1)},
-		},
-		Workers:    videoWorkers,
-		JobTimeout: JobTimeout,
-		// Two attempts, then discard: renders are snapshot-deterministic, a
-		// second failure is not transient (quota is released by the worker).
-		MaxAttempts: 2,
-		// Soft stop lets in-flight captures finish (or hit JobTimeout) before
-		// cancellation propagates; the runner's stop window below must cover
-		// this plus persistence margin.
-		SoftStopTimeout: JobTimeout,
-		// Rescue a stuck job (process died mid-render without cleanup) after
-		// JobTimeout + 15min, comfortably above one full render.
-		RescueStuckJobsAfter: JobTimeout + 15*time.Minute,
-	})
-	if err != nil {
-		return fail(log, "video river client", err)
-	}
-	videoEnq.client = videoClient
-	// Render drain window = SoftStopTimeout (job-timeout sized) + margin —
-	// NOT the shared 45s events window: a 2–4min render killed at 45s is
-	// interrupted, retried, and interrupted again until discarded
-	// (delivery-audit-video-studio §4 P1).
-	wk.Add(&videoRunner{client: videoClient,
-		StopWait: envDuration("CAPX_RENDER_JOB_TIMEOUT", 15*time.Minute) + time.Minute})
-	// The video queue drains on its own window: the renderer refuses new jobs
-	// at once but must be allowed to finish (or interrupt) the in-flight one.
-	// A shared 45s window truncated the 16-minute StopWait every deploy
-	// (delivery audit P1); the budget makes Drain honour it.
-	wk.SetDrainBudget("video_render_queue", envDuration("CAPX_RENDER_JOB_TIMEOUT", 15*time.Minute)+time.Minute)
-	videoWorker.SweepOrphans(ctx)
-	// Reconciler (round4 §4 P5 / F-WKR-01): closes queued/running renders
-	// whose river job already reached discarded/cancelled — releases quota on
-	// the frozen quota_period, audits, pushes. Same lifecycle as the worker;
-	// CAPX_RECONCILE_INTERVAL tunes the tick (default 5min).
-	wk.Add(videorender.NewReconciler(videorender.ReconcilerDeps{
-		Pool:         pool,
-		QuotaRelease: videoQuota,
-		Publish:      videoPub,
-		Audit:        videoAud,
-		Log:          log,
-	}, 0))
-
-	// video MCP tools: registered on the same server as devx (the registration
-	// callback captured the server above). No-op when PLOYKIT_MCP_ENABLED=0.
-	a.MCP().OnMCP(func(s *mcp.Server) {
-		videomcp.RegisterTools(s, videomcp.Deps{
-			Svc:          videoSvc,
-			Cap:          videoCapProbe{rt: capxRuntime},
-			Store:        videoStore,
-			Snapshot:     videorender.SnapshotterFor,
-			FrameExtract: videorender.FrameExtractorFor,
-		})
-	})
 	a.SetConfigHooks(app.ConfigHooks{
 		OAuthProviders:  func() []string { return oauthNames },
 		BillingChannels: channels.OrderedNames,
@@ -1515,135 +1285,3 @@ func splitCSV(s string) []string {
 	}
 	return out
 }
-
-// --- video studio adapters (plan-agent-video-studio-architecture §4.3/§4.8): ---
-// thin bridges from the domain ports to the framework services. All wiring
-// lives here in product code; the domain only sees interfaces.
-
-// videoCapProbe adapts capx.Runtime to the domain's CapProbe port (the
-// domain must not import capx).
-type videoCapProbe struct{ rt *capx.Runtime }
-
-func (p videoCapProbe) CapAvailable() bool { return p.rt != nil && p.rt.Available() }
-
-type videomcpMemberAdapter struct{ repo *workspacepg.Repo }
-
-func (a videomcpMemberAdapter) IsMember(ctx context.Context, workspaceID, userID string) (bool, error) {
-	_, ok, err := a.repo.GetMember(ctx, workspaceID, userID)
-	return ok, err
-}
-
-// RoleOf resolves the caller's workspace role for the MCP face: a PAT
-// principal carries no role, so the tool layer fills p.Role from here and
-// then asks the shared authorizer (authz.CanIn) instead of trusting the
-// PAT's declared scope alone.
-func (a videomcpMemberAdapter) RoleOf(ctx context.Context, workspaceID, userID string) (string, bool, error) {
-	m, ok, err := a.repo.GetMember(ctx, workspaceID, userID)
-	if err != nil || !ok {
-		return "", false, err
-	}
-	return m.Role, true, nil
-}
-
-// videoAuthorizeAdapter exposes authz.CanIn to the video domain (MCP role
-// enforcement). Permission strings stay plain strings at the port boundary so
-// internal/video/app does not import authz.
-type videoAuthorizeAdapter struct{ a *authz.Authorizer }
-
-func (a videoAuthorizeAdapter) CanIn(ctx context.Context, p *webx.Principal, perm string) bool {
-	return a.a.CanIn(ctx, p, authz.Permission(perm))
-}
-
-type videoAuditAdapter struct{ rec *auditrec.Recorder }
-
-func (a videoAuditAdapter) RecordTx(ctx context.Context, tx pgx.Tx, workspaceID *string, userID string, action, resourceType, resourceID string, meta map[string]any) error {
-	return a.rec.RecordTx(ctx, tx, workspaceID, &webx.Principal{UserID: userID}, action, resourceType, resourceID, meta)
-}
-
-func (a videoAuditAdapter) Record(ctx context.Context, workspaceID *string, userID string, action, resourceType, resourceID string, meta map[string]any) {
-	// Worker-side lifecycle events record the triggering user as a plain
-	// principal (session-shaped; the recorder marks actor from source and
-	// there is no worker source — the action name carries the context).
-	a.rec.Record(ctx, workspaceID, &webx.Principal{UserID: userID}, action, resourceType, resourceID, meta)
-}
-
-type videoPublishAdapter struct{ hub *wsx.Hub }
-
-func (a videoPublishAdapter) BroadcastEvent(ctx context.Context, event string, payload []byte, eventID string) error {
-	// The domain port carries no scope; every video frame is scoped to
-	// "video:<projectID>" (§4.8), and both payloads embed project_id.
-	var pl struct {
-		ProjectID string `json:"project_id"`
-	}
-	if err := json.Unmarshal(payload, &pl); err != nil || pl.ProjectID == "" {
-		// Unscoped fallback would fan out to nobody — treat as a wiring bug.
-		return fmt.Errorf("video publish: payload missing project_id for %s", event)
-	}
-	return a.hub.BroadcastEvent(ctx, "video:"+pl.ProjectID, event, payload, eventID)
-}
-
-type videoQuotaAdapter struct{ svc *quota.Service }
-
-func (a videoQuotaAdapter) ConsumeWithTx(ctx context.Context, tx pgx.Tx, workspaceID, key string, n int64, now time.Time, idemKey string) error {
-	_, err := a.svc.ConsumeWithTx(ctx, tx, workspaceID, key, n, now, quota.ConsumeOpts{IdemKey: idemKey})
-	return err
-}
-
-func (a videoQuotaAdapter) ReleaseTx(ctx context.Context, tx pgx.Tx, workspaceID, key string, n int64, period string) error {
-	return a.svc.ReleaseTx(ctx, tx, workspaceID, key, n, period)
-}
-
-func (a videoQuotaAdapter) Release(ctx context.Context, workspaceID, key string, n int64, now time.Time) error {
-	return a.svc.Release(ctx, workspaceID, key, n, now)
-}
-
-// ReleasePeriod satisfies the render worker's QuotaReleasePort: releases on
-// the consumption-time period (period-fixed release, audit §4 P3).
-func (a videoQuotaAdapter) ReleasePeriod(ctx context.Context, workspaceID, key string, n int64, period string) error {
-	return a.svc.ReleasePeriod(ctx, workspaceID, key, n, period)
-}
-
-type videoEnqueuer struct{ client *river.Client[pgx.Tx] }
-
-func (e *videoEnqueuer) InsertTx(ctx context.Context, tx pgx.Tx, args any, opts *river.InsertOpts) error {
-	ra, ok := args.(videoapp.RenderArgs)
-	if !ok {
-		return fmt.Errorf("video enqueuer: unexpected args %T", args)
-	}
-	_, err := e.client.InsertTx(ctx, tx, ra, opts)
-	return err
-}
-
-// newVideoRunner wraps the video river client in a workers.Runner (start on
-// boot, drain on shutdown) — same shape as schedule.NewFireRunner.
-type videoRunner struct {
-	client   *river.Client[pgx.Tx]
-	StopWait time.Duration
-}
-
-func newVideoRunner(client *river.Client[pgx.Tx]) *videoRunner { return &videoRunner{client: client} }
-
-func (r *videoRunner) Name() string { return "video_render_queue" }
-
-func (r *videoRunner) Run(ctx context.Context) error {
-	if err := r.client.Start(ctx); err != nil {
-		return err
-	}
-	<-ctx.Done()
-	// Render-specific window: the client's SoftStopTimeout (job-timeout
-	// sized, default 15min) + 1min persistence margin. The shared 45s events
-	// window does NOT fit minute-scale captures (§8.1 of the video plan).
-	wait := r.StopWait
-	if wait == 0 {
-		wait = envDuration("CAPX_RENDER_JOB_TIMEOUT", 15*time.Minute) + time.Minute
-	}
-	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), wait)
-	defer cancel()
-	return r.client.Stop(stopCtx)
-}
-
-// videoSvcForAccess backs hub.Authorize for the "video" scope (§4.8): the
-// closure above reads it; it is assigned right after the video service is
-// constructed (the hub is built earlier in boot). Before assignment the
-// closure fails closed (nil check) — no subscriptions, no leak.
-var videoSvcForAccess *videoapp.ProjectService

@@ -7,17 +7,15 @@ import (
 
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	adminapp "github.com/haozing/ploykit/admin/app"
 	analyticsapp "github.com/haozing/ploykit/analytics/app"
 	"github.com/haozing/ploykit/authz"
-	billingapp "github.com/haozing/ploykit/billing/app"
-	identityapp "github.com/haozing/ploykit/identity/app"
-	notifyapp "github.com/haozing/ploykit/notify/app"
 	"github.com/haozing/ploykit/platform/events"
 	"github.com/haozing/ploykit/platform/renderx"
+	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
 	"github.com/haozing/ploykit/platform/workers"
 	"github.com/haozing/ploykit/platform/wsx"
@@ -28,10 +26,11 @@ import (
 )
 
 // AuditRecorder is the audit sink exposed to Features. It mirrors the shape of
-// *audit.Recorder.Record without forcing Features to import the audit domain
-// (A3); App adapts its own *audit.Recorder.
+// *audit.Recorder's Record / RecordTx without forcing Features to import the
+// audit domain (A3); App adapts its own *audit.Recorder.
 type AuditRecorder interface {
 	Record(ctx context.Context, workspaceID *string, p *webx.Principal, action, resourceType, resourceID string, meta map[string]any)
+	RecordTx(ctx context.Context, tx pgx.Tx, workspaceID *string, p *webx.Principal, action, resourceType, resourceID string, meta map[string]any) error
 }
 
 // WorkerRegistrar is the worker registration surface exposed to Features and
@@ -84,43 +83,29 @@ type Runtime interface {
 	MCP() MCPRegistrar
 }
 
-// IdentityRuntime exposes the identity domain services to Full-profile
-// Features.
-type IdentityRuntime interface {
-	Sessions() *identityapp.SessionService
-	Accounts() *identityapp.AccountService
-	Tokens() *identityapp.TokenService
-	OAuth() *identityapp.OAuthService
-	Fed() *identityapp.FedService
-	MFA() *identityapp.MFAService
-}
-
-// WorkspaceRuntime exposes the workspace domain services and middleware.
+// WorkspaceRuntime exposes the workspace repository used by Full-profile
+// Features for membership checks. The workspace header middleware is exposed
+// separately through SaaSRuntime.WsMW so a Feature never depends on the
+// workspace service.
 type WorkspaceRuntime interface {
-	Service() *workspaceapp.WorkspaceService
 	Repo() workspaceapp.Repo
-	WsMW() func(http.Handler) http.Handler
-}
-
-// BillingRuntime exposes the billing domain services.
-type BillingRuntime interface {
-	Service() *billingapp.BillingService
-	Channels() *billingapp.AtomicRegistry
 }
 
 // SaaSRuntime is the Full-profile dependency surface: Runtime plus the SaaS
 // domain services. Site Features declare Runtime; Full Features declare
 // SaaSRuntime.
+//
+// Frozen 2026-12-16 by Task 1.2 (task + video vertical slices): the getter
+// set below is exactly what the shell and those two slices consume. Adding a
+// getter later requires an ADR note (docs/superpowers/plans/
+// 2026-12-16-site-factory-implementation.md §4.1).
 type SaaSRuntime interface {
 	Runtime
-	Identity() IdentityRuntime
 	Workspace() WorkspaceRuntime
 	Quota() *quota.Service
 	Analytics() *analyticsapp.TrackService
 	Webhooks() *webhooksapp.WebhookService
-	Billing() BillingRuntime
-	Notify() *notifyapp.NotifyService
-	Admin() *adminapp.AdminService
+	Storagex() storagex.Store
 	Hub() *wsx.Hub
 	WsMW() func(http.Handler) http.Handler
 }
