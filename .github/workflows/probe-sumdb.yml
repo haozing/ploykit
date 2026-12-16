@@ -1,0 +1,13 @@
+name: probe-sumdb
+on:
+  push:
+    branches: [probe-sumdb]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for v in v0.38.0 v0.39.0 v0.39.1 v0.39.2; do
+            echo "=== $v"
+            curl -sS -i -m 20 "https://sum.golang.org/lookup/github.com/haozing/ploykit@$v" | head -6
+          done
