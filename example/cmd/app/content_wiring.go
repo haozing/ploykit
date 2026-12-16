@@ -44,11 +44,14 @@ func installContentRenderHooks(a *app.App, defaultLang, siteLanguage string) {
 				func(context.Context) (*pgxpool.Pool, error) { return db, nil },
 				contentRouteOptions(defaultLang, siteLanguage, baseURL))
 		},
-		LangFor:            contentLangFor(defaultLang, siteLanguage, collections),
-		SitemapLastmod:     contentSitemapLastmod(pool, defaultLang, collections),
-		SitemapShardSize:   contentSitemapShardSize(),
-		SitemapShardPrefix: renderx.DefaultSitemapShardPathPrefix,
-		SitemapAlternates:  contentSitemapAlternates(pool, defaultLang, collections),
+		LangFor:                contentLangFor(defaultLang, siteLanguage, collections),
+		SitemapLastmod:         app.ContentSitemapLastmod(pool, defaultLang, collections),
+		SitemapLastmodBatch:    app.ContentSitemapLastmodBatch(pool, defaultLang, collections),
+		SitemapShardSize:       contentSitemapShardSize(),
+		SitemapShardPrefix:     renderx.DefaultSitemapShardPathPrefix,
+		SitemapAlternates:      contentSitemapAlternates(pool, defaultLang, collections),
+		SitemapAlternatesBatch: app.ContentSitemapAlternatesBatch(pool, defaultLang, collections),
+		SitemapCacheTTL:        contentSitemapCacheTTL(),
 		WrapDocument: func(next http.Handler) http.Handler {
 			return content.RedirectMiddleware(pool, contentRouteOptions(defaultLang, siteLanguage, ""), next)
 		},
@@ -73,57 +76,30 @@ func contentSitemapShardSize() int {
 	return n
 }
 
-// contentSitemapAlternates returns hreflang alternates for content detail
-// pages in /sitemap.xml. For a detail location (/<base>/<slug> or
-// /<base>/lang/<lang>/<slug>) it resolves the published entry's
-// translation_key and emits one alternate per published language version
-// (including the page itself — hreflang sets are self-referential), plus
-// x-default pointing at the default-language URL when that version exists
-// (the default language version is the unprefixed canonical URL). Content
-// without a translation group, non-detail locations (list/tag/paged/feed
-// paths) and lookup failures return nil: a missing alternate set never
-// breaks sitemap generation.
-func contentSitemapAlternates(pool *pgxpool.Pool, defaultLang string, collections []content.Collection) func(location string) []renderx.SitemapAlternate {
-	return func(location string) []renderx.SitemapAlternate {
-		if pool == nil {
-			return nil
-		}
-		col, lang, slug, ok := contentDetailLocation(collections, defaultLang, location)
-		if !ok {
-			return nil
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		entry, found, err := content.BySlugPublished(ctx, pool, col.Key, lang, slug)
-		if err != nil {
-			slog.Warn("content sitemap alternates entry", "location", location, "err", err)
-			return nil
-		}
-		if !found || entry.TranslationKey == "" {
-			return nil
-		}
-		trs, err := content.Translations(ctx, pool, col.Key, entry.TranslationKey, true)
-		if err != nil {
-			slog.Warn("content sitemap alternates translations", "location", location, "err", err)
-			return nil
-		}
-		if len(trs) == 0 {
-			return nil
-		}
-		out := make([]renderx.SitemapAlternate, 0, len(trs)+1)
-		defaultHref := ""
-		for _, t := range trs {
-			href := content.DetailPath(col.BasePath, t.Lang, t.Slug, defaultLang)
-			out = append(out, renderx.SitemapAlternate{Hreflang: t.Lang, Href: href})
-			if t.Lang == defaultLang {
-				defaultHref = href
-			}
-		}
-		if defaultHref != "" {
-			out = append(out, renderx.SitemapAlternate{Hreflang: "x-default", Href: defaultHref})
-		}
-		return out
+// contentSitemapCacheTTL reads SITEMAP_CACHE_TTL: empty or "0" keeps per-request
+// generation (zero-value behavior); a positive Go duration caches the shared
+// sitemap base snapshot and materialized shard slices. Malformed or negative
+// values degrade to 0 with a warning.
+func contentSitemapCacheTTL() time.Duration {
+	raw := strings.TrimSpace(env("SITEMAP_CACHE_TTL", ""))
+	if raw == "" {
+		return 0
 	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d < 0 {
+		slog.Warn("SITEMAP_CACHE_TTL 非法（须为非负 Go duration，如 30s/5m），按 0 处理", "value", raw)
+		return 0
+	}
+	return d
+}
+
+// contentSitemapAlternates returns hreflang alternates for content detail
+// pages in /sitemap.xml. It delegates to app.ContentSitemapAlternates so the
+// reference product and the Site profile share one implementation (the
+// per-URL fallback for the batched sitemap seam). Content without a
+// translation group, non-detail locations and lookup failures return nil.
+func contentSitemapAlternates(pool *pgxpool.Pool, defaultLang string, collections []content.Collection) func(location string) []renderx.SitemapAlternate {
+	return app.ContentSitemapAlternates(pool, defaultLang, collections)
 }
 
 // contentDetailLocation parses a sitemap location into collection/lang/slug

@@ -29,6 +29,11 @@ type RenderHooks struct {
 	LangFor func(path string) string
 	// SitemapLastmod supplies per-URL lastmod for /sitemap.xml.
 	SitemapLastmod func(ctx context.Context, spec renderx.RouteSpec, location string, params renderx.Params) (time.Time, bool)
+	// SitemapLastmodBatch supplies batched lastmod for one materialized
+	// sitemap range (keyed by root-relative location). When set, locations it
+	// covers do not invoke SitemapLastmod; SitemapLastmod stays the fallback
+	// for misses (and for other callers/tests).
+	SitemapLastmodBatch func(ctx context.Context, queries []renderx.SitemapQuery) (map[string]time.Time, error)
 	// SitemapShardSize enables sitemap sharding when > 0: once the URL count
 	// exceeds this size, /sitemap.xml serves a <sitemapindex> and the shard
 	// handler serves ${SitemapShardPrefix}/sitemap-<n>.xml. Zero (default)
@@ -40,8 +45,14 @@ type RenderHooks struct {
 	// SitemapAlternates returns hreflang alternates for one root-relative
 	// sitemap location ("/blog/hello"); nil emits no xhtml:link elements.
 	SitemapAlternates func(location string) []renderx.SitemapAlternate
-	// SitemapCacheTTL caches generated sitemap entries per handler instance
-	// when positive; zero keeps per-request generation.
+	// SitemapAlternatesBatch supplies batched hreflang alternates for one
+	// materialized sitemap range. When set, locations it covers do not invoke
+	// SitemapAlternates; SitemapAlternates stays the fallback for misses.
+	SitemapAlternatesBatch func(ctx context.Context, queries []renderx.SitemapQuery) (map[string][]renderx.SitemapAlternate, error)
+	// SitemapCacheTTL caches the sitemap base snapshot and materialized shard
+	// slices for this duration when positive; zero keeps per-request
+	// generation. The primary and shard handlers share one service (and thus
+	// one cache) via renderx.NewSitemapHandlers.
 	SitemapCacheTTL time.Duration
 	// WrapDocument wraps the renderx handler inside traffic/gzip (e.g. the
 	// blog's redirect middleware).
@@ -56,9 +67,11 @@ type RenderHooks struct {
 func sitemapOptionsFromHooks(h RenderHooks) renderx.SitemapOptions {
 	opts := renderx.SitemapOptions{
 		Lastmod:         h.SitemapLastmod,
+		LastmodBatch:    h.SitemapLastmodBatch,
 		ShardSize:       h.SitemapShardSize,
 		ShardPathPrefix: h.SitemapShardPrefix,
 		Alternates:      h.SitemapAlternates,
+		AlternatesBatch: h.SitemapAlternatesBatch,
 		CacheTTL:        h.SitemapCacheTTL,
 	}
 	if opts.ShardPathPrefix == "" {
@@ -216,14 +229,18 @@ func mountRenderx(ctx context.Context, d renderDeps) (h http.Handler, eng *rende
 		sitemapURL := baseURL + "/sitemap.xml"
 		mountRobots(sitemapURL)
 		sitemapOpts := sitemapOptionsFromHooks(d.hooks)
-		d.mux.Handle("/sitemap.xml", wrap(renderx.SitemapHandler(routes, baseURL, sitemapOpts)))
+		// One shared sitemapService for the primary index/urlset and every
+		// shard: the base URL snapshot (and, with CacheTTL > 0, the cache) is
+		// shared instead of each handler enumerating Paths independently.
+		sitemapPrimary, sitemapShard := renderx.NewSitemapHandlers(routes, baseURL, sitemapOpts)
+		d.mux.Handle("/sitemap.xml", wrap(sitemapPrimary))
 		if sitemapOpts.ShardSize > 0 {
 			// Subtree pattern: the shard handler owns last-segment validation
 			// (^sitemap-([1-9][0-9]*)\.xml$) and answers 404 for everything
 			// else under the prefix, so one mount covers every shard URL
 			// ${baseURL}${ShardPathPrefix}/sitemap-<n>.xml. The traffic wrap
 			// applies so crawler shard fetches are counted like /sitemap.xml.
-			d.mux.Handle(sitemapOpts.ShardPathPrefix+"/", wrap(renderx.SitemapShardHandler(routes, baseURL, sitemapOpts)))
+			d.mux.Handle(sitemapOpts.ShardPathPrefix+"/", wrap(sitemapShard))
 		}
 	} else {
 		mountRobots("")

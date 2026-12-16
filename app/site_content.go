@@ -125,11 +125,14 @@ func installSiteContent(_ context.Context, a *App, cfg Config, site SiteConfig, 
 				func(context.Context) (*pgxpool.Pool, error) { return db, nil },
 				siteContentRouteOptions(site, defaultLang, baseURL))
 		},
-		LangFor:            contentLangFor(defaultLang, site.Lang, collections),
-		SitemapLastmod:     contentSitemapLastmod(pool, defaultLang, collections),
-		SitemapShardSize:   contentSitemapShardSize(cfg),
-		SitemapShardPrefix: renderx.DefaultSitemapShardPathPrefix,
-		SitemapAlternates:  contentSitemapAlternates(pool, defaultLang, collections),
+		LangFor:                contentLangFor(defaultLang, site.Lang, collections),
+		SitemapLastmod:         ContentSitemapLastmod(pool, defaultLang, collections),
+		SitemapLastmodBatch:    ContentSitemapLastmodBatch(pool, defaultLang, collections),
+		SitemapShardSize:       contentSitemapShardSize(cfg),
+		SitemapShardPrefix:     renderx.DefaultSitemapShardPathPrefix,
+		SitemapAlternates:      ContentSitemapAlternates(pool, defaultLang, collections),
+		SitemapAlternatesBatch: ContentSitemapAlternatesBatch(pool, defaultLang, collections),
+		SitemapCacheTTL:        contentSitemapCacheTTL(cfg),
 		WrapDocument: func(next http.Handler) http.Handler {
 			return content.RedirectMiddleware(pool, siteContentRouteOptions(site, defaultLang, ""), next)
 		},
@@ -200,9 +203,11 @@ func collectionForLocation(collections []content.Collection, location string) (c
 	return best, found
 }
 
-// contentSitemapLastmod gives each content URL an honest modified timestamp.
-// Query failures degrade to a plain <loc> (never a 500 sitemap).
-func contentSitemapLastmod(pool *pgxpool.Pool, defaultLang string, collections []content.Collection) func(context.Context, renderx.RouteSpec, string, renderx.Params) (time.Time, bool) {
+// ContentSitemapLastmod gives each content URL an honest modified timestamp.
+// Query failures degrade to a plain <loc> (never a 500 sitemap). Exported so
+// build-time wiring and products can reuse the same per-URL fallback seam as
+// the Site profile.
+func ContentSitemapLastmod(pool *pgxpool.Pool, defaultLang string, collections []content.Collection) func(context.Context, renderx.RouteSpec, string, renderx.Params) (time.Time, bool) {
 	return func(ctx context.Context, _ renderx.RouteSpec, location string, params renderx.Params) (time.Time, bool) {
 		col, ok := collectionForLocation(collections, location)
 		if !ok {
@@ -246,15 +251,16 @@ func contentSitemapLastmod(pool *pgxpool.Pool, defaultLang string, collections [
 	}
 }
 
-// contentSitemapAlternates returns hreflang alternates for content detail
+// ContentSitemapAlternates returns hreflang alternates for content detail
 // pages in /sitemap.xml. For a detail location (/<base>/<slug> or
 // /<base>/lang/<lang>/<slug>) it resolves the published entry's
 // translation_key and emits one alternate per published language version
 // (including the page itself — hreflang sets are self-referential), plus
 // x-default pointing at the default-language URL when that version exists.
 // Content without a translation group, non-detail locations and lookup
-// failures return nil.
-func contentSitemapAlternates(pool *pgxpool.Pool, defaultLang string, collections []content.Collection) func(location string) []renderx.SitemapAlternate {
+// failures return nil. Exported so build-time wiring and products can reuse
+// the same per-URL fallback seam as the Site profile.
+func ContentSitemapAlternates(pool *pgxpool.Pool, defaultLang string, collections []content.Collection) func(location string) []renderx.SitemapAlternate {
 	return func(location string) []renderx.SitemapAlternate {
 		if pool == nil {
 			return nil
@@ -294,6 +300,247 @@ func contentSitemapAlternates(pool *pgxpool.Pool, defaultLang string, collection
 			out = append(out, renderx.SitemapAlternate{Hreflang: "x-default", Href: defaultHref})
 		}
 		return out
+	}
+}
+
+// ContentSitemapLastmodBatch is the batched form of ContentSitemapLastmod. It
+// groups the requested locations by collection and language and runs one bulk
+// query per group per kind (detail slugs, tags, list max), merging results
+// into a map keyed by root-relative location. Every content location present
+// in the result map is "handled" (zero time means no <lastmod>) so renderx
+// does not fall back to per-URL queries for it; non-content locations are
+// omitted so the single callback seam can handle them. Bulk query failures log
+// a warning and degrade the affected locations to loc-only (never a 500
+// sitemap), matching the single callback's contract. Returns nil error (the
+// degradation is handled in place); the error return exists to satisfy the
+// renderx batch callback contract.
+func ContentSitemapLastmodBatch(pool *pgxpool.Pool, defaultLang string, collections []content.Collection) func(context.Context, []renderx.SitemapQuery) (map[string]time.Time, error) {
+	return func(ctx context.Context, queries []renderx.SitemapQuery) (map[string]time.Time, error) {
+		result := map[string]time.Time{}
+		if pool == nil || len(queries) == 0 {
+			return result, nil
+		}
+		type group struct {
+			col     content.Collection
+			lang    string
+			details map[string]string // location -> slug
+			tags    map[string]string // location -> tag
+			lists   []string          // locations whose lastmod is the published max
+		}
+		groups := map[string]*group{}
+		var order []string
+		for _, q := range queries {
+			col, lang, kind, value, ok := classifySitemapLastmod(collections, defaultLang, q.Location, q.Params)
+			if !ok {
+				continue
+			}
+			key := col.Key + "\x00" + lang
+			g := groups[key]
+			if g == nil {
+				g = &group{col: col, lang: lang, details: map[string]string{}, tags: map[string]string{}}
+				groups[key] = g
+				order = append(order, key)
+			}
+			// Presence in the map means handled: zero time omits <lastmod>
+			// without triggering a per-URL fallback query.
+			result[q.Location] = time.Time{}
+			switch kind {
+			case "entry":
+				g.details[q.Location] = value
+			case "tag":
+				g.tags[q.Location] = value
+			case "list":
+				g.lists = append(g.lists, q.Location)
+			}
+		}
+		for _, key := range order {
+			g := groups[key]
+			if len(g.details) > 0 {
+				slugs := make([]string, 0, len(g.details))
+				for _, slug := range g.details {
+					slugs = append(slugs, slug)
+				}
+				updated, err := content.EntriesUpdatedBulk(ctx, pool, g.col.Key, g.lang, slugs)
+				if err != nil {
+					slog.Warn("content sitemap lastmod batch entries", "collection", g.col.Key, "lang", g.lang, "err", err)
+				} else {
+					for loc, slug := range g.details {
+						if t, ok := updated[slug]; ok {
+							result[loc] = t
+						}
+					}
+				}
+			}
+			if len(g.tags) > 0 {
+				tags := make([]string, 0, len(g.tags))
+				for _, tag := range g.tags {
+					tags = append(tags, tag)
+				}
+				updated, err := content.TagsUpdatedBulk(ctx, pool, g.col.Key, g.lang, tags)
+				if err != nil {
+					slog.Warn("content sitemap lastmod batch tags", "collection", g.col.Key, "lang", g.lang, "err", err)
+				} else {
+					for loc, tag := range g.tags {
+						if t, ok := updated[tag]; ok {
+							result[loc] = t
+						}
+					}
+				}
+			}
+			if len(g.lists) > 0 {
+				t, ok, err := content.MaxPublishedUpdated(ctx, pool, g.col.Key, g.lang)
+				if err != nil {
+					slog.Warn("content sitemap lastmod batch list", "collection", g.col.Key, "lang", g.lang, "err", err)
+				} else if ok {
+					for _, loc := range g.lists {
+						result[loc] = t
+					}
+				}
+			}
+		}
+		return result, nil
+	}
+}
+
+// classifySitemapLastmod mirrors ContentSitemapLastmod's location switch so
+// the batched and single paths cannot drift on which URL gets which lookup.
+func classifySitemapLastmod(collections []content.Collection, defaultLang, location string, params renderx.Params) (col content.Collection, lang, kind, value string, ok bool) {
+	col, found := collectionForLocation(collections, location)
+	if !found {
+		return content.Collection{}, "", "", "", false
+	}
+	lang = defaultLang
+	if params != nil && params["lang"] != "" {
+		lang = params["lang"]
+	}
+	switch {
+	case params != nil && params["slug"] != "":
+		return col, lang, "entry", params["slug"], true
+	case params != nil && params["tag"] != "":
+		return col, lang, "tag", params["tag"], true
+	case strings.HasPrefix(location, col.BasePath+"/lang/") && params != nil && params["lang"] != "":
+		return col, lang, "list", "", true
+	case location == col.BasePath || strings.HasPrefix(location, col.BasePath+"/page/"):
+		return col, defaultLang, "list", "", true
+	}
+	return content.Collection{}, "", "", "", false
+}
+
+// ContentSitemapAlternatesBatch is the batched form of
+// ContentSitemapAlternates. Detail queries are grouped by collection/language
+// for one translation-key lookup per group, then one translations lookup per
+// collection; non-detail content locations are recorded as handled (nil) so
+// renderx does not fall back per URL. Every content location is present in the
+// result map; non-content locations are omitted. Query failures log a warning
+// and degrade the affected locations to no alternates (never a 500 sitemap).
+func ContentSitemapAlternatesBatch(pool *pgxpool.Pool, defaultLang string, collections []content.Collection) func(context.Context, []renderx.SitemapQuery) (map[string][]renderx.SitemapAlternate, error) {
+	return func(ctx context.Context, queries []renderx.SitemapQuery) (map[string][]renderx.SitemapAlternate, error) {
+		result := map[string][]renderx.SitemapAlternate{}
+		if pool == nil || len(queries) == 0 {
+			return result, nil
+		}
+		type detailInfo struct {
+			col  content.Collection
+			lang string
+			slug string
+		}
+		type detailGroup struct {
+			col    content.Collection
+			lang   string
+			bySlug map[string][]string // slug -> locations in this group
+		}
+		details := map[string]detailInfo{}
+		groups := map[string]*detailGroup{}
+		var groupOrder []string
+		for _, q := range queries {
+			if _, found := collectionForLocation(collections, q.Location); !found {
+				continue
+			}
+			// Every content location is handled by the batch (nil = no
+			// alternates) so renderx never falls back to the single callback.
+			result[q.Location] = nil
+			col, lang, slug, ok := contentDetailLocation(collections, defaultLang, q.Location)
+			if !ok {
+				continue
+			}
+			details[q.Location] = detailInfo{col: col, lang: lang, slug: slug}
+			key := col.Key + "\x00" + lang
+			g := groups[key]
+			if g == nil {
+				g = &detailGroup{col: col, lang: lang, bySlug: map[string][]string{}}
+				groups[key] = g
+				groupOrder = append(groupOrder, key)
+			}
+			g.bySlug[slug] = append(g.bySlug[slug], q.Location)
+		}
+		// Translation keys grouped by collection for one TranslationsBulk per
+		// collection.
+		keysByCollection := map[string]map[string]struct{}{}
+		locKey := map[string]string{} // location -> non-empty translation_key
+		for _, gkey := range groupOrder {
+			g := groups[gkey]
+			slugs := make([]string, 0, len(g.bySlug))
+			for slug := range g.bySlug {
+				slugs = append(slugs, slug)
+			}
+			keyMap, err := content.EntriesTranslationKeysBulk(ctx, pool, g.col.Key, g.lang, slugs)
+			if err != nil {
+				slog.Warn("content sitemap alternates batch entries", "collection", g.col.Key, "lang", g.lang, "err", err)
+				continue
+			}
+			for slug, locs := range g.bySlug {
+				trKey := keyMap[slug]
+				if trKey == "" {
+					continue
+				}
+				for _, loc := range locs {
+					locKey[loc] = trKey
+				}
+				set := keysByCollection[g.col.Key]
+				if set == nil {
+					set = map[string]struct{}{}
+					keysByCollection[g.col.Key] = set
+				}
+				set[trKey] = struct{}{}
+			}
+		}
+		translationsByCollection := map[string]map[string][]content.Translation{}
+		for colKey, keySet := range keysByCollection {
+			keys := make([]string, 0, len(keySet))
+			for k := range keySet {
+				keys = append(keys, k)
+			}
+			trs, err := content.TranslationsBulk(ctx, pool, colKey, keys)
+			if err != nil {
+				slog.Warn("content sitemap alternates batch translations", "collection", colKey, "err", err)
+				continue
+			}
+			translationsByCollection[colKey] = trs
+		}
+		for loc, trKey := range locKey {
+			info, ok := details[loc]
+			if !ok {
+				continue
+			}
+			trs := translationsByCollection[info.col.Key][trKey]
+			if len(trs) == 0 {
+				continue
+			}
+			out := make([]renderx.SitemapAlternate, 0, len(trs)+1)
+			defaultHref := ""
+			for _, t := range trs {
+				href := content.DetailPath(info.col.BasePath, t.Lang, t.Slug, defaultLang)
+				out = append(out, renderx.SitemapAlternate{Hreflang: t.Lang, Href: href})
+				if t.Lang == defaultLang {
+					defaultHref = href
+				}
+			}
+			if defaultHref != "" {
+				out = append(out, renderx.SitemapAlternate{Hreflang: "x-default", Href: defaultHref})
+			}
+			result[loc] = out
+		}
+		return result, nil
 	}
 }
 
@@ -340,6 +587,26 @@ func contentDetailSlugOK(slug string) bool {
 		return false
 	}
 	return true
+}
+
+// contentSitemapCacheTTL reads SITEMAP_CACHE_TTL via Config.Env: empty/0 keeps
+// per-request generation (zero-value behavior); a positive Go duration (30s,
+// 5m) caches the shared sitemap base snapshot and materialized shard slices.
+// Malformed or negative values degrade to 0 with a warning.
+func contentSitemapCacheTTL(cfg Config) time.Duration {
+	raw := ""
+	if cfg.Env != nil {
+		raw = strings.TrimSpace(cfg.Env("SITEMAP_CACHE_TTL"))
+	}
+	if raw == "" {
+		return 0
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d < 0 {
+		slog.Warn("SITEMAP_CACHE_TTL 非法（须为非负 Go duration，如 30s/5m），按 0 处理", "value", raw)
+		return 0
+	}
+	return d
 }
 
 // contentSitemapShardSize reads SITEMAP_SHARD_SIZE via Config.Env: 0/empty

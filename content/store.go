@@ -422,6 +422,127 @@ func TagUpdated(ctx context.Context, pool *pgxpool.Pool, collection, lang, tag s
 
 // Translations returns the language versions of one translation group.
 // publishedOnly filters drafts out for the public hreflang surface.
+// --- Bulk sitemap reads ----------------------------------------------------
+// These helpers batch the per-URL reads a sitemap materializer would otherwise
+// issue one row at a time (lastmod, translation keys, translations, tag
+// lastmod): one query per (collection, language, kind) group of URLs.
+
+// EntriesUpdatedBulk returns slug -> updated_at for published entries in one
+// query. Slugs that do not exist or are not published are absent from the map.
+// An empty slug list returns an empty map without querying.
+func EntriesUpdatedBulk(ctx context.Context, pool *pgxpool.Pool, collection, lang string, slugs []string) (map[string]time.Time, error) {
+	out := map[string]time.Time{}
+	if len(slugs) == 0 {
+		return out, nil
+	}
+	rows, err := pool.Query(ctx,
+		`SELECT slug, updated_at FROM content_entry
+		 WHERE collection=$1 AND lang=$2 AND status='published'
+		   AND slug = ANY($3::text[])`,
+		collection, lang, textArray(slugs))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var slug string
+		var updated time.Time
+		if err := rows.Scan(&slug, &updated); err != nil {
+			return nil, err
+		}
+		out[slug] = updated
+	}
+	return out, rows.Err()
+}
+
+// EntriesTranslationKeysBulk returns slug -> translation_key for published
+// entries in one query. Entries without a translation group map to "" (so
+// callers can tell "published but ungrouped" from a slug absent from the map).
+// An empty slug list returns an empty map without querying.
+func EntriesTranslationKeysBulk(ctx context.Context, pool *pgxpool.Pool, collection, lang string, slugs []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(slugs) == 0 {
+		return out, nil
+	}
+	rows, err := pool.Query(ctx,
+		`SELECT slug, COALESCE(translation_key, '') FROM content_entry
+		 WHERE collection=$1 AND lang=$2 AND status='published'
+		   AND slug = ANY($3::text[])`,
+		collection, lang, textArray(slugs))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var slug, key string
+		if err := rows.Scan(&slug, &key); err != nil {
+			return nil, err
+		}
+		out[slug] = key
+	}
+	return out, rows.Err()
+}
+
+// TranslationsBulk returns translation_key -> published translations for the
+// given keys in one query (ordered by translation_key, lang — the same order
+// Translations returns). Keys with no published entries are absent. An empty
+// key list returns an empty map without querying.
+func TranslationsBulk(ctx context.Context, pool *pgxpool.Pool, collection string, keys []string) (map[string][]Translation, error) {
+	out := map[string][]Translation{}
+	if len(keys) == 0 {
+		return out, nil
+	}
+	rows, err := pool.Query(ctx,
+		`SELECT translation_key, lang, slug FROM content_entry
+		 WHERE collection=$1 AND status='published'
+		   AND translation_key = ANY($2::text[])
+		 ORDER BY translation_key, lang`,
+		collection, textArray(keys))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		var t Translation
+		if err := rows.Scan(&key, &t.Lang, &t.Slug); err != nil {
+			return nil, err
+		}
+		out[key] = append(out[key], t)
+	}
+	return out, rows.Err()
+}
+
+// TagsUpdatedBulk returns tag -> max(updated_at) across published entries in
+// one query. Tags with no published entries are absent. An empty tag list
+// returns an empty map without querying.
+func TagsUpdatedBulk(ctx context.Context, pool *pgxpool.Pool, collection, lang string, tags []string) (map[string]time.Time, error) {
+	out := map[string]time.Time{}
+	if len(tags) == 0 {
+		return out, nil
+	}
+	rows, err := pool.Query(ctx,
+		`SELECT t.tag, max(p.updated_at)
+		 FROM content_entry p, unnest(p.tags) AS t(tag)
+		 WHERE p.collection=$1 AND p.lang=$2 AND p.status='published'
+		   AND t.tag = ANY($3::text[])
+		 GROUP BY t.tag`,
+		collection, lang, textArray(tags))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tag string
+		var updated time.Time
+		if err := rows.Scan(&tag, &updated); err != nil {
+			return nil, err
+		}
+		out[tag] = updated
+	}
+	return out, rows.Err()
+}
+
 func Translations(ctx context.Context, pool *pgxpool.Pool, collection, key string, publishedOnly bool) ([]Translation, error) {
 	if key == "" {
 		return []Translation{}, nil
