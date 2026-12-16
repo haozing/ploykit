@@ -1,5 +1,14 @@
 # syntax=docker/dockerfile:1
 
+# Frontend stage: install the npm workspaces and build packages/* + example/web
+# (Vite). The .dockerignore keeps node_modules/dist out of the build context —
+# everything here is built from source.
+FROM node:22-alpine AS web
+WORKDIR /src
+COPY . .
+RUN npm ci
+RUN npm run build
+
 # Build with -tags capx so the real render pipeline (platform/capx + chromedp)
 # is COMPILED and type-checked into this artifact. This is a build-time decision,
 # not a runtime one: the untagged build swaps in render/stub.go and every render
@@ -10,10 +19,28 @@
 # chrome+ffmpeg stage into the runtime image) to enable rendering.
 FROM golang:1.27.1 AS build
 ENV CGO_ENABLED=0 GOPROXY=https://goproxy.cn,direct
+# nodejs only runs tools/precompress.mjs after prerender (Debian's node 18+
+# covers node:zlib brotli / node:fs/promises).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
+# Frontend build outputs from the web stage: hoisted root node_modules,
+# packages/* (built dist + source), example/web/node_modules (postinstall
+# copied the react family) and the Vite bundle.
+COPY --from=web /src/node_modules ./node_modules
+COPY --from=web /src/packages ./packages
+COPY --from=web /src/example/web/node_modules ./example/web/node_modules
+COPY --from=web /src/example/web/dist ./example/web/dist
+# SSR bundle + prerender tree -> brotli sidecars -> embed into cmd/app/frontend.
+RUN cd example && go run ./cmd/render prerender
+RUN node tools/precompress.mjs example/web/dist
+RUN rm -rf example/cmd/app/frontend \
+    && mkdir -p example/cmd/app/frontend \
+    && cp -r example/web/dist/. example/cmd/app/frontend/
 WORKDIR /src/example
-RUN go build -tags capx -o /out/app ./cmd/app
+RUN CGO_ENABLED=0 go build -tags capx -o /out/app ./cmd/app
 
 # Runtime note (deliberate, documented boundary): this stage ships the Go
 # binary only — no Chrome, no ffmpeg. To enable video rendering, either mount
