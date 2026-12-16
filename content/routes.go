@@ -188,7 +188,8 @@ func listProps(entries []Card, page, totalPages int, lang string, opts RouteOpti
 		out = append(out, CardJSON(c))
 	}
 	return map[string]any{
-		"collection": col.Key, "entries": out, "page": page, "totalPages": totalPages,
+		"collection": col.Key, "basePath": col.BasePath,
+		"entries": out, "page": page, "totalPages": totalPages,
 		"lang": lang, "defaultLang": opts.DefaultLang, "siteLang": opts.SiteLang,
 		"siteURL": opts.SiteURL, "languages": langs,
 	}
@@ -233,7 +234,7 @@ func loadDetail(ctx context.Context, pool PoolFunc, opts RouteOptions, col Colle
 	}
 	d := DetailFromEntry(e, contentHTML)
 	return map[string]any{
-		"collection": col.Key, "entry": DetailJSON(d),
+		"collection": col.Key, "basePath": col.BasePath, "entry": DetailJSON(d),
 		// Template/data travel at the top level too (ContentEntry selects the
 		// shell with props.template); list pages never carry them.
 		"template": e.Template, "data": d.Data,
@@ -292,7 +293,8 @@ func loadTag(ctx context.Context, pool PoolFunc, opts RouteOptions, col Collecti
 		langs = []string{opts.DefaultLang}
 	}
 	return map[string]any{
-		"collection": col.Key, "tag": tag, "entries": out, "count": total,
+		"collection": col.Key, "basePath": col.BasePath,
+		"tag": tag, "entries": out, "count": total,
 		"lang": lang, "defaultLang": opts.DefaultLang, "siteLang": opts.SiteLang,
 		"siteURL": opts.SiteURL, "languages": langs,
 	}, nil

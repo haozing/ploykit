@@ -28,6 +28,21 @@
       "types": "./dist/pages/admin/shared.d.ts",
       "default": "./dist/pages/admin/shared.js"
     },
+    "./pages/content/content-props": {
+      "development": "./src/pages/content/content-props.ts",
+      "types": "./dist/pages/content/content-props.d.ts",
+      "default": "./dist/pages/content/content-props.js"
+    },
+    "./pages/content/content-url": {
+      "development": "./src/pages/content/content-url.ts",
+      "types": "./dist/pages/content/content-url.d.ts",
+      "default": "./dist/pages/content/content-url.js"
+    },
+    "./pages/content/contentArticleStyles": {
+      "development": "./src/pages/content/contentArticleStyles.ts",
+      "types": "./dist/pages/content/contentArticleStyles.d.ts",
+      "default": "./dist/pages/content/contentArticleStyles.js"
+    },
     "./pages/*": {
       "development": "./src/pages/*.tsx",
       "types": "./dist/pages/*.d.ts",
@@ -124,6 +139,7 @@
   "dependencies": {
     "@base-ui/react": "^1.8.0",
     "@ploykit/client": "^0.7.4",
+    "@ploykit/runtime": "^0.11.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.4.0",

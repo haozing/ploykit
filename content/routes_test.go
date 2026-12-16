@@ -247,6 +247,7 @@ func TestLoaders(t *testing.T) {
 	t.Run("index", func(t *testing.T) {
 		props := load(t, "/blog", renderx.Params{})
 		assert.Equal(t, col, props["collection"])
+		assert.Equal(t, "/blog", props["basePath"])
 		assert.Equal(t, 1, props["page"])
 		assert.Equal(t, DefaultLang, props["lang"])
 		assert.Equal(t, DefaultLang, props["defaultLang"])
@@ -279,6 +280,7 @@ func TestLoaders(t *testing.T) {
 	t.Run("detail", func(t *testing.T) {
 		props := load(t, "/blog/:slug", renderx.Params{"slug": p1})
 		entry := props["entry"].(map[string]any)
+		assert.Equal(t, "/blog", props["basePath"])
 		assert.Equal(t, p1, entry["slug"])
 		assert.Equal(t, col, entry["collection"])
 		assert.Equal(t, DefaultLang, entry["lang"])
@@ -307,6 +309,7 @@ func TestLoaders(t *testing.T) {
 	t.Run("tag", func(t *testing.T) {
 		props := load(t, "/blog/tag/:tag", renderx.Params{"tag": tag})
 		assert.Equal(t, col, props["collection"])
+		assert.Equal(t, "/blog", props["basePath"])
 		assert.Equal(t, tag, props["tag"])
 		assert.Equal(t, 2, props["count"])
 		assert.ElementsMatch(t, []string{p1, p2}, entrySlugsOf(props["entries"]))
@@ -452,11 +455,13 @@ func TestLoadersTwoCollections(t *testing.T) {
 	props, err := reg.loaders["/guides"](ctx, renderx.Params{})
 	require.NoError(t, err)
 	assert.Equal(t, colA, props.(map[string]any)["collection"])
+	assert.Equal(t, "/guides", props.(map[string]any)["basePath"])
 	assert.Equal(t, []string{slugA}, slugsOf(props.(map[string]any)["entries"]))
 
 	props, err = reg.loaders["/notes"](ctx, renderx.Params{})
 	require.NoError(t, err)
 	assert.Equal(t, colB, props.(map[string]any)["collection"])
+	assert.Equal(t, "/notes", props.(map[string]any)["basePath"])
 	assert.Equal(t, []string{slugB}, slugsOf(props.(map[string]any)["entries"]))
 
 	paths, err := reg.paths["/guides/:slug"](ctx)
