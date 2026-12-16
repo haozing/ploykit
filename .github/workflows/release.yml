@@ -37,8 +37,9 @@ jobs:
       - name: Guard against re-using an already-released tag
         run: |
           tag="${GITHUB_REF_NAME}"
+          module_path="github.com/${GITHUB_REPOSITORY,,}"
           code=$(curl -sS -o /dev/null -w '%{http_code}' \
-            "https://proxy.golang.org/${GITHUB_REPOSITORY,,}/@v/${tag}.info")
+            "https://proxy.golang.org/${module_path}/@v/${tag}.info")
           case "$code" in
             200)
               echo "::error::tag ${tag} was already released — published tags are immutable (sumdb records cannot be rewritten; a re-used tag number permanently poisons that version for every go get / npm consumer). Bump the version instead."
@@ -139,7 +140,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          module_lower="${GITHUB_REPOSITORY,,}"
+          module_lower="github.com/${GITHUB_REPOSITORY,,}"
           echo "waiting for proxy.golang.org to serve ${tag} ..."
           for attempt in $(seq 1 60); do
             code=$(curl -sS -o /dev/null -w '%{http_code}' "https://proxy.golang.org/${module_lower}/@v/${tag}.info" || true)
