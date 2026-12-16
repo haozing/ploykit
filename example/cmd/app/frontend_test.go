@@ -7,12 +7,23 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/haozing/ploykit/app"
 )
+
+func exampleFrontendHandler(t *testing.T) http.Handler {
+	t.Helper()
+	sub, err := fs.Sub(frontendFS, "frontend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app.FrontendHandler(sub)
+}
 
 func getFrontend(t *testing.T, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	frontendHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	exampleFrontendHandler(t).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 	return rec
 }
 
@@ -61,7 +72,7 @@ func TestFrontendClientRouteFallsBackToShell(t *testing.T) {
 func TestFrontendRejectsUnsafeMethods(t *testing.T) {
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 		rec := httptest.NewRecorder()
-		frontendHandler().ServeHTTP(rec, httptest.NewRequest(method, "/app/overview", nil))
+		exampleFrontendHandler(t).ServeHTTP(rec, httptest.NewRequest(method, "/app/overview", nil))
 		if rec.Code != http.StatusMethodNotAllowed {
 			t.Errorf("%s 未匹配路径应 405, got %d", method, rec.Code)
 		}
@@ -77,7 +88,7 @@ func TestFrontendRejectsUnsafeMethods(t *testing.T) {
 	// "方法不对"。
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
 		rec := httptest.NewRecorder()
-		frontendHandler().ServeHTTP(rec, httptest.NewRequest(method, "/api/definitely-missing", nil))
+		exampleFrontendHandler(t).ServeHTTP(rec, httptest.NewRequest(method, "/api/definitely-missing", nil))
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("%s /api/<missing> 应 404, got %d", method, rec.Code)
 		}
@@ -92,7 +103,7 @@ func TestFrontendUsesManifestForAssetCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := buildAssetFiles(sub)
+	files := app.BuildAssetFiles(sub)
 	if len(files) == 0 {
 		t.Skip("embed 内无 .vite/manifest.json（前端未构建），清单路径由构建后验证")
 	}
@@ -130,11 +141,11 @@ func TestFrontendUsesManifestForAssetCache(t *testing.T) {
 // 让进程起不来：失去清单只损失缓存寿命，不影响正确性。
 func TestBuildAssetFilesMissingManifestReturnsNil(t *testing.T) {
 	empty := fstest.MapFS{}
-	if got := buildAssetFiles(empty); got != nil {
+	if got := app.BuildAssetFiles(empty); got != nil {
 		t.Errorf("无 manifest 应返回 nil, got %v", got)
 	}
 	bad := fstest.MapFS{".vite/manifest.json": {Data: []byte("not json")}}
-	if got := buildAssetFiles(bad); got != nil {
+	if got := app.BuildAssetFiles(bad); got != nil {
 		t.Errorf("非法 manifest 应返回 nil, got %v", got)
 	}
 }
@@ -164,7 +175,7 @@ func TestFrontendExtensionFallbackCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := buildAssetFiles(sub)
+	files := app.BuildAssetFiles(sub)
 	if len(files) == 0 {
 		t.Skip("embed 内无 .vite/manifest.json，清单优先级由构建后验证")
 	}

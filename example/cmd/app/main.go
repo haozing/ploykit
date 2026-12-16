@@ -3,15 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"embed"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -27,7 +24,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/haozing/ploykit/admin"
 	"github.com/haozing/ploykit/admin/adapters/bridge"
@@ -37,6 +34,7 @@ import (
 	analyticspg "github.com/haozing/ploykit/analytics/adapters/pgrepo"
 	analyticsworkers "github.com/haozing/ploykit/analytics/adapters/workers"
 	analyticsapp "github.com/haozing/ploykit/analytics/app"
+	"github.com/haozing/ploykit/app"
 	auditrec "github.com/haozing/ploykit/audit"
 	audithttp "github.com/haozing/ploykit/audit/adapters/http"
 	auditworkers "github.com/haozing/ploykit/audit/adapters/workers"
@@ -60,7 +58,6 @@ import (
 	identityapp "github.com/haozing/ploykit/identity/app"
 	legal "github.com/haozing/ploykit/legal"
 	legalhttp "github.com/haozing/ploykit/legal/adapters/http"
-	"github.com/haozing/ploykit/migrations"
 	bellog "github.com/haozing/ploykit/notify/adapters/bell"
 	emaildev "github.com/haozing/ploykit/notify/adapters/email/emaildev"
 	notifyresend "github.com/haozing/ploykit/notify/adapters/email/resend"
@@ -68,22 +65,12 @@ import (
 	notifyhttp "github.com/haozing/ploykit/notify/adapters/http"
 	notifyworkers "github.com/haozing/ploykit/notify/adapters/workers"
 	notifyapp "github.com/haozing/ploykit/notify/app"
-	"github.com/haozing/ploykit/platform/devx"
 	"github.com/haozing/ploykit/platform/egressx"
 	"github.com/haozing/ploykit/platform/events"
-	"github.com/haozing/ploykit/platform/logring"
-	logx "github.com/haozing/ploykit/platform/logx"
-	"github.com/haozing/ploykit/platform/mcpx"
-	"github.com/haozing/ploykit/platform/metrics"
-	"github.com/haozing/ploykit/platform/pg"
-	"github.com/haozing/ploykit/platform/pgmigrate"
 	"github.com/haozing/ploykit/platform/pgpart"
-	"github.com/haozing/ploykit/platform/redactx"
 	"github.com/haozing/ploykit/platform/renderx"
-	"github.com/haozing/ploykit/platform/sealx"
 	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
-	"github.com/haozing/ploykit/platform/workers"
 	"github.com/haozing/ploykit/platform/wsx"
 	"github.com/haozing/ploykit/provisioning"
 
@@ -186,51 +173,6 @@ func envInt(key string, def int) int {
 	return def
 }
 
-// masterSecretEnv optionally holds ONE master secret for the product; when
-// PLOYKIT_SEAL_KEY / IP_HASH_SECRET are unset, per-purpose keys are derived
-// from it via sealx.DeriveKey instead.
-const masterSecretEnv = "PLOYKIT_MASTER_SECRET"
-
-// resolvedSecrets is the outcome of resolving the credential-seal key and the
-// IP-hash salt from env (see resolveSecrets).
-type resolvedSecrets struct {
-	// SealKey is the credential-seal key; nil means "no seal key" (the None
-	// form: sealed writes are rejected, unsealed reads fail).
-	SealKey []byte
-	// SealFromMaster reports that SealKey was derived from PLOYKIT_MASTER_SECRET
-	// (for the boot log).
-	SealFromMaster bool
-	// IPHash is the resolved IP-hash salt; "" means no secret env applies and
-	// the caller keeps its production-fatal / dev-default policy.
-	IPHash string
-}
-
-// resolveSecrets resolves PLOYKIT_SEAL_KEY / IP_HASH_SECRET / the optional
-// PLOYKIT_MASTER_SECRET into the seal key and IP-hash salt. Per concern the
-// explicit env var always wins; otherwise the master secret fills in a
-// domain-derived value. With none of them set the result reproduces the
-// legacy behavior: no seal key, no IP-hash secret.
-func resolveSecrets(getenv func(string) string) (resolvedSecrets, error) {
-	var r resolvedSecrets
-	master := strings.TrimSpace(getenv(masterSecretEnv))
-	if v := strings.TrimSpace(getenv(sealx.EnvKey)); v != "" {
-		key, err := base64.StdEncoding.DecodeString(v)
-		if err != nil {
-			return r, fmt.Errorf("%s is not valid base64: %w", sealx.EnvKey, err)
-		}
-		r.SealKey = key
-	} else if master != "" {
-		r.SealKey = sealx.DeriveKey(master, "credential-sealing")
-		r.SealFromMaster = true
-	}
-	if v := getenv("IP_HASH_SECRET"); v != "" {
-		r.IPHash = v
-	} else if master != "" {
-		r.IPHash = hex.EncodeToString(sealx.DeriveKey(master, "ip-hash"))
-	}
-	return r, nil
-}
-
 type mailerChannel interface {
 	identityapp.EmailSender
 	notifyapp.EmailSender
@@ -310,56 +252,129 @@ func assembleMailer(log *slog.Logger, siteSettings *settings.Store) (mailerChann
 	return emaildev.New(), settingshttp.MailModeDev
 }
 
-func redactAttr(_ []string, a slog.Attr) slog.Attr {
-	if a.Value.Kind() == slog.KindString {
-		a.Value = slog.StringValue(redactx.String(a.Value.String()))
-	}
-	return a
-}
-
 func main() {
-
-	// Agent "eyes" (ADR 0014): capture stdout records into an in-memory ring
-	// indexed by request id, so a dev agent can fetch the logs behind one
-	// failed request via GET /dev/logs (off by default).
-	var logRing *logring.Ring
-	log := logx.New(logx.Options{
-		Level:       env("LOG_LEVEL", "info"),
-		Format:      env("LOG_FORMAT", ""),
-		ReplaceAttr: redactAttr,
-		WrapHandler: logring.Wrap(&logRing, logring.Options{}),
-	})
-	slog.SetDefault(log)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := pg.Connect(ctx, env("DATABASE_URL", "postgres://pk:pk@localhost:5437/pk?sslmode=disable"), pg.Options{})
-	if err != nil {
-		log.Error("connect db", "err", err)
-		os.Exit(1)
+	production := false
+	switch strings.ToLower(env("PRODUCTION", "false")) {
+	case "1", "true":
+		production = true
 	}
-	pool := db.Pool()
-	defer db.Close()
 
-	if err := pgmigrate.Up(ctx, pool, migrations.FS, "."); err != nil {
-		log.Error("framework migrate", "err", err)
+	cfg := app.Config{
+		Addr:        env("ADDR", ":8030"),
+		DatabaseURL: env("DATABASE_URL", "postgres://pk:pk@localhost:5437/pk?sslmode=disable"),
+		BaseURL:     env("PUBLIC_BASE_URL", ""),
+		SiteURL:     env("APP_URL", "http://localhost:5173"),
+		Lang:        env("SITE_LANG", "zh-CN"),
+		Production:  production,
+		DevEnabled:  env("PLOYKIT_DEV_ENABLED", "") == "1",
+		MCPEnabled:  env("PLOYKIT_MCP_ENABLED", "") == "1",
+		Metrics: app.MetricsConfig{
+			Enabled: env("PLOYKIT_METRICS_ENABLED", "true") != "false",
+			Path:    env("PLOYKIT_METRICS_PATH", "/metrics"),
+			Token:   env("PLOYKIT_METRICS_TOKEN", ""),
+		},
+		TrustedProxies:   env("TRUSTED_PROXIES", ""),
+		AuthSecret:       os.Getenv("AUTH_SECRET"),
+		IPHashSecret:     os.Getenv("IP_HASH_SECRET"),
+		SealKey:          os.Getenv("PLOYKIT_SEAL_KEY"),
+		MasterSecret:     os.Getenv("PLOYKIT_MASTER_SECRET"),
+		SecureCookie:     env("SECURE_COOKIE", "false") == "true",
+		DevCode:          os.Getenv("DEV_CODE"),
+		AllowedEmails:    splitCSV(os.Getenv("ALLOWED_EMAILS")),
+		Migrations:       []fs.FS{productMigrationFS()},
+		Frontend:         app.FrontendSpec{FS: frontendFS, Root: "frontend"},
+		LogLevel:         env("LOG_LEVEL", "info"),
+		LogFormat:        env("LOG_FORMAT", ""),
+		FrontendOrigin:   env("FRONTEND_ORIGIN", "http://localhost:5173"),
+		IndexNowKey:      env("INDEXNOW_KEY", ""),
+		CacheDir:         env("RENDERX_CACHE_DIR", "renderx-cache"),
+		RedisAddr:        env("REDIS_ADDR", ""),
+		MCPRatePerUser:   envInt("PLOYKIT_MCP_RATE_PER_USER", 0),
+		MCPServerName:    "ploykit-example",
+		MCPServerVersion: "0.0.0-dev",
+		DevDebugPool:     os.Getenv("DEV_DEBUG_POOL") == "1",
+		Env:              os.Getenv,
+	}
+	a, err := app.New(ctx, cfg, app.ProfileFunc(func(a *app.App, cfg app.Config) error {
+		return installExample(ctx, a, cfg)
+	}), shellOptions()...)
+	if err != nil {
 		os.Exit(1)
 	}
-	if err := pgmigrate.Up(ctx, pool, productMigrations, "migrations"); err != nil {
-		log.Error("product migrate", "err", err)
+	if err := a.Run(ctx); err != nil {
 		os.Exit(1)
 	}
-	// 审计分区的一次性兜底（veilgateai issue 4）：补齐缺失月份、吸收 054
-	// DEFAULT 分区攒下的行。RetentionWorker 之外的第二条路——boot 时一次，
-	// 不依赖 worker 存活。
-	if err := auditrec.EnsurePartitions(ctx, pool); err != nil {
-		log.Error("audit partitions", "err", err)
-		os.Exit(1)
+}
+
+func shellOptions() []app.Option {
+	return []app.Option{
+		// 资产上传走 BodyLimitExcept 豁免（AGENTS.md 挂载陷阱 #2）：pathGate 的
+		// /api/ 门罩住 POST /api/video/assets（multipart）。豁免语义 = 绕过
+		// 1MiB reader，真实大小由 service 分通道上限校验兜住。50MiB 上限靠
+		// 单层 BodyLimitExcept（绝不嵌套两层 MaxBytesReader）。豁免后缀需同步
+		// 豁免请求超时（陷阱 #2 配对规则）。
+		app.WithBodyLimit(50<<20,
+			"/api/video/assets", "/api/video/nodes",
+			"/api/blog/assets", "/api/admin/blog/upload"),
+		app.WithTimeoutOverrides(map[string]time.Duration{
+			"/api/video/assets":      120 * time.Second,
+			"/api/video/nodes":       60 * time.Second,
+			"/api/blog/assets":       30 * time.Second,
+			"/api/admin/blog/upload": 30 * time.Second,
+			// IndexNow 推送是一次出站 POST（协议按万级 URL 分批），5s 基线会截断
+			// 真实推送——与装配处注入的 egressx 客户端 30s 超时对齐。
+			"/dev/indexnow": 30 * time.Second,
+		}),
+		app.WithCSRFExemptPrefixes("/webhooks/billing/"),
 	}
+}
+
+func productMigrationFS() fs.FS {
+	sub, err := fs.Sub(productMigrations, "migrations")
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+
+func fail(log *slog.Logger, label string, err error) error {
+	log.Error(label, "err", err)
+	return fmt.Errorf("%s: %w", label, err)
+}
+
+func installExample(ctx context.Context, a *app.App, cfg app.Config) error {
+	log := a.Logger()
+	pool := a.Pool()
+	db := a.DB()
+	siteSettings := a.Settings()
+	auditor := a.Auditor()
+	secrets := a.Secrets()
+	authCfg := a.AuthConfig()
+	wk := a.Workers()
+	mux := a.Mux()
+	emitter := a.Events()
+	production := cfg.Production
+	mcpOn := cfg.MCPEnabled
+	siteLanguage := cfg.Lang
+	defaultLang := blogDefaultLang(siteLanguage)
+	trustedProxies := a.TrustedProxies()
+
+	a.SetRenderHooks(app.RenderHooks{
+		Routes: func(ctx context.Context, pool *pgxpool.Pool, baseURL string) error {
+			blog.RegisterRoutes(globalBlogRegistrar{}, func(context.Context) (*pgxpool.Pool, error) { return pool, nil },
+				blog.RouteOptions{DefaultLang: defaultLang, SiteLang: siteLanguage, SiteURL: baseURL, PageSize: 12})
+			return nil
+		},
+		LangFor:        blogLangFor(defaultLang, siteLanguage),
+		SitemapLastmod: blogSitemapLastmod(pool, defaultLang),
+		WrapDocument:   func(next http.Handler) http.Handler { return blog.RedirectMiddleware(pool, defaultLang, next) },
+	})
 
 	if err := blog.Seed(ctx, pool); err != nil {
-		log.Error("blog seed", "err", err)
-		os.Exit(1)
+		return fail(log, "blog seed", err)
 	}
 	// 套餐种子：声明式覆盖框架 007 的中文名/CNY 基线（英文站给英文名 + USD）。
 	// limits 故意不声明——保留 007 的 free=1/50、pro=无限 语义，后台管理员对
@@ -368,16 +383,9 @@ func main() {
 		{Code: "free", Name: "Free", Currency: "USD"},
 		{Code: "pro", Name: "Pro", Currency: "USD"},
 	}); err != nil {
-		log.Error("plan seed", "err", err)
-		os.Exit(1)
+		return fail(log, "plan seed", err)
 	}
 	log.Info("migrations applied")
-
-	siteSettings, err := settings.Bootstrap(pool, os.Getenv)
-	if err != nil {
-		log.Error("settings bootstrap", "err", err)
-		os.Exit(1)
-	}
 	// shuijing batch (2026-10-25): product-registered settings keys for the
 	// Resend email channel — the settings.RegisterKeys seam. Registered keys
 	// ride the generic admin settings API and the admin UI's generic card
@@ -414,83 +422,27 @@ func main() {
 		// spec 见 ga4KeySpec——抽出函数供 ga4_settings_test 共用同一份定义。
 		ga4KeySpec(),
 	); err != nil {
-		log.Error("settings key registration", "err", err)
-		os.Exit(1)
+		return fail(log, "settings key registration", err)
 	}
 	// UP-4 (shuijing upstream batch): first platform-admin bootstrap —
 	// promotes BOOTSTRAP_ADMIN_EMAIL only while zero platform admins exist
 	// (never demotes, never mints a second admin). A misconfigured value
 	// refuses to start, same severity as the settings bootstrap above.
 	if err := admin.BootstrapPlatformAdmin(ctx, pool, env("BOOTSTRAP_ADMIN_EMAIL", ""), log); err != nil {
-		log.Error("bootstrap platform admin", "err", err)
-		os.Exit(1)
+		return fail(log, "bootstrap platform admin", err)
 	}
-
-	authCfg := webx.DefaultAuthConfig()
-	authCfg.Secure = env("SECURE_COOKIE", "false") == "true"
 
 	signupAllowed, signupDomains, err := siteSettings.RegistrationGate(ctx)
 	if err != nil {
-		log.Error("registration gate", "err", err)
-		os.Exit(1)
+		return fail(log, "registration gate", err)
 	}
 
-	production := func() bool {
-		switch strings.ToLower(env("PRODUCTION", "false")) {
-		case "1", "true":
-			return true
-		}
-		return false
-	}()
-
-	resolved, err := resolveSecrets(os.Getenv)
-	if err != nil {
-		log.Error("secrets env invalid", "err", err)
-		os.Exit(1)
-	}
-	var secrets *sealx.Secrets
-	if resolved.SealKey != nil {
-		secrets, err = sealx.NewSecrets(resolved.SealKey)
-		if err != nil {
-			log.Error("seal key invalid", "err", err)
-			os.Exit(1)
-		}
-		if resolved.SealFromMaster {
-			log.Info("seal key derived from master secret", "env", masterSecretEnv, "domain", "credential-sealing")
-		}
-	} else {
-		secrets, err = sealx.NewSecretsFromEnv() // None form: warn + nil, nil (legacy behavior)
-		if err != nil {
-			log.Error("PLOYKIT_SEAL_KEY invalid", "err", err)
-			os.Exit(1)
-		}
-	}
-	// UP-1 (shuijing upstream batch): sensitive settings keys (smtp_pass and
-	// the registered resend_api_key) seal at rest via sealx. nil secrets (no
-	// PLOYKIT_SEAL_KEY and no master secret) keeps every non-sensitive key
-	// working but rejects new sensitive writes — the fail-closed posture
-	// AGENTS.md mandates for sealed credentials. Attached BEFORE the mail
-	// channel assembly so assembleMailer can read a stored (sealed) key.
-	siteSettings = siteSettings.WithSealer(secrets)
-	if resolved.IPHash != "" {
-		authCfg.IPHashSecret = resolved.IPHash
-	} else if production {
-		log.Error("IP_HASH_SECRET is required in production: IP fingerprint salt must not be a known default")
-		os.Exit(1)
-	} else {
-		log.Warn("IP_HASH_SECRET not set; using public dev default — set a random salt before production (ip_hash enumeration risk)")
-		authCfg.IPHashSecret = "dev-ip-secret"
-	}
-	devCodeDefault := "000000"
-	if production {
-		devCodeDefault = ""
-	}
 	sessCfg := identityapp.SessionConfig{
-		SecretPepper:   env("AUTH_SECRET", "dev-pepper-change-me"),
+		SecretPepper:   cfg.AuthSecret,
 		AllowSignup:    signupAllowed,
-		AllowedEmails:  splitCSV(os.Getenv("ALLOWED_EMAILS")),
+		AllowedEmails:  cfg.AllowedEmails,
 		AllowedDomains: signupDomains,
-		DevCode:        env("DEV_CODE", devCodeDefault),
+		DevCode:        cfg.DevCode,
 		Production:     production,
 		// Cross-account login ceiling (identity SessionConfig.MaxFailuresPerIP):
 		// the service limiter is per (IP, account), so this is what bounds one
@@ -510,7 +462,7 @@ func main() {
 		AbsoluteTTL: authCfg.AbsoluteTTL,
 	})
 	wsRepo := workspacepg.New(pool)
-	auditor := auditrec.NewRecorder(pool, log)
+	a.SetAuth(idRepo, idRepo)
 	quotaSvc := quota.NewService(pool)
 
 	mailer, mailMode := assembleMailer(log, siteSettings)
@@ -544,13 +496,13 @@ func main() {
 		"video:read", "video:write", "video:render")
 	roles.Grant(authz.RoleMember, "tasks:read", "tasks:write", "video:read", "video:write")
 	authorizer := authz.New(authzCatalog, roles, authz.WithProvider(authzpg.New(pool)))
+	a.SetAuthorizer(authorizer)
 
 	workspaces := workspaceapp.NewWorkspaceService(wsRepo, authorizer, mailer, auditor, workspaceapp.WorkspaceConfig{MaxPerUser: 5}, now)
 
 	oauthEgress, err := egressx.NewHTTPClient(egressx.Opts{Timeout: 10 * time.Second})
 	if err != nil {
-		log.Error("oauth egress client", "err", err)
-		os.Exit(1)
+		return fail(log, "oauth egress client", err)
 	}
 	var oauthProviders []identityapp.OAuthProvider
 	if id, secret := env("GITHUB_CLIENT_ID", ""), env("GITHUB_CLIENT_SECRET", ""); id != "" && secret != "" {
@@ -599,8 +551,7 @@ func main() {
 			Placeholders:  []string{"legal_entity_name", "payment_processor_name"},
 		},
 	); err != nil {
-		log.Error("legal docs registration", "err", err)
-		os.Exit(1)
+		return fail(log, "legal docs registration", err)
 	}
 	legalMod, err := legal.Wire(legal.Config{
 		Pool:    pool,
@@ -620,8 +571,7 @@ func main() {
 		SiteURL: func() string { return env("APP_URL", "http://localhost:5173") },
 	})
 	if err != nil {
-		log.Error("legal wire", "err", err)
-		os.Exit(1)
+		return fail(log, "legal wire", err)
 	}
 
 	// ADR 0016: personal-workspace provisioning as one wiring line, replacing
@@ -782,97 +732,9 @@ func main() {
 		Webhooks: whkSvc, QuotaReleaser: quotaSvc,
 	}
 
-	wk := workers.NewWorkers(log)
-
-	if err := events.Migrate(ctx, pool); err != nil {
-		log.Error("events substrate migrate", "err", err)
-		os.Exit(1)
-	}
-	emitter, err := events.New(pool, wk)
-	if err != nil {
-		log.Error("events substrate", "err", err)
-		os.Exit(1)
-	}
-
 	billingSvc.WithEventEmitter(func(ctx context.Context, tx pgx.Tx, ev events.Event) error {
 		return emitter.Emit(ctx, tx, ev)
 	})
-
-	mux := webx.NewMux() // recording mux: Routes() powers the runtime contract test (routes_contract_test.go)
-
-	metricsOn := env("PLOYKIT_METRICS_ENABLED", "true") != "false"
-	mnt := metrics.NewMount(metrics.Config{
-		Enabled: &metricsOn,
-		Path:    env("PLOYKIT_METRICS_PATH", "/metrics"),
-		Token:   env("PLOYKIT_METRICS_TOKEN", ""),
-	})
-	mux.Handle(mnt.Path(), mnt.Handler())
-
-	// Agent "eyes + hands" (ADR 0014): the dev surface (GET /dev/logs,
-	// /dev/jobs, /dev/doctor; POST retry/cancel) and the MCP control plane
-	// (/mcp) are env-gated and OFF by default. When on, they mount behind the
-	// global Authenticate (PAT or session) and enforce dev:observe /
-	// dev:operate scopes on PAT callers. Dev-stage tooling: they expose THIS
-	// process's logs and queue — not a production observability stack.
-	devOn := env("PLOYKIT_DEV_ENABLED", "") == "1"
-	mcpOn := env("PLOYKIT_MCP_ENABLED", "") == "1"
-
-	doctor := devx.NewDoctor()
-	doctor.Register(devx.RiverSchemaCheck(stdlibDB(pool)))
-	doctor.Register(devx.RLSCheck(stdlibDB(pool)))
-	doctor.Register(devx.SealKeyCheck(sealx.EnvKey))
-	doctor.Register(devx.CookieSecureCheck(authCfg.Secure, production))
-	// Auth-posture trio: each catches a security setting silently holding its
-	// development value in a deployment that otherwise looks healthy.
-	doctor.Register(devx.AuthSecretCheck(sessCfg.SecretPepper, "dev-pepper-change-me", production))
-	doctor.Register(devx.IPHashSaltCheck(authCfg.IPHashSecret, production))
-	doctor.Register(devx.DevCodeCheck(sessCfg.DevCode, production))
-	// Deployment-posture pair (zhanoo.com walkthrough, 2026-12-13): behind the
-	// documented reverse-proxy topology an empty TRUSTED_PROXIES collapses every
-	// client onto the proxy's IP fingerprint (ten bad passwords from anyone then
-	// lock a known account out), and an untokened /metrics publishes process and
-	// business counters to anyone who finds the URL.
-	trustedProxies := webx.ParseTrustedProxies(env("TRUSTED_PROXIES", ""))
-	doctor.Register(devx.TrustedProxyCheck(trustedProxies, production))
-	doctor.Register(devx.MetricsExposureCheck(metricsOn, env("PLOYKIT_METRICS_TOKEN", ""), production))
-	const eventsSoftStop = 30 * time.Second // platform/events SoftStopTimeout
-	drainWindow := 10 * time.Second
-	if devOn || mcpOn || env("DEV_DOCTOR_DRAIN", "") != "" {
-		// The real window is known only at shutdown; wire the check against
-		// the constant this boot actually uses (kept in sync below at Drain).
-		drainWindow = 45 * time.Second
-	}
-	doctor.Register(devx.DrainWindowCheck(drainWindow, eventsSoftStop))
-	doctor.Register(devx.HealthProbesCheck(2)) // db + workers, wired below on /readyz
-
-	devDeps := devx.Deps{
-		Logs:   devx.NewLogService(logRing),
-		Jobs:   devx.NewJobService(emitter.Client()),
-		Doctor: doctor,
-		Audit: func(r *http.Request, action, target string) {
-			p := webx.PrincipalFromRequest(r)
-			auditor.Record(context.Background(), nil, p, action, "devx", target, nil)
-		},
-		Log: log,
-	}
-	if devOn {
-		devx.Mount(mux, devDeps)
-		// IndexNow 推送示范（POST /dev/indexnow，与 /dev/logs、/dev/jobs 同一
-		// 门控管线：PLOYKIT_DEV_ENABLED + 全局 Authenticate + dev:operate——
-		// 变更类端点）。这是 renderx.IndexNow 的 canonical 产品侧落点之一：
-		// 发布钩子之外，把"告诉搜索引擎来抓"做成 dev 面可手动/脚本驱动的
-		// 端点。出站走 egressx 客户端（ADR 0007 注入缝：框架默认客户端刻意
-		// 不经 egressx，egress 姿态由产品注入——example 作为示范必须演示注入），
-		// 装配期构建一次、进闭包复用；30s 超时与下方超时分层对齐。
-		indexNowEgress, err := egressx.NewHTTPClient(egressx.Opts{Timeout: 30 * time.Second})
-		if err != nil {
-			log.Error("indexnow egress client", "err", err)
-			os.Exit(1)
-		}
-		indexNowBase, _ := validatedBaseURL(env("PUBLIC_BASE_URL", ""))
-		mux.Handle("POST /dev/indexnow", webx.RequireScope(devx.ScopeOperate)(
-			indexNowPushHandler(indexNowBase, env("INDEXNOW_KEY", ""), indexNowEgress, devDeps.Audit)))
-	}
 
 	// SIM DEV HTTP 面（「模拟三个支付渠道的测试接口」）：POST /dev/billing-sim/
 	// {channel}/checkout 与 /event，给人工 curl / 外部脚本驱动全管线。
@@ -892,24 +754,9 @@ func main() {
 			Production: production,
 		})
 	}
-
-	var mcpMount *mcpx.Mount
-	var mcpServer *devtools.Server
-	if mcpOn {
-		mcpMount = mcpx.NewMount(mcpx.Config{
-			Enabled:       &mcpOn,
-			ServerName:    "ploykit-example",
-			ServerVersion: "0.0.0-dev",
-		}, func(s *devtools.Server) {
-			devx.RegisterTools(s, &devDeps)
-			// Product-registered tools go here too — the example ships one
-			// reference integration (dev tenant provisioning).
-			devtools.RegisterProductTools(s, pool, log)
-			mcpServer = s
-		})
-		mux.Handle(mcpMount.Path(), mcpMount.Handler())
-	}
-
+	a.MCP().OnMCP(func(s *mcp.Server) {
+		devtools.RegisterProductTools(s, pool, log)
+	})
 	idDeps := identityhttp.Deps{
 		AuthCfg: authCfg, Sessions: idRepo, PATs: idRepo, Account: accountSvc,
 		SessionsSvc: sessions, Tokens: identityapp.NewTokenService(idRepo, auditor, now),
@@ -946,8 +793,7 @@ func main() {
 	// operation is forbidden (ADR 0011/0013).
 	strongAuthz, err := authorization.New(db, authCfg, log)
 	if err != nil {
-		log.Error("strong-profile authorization", "err", err)
-		os.Exit(1)
+		return fail(log, "strong-profile authorization", err)
 	}
 	// AAL2-grade operation over the computed road (ADR 0013 batch 2): PAT
 	// creation requires a fresh password AND MFA proof — the catalog's
@@ -1000,12 +846,8 @@ func main() {
 		},
 	})
 
-	frontendOrigin := env("FRONTEND_ORIGIN", "http://localhost:5173")
-	frontendHost := strings.TrimPrefix(frontendOrigin, "http://")
-	frontendHost = strings.TrimPrefix(frontendHost, "https://")
-
 	hub := wsx.NewHub(log)
-	hub.AllowedOrigins = []string{frontendOrigin}
+	hub.AllowedOrigins = []string{cfg.FrontendOrigin}
 
 	hub.WorkspaceMember = wsx.MemberGate(func(ctx context.Context, wsID, uid string) (bool, error) {
 		_, ok, err := wsRepo.GetMember(ctx, wsID, uid)
@@ -1022,8 +864,7 @@ func main() {
 	// hub.go:437), so video:<projectID> subscriptions verify project
 	// membership here. Existing workspace/user scope behavior is untouched.
 	if err := wswire.RegisterScope("video"); err != nil {
-		log.Error("register video ws scope", "err", err)
-		os.Exit(1)
+		return fail(log, "register video ws scope", err)
 	}
 	hub.Authorize = func(ctx context.Context, p *webx.Principal, connWorkspace, scopePrefix, id string) bool {
 		if scopePrefix != "video" {
@@ -1228,8 +1069,7 @@ func main() {
 	}
 	uploadsStore, err := storagex.NewLocal(uploadsDir)
 	if err != nil {
-		log.Error("uploads store", "err", err)
-		os.Exit(1)
+		return fail(log, "uploads store", err)
 	}
 	mux.Handle("GET /uploads/", http.StripPrefix("", storagex.ServeUploads(uploadsStore)))
 	mux.HandleFunc("POST /api/uploads/avatar", webx.P(func(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
@@ -1258,7 +1098,7 @@ func main() {
 	// AI blog surface: PAT-scoped ingest (agents) + platform-admin review API.
 	// The same table and renderx routes serve both; no public JSON API —
 	// props-on-navigation feeds SPA navigation from the same Loaders.
-	blogLang := blogDefaultLang()
+	blogLang := defaultLang
 	// Optional allowlist for non-admin service accounts. Empty (the default)
 	// means only platform admins can ingest; scope is a second, narrowing gate.
 	blogAllowedUsers := map[string]bool{}
@@ -1268,7 +1108,7 @@ func main() {
 		}
 	}
 	blogIndexNowClient := (*http.Client)(nil)
-	blogIndexNowBase, _ := validatedBaseURL(env("PUBLIC_BASE_URL", ""))
+	blogIndexNowBase, _ := app.ValidatedBaseURL(env("PUBLIC_BASE_URL", ""))
 	blogIndexNowKey := env("INDEXNOW_KEY", "")
 	if blogIndexNowBase != "" && blogIndexNowKey != "" {
 		c, err := egressx.NewHTTPClient(egressx.Opts{Timeout: 30 * time.Second})
@@ -1380,13 +1220,11 @@ func main() {
 	videoDataDir := env("VIDEO_DATA_DIR", "data/video")
 	videoStore, err := storagex.NewLocal(filepath.Join(videoDataDir, "assets"))
 	if err != nil {
-		log.Error("video store", "err", err)
-		os.Exit(1)
+		return fail(log, "video store", err)
 	}
 	videoTmpDir := env("VIDEO_TMP_DIR", filepath.Join(videoDataDir, "tmp"))
 	if err := os.MkdirAll(videoTmpDir, 0o755); err != nil {
-		log.Error("video tmp dir", "err", err)
-		os.Exit(1)
+		return fail(log, "video tmp dir", err)
 	}
 
 	// capx runtime: env-gated, inert when Chrome/ffmpeg are missing — every
@@ -1521,8 +1359,7 @@ func main() {
 		RescueStuckJobsAfter: JobTimeout + 15*time.Minute,
 	})
 	if err != nil {
-		log.Error("video river client", "err", err)
-		os.Exit(1)
+		return fail(log, "video river client", err)
 	}
 	videoEnq.client = videoClient
 	// Render drain window = SoftStopTimeout (job-timeout sized) + margin —
@@ -1551,23 +1388,16 @@ func main() {
 
 	// video MCP tools: registered on the same server as devx (the registration
 	// callback captured the server above). No-op when PLOYKIT_MCP_ENABLED=0.
-	if mcpServer != nil {
-		videomcp.RegisterTools(mcpServer, videomcp.Deps{
-			Svc: videoSvc,
-			Cap: videoCapProbe{rt: capxRuntime},
-			// video_snapshot_frame 的两条腿：Store 内联资产 data URI（与渲染
-			// 路径同款零网络文档）；Snapshot 读 videorender 的桥接槽（capx
-			// 构建有真实现，stub 构建为 nil → 工具报 E_NOT_CONFIGURED）。
-			Store:    videoStore,
-			Snapshot: videorender.SnapshotterFor,
-			// video_render_frames（批G G-07 成品抽帧眼）的第三条腿：FrameExtract
-			// 读 videorender 的抽帧桥接槽（SetSnapshotter 一并安装，同一个
-			// capx.Runtime；stub 构建为 nil → 工具报 E_NOT_CONFIGURED）。
+	a.MCP().OnMCP(func(s *mcp.Server) {
+		videomcp.RegisterTools(s, videomcp.Deps{
+			Svc:          videoSvc,
+			Cap:          videoCapProbe{rt: capxRuntime},
+			Store:        videoStore,
+			Snapshot:     videorender.SnapshotterFor,
 			FrameExtract: videorender.FrameExtractorFor,
 		})
-	}
-
-	mux.HandleFunc("GET /config", webx.ConfigHandler(webx.ConfigDeps{
+	})
+	a.SetConfigHooks(app.ConfigHooks{
 		OAuthProviders:  func() []string { return oauthNames },
 		BillingChannels: channels.OrderedNames,
 		Extra: func() map[string]any {
@@ -1595,252 +1425,7 @@ func main() {
 			out["legal"] = legalMod.PublicConfig(context.Background())
 			return out
 		},
-	}))
-
-	health := webx.NewHealth()
-	health.AddCheck("db", func(ctx context.Context) error {
-		pingCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
-		return db.Ping(pingCtx)
 	})
-	health.AddCheck("workers", func(_ context.Context) error {
-		if wk.AllHealthy() {
-			return nil
-		}
-		return errors.New("worker crashed or not started")
-	})
-	mux.HandleFunc("GET /healthz", health.Liveness())
-	mux.HandleFunc("GET /readyz", health.Readiness())
-
-	mux.HandleFunc("GET /debug/pool", func(w http.ResponseWriter, r *http.Request) {
-		p := webx.PrincipalFromRequest(r)
-		if p == nil {
-			webx.ErrUnauthenticated(w, "authentication required")
-			return
-		}
-		if !p.IsPlatformAdmin && env("DEV_DEBUG_POOL", "") != "1" {
-			webx.ErrForbidden(w, "platform admin required")
-			return
-		}
-		acquired, idle, total := webx.PoolStats(pool)
-		webx.WriteJSON(w, http.StatusOK, map[string]int32{
-			"acquired": acquired, "idle": idle, "total": total,
-		})
-	})
-
-	csrfMW := webx.CSRFConditional(
-		&webx.CSRFConfig{
-			Key:            webx.DeriveCSRFKey([]byte(sessCfg.SecretPepper)),
-			TrustedOrigins: []string{frontendHost},
-
-			// dev 放行回环任意端口：vite 端口漂移（5173→517x）不再全站写操作 403；生产必须精确枚举
-			TrustLocalhostAnyPort: !production,
-
-			ExemptPrefixes: []string{"/webhooks/billing/", "/mcp"},
-
-			// ADR 0013 batch 3: CSRF 的 bearer 豁免只对"干净 bearer 传输"生效 —
-			// 同请求带着会话 cookie 即为 mixed，落入 CSRF 检查
-			SessionCookieName: authCfg.CookieName,
-		}, authCfg.Secure)
-
-	spaCsp := func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// GA4（ga4_measurement_id 配置后启用）：gtag.js 脚本域 + 事件收集域。
-			// 静态放行——未配置统计时没有任何请求会打这两个域，CSP 放行是无害的。
-			w.Header().Set("Content-Security-Policy",
-				"default-src 'self'; style-src 'self' 'unsafe-inline'; "+
-					"script-src 'self' https://www.googletagmanager.com; "+
-					"connect-src 'self' ws: wss: https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; "+
-					"img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
-			next.ServeHTTP(w, r)
-		})
-	}
-
-	// Traffic observation (visitor walkthrough, batch B): counts the public
-	// surface by bot class × serving tier × status class. No PII, no per-request
-	// storage — the tier comes from renderx's X-Renderx-Tier response header.
-	trafficMW := mnt.Traffic(metrics.TrafficConfig{Header: renderx.HeaderTier})
-	renderH, engPool, renderOK, err := renderxHandler(ctx, mux, pool, env("RENDERX_CACHE_DIR", "renderx-cache"), trafficMW)
-	if err != nil {
-		log.Error("renderx init", "err", err)
-		os.Exit(1)
-	}
-	if renderOK {
-		defer engPool.Close()
-		mux.Handle("/", trafficMW(blog.RedirectMiddleware(pool, blogLang, spaCsp(webx.Gzip(renderH)))))
-		log.Info("renderx enabled", "cache_dir", env("RENDERX_CACHE_DIR", "renderx-cache"))
-	} else {
-		log.Warn("renderx 未启用：embed 缺 ssr-bundle.js（构建链：cd web && npx vite build && go run ./cmd/render prerender）")
-		mux.Handle("/", trafficMW(spaCsp(webx.Gzip(frontendHandler()))))
-	}
-
-	var limiter webx.Limiter = webx.FailOpenLimiter{}
-	if addr := env("REDIS_ADDR", ""); addr != "" {
-		if rclient, ok := redisx.New(ctx, addr); ok {
-			limiter = redisx.NewGCRALimiter(rclient)
-			log.Info("rate limit backend: redis GCRA", "addr", addr)
-		} else {
-			log.Warn("REDIS_ADDR set but redis unreachable, rate limit fail-open", "addr", addr)
-		}
-	}
-	rlPerUser, rlPerIP, rlAllowRaw, err := siteSettings.RateLimits(ctx)
-	if err != nil {
-		log.Error("rate limit settings", "err", err)
-		os.Exit(1)
-	}
-	log.Info("rate limits", "per_user_per_min", rlPerUser, "per_ip_per_min", rlPerIP, "allowlist", rlAllowRaw)
-	// MCP gets its own bucket; a fraction of the API budget by default (tool
-	// calls are expensive: each snapshot spins Chrome). 0 disables.
-	mcpRatePerUser := envInt("PLOYKIT_MCP_RATE_PER_USER", rlPerUser/2)
-
-	var rlAllowNets []*net.IPNet
-	rlAllowIPs := map[string]bool{}
-	for _, e := range rlAllowRaw {
-		if _, cidr, err := net.ParseCIDR(e); err == nil {
-			rlAllowNets = append(rlAllowNets, cidr)
-		} else if ip := net.ParseIP(e); ip != nil {
-			rlAllowIPs[ip.String()] = true
-		}
-	}
-	allowlisted := func(r *http.Request) bool {
-		ip := net.ParseIP(webx.ClientIP(r))
-		if ip == nil {
-			return false
-		}
-		if rlAllowIPs[ip.String()] {
-			return true
-		}
-		for _, n := range rlAllowNets {
-			if n.Contains(ip) {
-				return true
-			}
-		}
-		return false
-	}
-
-	withAllowlist := func(wrap func(http.Handler) http.Handler) func(http.Handler) http.Handler {
-		return func(next http.Handler) http.Handler {
-			gated := wrap(next)
-			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if allowlisted(r) {
-					next.ServeHTTP(w, r)
-					return
-				}
-				gated.ServeHTTP(w, r)
-			})
-		}
-	}
-
-	// 资产上传走 BodyLimitExcept 豁免（AGENTS.md 挂载陷阱 #2）：pathGate 的
-	// /api/ 1MiB 门罩住 POST /api/video/assets（multipart）。豁免语义 = 绕过
-	// 1MiB reader，真实大小由 service 分通道上限校验兜住（视频资产：一首
-	// 3 分钟 BGM ≈3MB，700KB MCP base64 路径与 1MiB REST 门双双进不来——
-	// 批G G-01d；E2E 后 UploadLimitLarge=50MB 为 REST multipart 专享大件
-	// 通道，MCP base64 维持 UploadLimit 小限）。50MiB 上限靠
-	// webx.BodyLimitExcept 单层（绝不嵌套两层
-	// MaxBytesReader——有效上限取最小值）。豁免后缀需同步豁免请求超时：
-	// 读大 body 消耗请求超时预算（陷阱 #2 配对规则），Timeouts 表给
-	// /api/video/assets 单独 120s（multi-tier 最长前缀优先；上传 handler
-	// 自身仍有 multipart 解析与 storagex 限额兜底）。
-	// node package 入库（stage 3.7，POST /api/video/nodes）同样走豁免：bundle
-	// 上限 16MiB（manifest 1MiB），1MiB 门罩不住；真实上限由 handler 的
-	// 逐 part LimitReader（1MiB+1 / 16MiB+1）与 IngestNodePackage 的对象上限
-	// 兜住。两条例外共用同一个 BodyLimitExcept 单层（不嵌套第二层）。
-	videoAssetLimit := webx.BodyLimitExcept(50<<20,
-		"/api/video/assets", "/api/video/nodes",
-		"/api/blog/assets", "/api/admin/blog/upload")
-	apiBodyLimitMW := pathGate(videoAssetLimit, "/api/", "/auth/", "/dev/", "/mcp")
-
-	authRateLimitMW := func(next http.Handler) http.Handler { return next }
-	if rlPerIP > 0 {
-		authRateLimitMW = pathGate(
-			withAllowlist(webx.RateLimit(limiter, "auth", rlPerIP, func(r *http.Request) string { return webx.ClientIP(r) })),
-			"/auth/")
-	}
-
-	apiUserRateLimitMW := func(next http.Handler) http.Handler { return next }
-	if rlPerUser > 0 {
-		apiUserRateLimitMW = pathGate(
-			withAllowlist(webx.RateLimit(limiter, "api_user", rlPerUser, func(r *http.Request) string {
-				if p := webx.PrincipalFromRequest(r); p != nil && p.UserID != "" {
-					return p.UserID
-				}
-				return "anon:" + webx.ClientIP(r)
-			})),
-			"/api/")
-	}
-	// /mcp gets its OWN per-principal bucket (ADR 0017 D5: "production
-	// requires per-principal rate limits on /mcp"). The API bucket does not
-	// cover it — a single PAT could otherwise drive snapshot/preview calls
-	// back-to-back and pin the (single) browser slot for every tenant. The
-	// bucket is keyed by PAT id when present so one agent's runaway loop does
-	// not throttle its user's other tooling.
-	mcpRateLimitMW := func(next http.Handler) http.Handler { return next }
-	if mcpRatePerUser > 0 {
-		mcpRateLimitMW = pathGate(
-			withAllowlist(webx.RateLimit(limiter, "mcp_user", mcpRatePerUser, func(r *http.Request) string {
-				if p := webx.PrincipalFromRequest(r); p != nil {
-					if p.PATID != "" {
-						return "pat:" + p.PATID
-					}
-					if p.UserID != "" {
-						return p.UserID
-					}
-				}
-				return "anon:" + webx.ClientIP(r)
-			})),
-			"/mcp")
-	}
-
-	// API JSON goes through the runtime compression lane too. webx.Gzip's own
-	// contract says it covers "everything dynamic (renderx HTML, API JSON)",
-	// but until this wiring only the render handler sat inside it — so a
-	// product copied from the reference served every list page uncompressed
-	// (zhanoo.com walkthrough, 2026-12-13). Path-gated to /api/ on purpose:
-	// /ws upgrades and the /mcp stream are long-lived transports that must
-	// not grow a compressor in front of them.
-	apiGzip := pathGate(webx.Gzip, "/api/")
-
-	// /mcp joins /ws on the timeout exemption: MCP sessions (and tool calls
-	// over the streamable transport) outlive the 5s default — pitfall #1 of
-	// the non-browser mounting checklist. Timeouts is the multi-tier form
-	// (longest prefix wins, 0 = fully exempt); products needing a middle tier
-	// (e.g. a 30s generation route) add entries here instead of nesting a
-	// second TimeoutExcept, whose outer cap can kill a handler that manages
-	// its own internal deadline.
-	// /api/video/assets gets a 120s tier (G-01d pairing rule): reading a
-	// large multipart body consumes the request-timeout budget, and the 5s
-	// base would bisect slow BGM uploads regardless of the raised body limit.
-	chainInner := webx.Timeouts(5*time.Second, map[string]time.Duration{
-		"/ws":               0,
-		"/mcp":              0,
-		"/api/video/assets": 120 * time.Second,
-		// node package 入库与资产上传同属大件 multipart（配对规则 #12）：
-		// 16MiB bundle 读入消耗超时预算，给它自己的 60s 档。
-		"/api/video/nodes": 60 * time.Second,
-		// Blog image uploads: reading a 3MB multipart body consumes the 5s
-		// request budget; the handler's own 3MB cap remains the real limit.
-		"/api/blog/assets":       30 * time.Second,
-		"/api/admin/blog/upload": 30 * time.Second,
-		// IndexNow 推送是一次出站 POST（协议按万级 URL 分批），5s 基线会截断
-		// 真实推送——与装配处注入的 egressx 客户端 30s 超时对齐。
-		"/dev/indexnow": 30 * time.Second,
-	})(
-		webx.CORS([]string{frontendOrigin}, true)(
-			csrfMW(
-				webx.Recover(log)(
-					apiGzip(
-						webx.Authenticate(&authCfg, idRepo, idRepo)(apiUserRateLimitMW(mcpRateLimitMW(mux))))))))
-	handler := mnt.Middleware(authRateLimitMW(webx.PrincipalHolder()(
-		webx.RequestIDMiddleware(
-			// LC-3: client IP + metadata into ctx — the legal acceptance
-			// rows read them as evidence; same trusted-proxy semantics as
-			// AccessLog (none here: direct dev exposure).
-			webx.ClientMetadata()(
-				webx.AccessLog(log)(
-					webx.SecurityHeaders(
-						apiBodyLimitMW(chainInner))))))))
-
 	wk.Add(&webhookworkers.DeliveryWorker{Service: whkSvc})
 	wk.Add(&notifyworkers.RetentionWorker{Repo: notifyRepo})
 	wk.Add(&billingworkers.ExpiryWorker{Service: billingSvc})
@@ -1862,130 +1447,7 @@ func main() {
 		Pool: pool, Parent: "analytics_event",
 		RetentionMonths: envInt("ANALYTICS_RETENTION_MONTHS", pgpart.DefaultRetentionMonths),
 	}})
-	go wk.Start(ctx)
-
-	addr := env("ADDR", ":8030")
-	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		log.Info("listening", "addr", addr, "dev_code", sessCfg.DevCode)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Error("serve", "err", err)
-			stop()
-		}
-	}()
-
-	<-ctx.Done()
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_ = srv.Shutdown(shutdownCtx)
-	// Drain ≥ events soft-stop (30s) + margin (15s): a shorter window
-	// force-kills in-flight event handlers mid-work (the DrainWindowCheck in
-	// the doctor verifies this contract).
-	wk.Drain(45 * time.Second)
-	log.Info("bye")
-}
-
-// indexNowPushReq 是 POST /dev/indexnow 的请求体：相对路径（"/blog"）按
-// PUBLIC_BASE_URL 绝对化；绝对 URL 的 host 必须与其一致——出站卫生，dev 面
-// 不是任意站点的推送跳板。
-type indexNowPushReq struct {
-	URLs []string `json:"urls"`
-}
-
-// indexNowPushHandler 是 dev 面的 IndexNow 推送端点（example 的 canonical
-// 示范：renderx.IndexNow + egressx 注入客户端，ADR 0007）。baseURL/key 在
-// 装配期取自 PUBLIC_BASE_URL / INDEXNOW_KEY 两个 env（进程内不变）；
-// 未配置时按请求返回明确的 503 而非 panic——与 /{key}.txt 的装配期 panic
-// 分工：静态文件挂不上是接线错误（启动期爆），推送端点是运行期操作
-// （调用方拿到说明后去补配置）。
-func indexNowPushHandler(baseURL, key string, client *http.Client, audit devx.AuditHook) http.Handler {
-	// 装配期解析一次：baseURL 已过 validatedBaseURL（"" = 未设置/非法）。
-	baseHost := ""
-	if u, err := url.Parse(baseURL); err == nil {
-		baseHost = u.Host
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if key == "" {
-			webx.ErrUnavailable(w, "INDEXNOW_KEY 未设置：IndexNow 推送不可用（设置后重启生效，/{key}.txt 验证文件随之挂载）")
-			return
-		}
-		if baseURL == "" {
-			webx.ErrUnavailable(w, "PUBLIC_BASE_URL 未设置或非法：推送 URL 无法绝对化")
-			return
-		}
-		var req indexNowPushReq
-		if !webx.DecodeJSON(w, r, &req) {
-			return
-		}
-		if len(req.URLs) == 0 {
-			webx.ErrValidation(w, "urls 不能为空")
-			return
-		}
-		absolute := make([]string, 0, len(req.URLs))
-		for _, raw := range req.URLs {
-			u, err := url.Parse(raw)
-			if err != nil {
-				webx.ErrValidation(w, fmt.Sprintf("URL %q 解析失败: %v", raw, err))
-				return
-			}
-			switch {
-			case u.Scheme == "http" || u.Scheme == "https":
-				// 绝对 URL：host 须与 PUBLIC_BASE_URL 一致（大小写不敏感），
-				// 不一致按 400 拒绝。
-				if !strings.EqualFold(u.Host, baseHost) {
-					webx.ErrValidation(w, fmt.Sprintf("URL %q 的 host 与 PUBLIC_BASE_URL（%s）不一致：拒绝跨站推送", raw, baseHost))
-					return
-				}
-				absolute = append(absolute, raw)
-			case u.Scheme == "" && u.Host == "" && strings.HasPrefix(raw, "/"):
-				// 相对路径：拼上 PUBLIC_BASE_URL（已剥尾斜杠）。u.Host=="" 同时
-				// 拦掉 "//evil.com/x" 这类 scheme-relative 形态。
-				absolute = append(absolute, baseURL+raw)
-			default:
-				webx.ErrValidation(w, fmt.Sprintf("URL %q 须为 / 开头的相对路径或绝对 http(s) URL", raw))
-				return
-			}
-		}
-		// Endpoint 留空 = 框架默认 https://api.indexnow.org/indexnow；Host 取
-		// PUBLIC_BASE_URL 的 host；Client 是装配期注入的 egressx 客户端。
-		if err := renderx.IndexNow(r.Context(), renderx.IndexNowDeps{
-			Key:    key,
-			Host:   baseHost,
-			Client: client,
-		}, absolute); err != nil {
-			webx.WriteError(w, http.StatusBadGateway, "E_INDEXNOW_PUSH", "IndexNow 推送失败", err.Error())
-			return
-		}
-		if audit != nil {
-			audit(r, "devx.indexnow.push", fmt.Sprintf("urls=%d", len(absolute)))
-		}
-		webx.WriteJSON(w, http.StatusOK, map[string]any{"pushed": len(absolute)})
-	})
-}
-
-// stdlibDB exposes the pool over database/sql for checks that want plain SQL
-// (the doctor's river schema probe) without dragging pgx into devx.
-func stdlibDB(pool *pgxpool.Pool) *sql.DB {
-	return stdlib.OpenDB(*pool.Config().ConnConfig)
-}
-
-// pathGate applies wrap only to requests under one of the prefixes; every
-// other path reaches next untouched. It is how the chain scopes a middleware
-// (body limits, gzip) to the routes that need it without stacking a second
-// instance of it over the whole mux.
-func pathGate(wrap func(http.Handler) http.Handler, prefixes ...string) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		gated := wrap(next)
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			for _, p := range prefixes {
-				if strings.HasPrefix(r.URL.Path, p) {
-					gated.ServeHTTP(w, r)
-					return
-				}
-			}
-			next.ServeHTTP(w, r)
-		})
-	}
+	return nil
 }
 
 type attemptsCleanupWorker struct {

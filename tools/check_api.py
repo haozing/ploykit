@@ -7,7 +7,8 @@ CI/合并期门禁直接跑 `python tools/check_api.py`。
 
 扫描范围（与 example 应用实际挂载面一致）：
   - 框架各域 */adapters/http/*.go（排除 _test.go；含升格后的 schedule/settings）
-  - example/cmd/app/main.go（/config /healthz /readyz /debug/pool /ws）
+  - app/*.go（组合层外壳：/config /healthz /readyz /debug/pool /dev/indexnow）
+  - example/cmd/app/main.go（域装配期仍留在 example 的 inline 路由）
   - example/internal/task/*.go（产品 task 域）
   - example/internal/blog/*.go（产品 blog 域）
 
@@ -15,6 +16,7 @@ CI/合并期门禁直接跑 `python tools/check_api.py`。
   - Go 1.22 ServeMux pattern 注册：`<recv>.Handle/HandleFunc("METHOD /path", ...)`，
     正则 ROUTE_RE；无 METHOD 前缀的挂载（如 `mux.Handle("/", h)`、
     `mux.Handle("/api/workspaces/{workspaceId}/", strip(sub))`）不视为端点，天然跳过。
+  - 内部渲染端点 `/__renderx/`（props-on-navigation，非公开 API 契约，openapi 不收录）跳过。
   - 子 mux（recv != "mux"，如 workspace 域 workspaceSubroutes 的 `sub.HandleFunc`）
     注册的是相对路径：取同文件 StripPrefix("...") 的前缀拼回绝对路径。
   - spec 侧：paths 下每个 get/post/put/patch/delete/head/options/trace 键。
@@ -38,9 +40,14 @@ STRIP_RE = re.compile(r"StripPrefix\(\s*\"([^\"]+)\"")
 
 HTTP_METHODS = ("get", "post", "put", "patch", "delete", "head", "options", "trace")
 
+# Internal render endpoints (props-on-navigation) live beside renderx's
+# catch-all and are deliberately absent from docs/openapi.yaml.
+INTERNAL_ROUTE_PREFIXES = ("/__renderx/",)
+
 SCAN_FILES = [
     *sorted(ROOT.glob("*/adapters/http/*.go")),
     *sorted(ROOT.glob("platform/devx/*.go")),
+    *sorted(ROOT.glob("app/*.go")),
     ROOT / "example" / "cmd" / "app" / "main.go",
     *sorted((ROOT / "example" / "internal").glob("task/*.go")),
     *sorted((ROOT / "example" / "internal").glob("blog/*.go")),
@@ -56,6 +63,8 @@ def go_routes() -> set[tuple[str, str]]:
         src = f.read_text(encoding="utf-8")
         prefixes = STRIP_RE.findall(src)
         for recv, method, path in ROUTE_RE.findall(src):
+            if path.startswith(INTERNAL_ROUTE_PREFIXES):
+                continue
             if path.startswith("/api"):
                 out.add((method, path))
                 continue

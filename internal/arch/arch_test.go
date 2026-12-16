@@ -130,6 +130,15 @@ var rules = []ruleSpec{
 			return !inTree(tgt, "authorization")
 		},
 	},
+	{
+		id:      "A7",
+		desc:    "platform/* 与业务域不得 import app（app 是顶层组合层）",
+		fix:     "app 可依赖 platform/* 与业务域，反向 import 会形成环；组合层不是豁免对象（docs/adr/0018）",
+		inScope: func(rel string) bool { return inTree(rel, "platform") || isBusiness(rel) },
+		forbidden: func(src, tgt string) bool {
+			return inTree(tgt, "app")
+		},
+	},
 }
 
 func checkRule(t *testing.T, r ruleSpec, g *graph, adj map[string][]string) {

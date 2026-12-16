@@ -36,9 +36,12 @@ func TestRulesCatchSyntheticViolations(t *testing.T) {
 		pkg("audit"),
 		pkg("platform/pg", "workspace/app"),
 		pkg("platform/logx", "platform/pg"),
+		pkg("platform/applet", "app"),
+		pkg("schedule", "app"),
 		pkg("internal/contract/apierr", "billing/app"),
 		pkg("authz", "workspace/app"),
 		pkg("authorization", "authz"),
+		pkg("app"),
 	})
 	want := map[string][]string{
 		"A1": {"platform/pg -> workspace", "platform/logx -> workspace"},
@@ -47,6 +50,7 @@ func TestRulesCatchSyntheticViolations(t *testing.T) {
 		"A4": {"internal/contract/apierr -> billing", "internal/contract/apierr -> workspace"},
 		"A5": {"authz -> workspace"},
 		"A6": {"authorization -> authz", "authorization -> workspace"},
+		"A7": {"platform/applet -> app", "schedule -> app"},
 	}
 
 	known := map[string]bool{}
