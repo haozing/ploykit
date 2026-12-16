@@ -11,6 +11,7 @@ import (
 	"github.com/haozing/ploykit/content"
 	"github.com/haozing/ploykit/platform/devx"
 	"github.com/haozing/ploykit/platform/sealx"
+	"github.com/haozing/ploykit/platform/webx"
 )
 
 // Runtime defaults applied by New when the matching Config field is empty.
@@ -126,13 +127,10 @@ func (v ConfigViolation) Error() string { return v.Key + ": " + v.Detail }
 // production-posture input. The rules themselves (predicates, thresholds and
 // operator-facing text) live once in platform/devx/configcheck.go.
 func configInput(cfg Config) devx.ConfigInput {
-	// Config carries TRUSTED_PROXIES as the raw comma list; the gate judges
-	// presence (0 vs >0 proxies), not the parsed CIDRs (parsing belongs to
-	// boot and logs/skips invalid entries).
-	trustedProxies := 0
-	if strings.TrimSpace(cfg.TrustedProxies) != "" {
-		trustedProxies = 1
-	}
+	// Config carries TRUSTED_PROXIES as the raw comma list; the gate counts
+	// parsed CIDRs (the same parse boot uses), so a non-empty but entirely
+	// invalid string cannot satisfy the gate while trusting nothing.
+	trustedProxies := len(webx.ParseTrustedProxies(cfg.TrustedProxies))
 	return devx.ConfigInput{
 		Production:        cfg.Production,
 		AuthSecret:        cfg.AuthSecret,

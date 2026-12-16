@@ -166,6 +166,165 @@ func TestMiddlewareChainBehavior(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
 }
 
+func testChainConfig(limiter webx.Limiter, log *slog.Logger) chainConfig {
+	authCfg := webx.DefaultAuthConfig()
+	authCfg.Secure = false
+	if log == nil {
+		log = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	return chainConfig{
+		log:            log,
+		authCfg:        &authCfg,
+		authSecret:     "test-secret",
+		sessions:       unauthenticatedSessions{},
+		pats:           unauthenticatedPATs{},
+		frontendOrigin: "http://localhost:5173",
+		timeoutBase:    5 * time.Second,
+		bodyLimit:      1 << 20,
+		limiter:        limiter,
+	}
+}
+
+func requestFrom(remote, xff string) *http.Request {
+	r := httptest.NewRequest(http.MethodGet, "/auth/check", nil)
+	r.RemoteAddr = remote
+	if xff != "" {
+		r.Header.Set("X-Forwarded-For", xff)
+	}
+	return r
+}
+
+func okMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/auth/check", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "ok")
+	})
+	return mux
+}
+
+func TestMiddlewareRateLimitUsesTrustedProxyClientIP(t *testing.T) {
+	t.Run("trusted proxy keys the limit by X-Forwarded-For client", func(t *testing.T) {
+		cfg := testChainConfig(webx.NewMemoryLimiter(), nil)
+		cfg.perIPRateLimit = 1
+		cfg.trustedProxies = webx.ParseTrustedProxies("10.0.0.0/8")
+		chain := newMiddlewareChain(cfg, okMux())
+
+		rec := httptest.NewRecorder()
+		chain.ServeHTTP(rec, requestFrom("10.0.0.5:1111", "203.0.113.7"))
+		assert.Equal(t, http.StatusOK, rec.Code)
+
+		// Same XFF client through a different trusted proxy address shares the
+		// client's bucket and is throttled.
+		rec = httptest.NewRecorder()
+		chain.ServeHTTP(rec, requestFrom("10.0.0.6:2222", "203.0.113.7"))
+		assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+
+		// A different XFF client through the same proxy gets its own bucket.
+		rec = httptest.NewRecorder()
+		chain.ServeHTTP(rec, requestFrom("10.0.0.5:1111", "203.0.113.8"))
+		assert.Equal(t, http.StatusOK, rec.Code)
+	})
+
+	t.Run("untrusted proxy ignores X-Forwarded-For", func(t *testing.T) {
+		cfg := testChainConfig(webx.NewMemoryLimiter(), nil)
+		cfg.perIPRateLimit = 1
+		cfg.trustedProxies = nil
+		chain := newMiddlewareChain(cfg, okMux())
+
+		rec := httptest.NewRecorder()
+		chain.ServeHTTP(rec, requestFrom("10.0.0.5:1111", "203.0.113.7"))
+		assert.Equal(t, http.StatusOK, rec.Code)
+
+		// Different forged XFF from the same socket address must still share
+		// the RemoteAddr bucket and hit the limit.
+		rec = httptest.NewRecorder()
+		chain.ServeHTTP(rec, requestFrom("10.0.0.5:2222", "203.0.113.8"))
+		assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+
+		// A different socket address gets its own bucket.
+		rec = httptest.NewRecorder()
+		chain.ServeHTTP(rec, requestFrom("10.0.0.6:1111", "203.0.113.7"))
+		assert.Equal(t, http.StatusOK, rec.Code)
+	})
+}
+
+func TestMiddlewareAllowlistUsesTrustedProxyClientIP(t *testing.T) {
+	t.Run("allowlisted XFF behind trusted proxy bypasses the rate limit", func(t *testing.T) {
+		cfg := testChainConfig(webx.NewMemoryLimiter(), nil)
+		cfg.perIPRateLimit = 1
+		cfg.allowIPs = map[string]bool{"203.0.113.7": true}
+		cfg.trustedProxies = webx.ParseTrustedProxies("10.0.0.0/8")
+		chain := newMiddlewareChain(cfg, okMux())
+
+		for i := 0; i < 2; i++ {
+			rec := httptest.NewRecorder()
+			chain.ServeHTTP(rec, requestFrom("10.0.0.5:1111", "203.0.113.7"))
+			assert.Equal(t, http.StatusOK, rec.Code, "request %d must bypass the limit", i+1)
+		}
+	})
+
+	t.Run("without trusted proxy the allowlisted XFF does not match", func(t *testing.T) {
+		cfg := testChainConfig(webx.NewMemoryLimiter(), nil)
+		cfg.perIPRateLimit = 1
+		cfg.allowIPs = map[string]bool{"203.0.113.7": true}
+		cfg.trustedProxies = nil
+		chain := newMiddlewareChain(cfg, okMux())
+
+		rec := httptest.NewRecorder()
+		chain.ServeHTTP(rec, requestFrom("10.0.0.5:1111", "203.0.113.7"))
+		assert.Equal(t, http.StatusOK, rec.Code)
+
+		rec = httptest.NewRecorder()
+		chain.ServeHTTP(rec, requestFrom("10.0.0.5:1111", "203.0.113.7"))
+		assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+	})
+}
+
+func TestMiddlewareClientMetadataAndAccessLogUseTrustedProxy(t *testing.T) {
+	t.Run("trusted proxy resolves XFF client for ctx and access log", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		log := slog.New(slog.NewTextHandler(&logBuf, nil))
+		cfg := testChainConfig(webx.FailOpenLimiter{}, log)
+		cfg.trustedProxies = webx.ParseTrustedProxies("10.0.0.0/8")
+		mux := http.NewServeMux()
+		mux.HandleFunc("/probe", func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, webx.ClientIPFrom(r.Context()))
+		})
+		chain := newMiddlewareChain(cfg, mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/probe", nil)
+		req.RemoteAddr = "10.0.0.5:1234"
+		req.Header.Set("X-Forwarded-For", "203.0.113.7")
+		rec := httptest.NewRecorder()
+		chain.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, "203.0.113.7", rec.Body.String(), "ClientMetadata must record the XFF client IP")
+		assert.Contains(t, logBuf.String(), "ip=203.0.113.7", "access log must record the XFF client IP")
+		assert.NotContains(t, logBuf.String(), "ip=10.0.0.5")
+	})
+
+	t.Run("without trusted proxy both use RemoteAddr", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		log := slog.New(slog.NewTextHandler(&logBuf, nil))
+		cfg := testChainConfig(webx.FailOpenLimiter{}, log)
+		mux := http.NewServeMux()
+		mux.HandleFunc("/probe", func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, webx.ClientIPFrom(r.Context()))
+		})
+		chain := newMiddlewareChain(cfg, mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/probe", nil)
+		req.RemoteAddr = "10.0.0.5:1234"
+		req.Header.Set("X-Forwarded-For", "203.0.113.7")
+		rec := httptest.NewRecorder()
+		chain.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, "10.0.0.5", rec.Body.String())
+		assert.Contains(t, logBuf.String(), "ip=10.0.0.5")
+		assert.NotContains(t, logBuf.String(), "ip=203.0.113.7")
+	})
+}
+
 func TestMCPRegistrarDisabledDropsCallbacks(t *testing.T) {
 	r := newMCPRegistrar(false)
 	assert.False(t, r.Enabled())

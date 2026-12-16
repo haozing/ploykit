@@ -52,6 +52,8 @@ func TestValidateConfigProductionGates(t *testing.T) {
 		{"missing seal key and master secret", func(c *Config) { c.SealKey = ""; c.MasterSecret = "" }, "PLOYKIT_SEAL_KEY"},
 		{"metrics enabled without token", func(c *Config) { c.Metrics.Token = "" }, "PLOYKIT_METRICS_TOKEN"},
 		{"empty TRUSTED_PROXIES", func(c *Config) { c.TrustedProxies = "" }, "TRUSTED_PROXIES"},
+		{"invalid TRUSTED_PROXIES", func(c *Config) { c.TrustedProxies = "not-a-cidr" }, "TRUSTED_PROXIES"},
+		{"all-invalid TRUSTED_PROXIES", func(c *Config) { c.TrustedProxies = "bad,also-bad" }, "TRUSTED_PROXIES"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -74,6 +76,11 @@ func TestValidateConfigProductionGates(t *testing.T) {
 	t.Run("metrics disabled needs no token", func(t *testing.T) {
 		cfg := validProductionConfig()
 		cfg.Metrics = MetricsConfig{Enabled: false, Token: ""}
+		assert.Empty(t, ValidateConfig(cfg))
+	})
+	t.Run("multiple valid trusted proxy CIDRs pass", func(t *testing.T) {
+		cfg := validProductionConfig()
+		cfg.TrustedProxies = "127.0.0.1/32,10.0.0.0/8"
 		assert.Empty(t, ValidateConfig(cfg))
 	})
 	t.Run("multiple violations are all reported", func(t *testing.T) {
@@ -137,6 +144,8 @@ func TestNewProductionConfigGatesTable(t *testing.T) {
 		{"seal key and master secret empty", func(c *Config) { c.SealKey = ""; c.MasterSecret = "" }},
 		{"metrics enabled without token", func(c *Config) { c.Metrics.Token = "" }},
 		{"empty TRUSTED_PROXIES", func(c *Config) { c.TrustedProxies = "" }},
+		{"invalid TRUSTED_PROXIES", func(c *Config) { c.TrustedProxies = "not-a-cidr" }},
+		{"all-invalid TRUSTED_PROXIES", func(c *Config) { c.TrustedProxies = "bad,also-bad" }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

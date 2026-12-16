@@ -48,6 +48,7 @@ type chainConfig struct {
 	mcpRateLimit     int
 	allowIPs         map[string]bool
 	allowNets        []*net.IPNet
+	trustedProxies   []*net.IPNet
 
 	metrics *metrics.Mount
 }
@@ -72,7 +73,7 @@ func pathGate(wrap func(http.Handler) http.Handler, prefixes ...string) func(htt
 }
 
 func (c chainConfig) allowlisted(r *http.Request) bool {
-	ip := net.ParseIP(webx.ClientIP(r))
+	ip := net.ParseIP(webx.ClientIP(r, c.trustedProxies...))
 	if ip == nil {
 		return false
 	}
@@ -162,7 +163,7 @@ func newMiddlewareChain(c chainConfig, mux http.Handler) http.Handler {
 	authRateLimitMW := func(next http.Handler) http.Handler { return next }
 	if c.perIPRateLimit > 0 {
 		authRateLimitMW = pathGate(
-			c.withAllowlist(webx.RateLimit(c.limiter, "auth", c.perIPRateLimit, func(r *http.Request) string { return webx.ClientIP(r) })),
+			c.withAllowlist(webx.RateLimit(c.limiter, "auth", c.perIPRateLimit, func(r *http.Request) string { return webx.ClientIP(r, c.trustedProxies...) })),
 			"/auth/")
 	}
 
@@ -173,7 +174,7 @@ func newMiddlewareChain(c chainConfig, mux http.Handler) http.Handler {
 				if p := webx.PrincipalFromRequest(r); p != nil && p.UserID != "" {
 					return p.UserID
 				}
-				return "anon:" + webx.ClientIP(r)
+				return "anon:" + webx.ClientIP(r, c.trustedProxies...)
 			})),
 			"/api/")
 	}
@@ -195,7 +196,7 @@ func newMiddlewareChain(c chainConfig, mux http.Handler) http.Handler {
 						return p.UserID
 					}
 				}
-				return "anon:" + webx.ClientIP(r)
+				return "anon:" + webx.ClientIP(r, c.trustedProxies...)
 			})),
 			"/mcp")
 	}
@@ -225,10 +226,9 @@ func newMiddlewareChain(c chainConfig, mux http.Handler) http.Handler {
 	return wrapMetrics(authRateLimitMW(webx.PrincipalHolder()(
 		webx.RequestIDMiddleware(
 			// LC-3: client IP + metadata into ctx — the legal acceptance rows
-			// read them as evidence; same trusted-proxy semantics as AccessLog
-			// (none here: direct dev exposure).
-			webx.ClientMetadata()(
-				webx.AccessLog(c.log)(
+			// read them as evidence; same trusted-proxy semantics as AccessLog.
+			webx.ClientMetadata(c.trustedProxies...)(
+				webx.AccessLog(c.log, c.trustedProxies...)(
 					webx.SecurityHeaders(
 						apiBodyLimitMW(chainInner))))))))
 }
@@ -344,6 +344,7 @@ func (a *App) buildHandler(ctx context.Context, mnt *metrics.Mount) (http.Handle
 		mcpRateLimit:            mcpRatePerUser,
 		allowIPs:                allowIPs,
 		allowNets:               allowNets,
+		trustedProxies:          a.trustedProxies,
 		metrics:                 mnt,
 	}, a.mux), nil
 }
