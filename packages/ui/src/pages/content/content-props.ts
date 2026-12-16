@@ -24,6 +24,11 @@ export interface ContentAlternate {
   url: string
 }
 
+export interface ContentBreadcrumb {
+  name: string
+  url: string
+}
+
 export interface ContentDetail extends ContentCard {
   collection: string
   content_html: string
@@ -162,6 +167,27 @@ export function entryFromPayload(raw: unknown): ContentDetail | null {
 }
 
 export const detailFromPayload = entryFromPayload
+
+/** Related entries are plain cards; keeps a named normalizer for readability. */
+export const relatedFromPayload = entriesFromPayload
+
+/** Prev/next neighbor cards (null when the loader found no neighbor). */
+export function neighborFromPayload(raw: unknown): ContentCard | null {
+  return cardFromPayload(raw)
+}
+
+export function breadcrumbsFromPayload(raw: unknown): ContentBreadcrumb[] {
+  if (!Array.isArray(raw)) return []
+  const out: ContentBreadcrumb[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const r = item as Record<string, unknown>
+    if (typeof r.name !== 'string' || r.name === '') continue
+    if (typeof r.url !== 'string' || r.url === '') continue
+    out.push({ name: r.name, url: r.url })
+  }
+  return out
+}
 
 export function alternatesFromPayload(raw: unknown): ContentAlternate[] {
   if (!Array.isArray(raw)) return []

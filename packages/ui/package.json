@@ -43,6 +43,11 @@
       "types": "./dist/pages/content/contentArticleStyles.d.ts",
       "default": "./dist/pages/content/contentArticleStyles.js"
     },
+    "./pages/content/templates": {
+      "development": "./src/pages/content/templates.tsx",
+      "types": "./dist/pages/content/templates.d.ts",
+      "default": "./dist/pages/content/templates.js"
+    },
     "./pages/*": {
       "development": "./src/pages/*.tsx",
       "types": "./dist/pages/*.d.ts",

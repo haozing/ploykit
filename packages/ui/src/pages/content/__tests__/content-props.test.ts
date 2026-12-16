@@ -11,13 +11,16 @@ import {
   asTag,
   asTemplate,
   asTotalPages,
+  breadcrumbsFromPayload,
   cardsFromPayload,
   collectionLabel,
   detailFromPayload,
   entriesFromPayload,
   entryFromPayload,
   formatContentDate,
+  neighborFromPayload,
   ogLocale,
+  relatedFromPayload,
 } from '../content-props'
 
 describe('entry card normalizers', () => {
@@ -114,6 +117,35 @@ describe('alternates normalizer', () => {
         null,
       ]),
     ).toEqual([{ lang: 'en', url: '/blog/lang/en/a' }])
+  })
+})
+
+describe('internal link normalizers', () => {
+  it('filters breadcrumbs and neighbor cards', () => {
+    expect(
+      breadcrumbsFromPayload([
+        { name: 'Home', url: '/' },
+        { name: 'Guides', url: '/guides' },
+        { name: '', url: '/bad' },
+        { name: 'No URL', url: '' },
+        null,
+        'nope',
+      ]),
+    ).toEqual([
+      { name: 'Home', url: '/' },
+      { name: 'Guides', url: '/guides' },
+    ])
+    expect(breadcrumbsFromPayload(undefined)).toEqual([])
+    expect(neighborFromPayload({ slug: 'older', title: 'Older' })).toMatchObject({
+      slug: 'older',
+      title: 'Older',
+      tags: [],
+      published_at: null,
+    })
+    expect(neighborFromPayload(null)).toBeNull()
+    expect(neighborFromPayload({ slug: 'no-title' })).toBeNull()
+    expect(relatedFromPayload([{ slug: 'r', title: 'R' }])).toHaveLength(1)
+    expect(relatedFromPayload(undefined)).toEqual([])
   })
 })
 
