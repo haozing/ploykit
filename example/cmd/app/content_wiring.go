@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,7 +34,7 @@ func contentRouteOptions(defaultLang, siteLang, baseURL string) content.RouteOpt
 }
 
 // installContentRenderHooks wires the content render seams: routes, <html
-// lang>, sitemap lastmod and the 301 redirect wrapper.
+// lang>, sitemap lastmod/alternates/sharding and the 301 redirect wrapper.
 func installContentRenderHooks(a *app.App, defaultLang, siteLanguage string) {
 	pool := a.Pool()
 	collections := contentcfg.Collections()
@@ -43,12 +44,131 @@ func installContentRenderHooks(a *app.App, defaultLang, siteLanguage string) {
 				func(context.Context) (*pgxpool.Pool, error) { return db, nil },
 				contentRouteOptions(defaultLang, siteLanguage, baseURL))
 		},
-		LangFor:        contentLangFor(defaultLang, siteLanguage, collections),
-		SitemapLastmod: contentSitemapLastmod(pool, defaultLang, collections),
+		LangFor:            contentLangFor(defaultLang, siteLanguage, collections),
+		SitemapLastmod:     contentSitemapLastmod(pool, defaultLang, collections),
+		SitemapShardSize:   contentSitemapShardSize(),
+		SitemapShardPrefix: renderx.DefaultSitemapShardPathPrefix,
+		SitemapAlternates:  contentSitemapAlternates(pool, defaultLang, collections),
 		WrapDocument: func(next http.Handler) http.Handler {
 			return content.RedirectMiddleware(pool, contentRouteOptions(defaultLang, siteLanguage, ""), next)
 		},
 	})
+}
+
+// contentSitemapShardSize reads SITEMAP_SHARD_SIZE: 0/empty keeps the
+// single-file sitemap (zero-value behavior); a positive size turns
+// /sitemap.xml into a sitemap index once the URL count exceeds it. A
+// malformed or negative value degrades to 0 with a warning rather than
+// affecting startup.
+func contentSitemapShardSize() int {
+	raw := strings.TrimSpace(env("SITEMAP_SHARD_SIZE", ""))
+	if raw == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		slog.Warn("SITEMAP_SHARD_SIZE 非法（须为非负整数），按 0 处理", "value", raw)
+		return 0
+	}
+	return n
+}
+
+// contentSitemapAlternates returns hreflang alternates for content detail
+// pages in /sitemap.xml. For a detail location (/<base>/<slug> or
+// /<base>/lang/<lang>/<slug>) it resolves the published entry's
+// translation_key and emits one alternate per published language version
+// (including the page itself — hreflang sets are self-referential), plus
+// x-default pointing at the default-language URL when that version exists
+// (the default language version is the unprefixed canonical URL). Content
+// without a translation group, non-detail locations (list/tag/paged/feed
+// paths) and lookup failures return nil: a missing alternate set never
+// breaks sitemap generation.
+func contentSitemapAlternates(pool *pgxpool.Pool, defaultLang string, collections []content.Collection) func(location string) []renderx.SitemapAlternate {
+	return func(location string) []renderx.SitemapAlternate {
+		if pool == nil {
+			return nil
+		}
+		col, lang, slug, ok := contentDetailLocation(collections, defaultLang, location)
+		if !ok {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		entry, found, err := content.BySlugPublished(ctx, pool, col.Key, lang, slug)
+		if err != nil {
+			slog.Warn("content sitemap alternates entry", "location", location, "err", err)
+			return nil
+		}
+		if !found || entry.TranslationKey == "" {
+			return nil
+		}
+		trs, err := content.Translations(ctx, pool, col.Key, entry.TranslationKey, true)
+		if err != nil {
+			slog.Warn("content sitemap alternates translations", "location", location, "err", err)
+			return nil
+		}
+		if len(trs) == 0 {
+			return nil
+		}
+		out := make([]renderx.SitemapAlternate, 0, len(trs)+1)
+		defaultHref := ""
+		for _, t := range trs {
+			href := content.DetailPath(col.BasePath, t.Lang, t.Slug, defaultLang)
+			out = append(out, renderx.SitemapAlternate{Hreflang: t.Lang, Href: href})
+			if t.Lang == defaultLang {
+				defaultHref = href
+			}
+		}
+		if defaultHref != "" {
+			out = append(out, renderx.SitemapAlternate{Hreflang: "x-default", Href: defaultHref})
+		}
+		return out
+	}
+}
+
+// contentDetailLocation parses a sitemap location into collection/lang/slug
+// for content detail routes only: /<base>/<slug> (default language) or
+// /<base>/lang/<lang>/<slug>. List, paged, tag and feed paths return false.
+func contentDetailLocation(collections []content.Collection, defaultLang, location string) (content.Collection, string, string, bool) {
+	col, ok := collectionForLocation(collections, location)
+	if !ok {
+		return content.Collection{}, "", "", false
+	}
+	rel := strings.TrimPrefix(location, col.BasePath)
+	if !strings.HasPrefix(rel, "/") {
+		return content.Collection{}, "", "", false
+	}
+	rel = strings.TrimPrefix(rel, "/")
+	if rel == "" {
+		return content.Collection{}, "", "", false
+	}
+	if strings.HasPrefix(rel, "lang/") {
+		parts := strings.Split(strings.TrimPrefix(rel, "lang/"), "/")
+		if len(parts) != 2 {
+			return content.Collection{}, "", "", false
+		}
+		lang, slug := parts[0], parts[1]
+		if !content.ValidLang(lang) || lang == defaultLang || !contentDetailSlugOK(slug) {
+			return content.Collection{}, "", "", false
+		}
+		return col, lang, slug, true
+	}
+	if strings.Contains(rel, "/") || !contentDetailSlugOK(rel) {
+		return content.Collection{}, "", "", false
+	}
+	return col, defaultLang, rel, true
+}
+
+func contentDetailSlugOK(slug string) bool {
+	if slug == "" {
+		return false
+	}
+	// Feed files share the one-segment namespace with default-language slugs.
+	switch slug {
+	case "feed.xml", "feed.json":
+		return false
+	}
+	return true
 }
 
 // contentIngestUsers parses the optional non-admin ingest allowlist.
@@ -232,6 +352,12 @@ func mountContent(a *app.App, uploadsStore *storagex.LocalBackend, defaultLang s
 		Collections: collections, DefaultLang: defaultLang,
 		Guard: adminhttp.PlatformAdminGuard(),
 	})
+	// Public RSS 2.0 / JSON Feed 1.1 endpoints, one pair per configured
+	// collection and language. They share RouteOptions with the content
+	// routes so feed URLs, item URLs and language paths stay in lockstep.
+	content.MountFeeds(a.Mux(),
+		func(context.Context) (*pgxpool.Pool, error) { return pool, nil },
+		contentRouteOptions(defaultLang, a.Config().Lang, baseURL))
 	return contentRuntime{hooks: hooks, allowedUsers: allowed, siteURL: baseURL, indexNow: idx}
 }
 

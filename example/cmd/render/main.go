@@ -27,20 +27,25 @@ func main() {
 	defer stop()
 
 	if len(os.Args) < 2 || os.Args[1] != "prerender" {
-		fmt.Fprintf(os.Stderr, "用法: %s prerender [--warm=/blog/:slug,...]\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "用法: %s prerender [--warm=/blog/:slug,...] [--strict-seo]\n", os.Args[0])
 		os.Exit(2)
 	}
 	var warm []string
+	strictSEO := false
 	for _, arg := range os.Args[2:] {
 		const flag = "--warm="
-		if !strings.HasPrefix(arg, flag) {
+		switch {
+		case arg == "--strict-seo":
+			strictSEO = true
+		case strings.HasPrefix(arg, flag):
+			for _, p := range strings.Split(strings.TrimPrefix(arg, flag), ",") {
+				if p = strings.TrimSpace(p); p != "" {
+					warm = append(warm, p)
+				}
+			}
+		default:
 			fmt.Fprintf(os.Stderr, "未知参数 %q\n", arg)
 			os.Exit(2)
-		}
-		for _, p := range strings.Split(strings.TrimPrefix(arg, flag), ",") {
-			if p = strings.TrimSpace(p); p != "" {
-				warm = append(warm, p)
-			}
 		}
 	}
 
@@ -51,6 +56,13 @@ func main() {
 	}
 	siteLanguage := siteLang()
 	defaultLang := contentDefaultLang()
+	// Runtime route audit (AuditRoutes) renders Loader-backed pages against
+	// the database, so it runs only when DATABASE_URL is configured. The file
+	// audit of prerendered artifacts above it always runs unchanged.
+	auditRoutes := strings.TrimSpace(os.Getenv("DATABASE_URL")) != ""
+	if strictSEO && !auditRoutes {
+		log.Warn("--strict-seo 未生效：运行期 SEO 审计仅在 DATABASE_URL 已设置时运行")
+	}
 
 	err = app.Prerender(ctx, app.PrerenderConfig{
 		WebDir:      filepath.Join(wd, "web"),
@@ -60,6 +72,8 @@ func main() {
 		LangFor:     contentLangFor(defaultLang, siteLanguage),
 		Warm:        warm,
 		Log:         log,
+		AuditRoutes: auditRoutes,
+		StrictSEO:   strictSEO,
 		Register: func(reg *renderx.Registry, baseURL string) error {
 			return content.RegisterRoutes(reg, db, content.RouteOptions{
 				DefaultLang: defaultLang,
