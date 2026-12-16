@@ -2,6 +2,8 @@ import { render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ContentAlternateLinks,
+  ContentPaginationLinks,
+  alternatesForLanguages,
   contentBreadcrumbJsonLd,
   contentJsonLdNodes,
   contentPostingJsonLd,
@@ -12,7 +14,7 @@ import type { ContentAlternate } from '../content-props'
 afterEach(() => {
   document.head
     .querySelectorAll(
-      'meta[name="robots"],meta[name="description"],meta[name="keywords"],meta[property^="og:"],meta[property^="article:"],meta[name^="twitter:"],link[rel="canonical"],link[data-content-seo="alternate"],script[type="application/ld+json"]',
+      'meta[name="robots"],meta[name="description"],meta[name="keywords"],meta[property^="og:"],meta[property^="article:"],meta[name^="twitter:"],link[rel="canonical"],link[data-content-seo="alternate"],link[data-content-seo="pagination"],script[type="application/ld+json"]',
     )
     .forEach((el) => el.remove())
   document.documentElement.lang = ''
@@ -203,5 +205,44 @@ describe('ContentAlternateLinks', () => {
     expect(document.head.querySelectorAll('link[data-content-seo="alternate"]')).toHaveLength(0)
     render(<ContentAlternateLinks alternates={[]} siteURL="https://example.com" defaultLang="zh-CN" />)
     expect(document.head.querySelectorAll('link[data-content-seo="alternate"]')).toHaveLength(0)
+  })
+})
+
+describe('alternatesForLanguages', () => {
+  it('builds one alternate per language from a path builder', () => {
+    expect(
+      alternatesForLanguages(['zh-CN', 'en'], (l) =>
+        l === 'zh-CN' ? '/guides' : `/guides/lang/${l}`,
+      ),
+    ).toEqual([
+      { lang: 'zh-CN', url: '/guides' },
+      { lang: 'en', url: '/guides/lang/en' },
+    ])
+    expect(alternatesForLanguages([], () => '/x')).toEqual([])
+  })
+})
+
+describe('ContentPaginationLinks', () => {
+  it('emits rel prev/next via the directive channel and cleans up on unmount', () => {
+    const view = render(
+      <ContentPaginationLinks siteURL="https://example.com" prev="/guides" next="/guides/page/3" />,
+    )
+    const links = Array.from(document.head.querySelectorAll('link[data-content-seo="pagination"]'))
+    expect(links.map((l) => [l.getAttribute('rel'), l.getAttribute('href')])).toEqual([
+      ['prev', 'https://example.com/guides'],
+      ['next', 'https://example.com/guides/page/3'],
+    ])
+    view.unmount()
+    expect(document.head.querySelectorAll('link[data-content-seo="pagination"]')).toHaveLength(0)
+  })
+
+  it('keeps relative hrefs without siteURL and emits nothing with no neighbors', () => {
+    const view = render(<ContentPaginationLinks siteURL="" prev="/guides" />)
+    expect(document.head.querySelector('link[rel="prev"]')).toHaveAttribute('href', '/guides')
+    expect(document.head.querySelector('link[rel="next"]')).toBeNull()
+    view.unmount()
+
+    render(<ContentPaginationLinks siteURL="https://example.com" />)
+    expect(document.head.querySelectorAll('link[data-content-seo="pagination"]')).toHaveLength(0)
   })
 })

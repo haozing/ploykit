@@ -15,7 +15,7 @@ function renderAt(path: string, node: React.ReactNode) {
 function clearHead() {
   document.head
     .querySelectorAll(
-      'meta[name="robots"],meta[name="description"],meta[name="keywords"],meta[property^="og:"],meta[property^="article:"],meta[name^="twitter:"],link[rel="canonical"],link[data-content-seo="alternate"],script[type="application/ld+json"]',
+      'meta[name="robots"],meta[name="description"],meta[name="keywords"],meta[property^="og:"],meta[property^="article:"],meta[name^="twitter:"],link[rel="canonical"],link[data-content-seo="alternate"],link[data-content-seo="pagination"],script[type="application/ld+json"]',
     )
     .forEach((el) => el.remove())
   document.documentElement.lang = ''

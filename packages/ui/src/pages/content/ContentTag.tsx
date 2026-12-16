@@ -13,7 +13,11 @@ import {
   entriesFromPayload,
 } from './content-props'
 import { indexPath, tagPath } from './content-url'
-import { useContentHead } from './content-seo'
+import {
+  alternatesForLanguages,
+  ContentAlternateLinks,
+  useContentHead,
+} from './content-seo'
 import { ContentCardItem } from './ContentIndex'
 
 export interface ContentTagProps {
@@ -46,6 +50,9 @@ function ContentTagView(props: ContentTagProps) {
   const languages = asLanguages(props.languages, defaultLang)
   const siteURL = asString(props.siteURL)
   const heading = props.heading ?? collectionLabel(collection)
+  const tagAlternates = alternatesForLanguages(languages, (l) =>
+    tag ? tagPath(basePath, l, tag, defaultLang) : indexPath(basePath, l, defaultLang),
+  )
 
   useContentHead({
     title: `Tag: ${tag}${props.siteName ? ` | ${props.siteName}` : ''}`,
@@ -119,6 +126,11 @@ function ContentTagView(props: ContentTagProps) {
           ))}
         </ul>
       )}
+      <ContentAlternateLinks
+        alternates={tagAlternates}
+        siteURL={siteURL}
+        defaultLang={defaultLang}
+      />
     </main>
   )
 }

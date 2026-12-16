@@ -18,7 +18,12 @@ import {
   type ContentCard as ContentCardData,
 } from './content-props'
 import { detailPath, indexPath, pagePath, tagPath } from './content-url'
-import { useContentHead } from './content-seo'
+import {
+  alternatesForLanguages,
+  ContentAlternateLinks,
+  ContentPaginationLinks,
+  useContentHead,
+} from './content-seo'
 
 export interface ContentIndexProps {
   // Loader props (normalized defensively).
@@ -147,6 +152,11 @@ function ContentIndexView(props: ContentIndexProps) {
       : pagePath(basePath, lang, page - 1, defaultLang)
   const olderTo = pagePath(basePath, lang, page + 1, defaultLang)
   const showPager = totalPages > 1
+  // hreflang alternates point at the same page number in every published
+  // language (page 1 is the index path).
+  const listAlternates = alternatesForLanguages(languages, (l) =>
+    page > 1 ? pagePath(basePath, l, page, defaultLang) : indexPath(basePath, l, defaultLang),
+  )
 
   return (
     <main
@@ -238,6 +248,16 @@ function ContentIndexView(props: ContentIndexProps) {
           )}
         </nav>
       ) : null}
+      <ContentPaginationLinks
+        siteURL={siteURL}
+        prev={page > 1 ? newerTo : undefined}
+        next={page < totalPages ? olderTo : undefined}
+      />
+      <ContentAlternateLinks
+        alternates={listAlternates}
+        siteURL={siteURL}
+        defaultLang={defaultLang}
+      />
     </main>
   )
 }

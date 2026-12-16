@@ -214,9 +214,6 @@ export function ContentAlternateLinks(props: {
 }) {
   const { pathname } = useLocation()
   useLayoutEffect(() => {
-    // The server emitted one <link> per hreflang into the head. SPA navigation
-    // emits the next page's set, so drop the ones belonging to earlier pages;
-    // the next page's own links are removed when it unmounts.
     const own = (n: Element) => n.getAttribute('data-content-page') === pathname
     document.querySelectorAll('link[data-content-seo="alternate"]').forEach((n) => {
       if (!own(n)) n.remove()
@@ -253,5 +250,58 @@ export function ContentAlternateLinks(props: {
     })
   }
   emitDirective('head', entries)
+  return null
+}
+
+/**
+ * Builds the alternate set for a list/tag page from the language list the
+ * loader provides: one path per language via pathFor.
+ */
+export function alternatesForLanguages(
+  languages: string[],
+  pathFor: (lang: string) => string,
+): ContentAlternate[] {
+  return languages.map((lang) => ({ lang, url: pathFor(lang) }))
+}
+
+/**
+ * Emits <link rel="prev"> / <link rel="next"> for paginated list pages.
+ * Pass site-relative paths; they are made absolute when siteURL is set.
+ * Links carry data-content-page and are removed on unmount or when SPA
+ * navigation lands on a page whose pathname differs (the runtime's generic
+ * head channel dedupes but never removes, so cleanup mirrors
+ * ContentAlternateLinks).
+ */
+export function ContentPaginationLinks(props: {
+  siteURL: string
+  prev?: string
+  next?: string
+}) {
+  const { pathname } = useLocation()
+  useLayoutEffect(() => {
+    const own = (n: Element) => n.getAttribute('data-content-page') === pathname
+    document.querySelectorAll('link[data-content-seo="pagination"]').forEach((n) => {
+      if (!own(n)) n.remove()
+    })
+    return () => {
+      document.querySelectorAll('link[data-content-seo="pagination"]').forEach((n) => {
+        if (own(n)) n.remove()
+      })
+    }
+  }, [pathname])
+
+  const entries: HeadEntry[] = []
+  const attrsFor = (rel: 'prev' | 'next', path: string) => ({
+    tag: 'link' as const,
+    attrs: {
+      rel,
+      href: absoluteURL(path, props.siteURL),
+      'data-content-seo': 'pagination',
+      'data-content-page': pathname,
+    },
+  })
+  if (props.prev) entries.push(attrsFor('prev', props.prev))
+  if (props.next) entries.push(attrsFor('next', props.next))
+  if (entries.length > 0) emitDirective('head', entries)
   return null
 }
