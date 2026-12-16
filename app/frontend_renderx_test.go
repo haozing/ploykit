@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -212,4 +213,141 @@ func TestMountRenderxBundleWithoutManifest(t *testing.T) {
 	require.Error(t, err)
 	assert.False(t, ok)
 	assert.Contains(t, err.Error(), "manifest.json")
+}
+
+func TestSitemapOptionsFromHooks(t *testing.T) {
+	zero := sitemapOptionsFromHooks(RenderHooks{})
+	assert.Nil(t, zero.Lastmod)
+	assert.Zero(t, zero.ShardSize)
+	assert.Equal(t, renderx.DefaultSitemapShardPathPrefix, zero.ShardPathPrefix)
+	assert.Nil(t, zero.Alternates)
+	assert.Zero(t, zero.CacheTTL)
+
+	var lastmodCalled, alternatesCalled bool
+	hooks := RenderHooks{
+		SitemapShardSize:   500,
+		SitemapShardPrefix: "/maps",
+		SitemapCacheTTL:    5 * time.Minute,
+		SitemapLastmod: func(context.Context, renderx.RouteSpec, string, renderx.Params) (time.Time, bool) {
+			lastmodCalled = true
+			return time.Time{}, false
+		},
+		SitemapAlternates: func(location string) []renderx.SitemapAlternate {
+			alternatesCalled = true
+			return []renderx.SitemapAlternate{{Hreflang: "en", Href: location}}
+		},
+	}
+	got := sitemapOptionsFromHooks(hooks)
+	require.NotNil(t, got.Lastmod)
+	require.NotNil(t, got.Alternates)
+	assert.Equal(t, 500, got.ShardSize)
+	assert.Equal(t, "/maps", got.ShardPathPrefix)
+	assert.Equal(t, 5*time.Minute, got.CacheTTL)
+	_, _ = got.Lastmod(context.Background(), renderx.RouteSpec{}, "/blog/x", nil)
+	assert.True(t, lastmodCalled, "SitemapLastmod must map onto SitemapOptions.Lastmod")
+	assert.Equal(t, []renderx.SitemapAlternate{{Hreflang: "en", Href: "/blog/x"}}, got.Alternates("/blog/x"))
+	assert.True(t, alternatesCalled, "SitemapAlternates must map onto SitemapOptions.Alternates")
+}
+
+func TestMountRenderxSitemapShardingAndAlternates(t *testing.T) {
+	renderx.ResetForTest()
+	t.Cleanup(renderx.ResetForTest)
+	registerSiteTestRoutes()
+
+	mux := webx.NewMux()
+	wrapped := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Traffic", "1")
+			next.ServeHTTP(w, r)
+		})
+	}
+	_, eng, ok, err := mountRenderx(context.Background(), renderDeps{
+		mux:      mux,
+		frontend: testSiteFrontendFS(),
+		cacheDir: t.TempDir(),
+		wrap:     wrapped,
+		baseURL:  "https://example.com",
+		lang:     "en",
+		log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		hooks: RenderHooks{
+			SitemapShardSize: 1,
+			SitemapAlternates: func(location string) []renderx.SitemapAlternate {
+				if location == "/blog/hello" {
+					return []renderx.SitemapAlternate{
+						{Hreflang: "en", Href: "/blog/hello"},
+						{Hreflang: "x-default", Href: "/blog/hello"},
+					}
+				}
+				return nil
+			},
+		},
+	})
+	require.NoError(t, err)
+	require.True(t, ok)
+	t.Cleanup(eng.Close)
+
+	var patterns []string
+	for _, r := range mux.Routes() {
+		patterns = append(patterns, r.Pattern)
+	}
+	assert.Contains(t, patterns, "/sitemap.xml")
+	assert.Contains(t, patterns, "/sitemaps/")
+
+	get := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec
+	}
+
+	// 3 static URLs (/, /blog/hello, /owned) with ShardSize 1 → index + 3 shards.
+	index := get("/sitemap.xml")
+	require.Equal(t, http.StatusOK, index.Code)
+	assert.Equal(t, "1", index.Header().Get("X-Traffic"))
+	assert.Contains(t, index.Body.String(), "<sitemapindex")
+	assert.Contains(t, index.Body.String(), "<loc>https://example.com/sitemaps/sitemap-1.xml</loc>")
+	assert.Contains(t, index.Body.String(), "<loc>https://example.com/sitemaps/sitemap-3.xml</loc>")
+
+	// Sorted entries: / (shard 1), /blog/hello (shard 2), /owned (shard 3).
+	shard2 := get("/sitemaps/sitemap-2.xml")
+	require.Equal(t, http.StatusOK, shard2.Code)
+	assert.Equal(t, "1", shard2.Header().Get("X-Traffic"))
+	assert.Contains(t, shard2.Body.String(), "<urlset")
+	assert.Contains(t, shard2.Body.String(), `xmlns:xhtml="http://www.w3.org/1999/xhtml"`)
+	assert.Contains(t, shard2.Body.String(), `<xhtml:link rel="alternate" hreflang="x-default" href="https://example.com/blog/hello"/>`)
+
+	// Non-shard names and out-of-range shards answer 404 through the same mount.
+	assert.Equal(t, http.StatusNotFound, get("/sitemaps/sitemap-x.xml").Code)
+	assert.Equal(t, http.StatusNotFound, get("/sitemaps/sitemap-99.xml").Code)
+}
+
+func TestMountRenderxSingleFileSitemapMountsNoShardRoute(t *testing.T) {
+	renderx.ResetForTest()
+	t.Cleanup(renderx.ResetForTest)
+	registerSiteTestRoutes()
+
+	mux := webx.NewMux()
+	_, eng, ok, err := mountRenderx(context.Background(), renderDeps{
+		mux:      mux,
+		frontend: testSiteFrontendFS(),
+		cacheDir: t.TempDir(),
+		baseURL:  "https://example.com",
+		lang:     "en",
+		log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	require.NoError(t, err)
+	require.True(t, ok)
+	t.Cleanup(eng.Close)
+
+	var patterns []string
+	for _, r := range mux.Routes() {
+		patterns = append(patterns, r.Pattern)
+	}
+	assert.Contains(t, patterns, "/sitemap.xml")
+	assert.NotContains(t, patterns, "/sitemaps/")
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), "<urlset")
+	assert.NotContains(t, rec.Body.String(), "<sitemapindex")
 }

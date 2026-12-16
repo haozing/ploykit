@@ -29,9 +29,42 @@ type RenderHooks struct {
 	LangFor func(path string) string
 	// SitemapLastmod supplies per-URL lastmod for /sitemap.xml.
 	SitemapLastmod func(ctx context.Context, spec renderx.RouteSpec, location string, params renderx.Params) (time.Time, bool)
+	// SitemapShardSize enables sitemap sharding when > 0: once the URL count
+	// exceeds this size, /sitemap.xml serves a <sitemapindex> and the shard
+	// handler serves ${SitemapShardPrefix}/sitemap-<n>.xml. Zero (default)
+	// keeps the single-file <urlset> behavior.
+	SitemapShardSize int
+	// SitemapShardPrefix is the URL path prefix the shard handler is mounted
+	// under. Empty uses renderx.DefaultSitemapShardPathPrefix ("/sitemaps").
+	SitemapShardPrefix string
+	// SitemapAlternates returns hreflang alternates for one root-relative
+	// sitemap location ("/blog/hello"); nil emits no xhtml:link elements.
+	SitemapAlternates func(location string) []renderx.SitemapAlternate
+	// SitemapCacheTTL caches generated sitemap entries per handler instance
+	// when positive; zero keeps per-request generation.
+	SitemapCacheTTL time.Duration
 	// WrapDocument wraps the renderx handler inside traffic/gzip (e.g. the
 	// blog's redirect middleware).
 	WrapDocument func(next http.Handler) http.Handler
+}
+
+// sitemapOptionsFromHooks maps RenderHooks' sitemap seams onto renderx's
+// SitemapOptions. It is a pure function so the hooks→options mapping is
+// unit-testable without assembling the render pipeline. The shard prefix is
+// resolved to its default here so the same value drives both the handler
+// option and the mux route pattern.
+func sitemapOptionsFromHooks(h RenderHooks) renderx.SitemapOptions {
+	opts := renderx.SitemapOptions{
+		Lastmod:         h.SitemapLastmod,
+		ShardSize:       h.SitemapShardSize,
+		ShardPathPrefix: h.SitemapShardPrefix,
+		Alternates:      h.SitemapAlternates,
+		CacheTTL:        h.SitemapCacheTTL,
+	}
+	if opts.ShardPathPrefix == "" {
+		opts.ShardPathPrefix = renderx.DefaultSitemapShardPathPrefix
+	}
+	return opts
 }
 
 type renderDeps struct {
@@ -182,9 +215,16 @@ func mountRenderx(ctx context.Context, d renderDeps) (h http.Handler, eng *rende
 	if baseURL != "" {
 		sitemapURL := baseURL + "/sitemap.xml"
 		mountRobots(sitemapURL)
-		d.mux.Handle("/sitemap.xml", wrap(renderx.SitemapHandler(routes, baseURL, renderx.SitemapOptions{
-			Lastmod: d.hooks.SitemapLastmod,
-		})))
+		sitemapOpts := sitemapOptionsFromHooks(d.hooks)
+		d.mux.Handle("/sitemap.xml", wrap(renderx.SitemapHandler(routes, baseURL, sitemapOpts)))
+		if sitemapOpts.ShardSize > 0 {
+			// Subtree pattern: the shard handler owns last-segment validation
+			// (^sitemap-([1-9][0-9]*)\.xml$) and answers 404 for everything
+			// else under the prefix, so one mount covers every shard URL
+			// ${baseURL}${ShardPathPrefix}/sitemap-<n>.xml. The traffic wrap
+			// applies so crawler shard fetches are counted like /sitemap.xml.
+			d.mux.Handle(sitemapOpts.ShardPathPrefix+"/", wrap(renderx.SitemapShardHandler(routes, baseURL, sitemapOpts)))
+		}
 	} else {
 		mountRobots("")
 		log.Warn("PUBLIC_BASE_URL 未设置或非法：/sitemap.xml 未挂载（robots.txt 仍服务）")
