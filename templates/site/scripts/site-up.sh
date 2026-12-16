@@ -201,6 +201,7 @@ if [ "$ENV_EXISTED" = "0" ]; then
 DATABASE_URL=postgres://${postgres_user}:${postgres_password}@postgres:5432/${postgres_db}?sslmode=disable
 PUBLIC_BASE_URL=${public_base_url}
 APP_URL=${public_base_url}
+FRONTEND_ORIGIN=${public_base_url}
 AUTH_SECRET=${auth_secret}
 IP_HASH_SECRET=${ip_hash_secret}
 PLOYKIT_SEAL_KEY=${seal_key}

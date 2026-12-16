@@ -17,10 +17,12 @@
 FROM node:22-alpine AS web
 WORKDIR /src/web
 
-COPY web/package.json web/package-lock.json* ./
+# Copy the whole site context, not just web/: --local generated sites resolve
+# @ploykit/* from local/framework/packages (the checkout vendored by
+# tools/prepare-local-site.sh), so those packages must be present before
+# npm install. Published sites ignore local/ because it is absent.
+COPY . /src
 RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
-
-COPY web/ ./
 RUN npm run build
 
 # --- Stage 2: prerender + precompress + Go binary ---------------------------
@@ -30,10 +32,12 @@ FROM golang:1.27-alpine AS build
 RUN apk add --no-cache nodejs
 WORKDIR /src
 
-COPY go.mod go.sum ./
-RUN go mod download
-
+# Copy the full context before go mod download: --local generated sites carry
+# a relative replace (./local/framework) and need the vendored checkout in
+# place for module resolution. Published sites pin github.com/haozing/ploykit
+# from the Go module proxy and ignore local/.
 COPY . .
+RUN go mod download
 
 # web/node_modules supplies both esbuild's SSR bundle resolution (react,
 # tanstack, ...) and the @ploykit/* source aliases (PackagesDir points at

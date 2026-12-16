@@ -103,6 +103,10 @@ build on drift.
 Ten required variables are documented in `.env.example`: `DATABASE_URL`,
 `PUBLIC_BASE_URL`, `APP_URL`, `AUTH_SECRET`, `IP_HASH_SECRET`,
 `PLOYKIT_SEAL_KEY`, `PRODUCTION`, `SECURE_COOKIE`, `TRUSTED_PROXIES`, `ADDR`.
+`FRONTEND_ORIGIN` (CORS + CSRF trusted origin) defaults to `APP_URL`, falling
+back to `PUBLIC_BASE_URL` and then `http://localhost:8030`; `scripts/site-up.sh`
+writes it explicitly as the public origin, and split-origin setups (for
+example the Vite dev server on `http://localhost:5173`) override it.
 With `PRODUCTION=true`, `app.New` validates the production posture (secret
 strength, secure cookies, public base URL, seal key, trusted proxies, metrics
 token when enabled) and fails fast with per-key fix hints. Optional settings

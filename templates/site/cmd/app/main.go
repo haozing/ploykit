@@ -65,11 +65,22 @@ func loadConfig() app.Config {
 	case "1", "true":
 		production = true
 	}
+	// The public origin is the default for links and for the browser origin
+	// that submits session writes (CORS + CSRF trusted origin). Behind Caddy
+	// on a site's own domain that is PUBLIC_BASE_URL / APP_URL (site-up writes
+	// both); FRONTEND_ORIGIN overrides it for split-origin setups such as the
+	// Vite dev server on :5173.
+	publicBase := env("PUBLIC_BASE_URL", "")
+	linkBase := env("APP_URL", publicBase)
+	if linkBase == "" {
+		linkBase = "http://localhost:8030"
+	}
+	frontendOrigin := env("FRONTEND_ORIGIN", linkBase)
 	return app.Config{
 		Addr:        env("ADDR", ":8030"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
-		BaseURL:     env("PUBLIC_BASE_URL", ""),
-		SiteURL:     env("APP_URL", "http://localhost:5173"),
+		BaseURL:     publicBase,
+		SiteURL:     linkBase,
 		Lang:        env("SITE_LANG", siteCfg.Lang),
 		Production:  production,
 		DevEnabled:  env("PLOYKIT_DEV_ENABLED", "") == "1",
@@ -89,7 +100,7 @@ func loadConfig() app.Config {
 		Frontend:         app.FrontendSpec{FS: frontendFS, Root: "frontend"},
 		LogLevel:         env("LOG_LEVEL", "info"),
 		LogFormat:        env("LOG_FORMAT", ""),
-		FrontendOrigin:   env("FRONTEND_ORIGIN", "http://localhost:5173"),
+		FrontendOrigin:   frontendOrigin,
 		IndexNowKey:      env("INDEXNOW_KEY", ""),
 		CacheDir:         env("RENDERX_CACHE_DIR", "renderx-cache"),
 		RedisAddr:        env("REDIS_ADDR", ""),
