@@ -27,33 +27,23 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      # Belt to the per-package "already published — skipping" npm check below:
-      # refuse to release a tag number that was already released. This workflow
-      # runs on the tag push itself, so the git tag always exists by now — the
-      # meaningful immutability oracle is proxy.golang.org, the permanent record
-      # for this module's versions (sumdb entries cannot be rewritten). A
-      # re-used tag would permanently poison that version for every
-      # `go get` / npm consumer.
-      - name: Guard against re-using an already-released tag
-        run: |
-          tag="${GITHUB_REF_NAME}"
-          module_path="github.com/${GITHUB_REPOSITORY,,}"
-          code=$(curl -sS -o /dev/null -w '%{http_code}' \
-            "https://proxy.golang.org/${module_path}/@v/${tag}.info")
-          case "$code" in
-            200)
-              echo "::error::tag ${tag} was already released — published tags are immutable (sumdb records cannot be rewritten; a re-used tag number permanently poisons that version for every go get / npm consumer). Bump the version instead."
-              exit 1
-              ;;
-            404|410)
-              echo "tag ${tag} not yet recorded by proxy.golang.org — first release, proceeding"
-              ;;
-            *)
-              echo "::error::cannot verify tag ${tag} against proxy.golang.org (HTTP ${code}); refusing to publish while immutability cannot be checked"
-              exit 1
-              ;;
-          esac
+      # Tag-number freshness is a pre-push check (see the header: git ls-remote
+      # must fail). An in-workflow proxy.golang.org check cannot serve as that
+      # oracle: the module proxy resolves a freshly pushed tag on demand and
+      # answers 200 for it, so it would reject every new release.
       - uses: actions/checkout@v4
+      - name: Assert versions.json matches the release tag
+        run: |
+          node -e '
+          const fs = require("node:fs");
+          const tag = process.env.GITHUB_REF_NAME;
+          const man = JSON.parse(fs.readFileSync("versions.json", "utf8"));
+          if (man.goModule !== tag) {
+            console.error("::error::versions.json goModule " + man.goModule + " != release tag " + tag + "; bump versions.json before tagging");
+            process.exit(1);
+          }
+          console.log("versions.json goModule " + man.goModule + " matches release tag");
+          '
       - uses: actions/setup-node@v4
         with:
           node-version: 22

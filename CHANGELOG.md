@@ -9,6 +9,14 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [0.39.2] — 2026-12-16
+
+Go-only patch release. Replaces the release workflow's in-workflow tag-reuse
+check with a versions.json-vs-tag assertion: proxy.golang.org resolves a fresh
+tag on demand, so the old guard rejected every new release tag. Fixes the
+release pipeline for v0.39.1 (whose Go tag was pushed but whose publish job
+stopped at that guard); v0.39.0 runtime code and npm packages are unchanged.
+
 ## [0.39.1] — 2026-12-16
 
 Go-only patch release. Fixes the release workflow's proxy.golang.org module-path
