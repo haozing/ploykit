@@ -157,6 +157,9 @@ func NewSite(opts NewSiteOptions) (NewSiteResult, error) {
 	for p, data := range files {
 		man.Files[p] = FileRecord{SHA256: HashBytes(data), Owner: ClassifyOwner(p)}
 	}
+	if err := ValidateManifest(man); err != nil {
+		return NewSiteResult{}, fmt.Errorf("template produced invalid file path: %w", err)
+	}
 
 	if err := os.MkdirAll(absDir, 0o755); err != nil {
 		return NewSiteResult{}, fmt.Errorf("create target directory: %w", err)

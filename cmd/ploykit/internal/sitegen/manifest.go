@@ -67,6 +67,62 @@ func ClassifyOwner(rel string) string {
 	return OwnerTemplate
 }
 
+// ValidateManifestPath reports whether rel is a safe site-relative path for a
+// manifest file key. The path must be non-empty, slash-separated and relative
+// (no leading slash, no Windows drive/UNC prefix, no backslashes), contain no
+// NUL bytes, and already be in clean form (no "." or ".." elements, no
+// duplicate or trailing slashes, no escaping ".." prefix).
+func ValidateManifestPath(rel string) error {
+	if rel == "" {
+		return fmt.Errorf("path is empty")
+	}
+	if strings.ContainsRune(rel, 0) {
+		return fmt.Errorf("path contains NUL byte")
+	}
+	if strings.Contains(rel, "\\") {
+		return fmt.Errorf("path contains backslash")
+	}
+	if strings.HasPrefix(rel, "/") {
+		return fmt.Errorf("path is absolute")
+	}
+	if hasWindowsDrivePrefix(rel) {
+		return fmt.Errorf("path has a Windows drive prefix")
+	}
+	if rel == "." || rel == ".." {
+		return fmt.Errorf("path is not a file path")
+	}
+	if strings.HasPrefix(rel, "../") {
+		return fmt.Errorf("path escapes the site directory")
+	}
+	if path.Clean(rel) != rel {
+		return fmt.Errorf("path is not a clean relative path")
+	}
+	for _, elem := range strings.Split(rel, "/") {
+		if elem == "" || elem == "." || elem == ".." {
+			return fmt.Errorf("path contains invalid segment %q", elem)
+		}
+	}
+	return nil
+}
+
+func hasWindowsDrivePrefix(rel string) bool {
+	if len(rel) < 2 || rel[1] != ':' {
+		return false
+	}
+	c := rel[0]
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+// ValidateManifest checks the path-bearing fields of a manifest.
+func ValidateManifest(m Manifest) error {
+	for _, rel := range SortedKeys(m.Files) {
+		if err := ValidateManifestPath(rel); err != nil {
+			return fmt.Errorf("%s: invalid file path %q: %w", ManifestFile, rel, err)
+		}
+	}
+	return nil
+}
+
 // ReadManifest loads .ploykit-template.json from dir.
 func ReadManifest(dir string) (Manifest, error) {
 	full := filepath.Join(dir, ManifestFile)
@@ -87,6 +143,9 @@ func ReadManifest(dir string) (Manifest, error) {
 	if m.SchemaVersion == 0 {
 		m.SchemaVersion = SchemaVersion
 	}
+	if err := ValidateManifest(m); err != nil {
+		return Manifest{}, err
+	}
 	return m, nil
 }
 
@@ -94,6 +153,9 @@ func ReadManifest(dir string) (Manifest, error) {
 func WriteManifest(dir string, m Manifest) error {
 	if m.Files == nil {
 		m.Files = map[string]FileRecord{}
+	}
+	if err := ValidateManifest(m); err != nil {
+		return err
 	}
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {

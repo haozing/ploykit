@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/haozing/ploykit/cmd/ploykit/internal/fleet"
+	"github.com/haozing/ploykit/cmd/ploykit/internal/sitegen"
 )
 
 func TestStatusReport(t *testing.T) {
@@ -195,5 +196,42 @@ func TestStatusProbeConnectionError(t *testing.T) {
 	}
 	if rep.AllHealthy() {
 		t.Error("AllHealthy should be false")
+	}
+}
+
+func TestInvalidManifestPathSurfacedInStatusAndUpgrade(t *testing.T) {
+	v1, v2 := buildV1V2Templates(t)
+	dir := filepath.Join(t.TempDir(), "badmanifest")
+	newFixtureSite(t, dir, v1, "1.0.0")
+	m, err := sitegen.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Files["../outside.txt"] = sitegen.FileRecord{SHA256: strings.Repeat("0", 64), Owner: sitegen.OwnerTemplate}
+	raw, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, sitegen.ManifestFile), append(raw, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	opts := fixtureOptions(v1, v2)
+	var out, errOut bytes.Buffer
+	opts.Stdout, opts.Stderr = &out, &errOut
+
+	rep := fleet.Status(context.Background(), fleet.Config{Sites: []fleet.SiteConfig{{Name: "bad", Dir: dir}}}, opts)
+	st := rep.Sites[0]
+	if st.Healthy || !strings.Contains(st.Error, "../outside.txt") {
+		t.Errorf("status = %+v, want error naming offending key", st)
+	}
+
+	urep := fleet.Upgrade(context.Background(), []fleet.SiteConfig{{Name: "bad", Dir: dir}}, opts, fleet.UpgradeOptions{Check: true})
+	if urep.Sites[0].Status != fleet.SiteStatusError || !strings.Contains(urep.Sites[0].Error, "../outside.txt") || !urep.HasErrors() {
+		t.Errorf("upgrade = %+v, want error status naming offending key", urep.Sites[0])
+	}
+	urepApply := fleet.Upgrade(context.Background(), []fleet.SiteConfig{{Name: "bad", Dir: dir}}, opts, fleet.UpgradeOptions{})
+	if urepApply.Sites[0].Status != fleet.SiteStatusError || !strings.Contains(urepApply.Sites[0].Error, "../outside.txt") || !urepApply.Failed() {
+		t.Errorf("upgrade apply = %+v, want error status naming offending key", urepApply.Sites[0])
 	}
 }

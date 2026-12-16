@@ -203,6 +203,26 @@ func TestUpgradeCheckPendingExitCode(t *testing.T) {
 	}
 }
 
+func TestSiteUpgradeCLIRejectsUnsafeManifestPath(t *testing.T) {
+	dir := t.TempDir()
+	manifest := `{"template":"site","version":"0.0.1","schema_version":1,"files":{"../outside.txt":{"sha256":"00","owner":"template"}}}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, sitegen.ManifestFile), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"site", "upgrade", "--dir", dir, "--check"},
+		{"site", "upgrade", "--dir", dir},
+	} {
+		code, _, errOut := runCLI(args...)
+		if code != exitError {
+			t.Errorf("%v: exit=%d want %d (stderr=%q)", args, code, exitError, errOut)
+		}
+		if !strings.Contains(errOut, sitegen.ManifestFile) || !strings.Contains(errOut, "../outside.txt") {
+			t.Errorf("%v: stderr should name manifest and offending key, got %q", args, errOut)
+		}
+	}
+}
+
 func snapshotMain(t *testing.T, dir string) map[string][]byte {
 	t.Helper()
 	out := map[string][]byte{}

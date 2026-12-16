@@ -180,6 +180,9 @@ func Run(opts Options) (Result, error) {
 	if err != nil {
 		return res, err
 	}
+	if _, err := safeJoin(opts.Dir, sitegen.ManifestFile); err != nil {
+		return res, fmt.Errorf("%s: %w", sitegen.ManifestFile, err)
+	}
 	res.FromVersion = m.Version
 	if m.Template != "" && m.Template != sitegen.TemplateName {
 		return res, fmt.Errorf("unsupported template %q in %s (expected %q)", m.Template, sitegen.ManifestFile, sitegen.TemplateName)
@@ -251,7 +254,11 @@ func Run(opts Options) (Result, error) {
 		}
 		if !opts.Check {
 			if !bytes.Equal(encoded, curYAML) {
-				if err := os.WriteFile(filepath.Join(opts.Dir, sitegen.PathSiteYAML), encoded, 0o644); err != nil {
+				full, err := safeJoin(opts.Dir, sitegen.PathSiteYAML)
+				if err != nil {
+					return res, err
+				}
+				if err := os.WriteFile(full, encoded, 0o644); err != nil {
 					return res, fmt.Errorf("write %s: %w", sitegen.PathSiteYAML, err)
 				}
 			}
@@ -332,8 +339,69 @@ func migrateAnswers(a sitegen.Answers, from, to int, migrations map[int]SchemaMi
 	return a, nil
 }
 
+// safeJoin joins a site-relative slash path onto root and confines the result
+// to the site directory. It rejects unsafe relative paths (via
+// sitegen.ValidateManifestPath) and any existing path component that is a
+// symlink resolving outside the site root.
+func safeJoin(root, rel string) (string, error) {
+	if err := sitegen.ValidateManifestPath(rel); err != nil {
+		return "", fmt.Errorf("unsafe path %q: %w", rel, err)
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return "", fmt.Errorf("resolve site directory %s: %w", root, err)
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(absRoot)
+	if err != nil {
+		return "", fmt.Errorf("resolve site directory %s: %w", root, err)
+	}
+	full := filepath.Join(absRoot, filepath.FromSlash(rel))
+	if !withinRoot(absRoot, full) {
+		return "", fmt.Errorf("path %q escapes the site directory", rel)
+	}
+	current := absRoot
+	for _, elem := range strings.Split(rel, "/") {
+		current = filepath.Join(current, elem)
+		info, err := os.Lstat(current)
+		if err != nil {
+			if os.IsNotExist(err) {
+				// Remaining components do not exist yet; ancestors already checked.
+				break
+			}
+			return "", fmt.Errorf("inspect %s: %w", rel, err)
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
+		resolved, err := filepath.EvalSymlinks(current)
+		if err != nil {
+			return "", fmt.Errorf("resolve symlink %s: %w", rel, err)
+		}
+		if !withinRoot(resolvedRoot, resolved) {
+			return "", fmt.Errorf("path %q escapes the site directory via symlink", rel)
+		}
+		current = resolved
+	}
+	return full, nil
+}
+
+// withinRoot reports whether target is root itself or lexically underneath it.
+func withinRoot(root, target string) bool {
+	rel, err := filepath.Rel(root, target)
+	if err != nil || filepath.IsAbs(rel) {
+		return false
+	}
+	if rel == "." {
+		return true
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 func readDiskFile(dir, rel string) ([]byte, bool, error) {
-	full := filepath.Join(dir, filepath.FromSlash(rel))
+	full, err := safeJoin(dir, rel)
+	if err != nil {
+		return nil, false, err
+	}
 	data, err := os.ReadFile(full)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -439,11 +507,10 @@ type diskState struct {
 	orig   map[string]cachedFile
 }
 
-func (s *diskState) ensureOrig(rel string) {
+func (s *diskState) ensureOrig(rel, full string) {
 	if _, ok := s.orig[rel]; ok {
 		return
 	}
-	full := filepath.Join(s.dir, filepath.FromSlash(rel))
 	data, err := os.ReadFile(full)
 	if err != nil {
 		s.orig[rel] = cachedFile{exists: false}
@@ -453,13 +520,16 @@ func (s *diskState) ensureOrig(rel string) {
 }
 
 func (s *diskState) read(rel string) ([]byte, bool, error) {
+	full, err := safeJoin(s.dir, rel)
+	if err != nil {
+		return nil, false, err
+	}
 	if ex, ok := s.exists[rel]; ok {
 		if !ex {
 			return nil, false, nil
 		}
 		return append([]byte(nil), s.files[rel]...), true, nil
 	}
-	full := filepath.Join(s.dir, filepath.FromSlash(rel))
 	data, err := os.ReadFile(full)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -476,13 +546,16 @@ func (s *diskState) read(rel string) ([]byte, bool, error) {
 }
 
 func (s *diskState) write(rel string, data []byte) error {
-	s.ensureOrig(rel)
+	full, err := safeJoin(s.dir, rel)
+	if err != nil {
+		return err
+	}
+	s.ensureOrig(rel, full)
 	s.files[rel] = append([]byte(nil), data...)
 	s.exists[rel] = true
 	if s.check {
 		return nil
 	}
-	full := filepath.Join(s.dir, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 		return fmt.Errorf("create directory for %s: %w", rel, err)
 	}
@@ -500,13 +573,16 @@ func (s *diskState) write(rel string, data []byte) error {
 }
 
 func (s *diskState) remove(rel string) error {
-	s.ensureOrig(rel)
+	full, err := safeJoin(s.dir, rel)
+	if err != nil {
+		return err
+	}
+	s.ensureOrig(rel, full)
 	s.exists[rel] = false
 	delete(s.files, rel)
 	if s.check {
 		return nil
 	}
-	full := filepath.Join(s.dir, filepath.FromSlash(rel))
 	if err := os.Remove(full); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("remove %s: %w", rel, err)
 	}
@@ -548,15 +624,19 @@ func (s *diskState) changes() []FileChange {
 }
 
 func (s *diskState) writeSidecar(rel, suffix string, data []byte) error {
+	name := rel + suffix
+	full, err := safeJoin(s.dir, name)
+	if err != nil {
+		return err
+	}
 	if s.check {
 		return nil
 	}
-	full := filepath.Join(s.dir, filepath.FromSlash(rel+suffix))
 	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-		return fmt.Errorf("create directory for %s: %w", rel+suffix, err)
+		return fmt.Errorf("create directory for %s: %w", name, err)
 	}
 	if err := os.WriteFile(full, data, 0o644); err != nil {
-		return fmt.Errorf("write %s: %w", rel+suffix, err)
+		return fmt.Errorf("write %s: %w", name, err)
 	}
 	return nil
 }
