@@ -40,6 +40,12 @@ services:
       # container always talks to the postgres service.
       DATABASE_URL: postgres://${POSTGRES_USER:-site}:${POSTGRES_PASSWORD:-site}@postgres:5432/${POSTGRES_DB:-site}?sslmode=disable
       ADDR: ":8030"
+      # Persistent upload root (named volume below); absolute so it does not
+      # depend on the image WORKDIR. Uploaded assets and their .meta.json
+      # sidecars live here and survive rebuilds/recreates/upgrades.
+      UPLOADS_DIR: /app/uploads
+    volumes:
+      - uploads:/app/uploads
     ports:
       # Loopback only: for local debugging and the site-up.sh readiness poll.
       # Public traffic enters through Caddy.
@@ -87,3 +93,4 @@ volumes:
   pgdata:
   caddy_data:
   caddy_config:
+  uploads:

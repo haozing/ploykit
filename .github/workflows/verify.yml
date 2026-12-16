@@ -166,8 +166,10 @@ jobs:
   # local --local links, vendor the framework checkout into the Docker build
   # context, build the real image, start PostgreSQL + app + Caddy (internal TLS
   # CI profile), and run tools/site-smoke.sh through HTTPS/HTTP2: health,
-  # robots/sitemap, login with CSRF rotation, content ingest->publish->SSR, and
-  # site_verification_meta with a stale If-None-Match returning 200.
+  # robots/sitemap, login with CSRF rotation, asset upload, content
+  # ingest->publish->SSR, site_verification_meta with a stale If-None-Match
+  # returning 200, and an app container recreate proving the uploads volume
+  # persists the uploaded asset.
   site-template:
     runs-on: ubuntu-latest
     steps:
@@ -210,9 +212,10 @@ jobs:
           fi
           echo "::add-mask::$password"
           echo "ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
-      - name: Smoke test through Caddy (HTTPS/HTTP2 + content + ETag)
+      - name: Smoke test through Caddy (HTTPS/HTTP2 + upload persistence + content + ETag)
         run: |
           BASE_URL=https://localhost ADMIN_EMAIL=admin@localhost ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+          SMOKE_RECREATE_CMD="cd /tmp/site && docker compose -f deploy/docker-compose.yml --env-file .env up -d --force-recreate --no-deps --wait app" \
             bash tools/site-smoke.sh
       - name: Tear down the stack
         if: always()

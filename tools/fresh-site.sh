@@ -14,7 +14,8 @@
 #   4. generated site: web `npm install && npm run build`, `go build ./...`
 #   5. SITE_UP_CI=1 ./scripts/site-up.sh --email admin@localhost
 #      (internal TLS Caddyfile, generated .env secrets, first admin printed once)
-#   6. tools/site-smoke.sh against https://localhost
+#   6. tools/site-smoke.sh against https://localhost, including an app
+#      container recreate + upload persistence recheck (named uploads volume)
 #   7. docker compose down -v (also on failure)
 #
 # Prerequisites: Docker Engine with Compose v2, Go, Node 22 / npm, curl, and
@@ -103,8 +104,9 @@ if [ -z "$ADMIN_PASSWORD" ]; then
   exit 1
 fi
 
-echo "==> 6/6 Running smoke test against $BASE_URL"
+echo "==> 6/6 Running smoke test against $BASE_URL (includes app recreate + upload persistence)"
 BASE_URL="$BASE_URL" ADMIN_EMAIL="$ADMIN_EMAIL" ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+  SMOKE_RECREATE_CMD="cd '$SITE_DIR' && docker compose -f deploy/docker-compose.yml --env-file .env up -d --force-recreate --no-deps --wait app" \
   bash "$ROOT/tools/site-smoke.sh"
 
 echo "fresh-site: ok (admin account: $ADMIN_EMAIL)"

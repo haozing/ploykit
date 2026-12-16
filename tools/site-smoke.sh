@@ -7,11 +7,17 @@
 #   3. HTTP/2 negotiation through Caddy (`curl -I --http2`)
 #   4. Session flow with CSRF rotation: GET /config -> POST /auth/login ->
 #      GET /config (rotated token)
-#   5. Content flow: ingest a draft guide, verify it is not public yet, publish
+#   5. Asset upload: multipart POST /api/content/guides/assets -> 200 with a
+#      URL; GET that URL returns 200 with identical bytes
+#   6. Content flow: ingest a draft guide, verify it is not public yet, publish
 #      it, fetch /guides/<slug> (200 with the title)
-#   6. Verification meta + ETag: capture /'s ETag, PUT
+#   7. Verification meta + ETag: capture /'s ETag, PUT
 #      site_verification_meta, wait past the snapshot TTL, then request / with
 #      the stale If-None-Match -> must be 200 (not 304) with the meta injected.
+#   8. Upload persistence (when SMOKE_RECREATE_CMD is set): run that command
+#      (e.g. recreate the app container), wait for /readyz again, re-fetch the
+#      uploaded URL and require 200 with identical bytes; fails clearly if the
+#      uploads volume is missing.
 #
 # Required environment:
 #   BASE_URL        public site origin (e.g. https://localhost)
@@ -22,6 +28,12 @@
 #                   always passed because CI uses Caddy's internal CA)
 #   SMOKE_ALLOW_NO_HTTP2=1  skip the HTTP/2 assertion when the local curl was
 #                   built without HTTP/2 (CI leaves this unset: must fail)
+#   SMOKE_RECREATE_CMD  shell command run via bash -c after the upload test to
+#                   recreate the app container (e.g. `cd site && docker compose
+#                   ... up -d --force-recreate --no-deps --wait app`); the
+#                   uploaded asset must still be served afterwards
+#   SMOKE_UPLOAD_URL_FILE  optional path; the absolute URL of the uploaded
+#                   asset is written there for out-of-band rechecks
 set -euo pipefail
 
 usage() {
@@ -259,7 +271,49 @@ if [ -z "$T1" ]; then
 fi
 pass "captured rotated CSRF token"
 
-# --- 5. content ingest -> publish -> public render ----------------------------
+# --- 5. asset upload -> URL -> fetch ------------------------------------------
+# 1x1 transparent PNG placeholder (68 bytes); content/http.go validates the
+# bytes with http.DetectContentType and serves the returned /uploads/... URL.
+upload_png="$TMP_DIR/smoke-upload.png"
+upload_png_b64='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+if ! printf '%s' "$upload_png_b64" | base64 -d > "$upload_png" 2>/dev/null; then
+  printf '%s' "$upload_png_b64" | base64 -D > "$upload_png"
+fi
+if [ ! -s "$upload_png" ]; then
+  fail "could not decode the placeholder PNG (base64 required)"
+fi
+
+upload_out="$TMP_DIR/upload.json"
+# Feed the PNG through stdin (`@-`) so the multipart file part works on
+# native Windows curl/Git Bash too (no MSYS path translation inside -F).
+code=$(request POST "$BASE_URL/api/content/guides/assets" "$upload_out" \
+  -H "X-CSRF-Token: $T1" \
+  -H "Origin: $BASE_URL" \
+  -F "file=@-;type=image/png;filename=smoke.png" < "$upload_png")
+expect_code "POST /api/content/guides/assets" "$code" "$upload_out" 200 201
+UPLOAD_KEY="$(json_get key "$upload_out" || true)"
+UPLOAD_URL="$(json_get url "$upload_out" || true)"
+if [ -z "$UPLOAD_KEY" ] || [ -z "$UPLOAD_URL" ]; then
+  fail_with_body "POST /api/content/guides/assets: response missing key/url" "$upload_out"
+fi
+case "$UPLOAD_URL" in
+  http://*|https://*) UPLOAD_TARGET="$UPLOAD_URL" ;;
+  /*) UPLOAD_TARGET="$BASE_URL$UPLOAD_URL" ;;
+  *) UPLOAD_TARGET="$BASE_URL/$UPLOAD_URL" ;;
+esac
+if [ -n "${SMOKE_UPLOAD_URL_FILE:-}" ]; then
+  printf '%s\n' "$UPLOAD_TARGET" > "$SMOKE_UPLOAD_URL_FILE"
+  pass "wrote uploaded asset URL to $SMOKE_UPLOAD_URL_FILE"
+fi
+upload_get="$TMP_DIR/upload-get.png"
+code=$(request GET "$UPLOAD_TARGET" "$upload_get")
+expect_code "GET $UPLOAD_URL" "$code" "$upload_get" 200
+if ! cmp -s "$upload_png" "$upload_get"; then
+  fail "GET $UPLOAD_URL returned different bytes than uploaded"
+fi
+pass "uploaded asset round-trips (key $UPLOAD_KEY, $(wc -c < "$upload_png" | tr -d ' ') bytes)"
+
+# --- 6. content ingest -> publish -> public render ----------------------------
 STAMP="$(date -u +%Y%m%d%H%M%S)-$$"
 SLUG="smoke-guide-${STAMP}"
 TITLE="Smoke Guide ${STAMP}"
@@ -314,7 +368,7 @@ code=$(request GET "$BASE_URL/guides/$ENTRY_SLUG" "$article_out")
 expect_code "GET /guides/$ENTRY_SLUG" "$code" "$article_out" 200
 assert_contains "GET /guides/$ENTRY_SLUG" "$article_out" "$TITLE"
 
-# --- 6. site_verification_meta + stale ETag -> 200 with injected meta ---------
+# --- 7. site_verification_meta + stale ETag -> 200 with injected meta ---------
 settings_out="$TMP_DIR/settings.json"
 code=$(request PUT "$BASE_URL/api/admin/settings/site_verification_meta" "$settings_out" \
   -H "Content-Type: application/json" \
@@ -343,5 +397,26 @@ if [ "$NEW_ETAG" = "$OLD_ETAG" ]; then
   fail "ETag did not change after verification meta injection (still $OLD_ETAG)"
 fi
 pass "ETag changed after verification meta injection"
+
+# --- 8. upload persistence across app container recreate ---------------------
+if [ -n "${SMOKE_RECREATE_CMD:-}" ]; then
+  echo "==> Recreating the app container (SMOKE_RECREATE_CMD)"
+  if ! bash -c "$SMOKE_RECREATE_CMD"; then
+    fail "SMOKE_RECREATE_CMD failed: $SMOKE_RECREATE_CMD"
+  fi
+  wait_for_200 "GET /readyz after app recreate" "$BASE_URL/readyz" "$TMP_DIR/readyz-recreated.out" 90 1
+
+  persist_out="$TMP_DIR/upload-after-recreate.png"
+  code=$(request GET "$UPLOAD_TARGET" "$persist_out")
+  if [ "$code" != "200" ]; then
+    fail_with_body "GET $UPLOAD_URL after app recreate: HTTP $code — the uploaded asset did not survive container recreation (check the app service's persistent uploads volume mount at /app/uploads)" "$persist_out"
+  fi
+  if ! cmp -s "$upload_png" "$persist_out"; then
+    fail "GET $UPLOAD_URL after app recreate: bytes differ from the uploaded file (uploaded $(wc -c < "$upload_png" | tr -d ' ') bytes, fetched $(wc -c < "$persist_out" | tr -d ' ') bytes)"
+  fi
+  pass "uploaded asset persisted across app container recreate (HTTP 200, identical bytes)"
+else
+  echo "SMOKE INFO: SMOKE_RECREATE_CMD not set; skipping container-recreate upload persistence check"
+fi
 
 echo "SMOKE OK"
