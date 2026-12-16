@@ -10,7 +10,7 @@
 
 ## 禁区
 
-- 框架迁移内嵌于 ploykit（`migrations.FS`）改不了；产品迁移在 `cmd/app/migrations/`，从 **1001** 起编号（现有 1001–1007，以目录最大号为准）
+- 框架迁移内嵌于 ploykit（`migrations.FS`）改不了；产品迁移在 `cmd/app/migrations/`，从 **1001** 起编号（现有 1001–1016，以目录最大号为准）
 - `web/dist/`、`cmd/app/frontend/`（构建产物）、`renderx-cache/`、`node_modules/` 勿手改
 - 缺框架能力 → 去 ploykit 仓库改框架，勿在产品里绕过
 

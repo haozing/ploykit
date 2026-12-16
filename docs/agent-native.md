@@ -41,10 +41,11 @@ However much infrastructure the framework builds in, nothing beats doing these f
 | evidence-based architecture doc | `docs/architecture.md` | highly human-readable; should not be the Agent's entry point every time |
 | decision records | `docs/adr/` | architecture rulings are set in stone, preventing endless re-litigation |
 | residual dev-environment knowledge | `docs/dev-environment.md` | knowledge like npm workspaces hoisting and exact react-version pinning is exactly AGENTS.md material |
-| composition-root exemplar | `example/cmd/app/main.go` | shows how every domain is assembled (including the migration dual track: framework `migrations.FS` + the product's own embedded migrations) |
+| composition library | `app/` (Config / New / Profile / Feature / Runtime; package doc in `app/app.go`, ADR 0018) | top-level assembly library extracted from the reference main.go: fixed install order, middleware shell, health endpoints, renderx/frontend mount; `Runtime` / `SaaSRuntime` expose typed accessor interfaces (Features never touch `App` internals); `Feature` / `SaaSFeature` are the installable units; `app.Full` (11 domains + legal + provisioning + authorization) and `app.Site` (thin site profile, plan Phase 4) are the two profiles |
+| composition-root exemplar | `example/cmd/app/main.go` | shows how the product fills `app.Config` / profile parameters and passes product features (`task`, `video`, …) into `app.New`; migrations stay dual-track: framework `migrations.FS` + the product's own embedded migrations |
 | product command entry | `example/Makefile` | stable command names: db-up / db-down / backend / frontend / build / clean |
 | hook semantics tests | `quota/hooks_test.go`, `webhooks/app/hooks_test.go` | hooks carry behavior contracts, not just wiring |
-| architecture boundary tests | `internal/arch` (A1–A6 + allowlist + stale/validity dual detection + synthetic-graph canary self-check, three-part violation output) | the constraint layer's enforcement mechanism, run automatically by `go test ./...` (§4.2) |
+| architecture boundary tests | `internal/arch` (A1–A7 + allowlist + stale/validity dual detection + synthetic-graph canary self-check, three-part violation output) | the constraint layer's enforcement mechanism, run automatically by `go test ./...` (§4.2) |
 
 ### Known open items
 
@@ -52,6 +53,7 @@ However much infrastructure the framework builds in, nothing beats doing these f
 |---|---|
 | overrides override slots not landed | `web/src/overrides/` as designed in architecture.md §5B.1 does not exist in example, and packages/ui has no overrides directory; docs and AGENTS.md must not reference it until it lands (example/AGENTS.md carries the do-not-reference annotation) |
 | authorization had zero consumers | **closed 2026-10-11** (ADR 0013): the runlynk rebuild fired restart triggers #1+#2; example reference wiring landed first per ADR 0005's order clause — workspace delete / transfer ownership behind the catalog evaluator (batch 1), TOTP MFA freshness with token.create as the AAL2-grade op (batch 2), per-operation transport exclusivity (batch 3). The "switch one operation at a time" claim now has a concrete instance: example/internal/authorization |
+| `app.Full` / `app.Site` profiles | `app/` scaffolding landed 2026-12-16 (Config / New / Profile / Feature / Runtime + middleware shell, A7 enforced); `app.Full` is wired in the site-factory plan's Phase 1 (Task 1.3, example migration), `app.Site` is the thin content/tool-site profile in Phase 4 (Task 4.1). Until `Full` lands, example's product wiring stays in `example/cmd/app/main.go` |
 
 ---
 
@@ -61,7 +63,7 @@ However much infrastructure the framework builds in, nothing beats doing these f
 |---|---|---|---|
 | Contract layer | AGENTS.md | dual layer: root + example | landed |
 | Context layer | PROJECT_INDEX / api-index / llms.txt | hooks master table in docs/api-index.md (hand-written; no generator); openapi.yaml is already the machine-readable index of the API surface | partially landed; llms.txt deferred (§5) |
-| Constraint layer | type systems / lint boundaries / arch tests | Go arch tests (`internal/arch` A1–A6) + the TS compiler (ruled in architecture.md §5B.1) + the check_api drift guard | landed |
+| Constraint layer | type systems / lint boundaries / arch tests | Go arch tests (`internal/arch` A1–A7) + the TS compiler (ruled in architecture.md §5B.1) + the check_api drift guard | landed |
 | Autonomy layer | CLI doctor/fix, golden datasets | check_api + the hooks tests cover one corner; **the doctor landed 2026-10-12 as a library + endpoint (ADR 0014)**: `platform/devx` Doctor registry, five built-in boot checks, GET /dev/doctor + run_doctor MCP tool; golden HTTP snapshots remain (§5) | mostly landed |
 
 ---
@@ -74,8 +76,8 @@ However much infrastructure the framework builds in, nothing beats doing these f
 
 1. One-line positioning + the dependency iron rule: dependencies always flow one way, **product → framework**
 2. Commands: `make verify` (contract check + build + vet + test); `make test-db` (full run with DB-gated tests, `make -C example db-up` first); `python tools/check_api.py`; `make verify-ui`
-3. Hard constraints, each enforced by an arch test (§4.2): business domains must not import identity (decoupling via `webx.Principal` / `MemberCheck` / `RoleOf` closure injection, architecture.md §4.2); `platform/*` has zero business dependencies; `authz` is the cross-cutting shared layer; no horizontal imports between business domains (exemptions: admin → audit read-only per ADR 0002, `admin/adapters/bridge` composition per ADR 0004); framework migrations (001–999) are framework contract, product migrations number from **1001**; `internal/` is not exposed to products; wiring discipline (including the reverse clause); tenant credentials go through sealx
-4. Navigation table: domain extension points → `<domain>/hooks.go` + docs/api-index.md; cross-cutting authz → `authz/`; rendering → `platform/renderx` + docs/rendering.md; API contract → docs/openapi.yaml + tools/check_api.py; platform capabilities → `platform/<pkg>` + docs/platform-api-index.md; frontend → packages/ui, packages/client; design → docs/architecture.md; rulings → docs/adr/; dev environment → docs/dev-environment.md; deferral registry → docs/ROADMAP.md
+3. Hard constraints, each enforced by an arch test (§4.2): business domains must not import identity (decoupling via `webx.Principal` / `MemberCheck` / `RoleOf` closure injection, architecture.md §4.2); `platform/*` has zero business dependencies; `authz` is the cross-cutting shared layer; `authorization` is self-contained; no horizontal imports between business domains (exemptions: admin → audit read-only per ADR 0002, `admin/adapters/bridge` composition per ADR 0004); `app/` is the top-level composition layer — `platform/*` and business domains must not import it (A7, ADR 0018); framework migrations (001–999) are framework contract, product migrations number from **1001**; `internal/` is not exposed to products; wiring discipline (including the reverse clause); tenant credentials go through sealx
+4. Navigation table: composition library → `app/` + ADR 0018; domain extension points → `<domain>/hooks.go` + docs/api-index.md; cross-cutting authz → `authz/`; rendering → `platform/renderx` + docs/rendering.md; API contract → docs/openapi.yaml + tools/check_api.py; platform capabilities → `platform/<pkg>` + docs/platform-api-index.md; frontend → packages/ui, packages/client; design → docs/architecture.md; rulings → docs/adr/; dev environment → docs/dev-environment.md; deferral registry → docs/ROADMAP.md
 5. Hook four-semantics quick reference (Transactional / Observational / Validating / Cleanup, one line each)
 
 **`example/AGENTS.md` (bundled with the product template).** This is the leverage point: every product repo scaffolded from example naturally carries Agent guidance. Content:
@@ -96,6 +98,7 @@ However much infrastructure the framework builds in, nothing beats doing these f
 | A4 | `internal/contract` must not import business domains or platform |
 | A5 | `authz` must not import business domains or identity (it depends only on `platform/webx` and `platform/ids` — the de facto cross-cutting shared layer) |
 | A6 | `authorization` must not import any other package of this module (self-contained: facts and rules are injected by callers) |
+| A7 | `platform/*` and business domains must not import `app` (the top-level composition layer, ADR 0018: it may import them, never the reverse; the composition layer is not an allowlist exemption) |
 
 Implementation: `internal/arch` builds its own package graph from the `Imports` field of `go list -json ./...` (non-test imports) and judges reachability via BFS; violations print the three-part output: **file:line + the violated rule + fix guidance** (transitive violations get directory-level localization with the full path). Exemptions live in the explicit list `internal/arch/allowlist.txt` (6 entries: `admin -> audit` per ADR 0002, and `admin/adapters/bridge -> {identity,workspace,notify,billing,webhooks}/app` per ADR 0004; matching is by exact package, stale entries are auto-detected and flagged red, and entries must be business-domain → business-domain — A2/A3 are the only consumers of the exemption graph, so edges exempting other rules are flagged red immediately). `arch_canary_test.go` self-checks the rules on a synthetic graph (every rule turns red on a known violation; the healthy layering yields zero false positives; exemptions apply only to A2/A3). `example_reinvention_test.go` guards the reverse wiring-discipline clause: example must not re-implement platform capabilities by hand (e.g. CORS belongs to `webx.CORS`). Silent exemptions are not allowed.
 

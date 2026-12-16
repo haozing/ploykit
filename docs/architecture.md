@@ -114,10 +114,12 @@ ploykit/ (Go module)
 ├── webhooks/
 ├── schedule/
 ├── settings/
+├── app/                 ← composition layer (top-level library: Config / New / Profile / Feature; ADR 0018)
+├── provisioning/        ← composition layer (personal-workspace hooks factory; ADR 0016)
 ├── authz/               ← cross-cutting authorization (simple profile)
 ├── authorization/       ← authorization (strong profile, self-contained)
 ├── internal/
-│   ├── arch/            ← architecture boundary tests (rules A1-A6)
+│   ├── arch/            ← architecture boundary tests (rules A1-A7)
 │   └── contract/        ← lowest-level shared contracts (apierr)
 └── platform/            ← platform packages (18 packages, grouped by function; products import as needed)
     ├── pg/              core
@@ -139,6 +141,8 @@ ploykit/ (Go module)
     ├── cronx/
     └── ids/
 ```
+
+`app/` is the top-level composition library (ADR 0018): it may import business domains and `platform/*`, and owns the fixed assembly order, HTTP middleware shell, health endpoints and renderx/frontend mount; `platform/*` and business domains must never import it (rule A7). `provisioning/` is the other top-level composition package (ADR 0016). Neither is a business domain and neither lives under `internal/`, so product modules can import both.
 
 ---
 
@@ -297,7 +301,7 @@ They complement each other; neither replaces the other.
 
 ## 4. Additional Architecture Rules
 
-### 4.1 Middleware chain order (as wired in example/cmd/app/main.go)
+### 4.1 Middleware chain order (as wired by `app/middleware.go`; reference product: example/cmd/app/main.go)
 
 ```
 metrics Mount (/metrics, optional bearer-token gate)
@@ -337,12 +341,13 @@ Side effect and its record share success or failure under **the same idempotency
 |---|---|
 | A1 | platform/* never reaches business domains |
 | A2 | business domains never import identity — decoupling per 4.2 |
-| A3 | business domains never import each other; composition happens in the product composition root (example/cmd/app/main.go) |
+| A3 | business domains never import each other; composition happens in the `app` composition layer (ADR 0018) and the product composition root (example/cmd/app/main.go) |
 | A4 | internal/contract is the bottom layer: no business domains, no platform/* |
 | A5 | authz depends only on platform — never on business domains or identity |
 | A6 | authorization imports nothing else in this module; facts and rules are injected by the caller |
+| A7 | `platform/*` and business domains never import `app` — the top-level composition layer (ADR 0018); the reverse import would form a cycle |
 
-The only sanctioned cross-domain edges live in `internal/arch/allowlist.txt` (admin→audit read-only queries, ADR 0002; admin/adapters/bridge → app layers of five domains, ADR 0004). The allowlist is freshness-checked: an entry whose edge no longer exists fails the test, so exemptions cannot accumulate silently. Dependency direction stays one-way throughout: products import the framework; the framework never imports products.
+The only sanctioned cross-domain edges live in `internal/arch/allowlist.txt` (admin→audit read-only queries, ADR 0002; admin/adapters/bridge → app layers of five domains, ADR 0004). The allowlist is freshness-checked: an entry whose edge no longer exists fails the test, so exemptions cannot accumulate silently. A7 is not exemptible: `app` is a composition layer, not a business domain, so it adds no allowlist entry. Dependency direction stays one-way throughout: products import the framework (`app`, domains, platform); the framework never imports products, and `platform/*` / domains never import the composition layer above them.
 
 ### 4.6 Tenant isolation (RLS)
 
@@ -419,3 +424,14 @@ Decision logic: the current subscription's plan and the required plan are looked
 | **Full-stack replacement** (independent products with home-grown identity/workspace/billing) | Replace identity/workspace/billing wholesale with ploykit; swap the BFF quota pipeline for ploykit/quota (hooks attached for notifications); swap analytics for ploykit/analytics | 1 week |
 | **Multi-tenant products with an existing platform layer** | Replace the identity domain with ploykit/identity (gaining session revocation + event hooks); point the platform/ packages at ploykit/platform step by step; consolidate cleanup logic into OnMemberRemoved/OnTeardown and unify trigger symmetry between "removal" and "voluntary leave" | 1-2 weeks |
 | **Products taking only some capabilities** | Skip identity (keep their own role system); borrow the generalized Transactional hook pattern; audit can use the ploykit/platform packages | As needed |
+
+### 6.1 Assembly profiles: Full vs Site
+
+The composition library `app/` (ADR 0018) offers one runtime shell and two assembly profiles; the profile decides which domains and features are installed, while the middleware chain, health endpoints, renderx/frontend mount and graceful shutdown stay identical.
+
+| Profile | Shape | Installs | Used by |
+|---|---|---|---|
+| **Full** (`app.Full`) | Full SaaS product profile | the 11 business domains + legal + provisioning + authorization, plus product `SaaSFeature`s | `example` (the full-wiring witness) |
+| **Site** (`app.Site`) | Thin content/tool-site profile | renderx + `content` + `PasswordOnly` identity + core admin/settings/audit + optional notify; no multi-tenant workspace, billing, webhooks, SSO or schedule | generated site templates |
+
+A profile is passed to `app.New(ctx, cfg, profile, opts...)`; `Feature` and `SaaSFeature` units are installed through the typed accessors of `app.Runtime` / `app.SaaSRuntime` (Features never reach into `App` internals). `app.Full` and `app.Site` are the target profile constructors of the site-factory plan (Phase 1 and Phase 4 respectively): the `Config` / `New` / `Profile` / `Feature` / `Runtime` scaffolding and the shared shell landed first, with `Full` and `Site` following as profile implementations.

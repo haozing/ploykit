@@ -14,6 +14,7 @@ Go + React multi-tenant SaaS full-stack framework: business domains (identity / 
 - `platform/*` has zero business dependencies
 - `authz` is a cross-cutting shared layer: business domains may depend on it; it must not depend on business domains or identity
 - `authorization` (the strict-authorization profile) is self-contained — it must not import any other package in this module (A6)
+- `app/` is the top-level composition layer: `platform/*` and business domains must not import it (A7, docs/adr/0018); Features receive typed `app.Runtime` accessors, never `App` internals
 - No lateral imports between business domains (exceptions: admin → audit read-only queries, docs/adr/0002; admin/adapters/bridge composition bridge, docs/adr/0004)
 - `migrations/` (001–999) are a framework contract, evolved only by the framework; product migrations are numbered from 1001. **Table-name ruling (orkome F11, decided 2026-10-10)**: framework tables keep their generic names (`notification`, `webhook_delivery`, …) — renaming to a `pk_` prefix was considered and rejected (it breaks every existing product database for zero functional gain; products alias in SQL when the name collides). **Extension-column contract**: product-added columns on framework tables must be `x_`-prefixed (e.g. `x_recipient`, `x_work_item`), and framework migrations (001–999) must never add, alter, type-change, or drop a column starting with `x_` — that is the compatibility surface that makes product ALTERs on framework tables safe across framework upgrades. **Adapter column contract (orkome field report 2026-10-17)**: framework adapters read and write framework-table columns (e.g. the notify bell adapter uses `notification.link` from migration 009) — product migrations must NOT drop framework-table columns; deprecate unused columns in product code instead, and evolve the contract itself through the framework.
 - `internal/` is not exposed to products
@@ -26,6 +27,7 @@ Go + React multi-tenant SaaS full-stack framework: business domains (identity / 
 |---|---|
 | Domain extension points (hooks) | docs/api-index.md (master table with per-hook semantics) → each domain's `hooks.go` (signatures); transactional events go through `platform/events` (ADR 0003) |
 | Cross-cutting authorization | `authz/` |
+| Composition library (app.Config / New / Profile / Feature / Runtime; Full vs Site profiles) | `app/` (package doc) + docs/adr/0018-app-composition-library.md |
 | Rendering (SSR / prerender / SEO) | `platform/renderx` + docs/rendering.md |
 | Visitor statistics & traffic observation (boundary + third-party integration recipe) | docs/visitor-analytics.md (counters: `platform/metrics` Mount.Traffic; SEO companions: renderx seo.go) |
 | API contract | docs/openapi.yaml + tools/check_api.py |
