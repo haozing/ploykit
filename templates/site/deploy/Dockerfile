@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 #
 # Multi-stage build for a generated site. The build context is the site root
 # (deploy/docker-compose.yml uses `context: ..` with `dockerfile: deploy/Dockerfile`).

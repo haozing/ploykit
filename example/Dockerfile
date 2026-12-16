@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 
 # Frontend stage: install the npm workspaces and build packages/* + example/web
 # (Vite). The .dockerignore keeps node_modules/dist out of the build context —
