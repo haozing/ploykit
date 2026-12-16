@@ -92,6 +92,7 @@ func TestUserOpsMountGuards(t *testing.T) {
 	mux := http.NewServeMux()
 	MountUserOps(mux, UserOpsDeps{Deps: Deps{Svc: app.NewAdminService(nil, nil)}})
 	guardMatrix(t, mux, []struct{ method, path string }{
+		{http.MethodPost, "/api/admin/users"},
 		{http.MethodGet, "/api/admin/users/u-1"},
 		{http.MethodPost, "/api/admin/users/u-1/kick"},
 		{http.MethodDelete, "/api/admin/users/u-1"},
@@ -99,4 +100,6 @@ func TestUserOpsMountGuards(t *testing.T) {
 	adminP := &webx.Principal{UserID: "op", IsPlatformAdmin: true, Source: webx.SourceSession}
 	w := mountedAdminReq(mux, adminP, http.MethodGet, "/api/admin/users/u-1")
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code, "nil Ops 应 503")
+	w = mountedAdminReq(mux, adminP, http.MethodPost, "/api/admin/users")
+	assert.Equal(t, http.StatusBadRequest, w.Code, "empty body reaches handler → 400 (guard passed with nil deps)")
 }

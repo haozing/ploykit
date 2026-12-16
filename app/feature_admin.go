@@ -43,10 +43,16 @@ func (s *fullState) mountAdmin(mux *webx.Mux) {
 		},
 	})
 
+	userCreator := bridge.NewUserCreator(s.accountSvc)
 	userOpsSvc := adminapp.NewUserOpsService(adminSvc).
 		WithUserOps(bridge.NewUserOps(s.sessionsSvc, s.tokenSvc, s.accountSvc, adminRepo)).
-		WithWorkspaceLister(bridge.NewWorkspaceLister(adminRepo))
-	adminhttp.MountUserOps(mux, adminhttp.UserOpsDeps{Deps: adminhttp.Deps{Svc: adminSvc}, Ops: userOpsSvc})
+		WithWorkspaceLister(bridge.NewWorkspaceLister(adminRepo)).
+		WithUserCreator(userCreator)
+	adminhttp.MountUserOps(mux, adminhttp.UserOpsDeps{
+		Deps:        adminhttp.Deps{Svc: adminSvc},
+		Ops:         userOpsSvc,
+		UserCreator: userCreator,
+	})
 
 	wsOpsSvc := adminapp.NewWsOpsService(adminSvc).
 		WithWorkspaceOps(&bridge.WsOps{Svc: s.workspaces}).

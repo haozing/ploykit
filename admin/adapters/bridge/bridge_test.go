@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	adminapp "github.com/haozing/ploykit/admin/app"
+	identityapp "github.com/haozing/ploykit/identity/app"
 	webhooksapp "github.com/haozing/ploykit/webhooks/app"
 )
 
@@ -38,4 +40,18 @@ func TestMapDelivery_Fidelity(t *testing.T) {
 
 	in.DeliveredAt = nil
 	assert.Nil(t, mapDelivery(in).DeliveredAt)
+}
+
+func TestMapIdentityUser_UserCreator(t *testing.T) {
+	created := time.Date(2026, 12, 16, 9, 30, 0, 0, time.UTC)
+	got := mapIdentityUser(identityapp.User{
+		ID: "u-1", Email: "a@example.com", DisplayName: "Alice",
+		Status: "active", IsPlatformAdmin: true, EmailVerified: true,
+		PasswordHash: "never-leaves-identity", CreatedAt: created,
+	})
+	assert.Equal(t, adminapp.AdminUser{
+		ID: "u-1", Email: "a@example.com", DisplayName: "Alice",
+		Status: "active", IsPlatformAdmin: true, EmailVerified: true,
+		CreatedAt: created,
+	}, got)
 }

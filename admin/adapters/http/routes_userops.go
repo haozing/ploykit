@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/haozing/ploykit/admin/app"
 	"github.com/haozing/ploykit/platform/webx"
@@ -12,11 +13,16 @@ import (
 type UserOpsDeps struct {
 	Deps
 	Ops *app.UserOpsService
+	// UserCreator is the admin→identity provisioning port for
+	// POST /api/admin/users. Optional when Ops carries one via
+	// UserOpsService.WithUserCreator; nil in both places → 503 not wired.
+	UserCreator app.UserCreator
 }
 
 func MountUserOps(mux webx.Router, d UserOpsDeps) {
 	admin := d.requireAdmin
 
+	mux.Handle("POST /api/admin/users", admin(d.createUser))
 	mux.Handle("GET /api/admin/users/{id}", admin(d.userDetail))
 	mux.Handle("GET /api/admin/users/{id}/export", admin(d.exportUserdata))
 	mux.Handle("POST /api/admin/users/{id}/kick", admin(d.kickUser))
@@ -31,6 +37,50 @@ func MountUserOps(mux webx.Router, d UserOpsDeps) {
 
 func opsNotWired(w http.ResponseWriter) {
 	webx.ErrUnavailable(w, "user ops not wired")
+}
+
+func (d UserOpsDeps) createUser(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
+	var req struct {
+		Email       string `json:"email"`
+		Password    string `json:"password"`
+		DisplayName string `json:"display_name"`
+	}
+	if !webx.DecodeJSON(w, r, &req) {
+		return
+	}
+	email := strings.TrimSpace(req.Email)
+	displayName := strings.TrimSpace(req.DisplayName)
+	if email == "" {
+		webx.ErrValidation(w, "email is required")
+		return
+	}
+	if req.Password == "" {
+		webx.ErrValidation(w, "password is required")
+		return
+	}
+	if displayName == "" {
+		webx.ErrValidation(w, "display_name is required")
+		return
+	}
+
+	var (
+		user app.AdminUser
+		err  error
+	)
+	switch {
+	case d.UserCreator != nil:
+		user, err = d.UserCreator.CreateUser(r.Context(), p, email, displayName, req.Password)
+	case d.Ops != nil:
+		user, err = d.Ops.CreateUser(r.Context(), p, email, displayName, req.Password)
+	default:
+		opsNotWired(w)
+		return
+	}
+	if err != nil {
+		webx.WriteErr(w, err)
+		return
+	}
+	webx.WriteJSON(w, http.StatusCreated, user)
 }
 
 func (d UserOpsDeps) userDetail(w http.ResponseWriter, r *http.Request, _ *webx.Principal) {

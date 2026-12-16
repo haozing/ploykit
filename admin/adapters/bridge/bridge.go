@@ -92,6 +92,38 @@ func (u *UserOps) DeleteAccount(ctx context.Context, actorEmail, userID string) 
 	return u.account.DeleteAccountFor(ctx, &webx.Principal{Email: actorEmail}, userID)
 }
 
+// UserCreator adapts identity's admin provisioning path (AdminCreateUser) to
+// the admin domain's narrow UserCreator port: admin/adapters/http never
+// imports identity (A2/A3); this bridge package is the allowlisted composition
+// seam (ADR 0004).
+type UserCreator struct {
+	account *identityapp.AccountService
+}
+
+func NewUserCreator(account *identityapp.AccountService) *UserCreator {
+	return &UserCreator{account: account}
+}
+
+func (c *UserCreator) CreateUser(ctx context.Context, actor *webx.Principal, email, displayName, password string) (app.AdminUser, error) {
+	u, err := c.account.AdminCreateUser(ctx, actor, email, displayName, password)
+	if err != nil {
+		return app.AdminUser{}, err
+	}
+	return mapIdentityUser(u), nil
+}
+
+func mapIdentityUser(u identityapp.User) app.AdminUser {
+	return app.AdminUser{
+		ID:              u.ID,
+		Email:           u.Email,
+		DisplayName:     u.DisplayName,
+		Status:          u.Status,
+		IsPlatformAdmin: u.IsPlatformAdmin,
+		EmailVerified:   u.EmailVerified,
+		CreatedAt:       u.CreatedAt,
+	}
+}
+
 type WorkspaceLister struct{ Repo *adminpg.Repo }
 
 func NewWorkspaceLister(repo *adminpg.Repo) *WorkspaceLister {
@@ -374,6 +406,7 @@ func (w *WebhookOps) AdminRedeliver(ctx context.Context, deliveryID string) (app
 
 var (
 	_ app.UserDetailProvider = (*UserOps)(nil)
+	_ app.UserCreator        = (*UserCreator)(nil)
 	_ app.WorkspaceLister    = (*WorkspaceLister)(nil)
 	_ app.WorkspaceAdminOps  = (*WsOps)(nil)
 	_ app.Announcer          = (*Announcer)(nil)

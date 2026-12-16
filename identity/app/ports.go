@@ -119,6 +119,19 @@ type Repo interface {
 	RunInTx(ctx context.Context, fn func(ctx context.Context, tx pgx.Tx) error) error
 	CreateUserWithPasswordTx(ctx context.Context, tx pgx.Tx, email, passwordHash, displayName string) (User, error)
 
+	// LockFirstAdminTx takes the transaction-scoped advisory lock that
+	// serializes the zero-to-one platform-admin bootstrap (CreateFirstAdmin):
+	// the admin-count check, user insert and promotion must be one atomic
+	// 0→1 observation across concurrent callers.
+	LockFirstAdminTx(ctx context.Context, tx pgx.Tx) error
+	// CountPlatformAdminsTx counts existing platform admins inside the lock.
+	CountPlatformAdminsTx(ctx context.Context, tx pgx.Tx) (int, error)
+	// SetPlatformAdminTx promotes the freshly created user inside the same tx
+	// as its insert (never a second transaction: a crash between them must not
+	// leave a promoted-less first admin candidate or an admin without a user
+	// creation record).
+	SetPlatformAdminTx(ctx context.Context, tx pgx.Tx, userID string) error
+
 	SoftDeleteUserTx(ctx context.Context, tx pgx.Tx, userID string, now time.Time) error
 }
 

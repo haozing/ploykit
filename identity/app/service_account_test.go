@@ -44,6 +44,9 @@ type fakeRepo struct {
 
 	failedAttempts int
 	attemptLog     []bool
+
+	firstAdminLocks   int
+	firstAdminLockErr error
 }
 
 func newFakeRepo(users ...app.User) *fakeRepo {

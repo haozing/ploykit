@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"time"
+
+	"github.com/haozing/ploykit/platform/webx"
 )
 
 type UserSession struct {
@@ -64,4 +66,13 @@ type UserDetailProvider interface {
 
 type WorkspaceLister interface {
 	ListUserWorkspaces(ctx context.Context, userID string) ([]AdminUserWorkspace, error)
+}
+
+// UserCreator is the admin→identity provisioning port: create a user with a
+// caller-chosen initial password (no email, no session, no signup gate — the
+// identity AdminCreateUser semantics). It lives in admin/app so
+// admin/adapters/http never imports identity (A2/A3); admin/adapters/bridge
+// implements it over identity/app.AccountService.AdminCreateUser.
+type UserCreator interface {
+	CreateUser(ctx context.Context, actor *webx.Principal, email, displayName, password string) (AdminUser, error)
 }

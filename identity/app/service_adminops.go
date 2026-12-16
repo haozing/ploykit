@@ -105,6 +105,44 @@ func (s *TokenService) RevokePATFor(ctx context.Context, targetUserID, patID str
 	return nil
 }
 
+// validateAdminCreateInput applies the shared provisioning rules for both
+// AdminCreateUser and CreateFirstAdmin: email normalization/validation,
+// password strength (domain.PasswordOK), display-name normalization and the
+// password hash (argon2id PHC; plaintext is never stored).
+func validateAdminCreateInput(rawEmail, displayName, initialPassword string) (email, name, hash string, err error) {
+	email = domain.NormalizeEmail(rawEmail)
+	if !domain.EmailOK(email) {
+		return "", "", "", webx.NewValidation("invalid email")
+	}
+	if !domain.PasswordOK(initialPassword) {
+		return "", "", "", webx.NewValidation("password too weak (need 10+ chars, 3 of 4 character kinds)")
+	}
+	name, ok := domain.NormalizeDisplayName(displayName)
+	if !ok {
+		return "", "", "", webx.NewValidation("display_name must be 1-100 characters after trim")
+	}
+	hash, err = HashPassword(initialPassword)
+	if err != nil {
+		return "", "", "", err
+	}
+	return email, name, hash, nil
+}
+
+// afterAdminCreate runs the post-commit half of an admin provisioning path:
+// AfterRegister (ADR 0016: logged at ERROR, never un-creates the user) and
+// the platform audit record when an actor principal is present.
+func (s *AccountService) afterAdminCreate(ctx context.Context, actor *webx.Principal, email string, user User) {
+	if s.identityHooks.AfterRegister != nil {
+		if err := s.identityHooks.AfterRegister(ctx, user.ID); err != nil {
+			slog.Error("identity: AfterRegister hook failed (admin create)", "err", err, "user_id", user.ID)
+		}
+	}
+	if s.auditor != nil && actor != nil {
+		s.auditor.Record(ctx, nil, actor, "admin.user_create", "user", user.ID,
+			map[string]any{"email": email})
+	}
+}
+
 // AdminCreateUser provisions a user from the admin surface (aifengkong #1):
 // no email is sent, no session is established, and the signup gate does not
 // apply — this is the no-SMTP / invite-only provisioning path self-service
@@ -115,18 +153,7 @@ func (s *TokenService) RevokePATFor(ctx context.Context, targetUserID, patID str
 // AfterRegister after commit — a provisioning failure there is logged at
 // ERROR but never un-creates the user (ADR 0016).
 func (s *AccountService) AdminCreateUser(ctx context.Context, actor *webx.Principal, rawEmail, displayName, initialPassword string) (User, error) {
-	email := domain.NormalizeEmail(rawEmail)
-	if !domain.EmailOK(email) {
-		return User{}, webx.NewValidation("invalid email")
-	}
-	if !domain.PasswordOK(initialPassword) {
-		return User{}, webx.NewValidation("password too weak (need 10+ chars, 3 of 4 character kinds)")
-	}
-	name, ok := domain.NormalizeDisplayName(displayName)
-	if !ok {
-		return User{}, webx.NewValidation("display_name must be 1-100 characters after trim")
-	}
-	hash, err := HashPassword(initialPassword)
+	email, name, hash, err := validateAdminCreateInput(rawEmail, displayName, initialPassword)
 	if err != nil {
 		return User{}, err
 	}
@@ -150,16 +177,80 @@ func (s *AccountService) AdminCreateUser(ctx context.Context, actor *webx.Princi
 		}
 		return User{}, err
 	}
-	if s.identityHooks.AfterRegister != nil {
-		if err := s.identityHooks.AfterRegister(ctx, user.ID); err != nil {
-			slog.Error("identity: AfterRegister hook failed (admin create)", "err", err, "user_id", user.ID)
-		}
-	}
-	if s.auditor != nil && actor != nil {
-		s.auditor.Record(ctx, nil, actor, "admin.user_create", "user", user.ID,
-			map[string]any{"email": email})
-	}
+	s.afterAdminCreate(ctx, actor, email, user)
 	return user, nil
+}
+
+// CreateFirstAdmin is the atomic zero-to-one platform-admin bootstrap used by
+// offline provisioning (`app admin create --admin`): it creates the account
+// and — only when no platform admin exists yet — promotes it inside the SAME
+// transaction. Concurrent callers are serialized by the transaction-scoped
+// advisory lock in CreateFirstAdminTx, so exactly one caller observes zero
+// admins and is promoted; the others still create ordinary users
+// (promoted=false) instead of failing (a racing provisioning command should
+// not turn a healthy account into a 409). Duplicate email keeps
+// AdminCreateUser's 409 mapping.
+//
+// Fires OnRegisterTx inside the transaction (error rolls back user +
+// promotion), AfterRegister after commit (log-only) and audits
+// admin.user_create when actor is non-nil.
+func (s *AccountService) CreateFirstAdmin(ctx context.Context, actor *webx.Principal, rawEmail, displayName, initialPassword string) (User, bool, error) {
+	email, name, hash, err := validateAdminCreateInput(rawEmail, displayName, initialPassword)
+	if err != nil {
+		return User{}, false, err
+	}
+	var (
+		user     User
+		promoted bool
+	)
+	err = s.repo.RunInTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		var e error
+		user, promoted, e = s.CreateFirstAdminTx(ctx, tx, email, hash, name)
+		if e != nil {
+			return e
+		}
+		if s.identityHooks.OnRegisterTx != nil {
+			return s.identityHooks.OnRegisterTx(ctx, tx, user.ID)
+		}
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, ErrDuplicate) {
+			return User{}, false, webx.NewConflict("email already registered")
+		}
+		return User{}, false, err
+	}
+	s.afterAdminCreate(ctx, actor, email, user)
+	return user, promoted, nil
+}
+
+// CreateFirstAdminTx is the transaction-scoped core of CreateFirstAdmin. The
+// caller owns the transaction: inputs are already normalized/validated and
+// passwordHash is already hashed; the caller also fires OnRegisterTx, maps
+// ErrDuplicate and runs the post-commit hooks. It takes the advisory lock,
+// counts platform admins, inserts the user and — when the count was zero —
+// promotes that user in the same transaction; promoted reports whether this
+// call performed the 0→1 promotion.
+func (s *AccountService) CreateFirstAdminTx(ctx context.Context, tx pgx.Tx, email, passwordHash, displayName string) (User, bool, error) {
+	if err := s.repo.LockFirstAdminTx(ctx, tx); err != nil {
+		return User{}, false, err
+	}
+	admins, err := s.repo.CountPlatformAdminsTx(ctx, tx)
+	if err != nil {
+		return User{}, false, err
+	}
+	user, err := s.repo.CreateUserWithPasswordTx(ctx, tx, email, passwordHash, displayName)
+	if err != nil {
+		return User{}, false, err
+	}
+	promoted := admins == 0
+	if promoted {
+		if err := s.repo.SetPlatformAdminTx(ctx, tx, user.ID); err != nil {
+			return User{}, false, err
+		}
+		user.IsPlatformAdmin = true
+	}
+	return user, promoted, nil
 }
 
 // AdminSetPassword sets a target user's password directly from the admin

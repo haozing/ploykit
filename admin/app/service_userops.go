@@ -12,9 +12,10 @@ func errUserOpsNotWired() error {
 }
 
 type UserOpsService struct {
-	admin    *AdminService
-	userOps  UserDetailProvider
-	wsLister WorkspaceLister
+	admin       *AdminService
+	userOps     UserDetailProvider
+	wsLister    WorkspaceLister
+	userCreator UserCreator
 }
 
 func NewUserOpsService(base *AdminService) *UserOpsService {
@@ -29,6 +30,25 @@ func (s *UserOpsService) WithUserOps(u UserDetailProvider) *UserOpsService {
 func (s *UserOpsService) WithWorkspaceLister(w WorkspaceLister) *UserOpsService {
 	s.wsLister = w
 	return s
+}
+
+// WithUserCreator attaches the admin→identity provisioning port used by
+// CreateUser (POST /api/admin/users).
+func (s *UserOpsService) WithUserCreator(c UserCreator) *UserOpsService {
+	s.userCreator = c
+	return s
+}
+
+// CreateUser creates an account with a caller-chosen initial password via the
+// UserCreator port. The identity implementation (AdminCreateUser) already
+// validates email/password/display_name, fires the registration hooks and
+// audits admin.user_create with the acting principal — so this service does
+// not record a second audit entry.
+func (s *UserOpsService) CreateUser(ctx context.Context, p *webx.Principal, email, displayName, password string) (AdminUser, error) {
+	if s.userCreator == nil {
+		return AdminUser{}, errUserOpsNotWired()
+	}
+	return s.userCreator.CreateUser(ctx, p, email, displayName, password)
 }
 
 func (s *UserOpsService) audit(ctx context.Context, p *webx.Principal, action, resourceID string, meta map[string]any) {
