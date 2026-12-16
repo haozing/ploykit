@@ -27,7 +27,8 @@
 #   CURL_EXTRA      extra curl flags (e.g. "-k" for self-signed TLS; -k is
 #                   always passed because CI uses Caddy's internal CA)
 #   SMOKE_ALLOW_NO_HTTP2=1  skip the HTTP/2 assertion when the local curl was
-#                   built without HTTP/2 (CI leaves this unset: must fail)
+#                   built without HTTP/2 and the Node http2 fallback also fails
+#                   (CI leaves this unset: must fail)
 #   SMOKE_RECREATE_CMD  shell command run via bash -c after the upload test to
 #                   recreate the app container (e.g. `cd site && docker compose
 #                   ... up -d --force-recreate --no-deps --wait app`); the
@@ -222,10 +223,42 @@ assert_contains "GET /sitemap.xml" "$sitemap_out" "<loc>${BASE_URL}/guides</loc>
 
 # --- 3. HTTP/2 through Caddy ---------------------------------------------------
 if ! curl -V | grep -qi 'HTTP2'; then
-  if [ "${SMOKE_ALLOW_NO_HTTP2:-0}" = "1" ]; then
-    echo "SMOKE WARN: local curl lacks HTTP/2 support; skipping HTTP/2 assertion (SMOKE_ALLOW_NO_HTTP2=1)"
+  # Many Windows/mingw curl builds lack HTTP/2. Fall back to Node's http2
+  # client (always available for the site toolchain) so the Caddy HTTP/2
+  # assertion still runs instead of being skipped.
+  h2_node_out="$TMP_DIR/home-h2.node.out"
+  h2_node_err="$TMP_DIR/h2-node.err"
+  if command -v node >/dev/null 2>&1 && node - "$BASE_URL" >"$h2_node_out" 2>"$h2_node_err" <<'NODE'
+const http2 = require('node:http2');
+const origin = new URL(process.argv[2]).origin;
+const client = http2.connect(origin, { rejectUnauthorized: false });
+let settled = false;
+const finish = (code, msg) => {
+  if (settled) return;
+  settled = true;
+  if (msg) console.log(msg);
+  client.close();
+  process.exit(code);
+};
+client.on('error', (err) => finish(1, 'http2 client error: ' + err.message));
+const req = client.request({ ':method': 'HEAD', ':path': '/' });
+let status = 0;
+req.on('response', (headers) => { status = Number(headers[':status']); });
+req.on('error', (err) => finish(1, 'http2 request error: ' + err.message));
+req.on('end', () => {
+  const alpn = client.alpnProtocol;
+  if (status === 200 && alpn === 'h2') finish(0, `HTTP/2 200 alpn=${alpn}`);
+  else finish(1, `unexpected status=${status} alpn=${alpn || 'none'}`);
+});
+req.setTimeout(15000, () => finish(1, 'http2 request timed out'));
+req.end();
+NODE
+  then
+    pass "Caddy serves HTTP/2 (via node http2 client: $(tr -d '\r\n' < "$h2_node_out"))"
+  elif [ "${SMOKE_ALLOW_NO_HTTP2:-0}" = "1" ]; then
+    echo "SMOKE WARN: local curl lacks HTTP/2 support and node client check failed; skipping HTTP/2 assertion (SMOKE_ALLOW_NO_HTTP2=1)"
   else
-    fail "local curl lacks HTTP/2 support (curl -V shows no HTTP2); cannot verify Caddy HTTP/2. Set SMOKE_ALLOW_NO_HTTP2=1 only for a local-only run."
+    fail "local curl lacks HTTP/2 support and node HTTP/2 check failed: $(tr '\n' ' ' < "$h2_node_err")"
   fi
 else
   h2_headers="$TMP_DIR/home-h2.headers"

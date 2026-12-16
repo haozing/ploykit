@@ -12,8 +12,15 @@
 # cmd/app/frontend -> untagged Go binary (the Site profile has no capx render
 # pipeline; example keeps -tags capx).
 
+# Optional mirror overrides for restricted networks. Defaults keep upstream
+# registries; pass --build-arg (or set the matching env vars consumed by
+# deploy/docker-compose.yml) when those hosts are unreachable:
+#   APK_MIRROR   e.g. https://mirrors.aliyun.com/alpine (replaces dl-cdn.alpinelinux.org/alpine)
+#   NPM_REGISTRY e.g. https://registry.npmmirror.com
+#   GOPROXY      e.g. https://goproxy.cn,direct
 # --- Stage 1: frontend (Vite client bundle) ---------------------------------
 FROM node:22-alpine AS web
+ARG NPM_REGISTRY=
 WORKDIR /src/web
 
 # Copy the whole site context, not just web/: --local generated sites resolve
@@ -21,14 +28,20 @@ WORKDIR /src/web
 # tools/prepare-local-site.sh), so those packages must be present before
 # npm install. Published sites ignore local/ because it is absent.
 COPY . /src
-RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
+RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
+    && if [ -f package-lock.json ]; then npm ci; else npm install; fi
 RUN npm run build
 
 # --- Stage 2: prerender + precompress + Go binary ---------------------------
 FROM golang:1.27-alpine AS build
+ARG APK_MIRROR=
+ARG GOPROXY=
 # nodejs only runs tools/precompress.mjs (zlib brotli sidecars) after prerender
 # has written the SSR bundle and prerender tree.
-RUN apk add --no-cache nodejs
+RUN if [ -n "$APK_MIRROR" ]; then \
+      sed -i "s#https://dl-cdn.alpinelinux.org/alpine#$APK_MIRROR#g" /etc/apk/repositories; \
+    fi \
+    && apk add --no-cache nodejs
 WORKDIR /src
 
 # Copy the full context before go mod download: --local generated sites carry
@@ -36,7 +49,8 @@ WORKDIR /src
 # place for module resolution. Published sites pin github.com/haozing/ploykit
 # from the Go module proxy and ignore local/.
 COPY . .
-RUN go mod download
+RUN if [ -n "$GOPROXY" ]; then go env -w GOPROXY="$GOPROXY"; fi \
+    && go mod download
 
 # web/node_modules supplies both esbuild's SSR bundle resolution (react,
 # tanstack, ...) and the @ploykit/* source aliases (PackagesDir points at
@@ -58,8 +72,12 @@ RUN CGO_ENABLED=0 go build -o /out/app ./cmd/app
 
 # --- Stage 3: runtime --------------------------------------------------------
 FROM alpine:3.22
+ARG APK_MIRROR=
 # ca-certificates/tzdata for outbound HTTPS + local time; non-root by default.
-RUN apk add --no-cache ca-certificates tzdata \
+RUN if [ -n "$APK_MIRROR" ]; then \
+      sed -i "s#https://dl-cdn.alpinelinux.org/alpine#$APK_MIRROR#g" /etc/apk/repositories; \
+    fi \
+    && apk add --no-cache ca-certificates tzdata \
     && addgroup -S app && adduser -S -G app app \
     && mkdir -p /app/uploads && chown -R app:app /app
 COPY --from=build /out/app /usr/local/bin/app

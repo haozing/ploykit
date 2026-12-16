@@ -31,6 +31,12 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      args:
+        # Optional build-mirror overrides (read from the shell / .env; empty
+        # keeps upstream registries). See deploy/Dockerfile for the names.
+        APK_MIRROR: ${APK_MIRROR:-}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+        GOPROXY: ${GOPROXY:-}
     restart: unless-stopped
     env_file:
       - ../.env

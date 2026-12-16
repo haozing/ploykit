@@ -175,8 +175,14 @@ type sitemapBaseEntry struct {
 	loc      string
 }
 
+type sitemapBaseSnapshot struct {
+	entries []sitemapBaseEntry
+	gen     uint64
+}
+
 type sitemapCacheEntry struct {
 	expires time.Time
+	gen     uint64
 	entries []sitemapEntry
 }
 
@@ -193,6 +199,7 @@ type sitemapService struct {
 	mu          sync.Mutex
 	hasBase     bool
 	baseExpires time.Time
+	baseGen     uint64
 	base        []sitemapBaseEntry
 	shardCache  map[int]sitemapCacheEntry
 }
@@ -229,52 +236,76 @@ func normalizeSitemapShardPrefix(raw string) string {
 	return raw
 }
 
-// getBaseEntries returns the base URL list (no Lastmod/Alternates work). With
-// CacheTTL > 0 it is cached on the service and shared by every handler that
-// uses the service; TTL = 0 re-enumerates per request (still without
-// materializing lastmod/alternates for URLs outside the requested range).
-func (s *sitemapService) getBaseEntries(ctx context.Context) ([]sitemapBaseEntry, error) {
+// getBaseEntries returns the base URL snapshot (base entries plus the
+// generation they belong to; no Lastmod/Alternates work). With CacheTTL > 0
+// it is cached on the service and shared by every handler that uses the
+// service; TTL = 0 re-enumerates per request (still without materializing
+// lastmod/alternates for URLs outside the requested range).
+func (s *sitemapService) getBaseEntries(ctx context.Context) (sitemapBaseSnapshot, error) {
 	if s.opts.CacheTTL <= 0 {
-		return sitemapBaseEntries(ctx, s.routes, s.baseURL, s.opts, s.reg)
+		entries, err := sitemapBaseEntries(ctx, s.routes, s.baseURL, s.opts, s.reg)
+		if err != nil {
+			return sitemapBaseSnapshot{}, err
+		}
+		return sitemapBaseSnapshot{entries: entries}, nil
 	}
 	now := s.now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.hasBase && now.Before(s.baseExpires) {
-		return s.base, nil
+		return sitemapBaseSnapshot{entries: s.base, gen: s.baseGen}, nil
 	}
 	base, err := sitemapBaseEntries(ctx, s.routes, s.baseURL, s.opts, s.reg)
 	if err != nil {
-		return nil, err
+		return sitemapBaseSnapshot{}, err
 	}
+	s.baseGen++
 	s.base = base
 	s.baseExpires = now.Add(s.opts.CacheTTL)
 	s.hasBase = true
 	// Materialized entries derive from the base list: drop them so a refreshed
 	// base can never be mixed with entries built from the previous snapshot.
 	s.shardCache = nil
-	return base, nil
+	return sitemapBaseSnapshot{entries: base, gen: s.baseGen}, nil
 }
 
-// getMaterialized materializes base[start:end] (attaching lastmod/alternates)
-// and, with CacheTTL > 0, caches the result under cacheKey (0 = single-file
-// full set, 1..N = shard index).
-func (s *sitemapService) getMaterialized(ctx context.Context, base []sitemapBaseEntry, cacheKey, start, end int) []sitemapEntry {
+// getMaterialized materializes snap.entries[start:end] (attaching
+// lastmod/alternates) and, with CacheTTL > 0, caches the result under
+// cacheKey (0 = single-file full set, 1..N = shard index). ok=false reports
+// that the base snapshot was superseded while materializing: nothing was
+// cached, and the caller must re-fetch the base and retry against the new
+// generation (a stale request can therefore never pollute the cache of a
+// newer base snapshot).
+func (s *sitemapService) getMaterialized(ctx context.Context, snap sitemapBaseSnapshot, cacheKey, start, end int) ([]sitemapEntry, bool) {
 	if s.opts.CacheTTL <= 0 {
-		return s.materializeRange(ctx, base[start:end])
+		return s.materializeRange(ctx, snap.entries[start:end]), true
 	}
 	now := s.now()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if ce, ok := s.shardCache[cacheKey]; ok && now.Before(ce.expires) {
-		return ce.entries
+	if !s.hasBase || s.baseGen != snap.gen {
+		s.mu.Unlock()
+		return nil, false
 	}
-	entries := s.materializeRange(ctx, base[start:end])
+	if ce, ok := s.shardCache[cacheKey]; ok && ce.gen == snap.gen && now.Before(ce.expires) {
+		s.mu.Unlock()
+		return ce.entries, true
+	}
+	s.mu.Unlock()
+
+	// Materialize outside the lock: callbacks may do I/O and must not block
+	// a concurrent base refresh (which would reintroduce the stale-write race).
+	entries := s.materializeRange(ctx, snap.entries[start:end])
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.hasBase || s.baseGen != snap.gen {
+		return nil, false
+	}
 	if s.shardCache == nil {
 		s.shardCache = map[int]sitemapCacheEntry{}
 	}
-	s.shardCache[cacheKey] = sitemapCacheEntry{expires: now.Add(s.opts.CacheTTL), entries: entries}
-	return entries
+	s.shardCache[cacheKey] = sitemapCacheEntry{expires: now.Add(s.opts.CacheTTL), gen: snap.gen, entries: entries}
+	return entries, true
 }
 
 // materializeRange attaches lastmod and alternates to one contiguous slice of
@@ -377,19 +408,26 @@ func (h *sitemapHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	base, err := h.svc.getBaseEntries(r.Context())
-	if err != nil {
-		http.Error(w, "sitemap 生成失败", http.StatusInternalServerError)
-		return
-	}
 	var out []byte
-	if h.svc.opts.ShardSize > 0 && len(base) > h.svc.opts.ShardSize {
-		// Sharded mode: the index only needs the base count. It must not do
-		// per-URL lastmod/alternates work (those materialize per shard).
-		out = renderSitemapIndex(h.svc.baseURL, h.svc.opts.ShardPathPrefix, len(base), h.svc.opts.ShardSize)
-	} else {
-		entries := h.svc.getMaterialized(r.Context(), base, 0, 0, len(base))
+	for {
+		snap, err := h.svc.getBaseEntries(r.Context())
+		if err != nil {
+			http.Error(w, "sitemap 生成失败", http.StatusInternalServerError)
+			return
+		}
+		if h.svc.opts.ShardSize > 0 && len(snap.entries) > h.svc.opts.ShardSize {
+			// Sharded mode: the index only needs the base count. It must not do
+			// per-URL lastmod/alternates work (those materialize per shard).
+			out = renderSitemapIndex(h.svc.baseURL, h.svc.opts.ShardPathPrefix, len(snap.entries), h.svc.opts.ShardSize)
+			break
+		}
+		entries, ok := h.svc.getMaterialized(r.Context(), snap, 0, 0, len(snap.entries))
+		if !ok {
+			// Base snapshot was refreshed while materializing; retry against it.
+			continue
+		}
 		out = renderSitemapURLSet(entries)
+		break
 	}
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
@@ -419,28 +457,38 @@ func (h *sitemapShardHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	base, err := h.svc.getBaseEntries(r.Context())
-	if err != nil {
-		http.Error(w, "sitemap 生成失败", http.StatusInternalServerError)
-		return
+	var entries []sitemapEntry
+	for {
+		snap, err := h.svc.getBaseEntries(r.Context())
+		if err != nil {
+			http.Error(w, "sitemap 生成失败", http.StatusInternalServerError)
+			return
+		}
+		// Single-file mode (entries fit in one shard): the primary route serves
+		// the urlset, no index and no shards exist.
+		if len(snap.entries) <= shardSize {
+			http.NotFound(w, r)
+			return
+		}
+		shardCount := (len(snap.entries) + shardSize - 1) / shardSize
+		if n > shardCount {
+			http.NotFound(w, r)
+			return
+		}
+		start := (n - 1) * shardSize
+		end := start + shardSize
+		if end > len(snap.entries) {
+			end = len(snap.entries)
+		}
+		got, ok := h.svc.getMaterialized(r.Context(), snap, n, start, end)
+		if !ok {
+			// Base snapshot was refreshed while materializing; retry against it
+			// (including the shard-range checks above).
+			continue
+		}
+		entries = got
+		break
 	}
-	// Single-file mode (entries fit in one shard): the primary route serves
-	// the urlset, no index and no shards exist.
-	if len(base) <= shardSize {
-		http.NotFound(w, r)
-		return
-	}
-	shardCount := (len(base) + shardSize - 1) / shardSize
-	if n > shardCount {
-		http.NotFound(w, r)
-		return
-	}
-	start := (n - 1) * shardSize
-	end := start + shardSize
-	if end > len(base) {
-		end = len(base)
-	}
-	entries := h.svc.getMaterialized(r.Context(), base, n, start, end)
 	out := renderSitemapURLSet(entries)
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	w.WriteHeader(http.StatusOK)

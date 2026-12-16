@@ -30,6 +30,18 @@
 *.map text eol=lf
 *.map.js text eol=lf
 
+# Deploy/template scaffold files without extensions: keep them LF on every
+# platform too (the embedded template archive must be byte-identical to a
+# Linux checkout, and Docker/BusyBox tooling expects LF).
+Dockerfile text eol=lf
+Caddyfile text eol=lf
+Caddyfile.* text eol=lf
+Makefile text eol=lf
+.dockerignore text eol=lf
+.env.example text eol=lf
+.gitignore text eol=lf
+.npmrc text eol=lf
+
 # Windows-only scripts stay CRLF so cmd/PowerShell parse them natively.
 *.bat text eol=crlf
 *.cmd text eol=crlf

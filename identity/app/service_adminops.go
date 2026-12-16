@@ -224,6 +224,135 @@ func (s *AccountService) CreateFirstAdmin(ctx context.Context, actor *webx.Princ
 	return user, promoted, nil
 }
 
+// EnsureAdminOutcome is the machine-distinguishable result of
+// EnsurePlatformAdmin (used by the idempotent `app admin ensure` bootstrap).
+type EnsureAdminOutcome string
+
+const (
+	// EnsureAdminCreated means the account did not exist, no platform admin
+	// existed, and this call created and promoted it (the 0→1 bootstrap).
+	EnsureAdminCreated EnsureAdminOutcome = "created_admin"
+	// EnsureAdminAlreadyAdmin means the email already belongs to a platform
+	// admin; nothing was changed.
+	EnsureAdminAlreadyAdmin EnsureAdminOutcome = "existing_admin"
+	// EnsureAdminExistingUser means the email already belongs to an ordinary
+	// user; the account was not promoted and its password was not changed.
+	EnsureAdminExistingUser EnsureAdminOutcome = "existing_user"
+	// EnsureAdminOtherAdminExists means the email has no account, but another
+	// platform admin already exists; nothing was created (never silently
+	// provisions an ordinary account behind the caller's back).
+	EnsureAdminOtherAdminExists EnsureAdminOutcome = "other_admin_exists"
+)
+
+// EnsurePlatformAdmin is the idempotent bootstrap behind `app admin ensure`:
+// it guarantees the site has a platform admin for rawEmail without creating
+// stray ordinary accounts. Unlike CreateFirstAdmin it never creates a user
+// when another platform admin already exists, and unlike AdminCreateUser it
+// treats an existing platform admin as success. It returns a distinct outcome
+// for every state so callers can branch on a machine-readable value instead
+// of parsing prose:
+//
+//   - no account + zero platform admins -> create + promote (created_admin)
+//   - email is already a platform admin  -> no change (existing_admin)
+//   - email is an ordinary user          -> no change (existing_user)
+//   - email absent + admins exist        -> no create (other_admin_exists)
+//
+// Creation is serialized by the same pg_advisory_xact_lock as CreateFirstAdmin
+// so concurrent ensures cannot both create admins. Existing-account outcomes
+// do not validate or use the supplied password (the CLI still requires one so
+// the command line stays uniform; it is hashed only when a create is needed).
+// On create it fires OnRegisterTx inside the transaction and AfterRegister /
+// audit after commit, exactly like CreateFirstAdmin.
+func (s *AccountService) EnsurePlatformAdmin(ctx context.Context, actor *webx.Principal, rawEmail, displayName, initialPassword string) (User, EnsureAdminOutcome, error) {
+	email := domain.NormalizeEmail(rawEmail)
+	if !domain.EmailOK(email) {
+		return User{}, "", webx.NewValidation("invalid email")
+	}
+	// Fast path for an existing account: classify without hashing/creating.
+	if u, ok, err := s.repo.GetUserByEmail(ctx, email); err != nil {
+		return User{}, "", err
+	} else if ok {
+		if u.IsPlatformAdmin {
+			return u, EnsureAdminAlreadyAdmin, nil
+		}
+		return u, EnsureAdminExistingUser, nil
+	}
+
+	_, name, hash, err := validateAdminCreateInput(email, displayName, initialPassword)
+	if err != nil {
+		return User{}, "", err
+	}
+	var (
+		user       User
+		created    bool
+		skipCreate bool
+	)
+	err = s.repo.RunInTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := s.repo.LockFirstAdminTx(ctx, tx); err != nil {
+			return err
+		}
+		admins, err := s.repo.CountPlatformAdminsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if admins > 0 {
+			skipCreate = true
+			return nil
+		}
+		u, err := s.repo.CreateUserWithPasswordTx(ctx, tx, email, hash, name)
+		if err != nil {
+			return err
+		}
+		if err := s.repo.SetPlatformAdminTx(ctx, tx, u.ID); err != nil {
+			return err
+		}
+		u.IsPlatformAdmin = true
+		user = u
+		created = true
+		if s.identityHooks.OnRegisterTx != nil {
+			return s.identityHooks.OnRegisterTx(ctx, tx, u.ID)
+		}
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, ErrDuplicate) {
+			// The account appeared concurrently (e.g. registration or a racing
+			// ensure): classify it without having created anything.
+			u, ok, gerr := s.repo.GetUserByEmail(ctx, email)
+			if gerr != nil {
+				return User{}, "", gerr
+			}
+			if ok {
+				if u.IsPlatformAdmin {
+					return u, EnsureAdminAlreadyAdmin, nil
+				}
+				return u, EnsureAdminExistingUser, nil
+			}
+		}
+		return User{}, "", err
+	}
+	if created {
+		s.afterAdminCreate(ctx, actor, email, user)
+		return user, EnsureAdminCreated, nil
+	}
+	if skipCreate {
+		// Another admin exists; re-check the email in case a concurrent caller
+		// created this exact account while we waited for the lock.
+		u, ok, err := s.repo.GetUserByEmail(ctx, email)
+		if err != nil {
+			return User{}, "", err
+		}
+		if ok {
+			if u.IsPlatformAdmin {
+				return u, EnsureAdminAlreadyAdmin, nil
+			}
+			return u, EnsureAdminExistingUser, nil
+		}
+		return User{}, EnsureAdminOtherAdminExists, nil
+	}
+	return User{}, "", errors.New("identity: ensure platform admin produced no outcome")
+}
+
 // CreateFirstAdminTx is the transaction-scoped core of CreateFirstAdmin. The
 // caller owns the transaction: inputs are already normalized/validated and
 // passwordHash is already hashed; the caller also fires OnRegisterTx, maps

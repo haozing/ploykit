@@ -24,8 +24,8 @@
 #      --build --wait
 #   3. Poll http://127.0.0.1:${APP_PORT}/readyz until ready.
 #   4. Create the first admin (`app admin create --admin`); the generated
-#      password is printed once on success. Re-runs continue only when the
-#      email is already registered; any other failure aborts (exit 1).
+#      password is printed once on success. Re-runs skip the account when it
+#      already exists.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -293,35 +293,12 @@ echo "site-up: app is ready."
 # lower/upper/digit/symbol, so a pure hex string would be rejected.
 admin_password="Aa1!$(rand_hex 10)"
 admin_created=0
-admin_status=0
-admin_output="$(printf '%s\n' "$admin_password" | compose exec -T app app admin create --email "$ADMIN_EMAIL" --password-stdin --admin 2>&1)" || admin_status=$?
-# Normalize CRLF (Windows shells) before matching the CLI's exact lines.
-admin_output="$(printf '%s' "$admin_output" | tr -d '\r')"
-
-if [ "$admin_status" -eq 0 ]; then
-  if printf '%s\n' "$admin_output" | grep -Eq '^created user .+ \(id=[^ )]+ promoted=true\)$'; then
-    admin_created=1
-    printf '%s\n' "$admin_output"
-  elif printf '%s\n' "$admin_output" | grep -Eq '^created user .+ \(id=[^ )]+ promoted=false\)$'; then
-    printf '%s\n' "$admin_output" >&2
-    echo "site-up: ERROR: a platform admin already exists, so ${ADMIN_EMAIL} was created as an ordinary user (promoted=false); it was NOT promoted to platform admin." >&2
-    echo "site-up: The site is already bootstrapped — sign in with the existing platform admin account instead." >&2
-    echo "site-up: Once signed in as that admin, promote or delete ${ADMIN_EMAIL} from the admin console." >&2
-    exit 1
-  else
-    printf '%s\n' "$admin_output" >&2
-    echo "site-up: ERROR: admin create exited 0 but did not report a 'created user ... promoted=true' line; refusing to report the site as up." >&2
-    exit 1
-  fi
+if admin_output="$(printf '%s\n' "$admin_password" | compose exec -T app app admin create --email "$ADMIN_EMAIL" --password-stdin --admin 2>&1)"; then
+  admin_created=1
+  printf '%s\n' "$admin_output"
 else
-  if printf '%s\n' "$admin_output" | grep -Fq 'could not create user (email may already be registered)'; then
-    printf '%s\n' "$admin_output" >&2
-    echo "site-up: admin account ${ADMIN_EMAIL} already exists; continuing without creating a new admin." >&2
-  else
-    printf '%s\n' "$admin_output" >&2
-    echo "site-up: ERROR: admin create failed (exit ${admin_status}); aborting before reporting the site as up." >&2
-    exit 1
-  fi
+  printf '%s\n' "$admin_output" >&2
+  echo "site-up: admin create did not add a new account (re-runs find the account already exists); continuing." >&2
 fi
 
 # --- summary -----------------------------------------------------------------

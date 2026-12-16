@@ -9,50 +9,43 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
-## [Unreleased]
+## [0.39.0] — 2026-12-16
 
-Go + npm release (Go tag v0.39.0; npm: `@ploykit/runtime` 0.11.2, `@ploykit/hooks` 0.10.3; additive with the historical behavior as the zero value).
+Go + npm release. Headline: **the site factory** — a composition library (`app`), the framework `content` domain, the `cmd/ploykit` generator/upgrader/fleet CLI, and the thin `templates/site` template that takes a site from a brief to a running HTTPS/HTTP2 stack with one deploy script. Also carries the JSON-LD and password-door follow-ups below. npm: `@ploykit/client` 0.7.11, `@ploykit/runtime` 0.11.2, `@ploykit/hooks` 0.10.3, `@ploykit/ui` 2.13.0; `@ploykit/vite` unchanged.
 
 ### Added
-- **`@ploykit/hooks` `useJsonLd(data)`** — emits one
-  `<script type="application/ld+json">` head entry through the same directive
-  channel as `useSEO` (object or array of node objects; `undefined` / `null` /
-  `false` / `[]` emit the clear marker). JSON is serialized with `<` escaped to
-  `\u003c`.
-- **renderx JSON-LD head allowlist exception** — head entries still deny
-  executable scripts; the one exception is
-  `<script type="application/ld+json">` with no other attributes, a
-  JSON-validated body, and `<` escaped to `\u003c`. The clear marker
-  (`children: ""`) is omitted from SSR and also suppresses inherited shell
-  JSON-LD (same contract as canonical clear).
-- **`@ploykit/runtime` JSON-LD singleton upsert** — hydration adopts the
-  SSR-emitted script, SPA navigation replaces its `textContent` in place, and
-  an empty body removes it, so structured data never leaks across routes.
-- **`@ploykit/runtime` `installDomCompatGuard()`** — patches
-  `Node.prototype.removeChild` / `insertBefore` to turn the mismatched-parent
-  calls caused by Chrome/Edge auto-translate (#11538) into safe no-ops;
-  idempotent, SSR/QuickJS no-op, auto-installed by `createClientEntry`.
-- **`identityhttp.Deps.PasswordOnly`** — skips mounting the self-service email
-  and third-party auth route family (register / send-code / verify-code /
-  forgot-password / reset-password / send-verification / verify-email / OAuth /
-  fed) so admin-provisioned no-SMTP deployments no longer need a hand-written
-  blocking middleware; `/auth/login`, session/me, change-password,
-  confirm-password, MFA, sessions and PAT routes stay mounted. Zero value keeps
-  the historical route set.
-- **example**: `/pricing` uses `useJsonLd` with an `FAQPage` node mirroring its
-  visible FAQ copy (one source for both).
+- **`app` composition library** — `app.Config` / `app.New` / `Profile` / `Feature` / `Runtime`, the `app.Full` profile (11 domains + legal + provisioning + strong authorization) and the thin `app.Site` profile (PasswordOnly identity, admin core, content, renderx, MCP, optional SMTP notify), plus `app.Prerender`, `app.RunAdminCLI` / `app.AdminCreate` / `app.AdminEnsure`, typed `Runtime` accessors, and `app.Prerender` route audits. `example` now boots through `app.Full`; ADR 0018.
+- **`content` framework domain** (migration `056_content`) — collections, drafts/publish, 301 redirects with conflict detection, tags, translations/hreflang, `data`/template validation, `ContentHooks` (`OnChanged`, `AfterIngestTx`), RSS/JSON feeds (`MountFeeds`), MCP ingest/read tools, and narrow HTTP/audit ports; ADR 0019. `example` migrates its blog to the content domain.
+- **`cmd/ploykit` site factory CLI** — `new-site` (brief/`site.yaml` answers → generated files + `.ploykit-template.json`), `site upgrade` (three-way template decisions, answers merge/re-render, drift backups, conflict sidecars, manifest path/symlink confinement), `fleet status` / `fleet upgrade`, and embedded per-version template history snapshots.
+- **`templates/site` thin site template** — Vite/TanStack site shell on `@ploykit/ui` content pages, `site.yaml` contract, multi-stage Dockerfile, Caddy HTTPS/HTTP2 reverse proxy, Compose stack (Postgres + app + Caddy, persistent `uploads` volume), `scripts/site-up.sh`, `tools/precompress.mjs`, and internal-TLS CI profile. Template version `0.1.1` with a preserved `0.1.0` baseline.
+- **Headless admin provisioning** — `app admin create` (atomic first-admin creation + optional promotion) and idempotent `app admin ensure` with stable account-state exit codes (`0` created+promoted, `10` already platform admin, `20` ordinary user exists, `21` another platform admin exists, `1`/`2` error/usage); `identity` gains the admin-user creator port and `admin.MountCore` thin admin subset.
+- **`renderx` head/sitemap/SEO capabilities** — `HandlerDeps.ExtraHead` response-time head injection with ETag chaining, sitemap sharding + hreflang alternates + TTL caching shared across handlers (`NewSitemapHandlers`), batch `LastmodBatch`/`AlternatesBatch` callbacks, runtime `AuditRoutes`, `useJsonLd`-friendly JSON-LD head allowlist, and `site_verification_meta` injection via the site settings snapshot.
+- **`factory/` standalone module** — GSC Search Analytics sync, content snapshot crawler, SEO opportunity algorithms, MCP tools (`gsc_sync`, `seo_opportunities`, `seo_page_metrics`), with same-origin/redirect/dial SSRF guards and partial-snapshot preservation.
+- **`@ploykit/ui` content and admin pages** — `ContentIndex` / `ContentEntry` / `ContentTag` / content templates, `ContentAdminPage`, new-user dialog on `UsersPage`, `AdminShell.navItems` override, list/tag hreflang alternates and pagination rel links. **`@ploykit/client`** carries the generated content/admin-user API types (routes 191).
+- **`@ploykit/hooks` `useJsonLd(data)`** — emits one `<script type="application/ld+json">` head entry through the same directive channel as `useSEO` (object or array of node objects; `undefined` / `null` / `false` / `[]` emit the clear marker). JSON is serialized with `<` escaped to `\u003c`.
+- **renderx JSON-LD head allowlist exception** — head entries still deny executable scripts; the one exception is `<script type="application/ld+json">` with no other attributes, a JSON-validated body, and `<` escaped to `\u003c`. The clear marker (`children: ""`) is omitted from SSR and also suppresses inherited shell JSON-LD (same contract as canonical clear).
+- **`@ploykit/runtime` JSON-LD singleton upsert** — hydration adopts the SSR-emitted script, SPA navigation replaces its `textContent` in place, and an empty body removes it, so structured data never leaks across routes.
+- **`@ploykit/runtime` `installDomCompatGuard()`** — patches `Node.prototype.removeChild` / `insertBefore` to turn the mismatched-parent calls caused by Chrome/Edge auto-translate (#11538) into safe no-ops; idempotent, SSR/QuickJS no-op, auto-installed by `createClientEntry`.
+- **`identityhttp.Deps.PasswordOnly`** — skips mounting the self-service email and third-party auth route family (register / send-code / verify-code / forgot-password / reset-password / send-verification / verify-email / OAuth / fed) so admin-provisioned no-SMTP deployments no longer need a hand-written blocking middleware; `/auth/login`, session/me, change-password, confirm-password, MFA, sessions and PAT routes stay mounted. Zero value keeps the historical route set.
+- **example**: `/pricing` uses `useJsonLd` with an `FAQPage` node mirroring its visible FAQ copy (one source for both).
 
 ### Changed
-- **`renderx.OutputVersion` rv1 → rv2** — mixes the JSON-LD head allowlist
-  change into `ViteBuildID` (cached HTML invalidates across the release).
+- **`example`** boots via `app.Full`, mounts content feeds/sitemap alternates/ingest/admin routes, runs runtime SEO route audits in prerender, and replaces its bespoke blog UI with thin `@ploykit/ui` content wrappers.
+- **`@ploykit/ui`** `ContentAdminPage` / generic content pages now drive the example and site-template admin surfaces; **`@ploykit/client`** regenerated types cover the new content and admin-user endpoints.
+- **`renderx.OutputVersion` rv1 → rv2** — mixes the JSON-LD head allowlist change into `ViteBuildID` (cached HTML invalidates across the release).
+- **site template `0.1.1`** — Dockerfile dropped the external frontend syntax directive, allows optional `APK_MIRROR` / `NPM_REGISTRY` / `GOPROXY` build overrides, persists `/app/uploads` in a named volume, and `site-up.sh` bootstraps via `admin ensure` (exit-code branching instead of prose parsing).
+- **site template upgrades** — original `0.1.0` history snapshot preserved; generated sites upgrade through three-way template decisions with original baseline intact.
+
+### Fixed
+- **Trusted proxies** — client-IP resolution in HTTP middleware, allowlists, rate limiters, `ClientMetadata` and access logs now all honour `TRUSTED_PROXIES`; production config validation parses the CIDR list.
+- **Sitemap TTL cache** — base snapshots carry a generation; materialized shards are written only into the matching generation and stale requests retry after a concurrent refresh (no cross-generation mixing).
+- **Template/upgrade safety** — `site-up.sh` never continues on an ordinary-user collision or a different existing admin; generated-site uploads survive app container recreation; manifest paths reject `..`, absolute paths and symlink escapes.
+- **Factory crawler** — same-origin/redirect/dial guards block SSRF; incomplete crawls no longer overwrite a complete snapshot.
+- **Admin CLI** — `admin ensure` is idempotent across fresh/existing-admin/existing-user/other-admin states without creating stray ordinary accounts or resetting passwords.
+- **Docs/CI** — CI/site-template and release smoke now use a valid default admin email (`admin@example.com`); smoke script falls back to a Node HTTP/2 client when the local curl lacks HTTP/2.
 
 ### Tests
-- renderx: JSON-LD allowlist accept/reject cases, clear-marker omission, head
-  placement; runtime: JSON-LD singleton (SSR adoption, SPA replace, clear,
-  type matching) + DOM guard (normal, mismatch, idempotent, node/SSR no-op);
-  hooks: `useJsonLd` object/array/update/clear/escape/SSR-adopt; identity:
-  `PasswordOnly` mounted/dropped route sets, default compatibility floor, 404
-  on unmounted paths.
+- renderx: JSON-LD allowlist accept/reject cases, clear-marker omission, head placement; sitemap sharding/scale, shared-handler byte parity, and channel-controlled TTL generation-race test; runtime: JSON-LD singleton + DOM guard; hooks: JSON-LD/SSR tests; identity/app: admin ensure outcome matrix; admin CLI parser/DB tests; cmd/ploykit: version drift, generator, upgrade (including original `0.1.0` → `0.1.1`), path safety and 10-site fleet rehearsal; content: 100-entry programmatic sitemap/AuditRoutes acceptance; factory: GSC/opportunity/SSRF/snapshot tests; site-template: `tools/fresh-site.sh` + HTTPS/HTTP2 smoke script.
 
 ## [0.38.0] — 2026-12-13
 

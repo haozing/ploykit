@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/haozing/ploykit/cmd/ploykit/internal/sitegen"
+	"github.com/haozing/ploykit/cmd/ploykit/internal/upgrade"
 	"github.com/haozing/ploykit/templates"
 	"github.com/haozing/ploykit/versions"
 )
@@ -220,6 +221,115 @@ func TestSiteUpgradeCLIRejectsUnsafeManifestPath(t *testing.T) {
 		if !strings.Contains(errOut, sitegen.ManifestFile) || !strings.Contains(errOut, "../outside.txt") {
 			t.Errorf("%v: stderr should name manifest and offending key, got %q", args, errOut)
 		}
+	}
+}
+
+// TestUpgradeOriginal010SiteToCurrent generates a site from the preserved
+// 0.1.0 history snapshot (the pre-fix baseline) and upgrades it to the current
+// template. Template fixes that were previously applied under the same 0.1.0
+// version — uploads volume/upload dir permissions, the admin ensure bootstrap
+// and the Dockerfile frontend-free build — must reach old generated sites via
+// the upgrade, and the historical 0.1.0 snapshot itself must stay pristine.
+func TestUpgradeOriginal010SiteToCurrent(t *testing.T) {
+	man, err := versions.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if man.Template == "0.1.0" {
+		t.Fatal("current template version must be newer than the preserved 0.1.0 baseline")
+	}
+	store, err := newTemplateStore(man.Template)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldFS, ok := store.Load("0.1.0")
+	if !ok {
+		t.Fatalf("original 0.1.0 history snapshot missing (have %v)", store.Versions())
+	}
+	oldFiles, err := sitegen.ReadTemplateFiles(oldFS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldCompose := string(oldFiles["deploy/docker-compose.yml"])
+	if strings.Contains(oldCompose, "UPLOADS_DIR") || strings.Contains(oldCompose, "uploads:/app/uploads") {
+		t.Fatal("preserved 0.1.0 baseline already contains the uploads-volume fix; history was overwritten")
+	}
+	oldDockerfile := string(oldFiles["deploy/Dockerfile"])
+	if strings.Contains(oldDockerfile, "mkdir -p /app/uploads") {
+		t.Fatal("preserved 0.1.0 baseline already contains the uploads permissions fix; history was overwritten")
+	}
+	oldSiteUp := string(oldFiles["scripts/site-up.sh"])
+	if strings.Contains(oldSiteUp, "admin ensure") {
+		t.Fatal("preserved 0.1.0 baseline already contains admin ensure; history was overwritten")
+	}
+
+	dir := filepath.Join(t.TempDir(), "old-010-site")
+	if _, err := sitegen.NewSite(sitegen.NewSiteOptions{
+		Dir:             dir,
+		Template:        oldFS,
+		TemplateVersion: "0.1.0",
+		GoModuleVersion: man.GoModule,
+		NPMRanges:       man.NPM,
+		GeneratedFrom:   "ploykit " + man.GoModule,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := upgrade.Run(upgrade.Options{
+		Dir:             dir,
+		CurrentVersion:  man.Template,
+		LoadTemplate:    store.Load,
+		HistoryVersions: store.Versions(),
+	})
+	if err != nil {
+		t.Fatalf("upgrade 0.1.0 -> %s: %v", man.Template, err)
+	}
+	if res.FromVersion != "0.1.0" || res.ToVersion != man.Template || res.UpToDate {
+		t.Fatalf("unexpected upgrade result: from=%q to=%q upToDate=%v", res.FromVersion, res.ToVersion, res.UpToDate)
+	}
+	changed := map[string]bool{}
+	for _, c := range res.Plan {
+		changed[c.Path] = true
+	}
+	for _, p := range []string{"deploy/docker-compose.yml", "deploy/Dockerfile", "scripts/site-up.sh"} {
+		if !changed[p] {
+			t.Errorf("upgrade plan did not update %s", p)
+		}
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(p)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch p {
+		case "deploy/docker-compose.yml":
+			s := string(data)
+			for _, want := range []string{"UPLOADS_DIR: /app/uploads", "uploads:/app/uploads"} {
+				if !strings.Contains(s, want) {
+					t.Errorf("%s missing %q after upgrade", p, want)
+				}
+			}
+		case "deploy/Dockerfile":
+			s := string(data)
+			if !strings.Contains(s, "mkdir -p /app/uploads && chown -R app:app /app") {
+				t.Errorf("%s missing uploads permissions fix after upgrade", p)
+			}
+			if strings.Contains(s, "# syntax=docker/dockerfile") {
+				t.Errorf("%s still contains the dockerfile frontend syntax directive", p)
+			}
+		case "scripts/site-up.sh":
+			s := string(data)
+			if !strings.Contains(s, "app admin ensure --email") {
+				t.Errorf("%s does not use admin ensure after upgrade", p)
+			}
+			if !strings.Contains(s, "a different platform admin already exists") {
+				t.Errorf("%s missing admin ensure exit-code handling after upgrade", p)
+			}
+		}
+	}
+	m, err := sitegen.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Version != man.Template {
+		t.Errorf("manifest version = %q, want %q", m.Version, man.Template)
 	}
 }
 

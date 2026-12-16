@@ -204,7 +204,7 @@ jobs:
         working-directory: /tmp/site
         run: |
           set -o pipefail
-          SITE_UP_CI=1 ./scripts/site-up.sh --email admin@localhost | tee /tmp/site-up.log
+          SITE_UP_CI=1 ./scripts/site-up.sh --email admin@example.com | tee /tmp/site-up.log
           password=$(awk '/^[[:space:]]*Password:/ { print $2 }' /tmp/site-up.log | tail -n 1 | tr -d '\r')
           if [ -z "$password" ]; then
             echo "::error::site-up did not print an admin password (see log above)"
@@ -214,7 +214,7 @@ jobs:
           echo "ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Smoke test through Caddy (HTTPS/HTTP2 + upload persistence + content + ETag)
         run: |
-          BASE_URL=https://localhost ADMIN_EMAIL=admin@localhost ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+          BASE_URL=https://localhost ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD="$ADMIN_PASSWORD" \
           SMOKE_RECREATE_CMD="cd /tmp/site && docker compose -f deploy/docker-compose.yml --env-file .env up -d --force-recreate --no-deps --wait app" \
             bash tools/site-smoke.sh
       - name: Tear down the stack

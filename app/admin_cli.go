@@ -111,6 +111,101 @@ func AdminCreate(ctx context.Context, cfg Config, opts AdminCreateOptions) (Admi
 	}, nil
 }
 
+// AdminEnsureOptions are the inputs of the idempotent bootstrap helper behind
+// `app admin ensure`.
+type AdminEnsureOptions struct {
+	Email       string
+	Password    string
+	DisplayName string
+	// Hooks is the optional product identity hook surface (OnRegisterTx /
+	// AfterRegister, ADR 0016); a no-op for existing-account outcomes.
+	Hooks identity.IdentityHooks
+}
+
+// AdminEnsureOutcome aliases the identity outcomes for callers that only
+// import app.
+type AdminEnsureOutcome = identityapp.EnsureAdminOutcome
+
+const (
+	AdminEnsureOutcomeCreated        = identityapp.EnsureAdminCreated
+	AdminEnsureOutcomeAlreadyAdmin   = identityapp.EnsureAdminAlreadyAdmin
+	AdminEnsureOutcomeExistingUser   = identityapp.EnsureAdminExistingUser
+	AdminEnsureOutcomeOtherAdminOnly = identityapp.EnsureAdminOtherAdminExists
+)
+
+// Stable, machine-readable exit codes for `app admin ensure` (distinct from
+// generic failure/usage so scripts never parse prose to infer account state).
+const (
+	AdminEnsureExitCreated        = 0  // created the account and promoted it
+	AdminEnsureExitError          = 1  // operation/validation failure
+	AdminEnsureExitUsage          = 2  // usage error
+	AdminEnsureExitAlreadyAdmin   = 10 // email is already a platform admin
+	AdminEnsureExitExistingUser   = 20 // email exists as an ordinary user
+	AdminEnsureExitOtherAdminOnly = 21 // another admin exists; email has no account
+)
+
+// AdminEnsureResult reports the idempotent ensure outcome.
+type AdminEnsureResult struct {
+	UserID          string
+	Email           string
+	DisplayName     string
+	IsPlatformAdmin bool
+	Outcome         AdminEnsureOutcome
+}
+
+// AdminEnsure idempotently guarantees the site has a platform admin for
+// opts.Email: it creates and promotes the account only when neither the email
+// nor any platform admin exists; an existing platform admin is success
+// (Outcome already_admin), an existing ordinary user is a distinct non-admin
+// outcome, and another platform admin with a different email is a distinct
+// outcome that creates nothing. It runs the same migrations as AdminCreate so
+// a fresh database needs no prior server boot.
+func AdminEnsure(ctx context.Context, cfg Config, opts AdminEnsureOptions) (AdminEnsureResult, error) {
+	if strings.TrimSpace(cfg.DatabaseURL) == "" {
+		return AdminEnsureResult{}, errors.New("database url is required")
+	}
+	email := strings.TrimSpace(opts.Email)
+	if email == "" {
+		return AdminEnsureResult{}, webx.NewValidation("email is required")
+	}
+	if opts.Password == "" {
+		return AdminEnsureResult{}, webx.NewValidation("password is required")
+	}
+	displayName := strings.TrimSpace(opts.DisplayName)
+	if displayName == "" {
+		displayName = defaultAdminDisplayName(email)
+	}
+	cfg = normalizeConfig(cfg, nil)
+
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return AdminEnsureResult{}, fmt.Errorf("connect db: %w", err)
+	}
+	defer pool.Close()
+
+	if err := runAdminMigrations(ctx, pool, cfg); err != nil {
+		return AdminEnsureResult{}, err
+	}
+
+	repo := identitypg.New(pool, identitypg.Config{})
+	svc := identityapp.NewAccountService(repo, identityapp.NoopEmailSender{}, identityapp.AccountConfig{
+		SecretPepper: cfg.AuthSecret,
+		LinkBaseURL:  cfg.SiteURL,
+	}, time.Now).WithIdentityHooks(opts.Hooks)
+
+	user, outcome, err := svc.EnsurePlatformAdmin(ctx, nil, email, displayName, opts.Password)
+	if err != nil {
+		return AdminEnsureResult{}, err
+	}
+	return AdminEnsureResult{
+		UserID:          user.ID,
+		Email:           user.Email,
+		DisplayName:     user.DisplayName,
+		IsPlatformAdmin: user.IsPlatformAdmin,
+		Outcome:         outcome,
+	}, nil
+}
+
 // runAdminMigrations runs framework then product migrations under an outer
 // session advisory lock. pgmigrate's own lock is acquired after its
 // ensureVersionTableOn step, so two concurrent CLI invocations against a
@@ -167,16 +262,26 @@ func defaultAdminDisplayName(email string) string {
 }
 
 const adminCLIUsage = `Usage: app admin create --email <email> --password-stdin [--admin] [--display-name <name>]
+       app admin ensure --email <email> --password-stdin [--display-name <name>]
 
-  --email <email>          required; account email
-  --password-stdin         required; read the initial password from stdin (never argv)
-  --admin                  promote to platform admin when zero platform admins exist
-  --display-name <name>    display name (default: email local part)`
+  create:
+    --email <email>          required; account email
+    --password-stdin         required; read the initial password from stdin (never argv)
+    --admin                  promote to platform admin when zero platform admins exist
+    --display-name <name>    display name (default: email local part)
+
+  ensure (idempotent first-admin bootstrap; password is used only if a user is created):
+    --email <email>          required; account email to ensure as platform admin
+    --password-stdin         required; read the initial password from stdin (never argv)
+    --display-name <name>    display name (default: email local part)
+    Exit codes: 0 created+promoted, 10 already platform admin, 20 ordinary user exists,
+                21 another platform admin exists (nothing created), 1 error, 2 usage`
 
 // RunAdminCLI executes the headless admin subcommands. args are the arguments
-// after the `admin` token (typically os.Args[2:], so args[0] is `create`).
-// It returns the process exit code: 0 success, 1 operation/validation
-// failure, 2 usage error.
+// after the `admin` token (typically os.Args[2:], so args[0] is `create` or
+// `ensure`). It returns the process exit code: 0 success, 1 operation/validation
+// failure, 2 usage error; `ensure` additionally returns its documented
+// account-state exit codes (10/20/21).
 func RunAdminCLI(ctx context.Context, cfg Config, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, adminCLIUsage)
@@ -185,6 +290,8 @@ func RunAdminCLI(ctx context.Context, cfg Config, args []string, stdin io.Reader
 	switch args[0] {
 	case "create":
 		return runAdminCreateCLI(ctx, cfg, args[1:], stdin, stdout, stderr)
+	case "ensure":
+		return runAdminEnsureCLI(ctx, cfg, args[1:], stdin, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "admin: unknown command %q\n%s\n", args[0], adminCLIUsage)
 		return 2
@@ -262,4 +369,85 @@ func runAdminCreateCLI(ctx context.Context, cfg Config, args []string, stdin io.
 	}
 	fmt.Fprintf(stdout, "created user %s (id=%s promoted=%t)\n", res.Email, res.UserID, res.Promoted)
 	return 0
+}
+
+func runAdminEnsureCLI(ctx context.Context, cfg Config, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("admin ensure", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var (
+		email         string
+		passwordStdin bool
+		displayName   string
+	)
+	fs.StringVar(&email, "email", "", "account email")
+	fs.BoolVar(&passwordStdin, "password-stdin", false, "read the initial password from stdin")
+	fs.StringVar(&displayName, "display-name", "", "display name (default: email local part)")
+	fs.Usage = func() { fmt.Fprintln(stderr, adminCLIUsage) }
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return AdminEnsureExitCreated
+		}
+		return AdminEnsureExitUsage
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "admin ensure: unexpected argument %q\n%s\n", fs.Arg(0), adminCLIUsage)
+		return AdminEnsureExitUsage
+	}
+	email = strings.TrimSpace(email)
+	if email == "" {
+		fmt.Fprintf(stderr, "admin ensure: --email is required\n%s\n", adminCLIUsage)
+		return AdminEnsureExitUsage
+	}
+	if !passwordStdin {
+		fmt.Fprintf(stderr, "admin ensure: --password-stdin is required (passwords are read from stdin, never argv)\n%s\n", adminCLIUsage)
+		return AdminEnsureExitUsage
+	}
+	pwBytes, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
+	if err != nil {
+		fmt.Fprintln(stderr, "admin ensure: failed to read password from stdin")
+		return AdminEnsureExitError
+	}
+	password := strings.TrimRight(string(pwBytes), "\r\n")
+	if password == "" {
+		fmt.Fprintln(stderr, "admin ensure: password from stdin is empty")
+		return AdminEnsureExitError
+	}
+	if strings.ContainsAny(password, "\r\n") {
+		fmt.Fprintln(stderr, "admin ensure: password from stdin must be a single line")
+		return AdminEnsureExitError
+	}
+
+	res, err := AdminEnsure(ctx, cfg, AdminEnsureOptions{
+		Email:       email,
+		Password:    password,
+		DisplayName: strings.TrimSpace(displayName),
+	})
+	if err != nil {
+		// Never echo DB/transport internals or the password; surface only the
+		// caller-input validation messages (weak password / invalid email).
+		var we *webx.Error
+		if errors.As(err, &we) && we.Status == 400 {
+			fmt.Fprintf(stderr, "admin ensure: %s\n", we.Message)
+		} else {
+			fmt.Fprintln(stderr, "admin ensure: could not ensure platform admin")
+		}
+		return AdminEnsureExitError
+	}
+	switch res.Outcome {
+	case AdminEnsureOutcomeCreated:
+		fmt.Fprintf(stdout, "created user %s (id=%s promoted=true)\n", res.Email, res.UserID)
+		return AdminEnsureExitCreated
+	case AdminEnsureOutcomeAlreadyAdmin:
+		fmt.Fprintf(stdout, "existing platform admin %s (id=%s)\n", res.Email, res.UserID)
+		return AdminEnsureExitAlreadyAdmin
+	case AdminEnsureOutcomeExistingUser:
+		fmt.Fprintf(stderr, "admin ensure: account %s already exists but is not a platform admin\n", res.Email)
+		return AdminEnsureExitExistingUser
+	case AdminEnsureOutcomeOtherAdminOnly:
+		fmt.Fprintf(stderr, "admin ensure: another platform admin already exists; no account was created for %s\n", res.Email)
+		return AdminEnsureExitOtherAdminOnly
+	default:
+		fmt.Fprintln(stderr, "admin ensure: unknown outcome")
+		return AdminEnsureExitError
+	}
 }

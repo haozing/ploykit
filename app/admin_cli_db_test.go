@@ -142,6 +142,87 @@ func TestAdminCLI_DB_EndToEnd(t *testing.T) {
 	assert.False(t, secondAdmin)
 }
 
+func TestAdminCLI_DB_EnsureOutcomes(t *testing.T) {
+	scratch := adminCLIScratchDSN(t)
+	ctx := context.Background()
+	cfg := Config{
+		DatabaseURL: scratch,
+		SiteURL:     "http://localhost:5173",
+		AuthSecret:  "test-pepper",
+	}
+	const adminPW = "EnsurePassw0rd!"
+	runEnsure := func(email, pw string) (int, string, string) {
+		var out, errOut bytes.Buffer
+		code := RunAdminCLI(ctx, cfg, []string{"ensure", "--email", email, "--password-stdin"},
+			strings.NewReader(pw+"\n"), &out, &errOut)
+		return code, out.String(), errOut.String()
+	}
+
+	// Fresh database: ensure creates and promotes the first platform admin.
+	code, out, errOut := runEnsure("admin@example.com", adminPW)
+	require.Equal(t, AdminEnsureExitCreated, code, errOut)
+	assert.Contains(t, out, "created user admin@example.com")
+	assert.Contains(t, out, "promoted=true")
+	assert.NotContains(t, out, adminPW, "password never echoed")
+	assert.NotContains(t, errOut, adminPW)
+
+	pool, err := pgxpool.New(ctx, scratch)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	var adminID, hash string
+	var isAdmin bool
+	require.NoError(t, pool.QueryRow(ctx,
+		`SELECT id, password_hash, is_platform_admin FROM "user" WHERE email = $1`, "admin@example.com").
+		Scan(&adminID, &hash, &isAdmin))
+	assert.True(t, isAdmin)
+	assert.True(t, identityapp.VerifyPassword(adminPW, hash))
+
+	// Same email rerun: already platform admin (exit 10), no password reset.
+	code, out, errOut = runEnsure("admin@example.com", "DifferentPassw0rd!")
+	assert.Equal(t, AdminEnsureExitAlreadyAdmin, code, errOut)
+	assert.Contains(t, out, "existing platform admin admin@example.com")
+	assert.NotContains(t, out, "DifferentPassw0rd!")
+	var hashAfter string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT password_hash FROM "user" WHERE email = $1`, "admin@example.com").Scan(&hashAfter))
+	assert.Equal(t, hash, hashAfter, "existing admin password must not change")
+
+	// Different email while an admin exists: exit 21 and creates nothing.
+	code, out, errOut = runEnsure("second@example.com", adminPW)
+	assert.Equal(t, AdminEnsureExitOtherAdminOnly, code)
+	assert.Empty(t, out)
+	assert.Contains(t, errOut, "another platform admin already exists")
+	var secondCount int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM "user" WHERE email = $1`, "second@example.com").Scan(&secondCount))
+	assert.Zero(t, secondCount, "ensure must not create an ordinary user behind the caller's back")
+
+	// Ordinary user: create without --admin, then ensure reports existing_user
+	// (exit 20), changes nothing, and never promotes it.
+	var createOut, createErr bytes.Buffer
+	createCode := RunAdminCLI(ctx, cfg, []string{"create", "--email", "member@example.com", "--password-stdin"},
+		strings.NewReader("MemberPassw0rd!\n"), &createOut, &createErr)
+	require.Equal(t, 0, createCode, createErr.String())
+	var memberID, memberHash string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id, password_hash FROM "user" WHERE email = $1`, "member@example.com").
+		Scan(&memberID, &memberHash))
+	code, out, errOut = runEnsure("member@example.com", "AnotherPassw0rd!")
+	assert.Equal(t, AdminEnsureExitExistingUser, code)
+	assert.Empty(t, out)
+	assert.Contains(t, errOut, "not a platform admin")
+	var memberAdmin bool
+	var memberHashAfter string
+	require.NoError(t, pool.QueryRow(ctx,
+		`SELECT is_platform_admin, password_hash FROM "user" WHERE email = $1`, "member@example.com").
+		Scan(&memberAdmin, &memberHashAfter))
+	assert.False(t, memberAdmin, "ordinary user must not be silently promoted")
+	assert.Equal(t, memberHash, memberHashAfter, "ordinary user password must not change")
+
+	var users, admins int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM "user"`).Scan(&users))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM "user" WHERE is_platform_admin`).Scan(&admins))
+	assert.Equal(t, 2, users)
+	assert.Equal(t, 1, admins)
+}
+
 func TestAdminCLI_DB_ConcurrentFirstAdmin(t *testing.T) {
 	scratch := adminCLIScratchDSN(t)
 	ctx := context.Background()

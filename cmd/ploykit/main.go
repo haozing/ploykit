@@ -209,7 +209,7 @@ func runNewSite(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintln(stdout, "Next steps:")
 	fmt.Fprintf(stdout, "  cd %s\n", res.Dir)
 	fmt.Fprintf(stdout, "  ./scripts/site-up.sh --domain %s --email admin@%s\n", res.Manifest.Answers.Domain, res.Manifest.Answers.Domain)
-	fmt.Fprintln(stdout, "  (or build with `make build` and bootstrap with `./app admin create --email <email> --password-stdin --admin`)")
+	fmt.Fprintln(stdout, "  (or build with `make build` and bootstrap with `./app admin ensure --email <email> --password-stdin`)")
 	return exitOK
 }
 

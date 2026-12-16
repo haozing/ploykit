@@ -23,18 +23,20 @@ cd web && npm install && cd ..
 make build
 # `make build` produces ./app with the frontend embedded in cmd/app/frontend.
 
-# 3. Create the first platform admin (runs migrations first)
-printf '%s\n' 'a-strong-password' | ./app admin create --email admin@example.com --password-stdin --admin
+# 3. Ensure the first platform admin (runs migrations first; idempotent)
+printf '%s\n' 'a-strong-password' | ./app admin ensure --email admin@example.com --password-stdin
 
 # 4. Run the server (default :8030)
 ./app
 ```
 
 Open `https://<PUBLIC_BASE_URL>` (or `http://localhost:8030`) for the public
-site, and `/admin/login` for the admin console. The first `admin create --admin`
-bootstraps the 0 -> 1 platform admin in one transaction; later accounts are
-created as ordinary users (use `POST /api/admin/users` or the admin Users page
-to add more).
+site, and `/admin/login` for the admin console. `admin ensure` bootstraps the
+0 -> 1 platform admin in one transaction and exits 0 when it creates+promotes
+the account, 10 when the email is already a platform admin, 20 when the email
+is an ordinary user, and 21 when a different platform admin already exists
+(nothing is created). Later accounts are created as ordinary users (use
+`POST /api/admin/users` or the admin Users page to add more).
 
 ### Dev loop
 
@@ -96,6 +98,7 @@ build on drift.
 | `make image` | `docker compose build` only (needs an existing `.env`). |
 | `make down` / `make logs` | Stop the stack (named volumes are kept) / follow container logs. |
 | `make admin EMAIL=...` | Create an admin in the running container (password from stdin). |
+| `./app admin ensure ...` | Idempotent first-admin bootstrap; exit codes 0 created, 10 already admin, 20 ordinary user exists, 21 other admin exists. |
 | `./app admin create ...` | Headless admin creation against the configured database (reads password from stdin). |
 
 ## Environment
@@ -120,6 +123,12 @@ sets `PLOYKIT_METRICS_ENABLED=false` so the production gate passes without a
 metrics token, and `TRUSTED_PROXIES=172.30.0.0/24` to match the pinned compose
 network. `deploy/docker-compose.yml` additionally fixes the app service's
 `UPLOADS_DIR=/app/uploads` and backs it with the `uploads` named volume.
+
+Build-network overrides (optional, for networks that cannot reach the upstream
+registries): `APK_MIRROR` (e.g. `https://mirrors.aliyun.com/alpine`),
+`NPM_REGISTRY` (e.g. `https://registry.npmmirror.com`), and `GOPROXY` (e.g.
+`https://goproxy.cn,direct`). Set them in the shell or `.env` before
+`site-up.sh`; empty values keep the upstream defaults.
 
 ## One-AI-session deploy flow
 
@@ -146,17 +155,16 @@ can bring the site up from a clean checkout:
    and the readiness probe.
 3. The script polls `http://127.0.0.1:${APP_PORT:-8030}/readyz` until the app
    is ready.
-4. The script creates the first platform admin with
-   `app admin create --email <email> --password-stdin --admin` using a
-   generated policy-compliant password, printed once for you to record. A
-   re-run whose email already exists (the CLI's duplicate-account conflict)
-   continues without printing a password. Other `admin create` failures abort
-   the script (exit 1) before it prints "Site is up". If a platform admin
-   already exists and a different email is passed, the CLI reports
-   `promoted=false` and creates an ordinary user: the script treats that as an
-   error and exits 1 rather than presenting an ordinary account as the site
-   admin — sign in with the existing admin account instead and manage accounts
-   from the admin console.
+4. The script ensures the first platform admin with
+   `app admin ensure --email <email> --password-stdin` using a generated
+   policy-compliant password. Exit code 0 means the account was created and
+   promoted (the password is printed once for you to record); exit code 10
+   means the email is already a platform admin (the script continues without
+   printing a password); exit code 20 means the email belongs to an ordinary
+   user; exit code 21 means a different platform admin already exists and no
+   account was created. Codes 20 and 21 abort the script (exit 1) before it
+   prints "Site is up" — sign in with the existing admin account instead and
+   manage accounts from the admin console.
 
 Humans only provide the domain/DNS and the site brief; no manual env editing
 or command-by-command setup is required. Data persists in the named volumes

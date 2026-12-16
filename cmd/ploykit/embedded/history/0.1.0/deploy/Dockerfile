@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 #
 # Multi-stage build for a generated site. The build context is the site root
 # (deploy/docker-compose.yml uses `context: ..` with `dockerfile: deploy/Dockerfile`).
@@ -61,7 +62,7 @@ FROM alpine:3.22
 # ca-certificates/tzdata for outbound HTTPS + local time; non-root by default.
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S app && adduser -S -G app app \
-    && mkdir -p /app/uploads && chown -R app:app /app
+    && mkdir -p /app && chown app:app /app
 COPY --from=build /out/app /usr/local/bin/app
 WORKDIR /app
 USER app

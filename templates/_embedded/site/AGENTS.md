@@ -12,7 +12,7 @@ entry stays thin and the frontend shell is a small React app.
 | `.ploykit-template.json` | Managed by `ploykit`: template version, answers, per-file sha256 + owner (`template` / `site` / `answers`). Do not edit by hand. |
 | `internal/site/site.go` | Generated from `site.yaml`: `site.Config() app.SiteConfig`. Do not edit by hand. |
 | `cmd/app/main.go` | env -> `app.Config` -> `app.New(ctx, cfg, app.Site(...))` -> `Run`. |
-| `cmd/app/admin.go` | Headless admin CLI wrapper (`app admin create ...`). |
+| `cmd/app/admin.go` | Headless admin CLI wrapper (`app admin create ...` / `app admin ensure ...`). |
 | `cmd/app/frontend.go` | Embeds `cmd/app/frontend` (Vite dist + prerender + SSR bundle). |
 | `cmd/render/main.go` | Build-time prerender: registers content routes and calls `app.Prerender`. |
 | `web/src/lib/site-config.ts` | Generated from `site.yaml`: `SITE_NAME`, `SITE_LANG`, `OG_LOCALE`, `SITE_COLLECTIONS`. Do not edit by hand. |
@@ -24,7 +24,7 @@ entry stays thin and the frontend shell is a small React app.
 | `web/src/theme.css` | Site-owned theme (Tailwind + design tokens). Edit freely. |
 | `web/src/analytics.ts` | GA4 bootstrap reading `ga4_measurement_id` from public `/config`. |
 | `deploy/` | `Dockerfile` (multi-stage: node web -> prerender -> precompress -> embed -> Go), `Caddyfile` (production auto HTTPS/HTTP2), `Caddyfile.ci` (`tls internal`), `docker-compose.yml` (postgres + app + caddy). |
-| `scripts/site-up.sh` | One-session deploy: generate `.env` secrets, compose up, poll `/readyz`, create admin. |
+| `scripts/site-up.sh` | One-session deploy: generate `.env` secrets, compose up, poll `/readyz`, ensure admin (`app admin ensure`, idempotent). |
 | `tools/precompress.mjs` | Emits `.br` sidecars for the Vite/prerender output (vendored copy used by `make build` and the Docker build). |
 
 ## Commands
@@ -35,9 +35,10 @@ entry stays thin and the frontend shell is a small React app.
 | `make build` | web build -> `go run ./cmd/render prerender` -> copy dist into `cmd/app/frontend` -> `go build -o app ./cmd/app`. |
 | `make dev` | Vite dev server on :5173 (proxies `/api`, `/auth`, `/config`, `/uploads`, `/robots.txt`, `/sitemap.xml` to :8030). Run `go run ./cmd/app` separately. |
 | `go run ./cmd/render prerender [--warm=/guides/:slug] [--strict-seo]` | Prerender static pages. Content loader routes are runtime-rendered unless listed in `--warm`; `--strict-seo` audits routes against `DATABASE_URL`. |
+| `./app admin ensure --email <e> --password-stdin` | Run migrations, idempotently ensure the platform admin. Exit codes: 0 created+promoted, 10 already admin, 20 ordinary user exists, 21 another admin exists. Password is read from stdin, never argv. |
 | `./app admin create --email <e> --password-stdin [--admin]` | Run migrations, create the account, promote the first admin atomically. Password is read from stdin, never argv. |
 | `make verify` | `go build ./...`, `go vet ./...`, `go test ./...`, `cd web && npm run check`. |
-| `./scripts/site-up.sh` | One-session deploy flow: generate `.env` secrets, `docker compose -f deploy/docker-compose.yml --env-file .env up -d --build --wait`, poll `/readyz`, create admin. `SITE_UP_CI=1` selects the internal-TLS CI profile. |
+| `./scripts/site-up.sh` | One-session deploy flow: generate `.env` secrets, `docker compose -f deploy/docker-compose.yml --env-file .env up -d --build --wait`, poll `/readyz`, ensure admin. `SITE_UP_CI=1` selects the internal-TLS CI profile. |
 | `make up` / `make down` / `make logs` / `make image` / `make admin` | Compose wrappers over `scripts/site-up.sh` and `docker compose -f deploy/docker-compose.yml --env-file .env`. |
 
 ## No-touch / do-not-edit zones
@@ -103,10 +104,12 @@ pattern-for-pattern.
 ## Admin bootstrap
 
 ```sh
-printf '%s\n' "$ADMIN_PASSWORD" | ./app admin create --email admin@example.com --password-stdin --admin
+printf '%s\n' "$ADMIN_PASSWORD" | ./app admin ensure --email admin@example.com --password-stdin
 ```
 
-The first admin promotion happens only when zero platform admins exist; the
-account is created and promoted in one transaction. Sign in at
-`/admin/login`; the admin console links core pages (`Overview`, `Users`,
-`Audit`, `Settings`) and each content collection.
+`admin ensure` is idempotent: it creates and promotes the account only when
+zero platform admins exist (exit 0); an existing platform admin exits 10, an
+existing ordinary user exits 20, and a different existing platform admin exits
+21 without creating anything. Sign in at `/admin/login`; the admin console
+links core pages (`Overview`, `Users`, `Audit`, `Settings`) and each content
+collection.

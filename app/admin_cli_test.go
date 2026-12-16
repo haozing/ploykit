@@ -88,6 +88,69 @@ func TestRunAdminCLI_Parser(t *testing.T) {
 	})
 }
 
+func TestRunAdminCLI_EnsureParser(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("usage lists both create and ensure", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := RunAdminCLI(ctx, Config{}, nil, strings.NewReader(""), &out, &errOut)
+		assert.Equal(t, 2, code)
+		assert.Contains(t, errOut.String(), "Usage: app admin create")
+		assert.Contains(t, errOut.String(), "app admin ensure")
+		assert.Contains(t, errOut.String(), "21 another platform admin exists")
+	})
+
+	t.Run("ensure missing --email → exit 2", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := RunAdminCLI(ctx, Config{}, []string{"ensure", "--password-stdin"},
+			strings.NewReader("StrongPass123!\n"), &out, &errOut)
+		assert.Equal(t, 2, code)
+		assert.Contains(t, errOut.String(), "admin ensure: --email is required")
+	})
+
+	t.Run("ensure missing --password-stdin → exit 2", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := RunAdminCLI(ctx, Config{}, []string{"ensure", "--email", "a@example.com"},
+			strings.NewReader("StrongPass123!\n"), &out, &errOut)
+		assert.Equal(t, 2, code)
+		assert.Contains(t, errOut.String(), "admin ensure: --password-stdin is required")
+	})
+
+	t.Run("ensure empty stdin password → exit 1, no echo", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := RunAdminCLI(ctx, Config{}, []string{"ensure", "--email", "a@example.com", "--password-stdin"},
+			strings.NewReader("\n"), &out, &errOut)
+		assert.Equal(t, 1, code)
+		assert.Contains(t, errOut.String(), "admin ensure: password from stdin is empty")
+		assert.Empty(t, out.String())
+	})
+
+	t.Run("ensure database missing → exit 1 generic message, no password", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := RunAdminCLI(ctx, Config{}, []string{"ensure", "--email", "a@example.com", "--password-stdin"},
+			strings.NewReader("StrongPass123!\n"), &out, &errOut)
+		assert.Equal(t, 1, code)
+		assert.Contains(t, errOut.String(), "admin ensure: could not ensure platform admin")
+		assert.NotContains(t, errOut.String(), "StrongPass123!")
+		assert.Empty(t, out.String())
+	})
+}
+
+func TestAdminEnsure_ValidationBeforeDB(t *testing.T) {
+	ctx := context.Background()
+	_, err := AdminEnsure(ctx, Config{}, AdminEnsureOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "database url is required")
+
+	_, err = AdminEnsure(ctx, Config{DatabaseURL: "postgres://invalid"}, AdminEnsureOptions{Password: "StrongPass123!"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "email is required")
+
+	_, err = AdminEnsure(ctx, Config{DatabaseURL: "postgres://invalid"}, AdminEnsureOptions{Email: "a@example.com"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "password is required")
+}
+
 func TestDefaultAdminDisplayName(t *testing.T) {
 	assert.Equal(t, "alice", defaultAdminDisplayName("alice@example.com"))
 	assert.Equal(t, "admin", defaultAdminDisplayName("@example.com"))

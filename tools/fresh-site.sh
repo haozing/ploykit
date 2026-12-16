@@ -12,7 +12,7 @@
 #      <tmp>/local/framework and rewrites the --local file:/replace paths so
 #      Docker can resolve them)
 #   4. generated site: web `npm install && npm run build`, `go build ./...`
-#   5. SITE_UP_CI=1 ./scripts/site-up.sh --email admin@localhost
+#   5. SITE_UP_CI=1 ./scripts/site-up.sh --email admin@example.com
 #      (internal TLS Caddyfile, generated .env secrets, first admin printed once)
 #   6. tools/site-smoke.sh against https://localhost, including an app
 #      container recreate + upload persistence recheck (named uploads volume)
@@ -24,11 +24,15 @@
 # inspection after a failure.
 #
 # Environment:
-#   ADMIN_EMAIL   first admin email (default: admin@localhost)
+#   ADMIN_EMAIL   first admin email (default: admin@example.com)
 #   BASE_URL      smoke target (default: https://localhost)
 #   CURL_EXTRA    extra curl flags passed to tools/site-smoke.sh
 #   KEEP_TMP=1    keep the generated site directory instead of deleting it
 #   SMOKE_ALLOW_NO_HTTP2=1  pass-through for hosts whose curl lacks HTTP/2
+#                   (the smoke test also tries a Node http2 client fallback)
+#   APK_MIRROR / NPM_REGISTRY / GOPROXY
+#                 optional build-mirror overrides inherited by docker compose
+#                 (see templates/site/deploy/Dockerfile)
 set -euo pipefail
 
 usage() {
@@ -46,7 +50,7 @@ fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KEEP_TMP="${KEEP_TMP:-0}"
-ADMIN_EMAIL="${ADMIN_EMAIL:-admin@localhost}"
+ADMIN_EMAIL="${ADMIN_EMAIL:-admin@example.com}"
 BASE_URL="${BASE_URL:-https://localhost}"
 
 for cmd in docker go npm node curl; do
