@@ -166,6 +166,32 @@ type HandlerDeps struct {
 	// Full-document responses (embed/cache/render tiers) never get ShellMeta —
 	// they carry their own head.
 	ShellMeta []HeadEntry
+
+	// ExtraHead optionally returns per-response head entries injected into the
+	// <head> of every HTML document this handler serves: the embed/cache/
+	// render/stale full-document tiers, the SPA shell fallback and the 404
+	// shell from serveNotFound. It is evaluated at response time per request
+	// path — nothing here is baked into cached HTML or cache keys.
+	//
+	// Semantics:
+	//   - entries pass the same fence as page head directives (renderHeadEntry:
+	//     tag/attr allowlist, executable scripts/iframes/base and http-equiv
+	//     denied; JSON-LD only via the narrow existing exception). A malformed
+	//     dynamic entry never panics a request — it is skipped and reported
+	//     through Warn.
+	//   - a page's own head entry with the same identity key (tag + rel/name/
+	//     property, meta charset, title — headKey's merge rule) wins over
+	//     ExtraHead. For SPA shells ShellMeta is emitted first and wins
+	//     collisions too.
+	//   - full-document ETags include a digest of the injected ExtraHead string,
+	//     so changing the setting invalidates old If-None-Match values (200 with
+	//     the new head). For SPA shells with a non-empty ShellMeta+ExtraHead
+	//     injection, conditional request headers are stripped before delegating
+	//     to the SPA handler so an HTML shell cannot answer 304 with a stale
+	//     head (asset-shaped paths keep their normal conditional behavior).
+	//   - nil disables the feature with zero behavior change (byte-identical
+	//     responses and ETags).
+	ExtraHead func(ctx context.Context, path string) []HeadEntry
 }
 
 func Handler(deps HandlerDeps) http.Handler {
@@ -214,6 +240,7 @@ func Handler(deps HandlerDeps) http.Handler {
 		poison:        newPoisonList(deps.Cache.diskRoot(), deps.PoisonTTL),
 		embedDead:     embedDead,
 		shellMeta:     shellMeta,
+		shellMetaKeys: headEntryKeys(deps.ShellMeta),
 	}
 	RegisterService(&Service{
 		Cache:     deps.Cache,
@@ -237,6 +264,7 @@ type handler struct {
 	poison        *poisonList
 	embedDead     *embedTombstone
 	shellMeta     string
+	shellMetaKeys map[string]bool
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -266,7 +294,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if html, etag, ok := h.embedPage(path); ok {
-		h.serveHTML(w, r, html, h.deps.CacheControl, etag, TierEmbed)
+		h.serveHTML(w, r, path, html, h.deps.CacheControl, etag, TierEmbed)
 		return
 	}
 
@@ -302,7 +330,7 @@ func (h *handler) serveStatic(w http.ResponseWriter, r *http.Request, path strin
 		if hit {
 			tier = TierCache
 		}
-		h.serveHTML(w, r, ent.HTML, h.deps.CacheControl, ent.PropsSHA256, tier)
+		h.serveHTML(w, r, path, ent.HTML, h.deps.CacheControl, ent.PropsSHA256, tier)
 		return
 	}
 
@@ -390,7 +418,7 @@ func (w *notFoundWriter) Write(b []byte) (int, error) {
 func (h *handler) serveStaleOrError(w http.ResponseWriter, r *http.Request, path string, cause error) {
 	if ent, ok := h.deps.Cache.GetStale(r.Context(), path); ok {
 		h.deps.Warn("renderx: 页面 %s 渲染失败，发过期副本兜底（A6）: %v", path, cause)
-		h.serveHTML(w, r, ent.HTML, "no-cache", ent.PropsSHA256, TierStale)
+		h.serveHTML(w, r, path, ent.HTML, "no-cache", ent.PropsSHA256, TierStale)
 		return
 	}
 	h.deps.Warn("renderx: 页面 %s 渲染失败且无过期副本: %v", path, cause)
@@ -431,10 +459,22 @@ func (h *handler) buildScopedETag(fingerprint string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (h *handler) serveHTML(w http.ResponseWriter, r *http.Request, html []byte, cacheControl, etag, tier string) {
+func (h *handler) serveHTML(w http.ResponseWriter, r *http.Request, path string, html []byte, cacheControl, etag, tier string) {
 	w.Header().Set(HeaderTier, tier)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", cacheControl)
+	if extra := h.prepareExtraHead(r.Context(), path); len(extra) > 0 {
+		inject := joinHeadInjection("", extra, headKeysFromHTML(html))
+		if inject != "" {
+			if injected, ok := injectHeadHTML(html, inject); ok {
+				html = injected
+				if etag != "" {
+					sum := sha256.Sum256([]byte(inject))
+					etag += "\x00extra:" + hex.EncodeToString(sum[:])
+				}
+			}
+		}
+	}
 	if etag != "" {
 		etag = h.buildScopedETag(etag)
 		quoted := `"` + etag + `"`
@@ -460,24 +500,38 @@ func (h *handler) spa(w http.ResponseWriter, r *http.Request) {
 // serveSPA runs the product's SPA handler on w (either the plain shell writer
 // or its notFoundWriter-wrapped variant) and drains the shell-meta injector
 // afterwards — a shell that never emitted </head> gets its fallback-ladder
-// insertion here.
+// insertion here. ExtraHead entries for this path join the injection string.
 func (h *handler) serveSPA(w http.ResponseWriter, r *http.Request) {
-	sw := h.shellWriter(w)
+	extra := h.prepareExtraHead(r.Context(), r.URL.Path)
+	// When a shell response will carry injected head entries (ShellMeta and/or
+	// ExtraHead), an SPA handler's own conditional handling must not answer an
+	// older If-None-Match / If-Modified-Since with 304 and bypass injection.
+	// Asset-shaped paths keep their conditional behavior untouched.
+	if h.hasShellInjection(extra) && !assetLikePath(r.URL.Path) {
+		r = stripConditionalHeaders(r)
+	}
+	sw := h.shellWriter(w, extra)
 	h.deps.SPA.ServeHTTP(sw, r)
 	if inj, ok := sw.(*shellMetaWriter); ok {
 		inj.finish()
 	}
 }
 
-// shellWriter wraps the response writer with ShellMeta injection when the
-// handler was configured with ShellMeta; otherwise it returns w untouched so
-// the shell bytes (and the 404-wrapped variant) are exactly what deps.SPA
-// produced.
-func (h *handler) shellWriter(w http.ResponseWriter) http.ResponseWriter {
-	if h.shellMeta == "" {
+// hasShellInjection reports whether the SPA shell response carries at least
+// one response-time injected head entry (ShellMeta or ExtraHead).
+func (h *handler) hasShellInjection(extra []headInjectionEntry) bool {
+	return h.shellMeta != "" || len(extra) > 0
+}
+
+// shellWriter wraps the response writer with ShellMeta/ExtraHead injection
+// when the handler has shell injection entries; otherwise it returns w
+// untouched so the shell bytes (and the 404-wrapped variant) are exactly what
+// deps.SPA produced.
+func (h *handler) shellWriter(w http.ResponseWriter, extra []headInjectionEntry) http.ResponseWriter {
+	if !h.hasShellInjection(extra) {
 		return w
 	}
-	return newShellMetaWriter(w, h.shellMeta)
+	return newShellMetaWriter(w, h.shellMeta, h.shellMetaKeys, extra)
 }
 
 // renderShellMeta validates and serializes the ShellMeta entries once at
@@ -527,15 +581,49 @@ var headCloseTag = []byte("</head>")
 //     understand).
 type shellMetaWriter struct {
 	http.ResponseWriter
-	inject   []byte
-	buf      []byte
-	scanning bool
-	started  bool
-	skip     bool
+	base      []byte
+	shellKeys map[string]bool
+	extra     []headInjectionEntry
+	buf       []byte
+	scanning  bool
+	started   bool
+	skip      bool
 }
 
-func newShellMetaWriter(w http.ResponseWriter, inject string) *shellMetaWriter {
-	return &shellMetaWriter{ResponseWriter: w, inject: []byte(inject), scanning: true}
+func newShellMetaWriter(w http.ResponseWriter, base string, shellKeys map[string]bool, extra []headInjectionEntry) *shellMetaWriter {
+	return &shellMetaWriter{
+		ResponseWriter: w,
+		base:           []byte(base),
+		shellKeys:      shellKeys,
+		extra:          extra,
+		scanning:       true,
+	}
+}
+
+// injectionFor composes the base ShellMeta string with ExtraHead entries that
+// do not collide with head entries already present in headFragment (or with
+// ShellMeta entries, which are emitted first and win collisions).
+func (m *shellMetaWriter) injectionFor(headFragment []byte) []byte {
+	if len(m.base) == 0 && len(m.extra) == 0 {
+		return nil
+	}
+	var keys map[string]bool
+	if len(m.extra) > 0 {
+		keys = headKeysFromFragment(string(headFragment))
+		if len(m.shellKeys) > 0 {
+			if keys == nil {
+				keys = make(map[string]bool, len(m.shellKeys))
+			}
+			for k := range m.shellKeys {
+				keys[k] = true
+			}
+		}
+	}
+	s := joinHeadInjection(string(m.base), m.extra, keys)
+	if s == "" {
+		return nil
+	}
+	return []byte(s)
 }
 
 func (m *shellMetaWriter) Write(p []byte) (int, error) {
@@ -574,7 +662,7 @@ func (m *shellMetaWriter) emit(split int) error {
 	if err := flush(m.ResponseWriter, buf[:split]); err != nil {
 		return err
 	}
-	if err := flush(m.ResponseWriter, m.inject); err != nil {
+	if err := flush(m.ResponseWriter, m.injectionFor(buf[:split])); err != nil {
 		return err
 	}
 	return flush(m.ResponseWriter, buf[split:])
@@ -605,7 +693,7 @@ func (m *shellMetaWriter) finish() {
 			m.buf = nil
 			m.scanning = false
 			_ = flush(m.ResponseWriter, buf[:at])
-			_ = flush(m.ResponseWriter, m.inject)
+			_ = flush(m.ResponseWriter, m.injectionFor(buf))
 			_ = flush(m.ResponseWriter, buf[at:])
 			return
 		}
@@ -682,7 +770,7 @@ func trailingSlashRedirect(path, rawQuery string) (string, bool) {
 // whose last segment contains a dot (/blog/v1.2) lands in the asset bucket —
 // acceptable for observation buckets; tighten here if a product grows such routes.
 func spaTier(p string) string {
-	if i := strings.LastIndexByte(p, '/'); strings.Contains(p[i+1:], ".") {
+	if assetLikePath(p) {
 		return TierAsset
 	}
 	return TierSPA

@@ -39,6 +39,11 @@ type DevHandlerDeps struct {
 
 	Registry *Registry
 
+	// ExtraHead is passed through to the inner Handler's HandlerDeps.ExtraHead
+	// (optional dynamic response-time head injection; nil keeps behavior
+	// byte-identical).
+	ExtraHead func(ctx context.Context, path string) []HeadEntry
+
 	Interval time.Duration
 
 	Warn func(format string, args ...any)
@@ -112,15 +117,16 @@ func NewDevHandler(deps DevHandlerDeps) (*DevHandler, error) {
 	}
 
 	d.h = Handler(HandlerDeps{
-		SPA:      deps.SPA,
-		Cache:    cache,
-		Renderer: swap,
-		Routes:   deps.Routes,
-		BuildID:  cache.buildID,
-		Assets:   deps.Assets,
-		Lang:     deps.Lang,
-		LangFor:  deps.LangFor,
-		Registry: deps.Registry,
+		SPA:       deps.SPA,
+		Cache:     cache,
+		Renderer:  swap,
+		Routes:    deps.Routes,
+		BuildID:   cache.buildID,
+		Assets:    deps.Assets,
+		Lang:      deps.Lang,
+		LangFor:   deps.LangFor,
+		Registry:  deps.Registry,
+		ExtraHead: deps.ExtraHead,
 	})
 	d.startWatcher(deps, baseline)
 	return d, nil

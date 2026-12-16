@@ -509,7 +509,7 @@ func renderHeadEntry(e HeadEntry) (string, error) {
 	if isScriptTag(e) {
 		return renderJsonLdEntry(e)
 	}
-	if !tagRE.MatchString(e.Tag) || denyTags[e.Tag] {
+	if !tagRE.MatchString(e.Tag) || denyTags[strings.ToLower(e.Tag)] {
 		return "", fmt.Errorf("%w: tag %q", ErrInvalidHeadTag, e.Tag)
 	}
 	names := make([]string, 0, len(e.Attrs))

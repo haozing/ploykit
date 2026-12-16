@@ -576,6 +576,10 @@ Social scrapers (Facebook/LinkedIn/Telegram) require absolute `og:image` / `twit
 - `cmd/render` reads `PUBLIC_BASE_URL` itself (empty = no-op; an invalid value logs a warning and disables the rewrite).
 - **Changing the domain after a deployment**: embed prerender snapshots bake the origin at build time — rebuild with the new env. Runtime-SSR pages self-heal when the layered cache TTL (default 1h) expires; the cache key does not include BaseURL, so within the TTL window old-origin HTML can still be served. A domain migration is: set the env, rebuild, redeploy.
 
+#### 5.6.4 Dynamic response-time head injection (`HandlerDeps.ExtraHead`)
+
+`HandlerDeps.ExtraHead func(ctx context.Context, path string) []HeadEntry` optionally injects dynamic head entries at response time into every HTML document the Handler serves: embed/cache/render/stale full documents (inserted before `</head>`, after existing head entries), the SPA shell fallback and the 404 shell from `serveNotFound`. Entries pass the same fence as page head directives (`renderHeadEntry`: tag/attr allowlist, executable `script`/`iframe`/`object`/`embed`/`frame`/`applet`/`base` and `http-equiv` denied; JSON-LD only through its narrow exception). Unlike `ShellMeta` (validated at construction, malformed entries panic), a malformed dynamic entry is skipped and reported through `Warn` without panicking the request. A page's own head entry wins same-key collisions under the `InheritHead` identity rule (`headKey`: tag plus rel/name/property, plus `meta charset` and `title`); on SPA shells `ShellMeta` is emitted first and wins same-key collisions. Injection happens at serve time only — cached HTML bytes and cache keys are unchanged. Full-document ETags chain a digest of the injected string (`buildScopedETag(fingerprint + NUL + "extra:" + sha256(injected))`), so changing the setting makes an old `If-None-Match` receive 200 with the new head; nil or empty `ExtraHead` leaves output bytes and ETag headers byte-identical to the previous behavior. On SPA shell paths whose `ShellMeta`+`ExtraHead` injection string is non-empty, `If-None-Match` and `If-Modified-Since` are stripped before delegating to the SPA handler so an HTML shell cannot answer 304 with a stale head (asset-shaped paths whose last segment contains a dot keep their normal conditional behavior).
+
 ### 5.7 Data surface (loader.go)
 
 ```go
@@ -725,7 +729,7 @@ og prefixes, twitter cards, and the layout-overrides-page merge policy — all a
 > three fingerprints are just the data dimension). Taking only propsSha256 is wrong: props are stable across builds (props of
 > no-Loader pages are always null → ETag always `sha256("null")`); after a redeploy swaps asset hashes, browsers 304 onto stale
 > HTML referencing deleted assets → the page silently goes bare (confirmed by an example redeploy). Together with product-side
-> SPA fallback discipline: missing assets (paths whose last segment contains a dot) must 404, and must not return the shell page with 200 text/html fake success (implemented in example `frontend.go`).
+> SPA fallback discipline: missing assets (paths whose last segment contains a dot) must 404, and must not return the shell page with 200 text/html fake success (implemented in example `frontend.go`). When `HandlerDeps.ExtraHead` injects a non-empty head string, the fingerprint chains `NUL + "extra:" + sha256(injected)` first; SPA shell responses with a non-empty ShellMeta+ExtraHead injection strip conditional request headers before delegating to the SPA handler so a stale 304 cannot bypass the updated head (§5.6.4).
 
 Any assertion failing at build time → the build exits non-zero (with the page path and reason).
 
