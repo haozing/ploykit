@@ -19,8 +19,12 @@ entry stays thin and the frontend shell is a small React app.
 | `web/src/routes.tsx` / `routes.server.tsx` | Client/server entry route tables (admin login is lazy on client, sync static on server). |
 | `web/src/providers.tsx`, `web/src/shell.tsx` | Root providers (GA4) + public site chrome + admin console gate. |
 | `web/src/pages/` | Site-owned pages: `Home`, `Tool`, `StaticPages`, `NotFound`, `AdminLogin`, content wrappers. |
+| `web/src/templates/index.tsx` | Site-owned content entry templates registered with `registerContentTemplate` (`comparison`, `item`; `article` is the built-in fallback). Imported for its side effect by `routes-table.tsx` so client + SSR bundles both register before rendering. |
 | `web/src/theme.css` | Site-owned theme (Tailwind + design tokens). Edit freely. |
 | `web/src/analytics.ts` | GA4 bootstrap reading `ga4_measurement_id` from public `/config`. |
+| `deploy/` | `Dockerfile` (multi-stage: node web -> prerender -> precompress -> embed -> Go), `Caddyfile` (production auto HTTPS/HTTP2), `Caddyfile.ci` (`tls internal`), `docker-compose.yml` (postgres + app + caddy). |
+| `scripts/site-up.sh` | One-session deploy: generate `.env` secrets, compose up, poll `/readyz`, create admin. |
+| `tools/precompress.mjs` | Emits `.br` sidecars for the Vite/prerender output (vendored copy used by `make build` and the Docker build). |
 
 ## Commands
 
@@ -32,7 +36,8 @@ entry stays thin and the frontend shell is a small React app.
 | `go run ./cmd/render prerender [--warm=/guides/:slug] [--strict-seo]` | Prerender static pages. Content loader routes are runtime-rendered unless listed in `--warm`; `--strict-seo` audits routes against `DATABASE_URL`. |
 | `./app admin create --email <e> --password-stdin [--admin]` | Run migrations, create the account, promote the first admin atomically. Password is read from stdin, never argv. |
 | `make verify` | `go build ./...`, `go vet ./...`, `go test ./...`, `cd web && npm run check`. |
-| `./scripts/site-up.sh` | One-session deploy flow (from the deployment template): generate `.env` secrets, `docker compose up -d --wait`, poll `/readyz`, create admin. |
+| `./scripts/site-up.sh` | One-session deploy flow: generate `.env` secrets, `docker compose -f deploy/docker-compose.yml --env-file .env up -d --build --wait`, poll `/readyz`, create admin. `SITE_UP_CI=1` selects the internal-TLS CI profile. |
+| `make up` / `make down` / `make logs` / `make image` / `make admin` | Compose wrappers over `scripts/site-up.sh` and `docker compose -f deploy/docker-compose.yml --env-file .env`. |
 
 ## No-touch / do-not-edit zones
 
@@ -64,7 +69,11 @@ pattern-for-pattern.
   `/guides/lang/<lang>/...`.
 - `collections[].templates` (e.g. `[article, comparison]`) is carried into
   `site.go` as `CollectionTemplates`; content entries store `template`/`data`
-  and the UI pages accept template overrides via presentation props.
+  and the UI pages accept template overrides via presentation props. The
+  site-owned templates (`comparison`, `item`) are registered in
+  `web/src/templates/index.tsx` and active because `routes-table.tsx` imports
+  that module; the admin sidebar passes an explicit core `navItems` list to
+  `AdminShell` so it only links pages the Site profile actually mounts.
 - Migrations: framework migrations (001–999, including content 056) are built
   into ploykit. Product migrations start at 1001; this template ships none.
   If you add them under `cmd/app/migrations/`, embed them and pass the FS in

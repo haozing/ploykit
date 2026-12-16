@@ -16,6 +16,10 @@ import {
   SiteContentTagLang,
 } from './pages/ContentPages';
 import { AppProviders } from './providers';
+// Side-effect import: registers the site-owned content entry templates
+// (comparison, item) with @ploykit/ui's template registry before any route
+// renders, in both the client and SSR entry bundles.
+import './templates';
 
 /**
  * Single source of truth for the route table (factory).
