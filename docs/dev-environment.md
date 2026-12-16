@@ -456,4 +456,50 @@ Both ports are nil-tolerant (`ports.go`: `Synth` nil = degrade to estimated word
 boundary clause in action: adapters exist, example does not consume them, and the env
 variables are documented as reserved rather than as working configuration.
 
+## Site factory (`templates/site` + `ploykit` CLI)
 
+`templates/site` is the site factory template: a standalone content/tool site
+built from `app.Site` + `content` + `@ploykit/ui`, declared by `site.yaml` and
+deployed by `scripts/site-up.sh` (PostgreSQL + app + Caddy with HTTPS/HTTP2).
+`cmd/ploykit` generates sites from it:
+
+```bash
+# Published dependencies (what a real user gets): app module from the Go proxy,
+# @ploykit/* from npm, versions pinned by versions.json.
+go run ./cmd/ploykit new-site ./mysite --brief path/to/site.yaml
+
+# Local development: go.mod replace + file: @ploykit deps pointing at this checkout.
+go run ./cmd/ploykit new-site ./mysite --local --brief path/to/site.yaml
+```
+
+CI gates (see `.github/workflows/verify.yml` and `release.yml`):
+
+- `site-template` (every PR): generates a local site from
+  `tools/fixtures/site.yaml` with `--local`, runs the root web build, vendors
+  the framework checkout into the site build context with
+  `tools/prepare-local-site.sh`, builds the real Docker image, starts the full
+  compose stack in the internal-TLS CI profile (`SITE_UP_CI=1`), and runs
+  `tools/site-smoke.sh` through Caddy (health, robots/sitemap, HTTP/2, login
+  with CSRF rotation, content ingest -> publish -> SSR, site verification meta
+  with a stale `If-None-Match` returning 200, then `down -v`).
+- `published-site` (release workflow, after npm + Go publish): the same flow
+  WITHOUT `--local`, so every dependency resolves from the npm registry and
+  `proxy.golang.org` at the released tag. It asserts `versions.json` matches
+  the tag and waits for registry propagation before generating the site.
+
+Local reproduction: `make fresh-site` (runs `tools/fresh-site.sh`). It needs
+Docker Engine with Compose v2, Go, Node 22, and free ports 80/443 (Caddy) and
+8030 (loopback app); it uses a temp directory, starts the stack in the
+internal-TLS CI profile, runs the smoke test against `https://localhost`, and
+removes the temp directory and compose volumes on exit (`KEEP_TMP=1` keeps the
+site directory). `tools/site-smoke.sh` can also be run against any deployed
+stack:
+
+```bash
+BASE_URL=https://example.com ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=... \
+  tools/site-smoke.sh
+```
+
+The smoke script always passes `curl -k` (internal TLS); set `CURL_EXTRA` for
+extra curl flags and `SMOKE_ALLOW_NO_HTTP2=1` only on a local host whose curl
+lacks HTTP/2 (CI leaves it unset so the HTTP/2 assertion is enforced).

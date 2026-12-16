@@ -112,6 +112,12 @@ make verify-ui                            # frontend component tests
 python tools/check_api.py                 # OpenAPI ↔ route contract check
 ```
 
+Generating a standalone site? `go run ./cmd/ploykit new-site <dir> --brief <site.yaml>`
+scaffolds the `templates/site` content site; `make fresh-site` is the local
+one-shot reproduction of the fresh-site CI gate (real Docker image, Postgres +
+app + Caddy, HTTPS/HTTP2 smoke test, then teardown). See
+[docs/dev-environment.md](docs/dev-environment.md).
+
 ## Documentation
 
 | Doc | Contents |

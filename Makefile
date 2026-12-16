@@ -1,4 +1,4 @@
-.PHONY: verify verify-ui test-db check-api
+.PHONY: verify verify-ui test-db check-api fresh-site
 
 check-api:
 	python tools/check_api.py
@@ -11,3 +11,10 @@ test-db:
 
 verify-ui:
 	cd packages/ui && npx vitest run
+
+# Local reproduction of the fresh-site CI gate: generate a site from templates/site
+# with the local checkout, build the real Docker image, start Postgres + app +
+# Caddy in the internal-TLS CI profile, run tools/site-smoke.sh, then tear down.
+# Requires Docker Engine + Compose v2; see docs/dev-environment.md.
+fresh-site:
+	bash tools/fresh-site.sh
