@@ -35,6 +35,17 @@ type SitemapAlternate struct {
 	Href     string
 }
 
+// SitemapQuery describes one base sitemap URL handed to the batch callbacks
+// (LastmodBatch / AlternatesBatch). Location is the root-relative path
+// ("/blog/hello" — the same value Filter, Lastmod and Alternates receive),
+// Params carries the expanded route params (nil for parameterless routes),
+// and Route is the static route that produced the URL.
+type SitemapQuery struct {
+	Route    RouteSpec
+	Location string
+	Params   Params
+}
+
 type SitemapOptions struct {
 	Filter func(route RouteSpec, location string, params Params) bool
 
@@ -46,6 +57,18 @@ type SitemapOptions struct {
 	// lookup failure: the entry degrades to loc-only, never a 500). Emitted
 	// as a W3C date (YYYY-MM-DD, UTC-normalized) per sitemaps.org.
 	Lastmod func(ctx context.Context, route RouteSpec, location string, params Params) (time.Time, bool)
+
+	// LastmodBatch optionally reports last-modified times for the whole slice
+	// of URLs being materialized in one call, keyed by root-relative Location.
+	// It runs once per materialized range (the whole URL set in single-file
+	// mode, one shard slice in sharded mode). Locations present in the result
+	// map use that value (zero time omits <lastmod>); locations missing from
+	// the map fall back to Lastmod when configured, otherwise they degrade to
+	// loc-only. An error is reported through Warn (when set) and treated as an
+	// empty result: every URL falls back to Lastmod when configured, otherwise
+	// lastmod is omitted. The primary handler in sharded mode serves only the
+	// <sitemapindex> and never invokes Lastmod or LastmodBatch.
+	LastmodBatch func(ctx context.Context, queries []SitemapQuery) (map[string]time.Time, error)
 
 	Registry *Registry
 
@@ -74,10 +97,31 @@ type SitemapOptions struct {
 	// the output is byte-identical to the no-alternates output.
 	Alternates func(location string) []SitemapAlternate
 
-	// CacheTTL, when positive, caches the generated entries (including
-	// Lastmod and Alternates results) for this duration on the handler
-	// instance. Zero keeps per-request generation (no caching).
+	// AlternatesBatch optionally returns hreflang alternates for the whole
+	// slice of URLs being materialized in one call, keyed by root-relative
+	// Location. It runs once per materialized range. A location present in the
+	// result map uses exactly that slice (nil means "no alternates"); a
+	// location missing from the map falls back to Alternates when configured,
+	// otherwise it emits no alternates. An error is reported through Warn (when
+	// set) and treated as an empty result (same fallback as a miss). Entries
+	// with empty Hreflang or Href are skipped and relative hrefs are
+	// absolutized against baseURL, exactly like Alternates. The primary
+	// handler in sharded mode serves only the <sitemapindex> and never invokes
+	// Alternates or AlternatesBatch.
+	AlternatesBatch func(ctx context.Context, queries []SitemapQuery) (map[string][]SitemapAlternate, error)
+
+	// CacheTTL, when positive, caches the base URL snapshot once per TTL and
+	// the materialized entries per range (whole URL set in single-file mode,
+	// one entry per shard index in sharded mode) for this duration on the
+	// handler/service. With NewSitemapHandlers the primary and shard handlers
+	// share that cache. Zero keeps per-request generation (no caching), but a
+	// shard still materializes only its own slice.
 	CacheTTL time.Duration
+
+	// Warn optionally receives operational warnings from sitemap generation
+	// (currently a batch callback error degrading to the single-callback
+	// fallback / omission). nil silences them.
+	Warn func(format string, args ...any)
 }
 
 // SitemapHandler serves /sitemap.xml from the route table + Paths registry.
@@ -103,6 +147,17 @@ func SitemapShardHandler(routes []RouteSpec, baseURL string, opts SitemapOptions
 	return &sitemapShardHandler{svc: newSitemapService(routes, baseURL, opts)}
 }
 
+// NewSitemapHandlers returns the primary /sitemap.xml handler and the shard
+// handler over ONE shared sitemapService: the primary handler and every shard
+// request reuse one base-entry snapshot (and, with CacheTTL > 0, one cache for
+// the base snapshot and materialized shard slices) instead of each handler
+// enumerating the Paths registry independently. Existing SitemapHandler /
+// SitemapShardHandler remain available (each constructs its own service).
+func NewSitemapHandlers(routes []RouteSpec, baseURL string, opts SitemapOptions) (primary, shard http.Handler) {
+	svc := newSitemapService(routes, baseURL, opts)
+	return &sitemapHandler{svc: svc}, &sitemapShardHandler{svc: svc}
+}
+
 // sitemapEntry 是 sitemap 的一条输出：loc 必有，lastmod 零值表示不带。
 type sitemapEntry struct {
 	loc        string
@@ -110,8 +165,23 @@ type sitemapEntry struct {
 	alternates []SitemapAlternate
 }
 
+// sitemapBaseEntry is one URL before materialization: the static route that
+// produced it, its root-relative location and params, plus the absolute loc
+// derived from baseURL. Base enumeration never invokes Lastmod/Alternates.
+type sitemapBaseEntry struct {
+	route    RouteSpec
+	location string
+	params   Params
+	loc      string
+}
+
+type sitemapCacheEntry struct {
+	expires time.Time
+	entries []sitemapEntry
+}
+
 // sitemapService holds the immutable sitemap inputs plus the optional
-// generation cache shared by the primary and shard handlers.
+// caches shared by the primary and shard handlers.
 type sitemapService struct {
 	baseURL string
 	routes  []RouteSpec
@@ -120,10 +190,11 @@ type sitemapService struct {
 
 	now func() time.Time
 
-	mu       sync.Mutex
-	hasCache bool
-	expires  time.Time
-	entries  []sitemapEntry
+	mu          sync.Mutex
+	hasBase     bool
+	baseExpires time.Time
+	base        []sitemapBaseEntry
+	shardCache  map[int]sitemapCacheEntry
 }
 
 func newSitemapService(routes []RouteSpec, baseURL string, opts SitemapOptions) *sitemapService {
@@ -158,24 +229,141 @@ func normalizeSitemapShardPrefix(raw string) string {
 	return raw
 }
 
-func (s *sitemapService) getEntries(ctx context.Context) ([]sitemapEntry, error) {
+// getBaseEntries returns the base URL list (no Lastmod/Alternates work). With
+// CacheTTL > 0 it is cached on the service and shared by every handler that
+// uses the service; TTL = 0 re-enumerates per request (still without
+// materializing lastmod/alternates for URLs outside the requested range).
+func (s *sitemapService) getBaseEntries(ctx context.Context) ([]sitemapBaseEntry, error) {
 	if s.opts.CacheTTL <= 0 {
-		return sitemapEntries(ctx, s.routes, s.baseURL, s.opts, s.reg)
+		return sitemapBaseEntries(ctx, s.routes, s.baseURL, s.opts, s.reg)
 	}
 	now := s.now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.hasCache && now.Before(s.expires) {
-		return s.entries, nil
+	if s.hasBase && now.Before(s.baseExpires) {
+		return s.base, nil
 	}
-	entries, err := sitemapEntries(ctx, s.routes, s.baseURL, s.opts, s.reg)
+	base, err := sitemapBaseEntries(ctx, s.routes, s.baseURL, s.opts, s.reg)
 	if err != nil {
 		return nil, err
 	}
-	s.entries = entries
-	s.expires = now.Add(s.opts.CacheTTL)
-	s.hasCache = true
-	return entries, nil
+	s.base = base
+	s.baseExpires = now.Add(s.opts.CacheTTL)
+	s.hasBase = true
+	// Materialized entries derive from the base list: drop them so a refreshed
+	// base can never be mixed with entries built from the previous snapshot.
+	s.shardCache = nil
+	return base, nil
+}
+
+// getMaterialized materializes base[start:end] (attaching lastmod/alternates)
+// and, with CacheTTL > 0, caches the result under cacheKey (0 = single-file
+// full set, 1..N = shard index).
+func (s *sitemapService) getMaterialized(ctx context.Context, base []sitemapBaseEntry, cacheKey, start, end int) []sitemapEntry {
+	if s.opts.CacheTTL <= 0 {
+		return s.materializeRange(ctx, base[start:end])
+	}
+	now := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ce, ok := s.shardCache[cacheKey]; ok && now.Before(ce.expires) {
+		return ce.entries
+	}
+	entries := s.materializeRange(ctx, base[start:end])
+	if s.shardCache == nil {
+		s.shardCache = map[int]sitemapCacheEntry{}
+	}
+	s.shardCache[cacheKey] = sitemapCacheEntry{expires: now.Add(s.opts.CacheTTL), entries: entries}
+	return entries
+}
+
+// materializeRange attaches lastmod and alternates to one contiguous slice of
+// base entries. Batch callbacks, when configured, run once for the slice;
+// locations omitted by a batch (or a batch that errored) fall back to the
+// per-URL callbacks when configured, else degrade to loc-only.
+func (s *sitemapService) materializeRange(ctx context.Context, slice []sitemapBaseEntry) []sitemapEntry {
+	entries := make([]sitemapEntry, len(slice))
+	if len(slice) == 0 {
+		return entries
+	}
+	queries := make([]SitemapQuery, len(slice))
+	for i := range slice {
+		entries[i].loc = slice[i].loc
+		queries[i] = SitemapQuery{Route: slice[i].route, Location: slice[i].location, Params: slice[i].params}
+	}
+	var batchLastmod map[string]time.Time
+	if s.opts.LastmodBatch != nil {
+		m, err := s.opts.LastmodBatch(ctx, queries)
+		if err != nil {
+			s.warnf("renderx: sitemap LastmodBatch failed (degrading to Lastmod/omitting lastmod): %v", err)
+		} else {
+			batchLastmod = m
+		}
+	}
+	for i := range slice {
+		if batchLastmod != nil {
+			if t, ok := batchLastmod[slice[i].location]; ok {
+				entries[i].lastmod = t
+				continue
+			}
+		}
+		if s.opts.Lastmod != nil {
+			if t, ok := s.opts.Lastmod(ctx, slice[i].route, slice[i].location, slice[i].params); ok {
+				entries[i].lastmod = t
+			}
+		}
+	}
+	var batchAlts map[string][]SitemapAlternate
+	if s.opts.AlternatesBatch != nil {
+		m, err := s.opts.AlternatesBatch(ctx, queries)
+		if err != nil {
+			s.warnf("renderx: sitemap AlternatesBatch failed (degrading to Alternates/omitting alternates): %v", err)
+		} else {
+			batchAlts = m
+		}
+	}
+	for i := range slice {
+		var alts []SitemapAlternate
+		haveAlts := false
+		if batchAlts != nil {
+			if a, ok := batchAlts[slice[i].location]; ok {
+				alts = a
+				haveAlts = true
+			}
+		}
+		if !haveAlts && s.opts.Alternates != nil {
+			alts = s.opts.Alternates(slice[i].location)
+		}
+		if len(alts) > 0 {
+			entries[i].alternates = normalizeSitemapAlternates(s.baseURL, alts)
+		}
+	}
+	return entries
+}
+
+func normalizeSitemapAlternates(baseURL string, alts []SitemapAlternate) []SitemapAlternate {
+	out := make([]SitemapAlternate, 0, len(alts))
+	for _, alt := range alts {
+		hreflang := strings.TrimSpace(alt.Hreflang)
+		href := strings.TrimSpace(alt.Href)
+		if hreflang == "" || href == "" {
+			continue
+		}
+		out = append(out, SitemapAlternate{
+			Hreflang: hreflang,
+			Href:     joinBaseURL(baseURL, href),
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func (s *sitemapService) warnf(format string, args ...any) {
+	if s.opts.Warn != nil {
+		s.opts.Warn(format, args...)
+	}
 }
 
 type sitemapHandler struct {
@@ -189,15 +377,18 @@ func (h *sitemapHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	entries, err := h.svc.getEntries(r.Context())
+	base, err := h.svc.getBaseEntries(r.Context())
 	if err != nil {
 		http.Error(w, "sitemap 生成失败", http.StatusInternalServerError)
 		return
 	}
 	var out []byte
-	if h.svc.opts.ShardSize > 0 && len(entries) > h.svc.opts.ShardSize {
-		out = renderSitemapIndex(h.svc.baseURL, h.svc.opts.ShardPathPrefix, len(entries), h.svc.opts.ShardSize)
+	if h.svc.opts.ShardSize > 0 && len(base) > h.svc.opts.ShardSize {
+		// Sharded mode: the index only needs the base count. It must not do
+		// per-URL lastmod/alternates work (those materialize per shard).
+		out = renderSitemapIndex(h.svc.baseURL, h.svc.opts.ShardPathPrefix, len(base), h.svc.opts.ShardSize)
 	} else {
+		entries := h.svc.getMaterialized(r.Context(), base, 0, 0, len(base))
 		out = renderSitemapURLSet(entries)
 	}
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
@@ -228,28 +419,29 @@ func (h *sitemapShardHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	entries, err := h.svc.getEntries(r.Context())
+	base, err := h.svc.getBaseEntries(r.Context())
 	if err != nil {
 		http.Error(w, "sitemap 生成失败", http.StatusInternalServerError)
 		return
 	}
 	// Single-file mode (entries fit in one shard): the primary route serves
 	// the urlset, no index and no shards exist.
-	if len(entries) <= shardSize {
+	if len(base) <= shardSize {
 		http.NotFound(w, r)
 		return
 	}
-	shardCount := (len(entries) + shardSize - 1) / shardSize
+	shardCount := (len(base) + shardSize - 1) / shardSize
 	if n > shardCount {
 		http.NotFound(w, r)
 		return
 	}
 	start := (n - 1) * shardSize
 	end := start + shardSize
-	if end > len(entries) {
-		end = len(entries)
+	if end > len(base) {
+		end = len(base)
 	}
-	out := renderSitemapURLSet(entries[start:end])
+	entries := h.svc.getMaterialized(r.Context(), base, n, start, end)
+	out := renderSitemapURLSet(entries)
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	if r.Method == http.MethodHead {
@@ -327,31 +519,19 @@ func renderSitemapIndex(base, prefix string, total, shardSize int) []byte {
 	return buf.Bytes()
 }
 
-func sitemapEntries(ctx context.Context, routes []RouteSpec, baseURL string, opts SitemapOptions, reg *Registry) ([]sitemapEntry, error) {
+// sitemapBaseEntries enumerates every static URL (route table + Paths
+// registry, Filter applied) and sorts by absolute loc. It performs NO
+// Lastmod/Alternates work: materialization happens per requested range.
+func sitemapBaseEntries(ctx context.Context, routes []RouteSpec, baseURL string, opts SitemapOptions, reg *Registry) ([]sitemapBaseEntry, error) {
 	base := strings.TrimSuffix(baseURL, "/")
-	var entries []sitemapEntry
+	var entries []sitemapBaseEntry
 	add := func(rt RouteSpec, loc string, params Params) {
-		e := sitemapEntry{loc: base + loc}
-		if opts.Lastmod != nil {
-			if t, ok := opts.Lastmod(ctx, rt, loc, params); ok {
-				// 零值时间视为"回调误报"，同样按无 lastmod 处理。
-				e.lastmod = t
-			}
-		}
-		if opts.Alternates != nil {
-			for _, alt := range opts.Alternates(loc) {
-				hreflang := strings.TrimSpace(alt.Hreflang)
-				href := strings.TrimSpace(alt.Href)
-				if hreflang == "" || href == "" {
-					continue
-				}
-				e.alternates = append(e.alternates, SitemapAlternate{
-					Hreflang: hreflang,
-					Href:     joinBaseURL(base, href),
-				})
-			}
-		}
-		entries = append(entries, e)
+		entries = append(entries, sitemapBaseEntry{
+			route:    rt,
+			location: loc,
+			params:   params,
+			loc:      base + loc,
+		})
 	}
 	for _, rt := range routes {
 		if rt.Render != ModeStatic {
