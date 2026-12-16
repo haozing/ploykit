@@ -38,7 +38,26 @@ type Deps struct {
 	Hooks *admin.Hooks
 }
 
+// CoreDeps is the dependency set of MountCore: the admin core surface plus
+// the user-ops service and the admin→identity UserCreator provisioning port.
+// It exists so the thin site profile mounts its admin subset through one
+// knob-free struct (the workspace/billing surfaces are simply not present).
+type CoreDeps struct {
+	Deps
+	Ops         *app.UserOpsService
+	UserCreator app.UserCreator
+}
+
 func Mount(mux webx.Router, d Deps) {
+	mountCoreDeps(mux, d)
+	admin := d.requireAdmin
+	mux.Handle("GET /api/admin/workspaces", admin(d.listWorkspaces))
+	mux.Handle("PATCH /api/admin/workspaces/{id}/plan", admin(d.changePlan))
+}
+
+// mountCoreDeps registers the non-workspace admin routes shared by Mount
+// (full surface) and MountCore (site profile subset).
+func mountCoreDeps(mux webx.Router, d Deps) {
 	admin := d.requireAdmin
 
 	mux.Handle("GET /api/admin/stats", admin(d.stats))
@@ -46,11 +65,22 @@ func Mount(mux webx.Router, d Deps) {
 	mux.Handle("PATCH /api/admin/users/{id}/status", admin(d.setUserStatus))
 	mux.Handle("PATCH /api/admin/users/{id}/admin", admin(d.setAdmin))
 	mux.Handle("POST /api/admin/users/{id}/impersonate", admin(d.impersonate))
-	mux.Handle("GET /api/admin/workspaces", admin(d.listWorkspaces))
-	mux.Handle("PATCH /api/admin/workspaces/{id}/plan", admin(d.changePlan))
 	mux.Handle("GET /api/admin/audit", admin(d.listAudit))
 	mux.Handle("GET /api/admin/audit/export.csv", admin(d.exportAudit))
 	mux.Handle("GET /api/admin/analytics", admin(d.analyticsSummary))
+}
+
+// MountCore registers the thin site-profile admin surface: the core admin
+// routes (stats/users/status/admin/impersonate/audit/analytics), the complete
+// user-centric ops family (detail/export/kick/session revoke/password-reset/
+// resend-verification/mark-verified/PAT list+revoke/delete and
+// POST /api/admin/users via UserCreator), and nothing workspace-, billing-,
+// SSO- or webhook-related. Every route runs behind PlatformAdminGuard (via
+// requireAdmin). Full products keep calling Mount + MountUserOps (+ WsOps /
+// BillingOps); they are unchanged.
+func MountCore(mux webx.Router, d CoreDeps) {
+	mountCoreDeps(mux, d.Deps)
+	mountUserOpsRoutes(mux, UserOpsDeps{Deps: d.Deps, Ops: d.Ops, UserCreator: d.UserCreator})
 }
 
 // PlatformAdminGuard returns the platform-admin middleware: it requires an

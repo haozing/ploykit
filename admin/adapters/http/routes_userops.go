@@ -20,6 +20,12 @@ type UserOpsDeps struct {
 }
 
 func MountUserOps(mux webx.Router, d UserOpsDeps) {
+	mountUserOpsRoutes(mux, d)
+}
+
+// mountUserOpsRoutes registers the user-centric ops family; shared by
+// MountUserOps (full surface) and MountCore (site profile subset).
+func mountUserOpsRoutes(mux webx.Router, d UserOpsDeps) {
 	admin := d.requireAdmin
 
 	mux.Handle("POST /api/admin/users", admin(d.createUser))
