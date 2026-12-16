@@ -40,6 +40,8 @@ go build -o factory ./cmd/factory
 
 # Refresh the content snapshot (sitemap + HTML pages)
 ./factory content snapshot --site beadsize --limit 200 --concurrency 4
+# --allow-private disables the private/loopback IP guard (internal sites/tests only)
+./factory content snapshot --site beadsize --allow-private
 
 # Opportunity report (JSON default; --md for Markdown)
 ./factory seo opportunities --site beadsize --json --top 50
@@ -80,7 +82,33 @@ Public page snapshot used for content-gap matching.
 Primary key `(site, path)`. Columns: `title`, `slug`, `tags` (text[] from path
 segments plus `<meta name="keywords">`), `text_snippet` (plain text, ~300
 runes), `description`, `h1`, `fetched_at`. `content snapshot` atomically
-replaces the snapshot for one site (`DELETE` + `INSERT` in one transaction).
+replaces the snapshot for one site (`DELETE` + `INSERT` in one transaction)
+**only when the crawl is complete**.
+
+Snapshot safety and completeness:
+
+- **Same-origin policy:** the root sitemap URL (`sitemap_url`), every child
+  sitemap in a `<sitemapindex>`, every page URL, and every HTTP redirect hop
+  must use `http`/`https` and the same host (including port) as the site's
+  `base_url`. Off-host child sitemaps are a policy rejection: logged with a
+  warning and skipped (they are not fetched and do not make the crawl
+  incomplete). Off-host page URLs are ignored. Redirects to another host or
+  scheme are rejected and capped at 10 hops; the final response URL is checked
+  again before reading the body.
+- **Private IP guard:** by default the crawler resolves the target host and
+  blocks dialing loopback, RFC1918 private, link-local/cloud metadata
+  (`169.254.0.0/16`), CGNAT (`100.64.0.0/10`), unspecified, multicast, IPv4
+  broadcast, and IPv6 unique-local/link-local addresses. Environment HTTP
+  proxies are not used. Set `defaults.snapshot.allow_private: true` (or pass
+  `--allow-private`) only when crawling trusted internal sites or local tests;
+  it disables this guard.
+- **No partial overwrite:** `content snapshot` fails with a non-zero CLI exit
+  (and an error naming fetched pages, failed pages, failed child sitemaps, and
+  truncation) if any page fails, any child sitemap fails to fetch/parse, or the
+  page limit (`limit`) or sitemap limit truncates the crawl. In that case the
+  previous `site_content_page` snapshot is left untouched. The JSON result
+  carries `complete`, plus `failed_pages`, `failed_sitemaps`, and `truncated`
+  when relevant.
 
 ## Opportunity rules
 
@@ -127,7 +155,10 @@ MCP transports.
 - Search Console data has a reporting lag; `--days N` windows end on yesterday
   in the site's timezone. Use `--as-of`/`--end` for backfills.
 - Content snapshot only reads public sitemaps and HTML; it never writes to the
-  site. Pages that fail or are too large are logged and skipped.
+  site. Same-host redirects are followed up to 10 hops; off-host redirects,
+  off-host child sitemaps, and private/loopback targets are rejected. A crawl
+  with page/sitemap failures or limit truncation is treated as incomplete and
+  preserves the previous snapshot instead of overwriting it.
 - Decay compares yesterday's trailing 7 days against the prior 7 days; it is
   not a rolling baseline against an annual season.
 - GSC credentials are read only from `GSC_SERVICE_ACCOUNT_JSON` (a file path);

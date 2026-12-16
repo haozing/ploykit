@@ -49,6 +49,9 @@ func TestParseValidConfig(t *testing.T) {
 	if cfg.Defaults.Snapshot.Limit != DefaultSnapshotLimit || cfg.Defaults.Snapshot.Concurrency != DefaultSnapshotConcurrency {
 		t.Fatalf("snapshot defaults not applied: %+v", cfg.Defaults.Snapshot)
 	}
+	if cfg.Defaults.Snapshot.AllowPrivate {
+		t.Fatalf("snapshot allow_private should default to false: %+v", cfg.Defaults.Snapshot)
+	}
 	th := cfg.Defaults.Thresholds
 	if th.StrikingMinImpressions != 100 {
 		t.Fatalf("threshold override lost: %+v", th)
@@ -85,6 +88,23 @@ func TestParseValidConfig(t *testing.T) {
 	}
 	if got := cfg.DimensionsFor(&s1); len(got) != 1 || got[0] != "device" {
 		t.Fatalf("site1 dimensions override = %v, want [device]", got)
+	}
+}
+
+func TestSnapshotAllowPrivateConfig(t *testing.T) {
+	cfg, err := Parse([]byte(`
+defaults:
+  snapshot:
+    allow_private: true
+sites:
+  - key: a
+    domain: a.example
+`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if !cfg.Defaults.Snapshot.AllowPrivate {
+		t.Fatalf("allow_private not parsed: %+v", cfg.Defaults.Snapshot)
 	}
 }
 

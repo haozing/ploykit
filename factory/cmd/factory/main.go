@@ -4,7 +4,7 @@
 // packages. Commands:
 //
 //	factory gsc sync [--site X] [--days N] [--start YYYY-MM-DD] [--end YYYY-MM-DD]
-//	factory content snapshot [--site X] [--limit N] [--concurrency N]
+//	factory content snapshot [--site X] [--limit N] [--concurrency N] [--allow-private]
 //	factory seo opportunities --site X [--json|--md] [--top N] [--days N] [--as-of YYYY-MM-DD]
 //	factory mcp
 package main
@@ -67,7 +67,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runGCSSync(ctx, cfg, logger, rest[2:], stdout, stderr)
 	case "content":
 		if len(rest) < 2 || rest[1] != "snapshot" {
-			return errors.New("usage: factory content snapshot [--site X] [--limit N] [--concurrency N]")
+			return errors.New("usage: factory content snapshot [--site X] [--limit N] [--concurrency N] [--allow-private]")
 		}
 		return runContentSnapshot(ctx, cfg, logger, rest[2:], stdout, stderr)
 	case "seo":
@@ -91,8 +91,10 @@ Usage:
 Commands:
   gsc sync [--site X] [--days N] [--start YYYY-MM-DD] [--end YYYY-MM-DD]
       Fetch Google Search Console Search Analytics rows and upsert into gsc_daily.
-  content snapshot [--site X] [--limit N] [--concurrency N]
+  content snapshot [--site X] [--limit N] [--concurrency N] [--allow-private]
       Crawl /sitemap.xml pages into site_content_page for content-gap analysis.
+      Partial crawls fail without replacing the previous snapshot; --allow-private
+      disables the private/loopback IP guard for internal sites.
   seo opportunities --site X [--json|--md] [--top N] [--days N] [--as-of YYYY-MM-DD]
       Compute striking distance, low CTR, cannibalization, content gap and decay.
   mcp
@@ -233,6 +235,7 @@ func runContentSnapshot(ctx context.Context, cfg *config.Config, logger *slog.Lo
 	limit := fs.Int("limit", 0, "max pages to fetch (default from config)")
 	concurrency := fs.Int("concurrency", 0, "parallel page fetches (default from config)")
 	timeoutSeconds := fs.Int("timeout-seconds", 0, "per-request timeout in seconds (default from config)")
+	allowPrivate := fs.Bool("allow-private", false, "allow crawling private/loopback IPs (default false; or defaults.snapshot.allow_private)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -245,7 +248,7 @@ func runContentSnapshot(ctx context.Context, cfg *config.Config, logger *slog.Lo
 	}
 	defer closeSvc()
 
-	opts := service.SnapshotOptions{Limit: *limit, Concurrency: *concurrency}
+	opts := service.SnapshotOptions{Limit: *limit, Concurrency: *concurrency, AllowPrivate: *allowPrivate}
 	if *timeoutSeconds > 0 {
 		opts.Timeout = time.Duration(*timeoutSeconds) * time.Second
 	}

@@ -62,6 +62,11 @@ type SnapshotConfig struct {
 	TimeoutSeconds int    `yaml:"timeout_seconds"`
 	MaxBytes       int64  `yaml:"max_bytes"`
 	UserAgent      string `yaml:"user_agent"`
+	// AllowPrivate disables the crawler's private/loopback IP guard. Keep it
+	// false (the default) unless every configured site is on an internal
+	// network; enabling it lets a compromised site reach internal services and
+	// cloud metadata endpoints.
+	AllowPrivate bool `yaml:"allow_private"`
 }
 
 // Site is one managed site and its Search Console property.

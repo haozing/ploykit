@@ -204,24 +204,31 @@ func (s *Service) SyncGSC(ctx context.Context, siteRef string, opts SyncOptions)
 
 // SnapshotOptions overrides the config defaults for one snapshot run.
 type SnapshotOptions struct {
-	Limit       int
-	Concurrency int
-	Timeout     time.Duration
-	UserAgent   string
-	MaxBytes    int64
+	Limit        int
+	Concurrency  int
+	Timeout      time.Duration
+	UserAgent    string
+	MaxBytes     int64
+	AllowPrivate bool
 }
 
 // SnapshotResult summarizes a content snapshot run.
 type SnapshotResult struct {
-	Site       string `json:"site"`
-	BaseURL    string `json:"base_url"`
-	SitemapURL string `json:"sitemap_url"`
-	Pages      int64  `json:"pages"`
-	FetchedAt  string `json:"fetched_at"`
+	Site           string `json:"site"`
+	BaseURL        string `json:"base_url"`
+	SitemapURL     string `json:"sitemap_url"`
+	Pages          int64  `json:"pages"`
+	Complete       bool   `json:"complete"`
+	FailedPages    int    `json:"failed_pages,omitempty"`
+	FailedSitemaps int    `json:"failed_sitemaps,omitempty"`
+	Truncated      bool   `json:"truncated,omitempty"`
+	FetchedAt      string `json:"fetched_at"`
 }
 
 // SnapshotContent crawls the site's sitemap and pages and replaces the
-// site_content_page snapshot for the site.
+// site_content_page snapshot for the site. When the crawl is incomplete (page
+// or child sitemap failures, or a limit truncated it) the previous snapshot is
+// preserved and an error is returned.
 func (s *Service) SnapshotContent(ctx context.Context, siteRef string, opts SnapshotOptions) (SnapshotResult, error) {
 	var res SnapshotResult
 	site, err := s.cfg.SiteByRef(siteRef)
@@ -234,23 +241,38 @@ func (s *Service) SnapshotContent(ctx context.Context, siteRef string, opts Snap
 
 	sc := s.cfg.Defaults.Snapshot
 	crawlOpts := snapshot.Options{
-		Limit:       pickInt(opts.Limit, sc.Limit),
-		Concurrency: pickInt(opts.Concurrency, sc.Concurrency),
-		Timeout:     opts.Timeout,
-		UserAgent:   pickString(opts.UserAgent, sc.UserAgent),
-		MaxBytes:    pickInt64(opts.MaxBytes, sc.MaxBytes),
-		SitemapURL:  site.SitemapURL,
+		Limit:        pickInt(opts.Limit, sc.Limit),
+		Concurrency:  pickInt(opts.Concurrency, sc.Concurrency),
+		Timeout:      opts.Timeout,
+		UserAgent:    pickString(opts.UserAgent, sc.UserAgent),
+		MaxBytes:     pickInt64(opts.MaxBytes, sc.MaxBytes),
+		SitemapURL:   site.SitemapURL,
+		AllowPrivate: opts.AllowPrivate || sc.AllowPrivate,
 	}
 	if crawlOpts.Timeout <= 0 {
 		crawlOpts.Timeout = time.Duration(sc.TimeoutSeconds) * time.Second
 	}
-	pages, err := snapshot.Crawl(ctx, site.BaseURL, crawlOpts, s.logger)
+	crawlRes, err := snapshot.CrawlDetailed(ctx, site.BaseURL, crawlOpts, s.logger)
 	if err != nil {
 		return res, err
 	}
+	if !crawlRes.Complete {
+		res.Pages = int64(len(crawlRes.Pages))
+		res.FailedPages = crawlRes.FailedPages
+		res.FailedSitemaps = crawlRes.FailedSitemaps
+		res.Truncated = crawlRes.Truncated
+		s.logger.Warn("content snapshot incomplete; keeping previous snapshot",
+			"site", site.Key,
+			"pages", len(crawlRes.Pages),
+			"failed_pages", crawlRes.FailedPages,
+			"failed_sitemaps", crawlRes.FailedSitemaps,
+			"truncated", crawlRes.Truncated)
+		return res, fmt.Errorf("incomplete content snapshot for site %q: fetched %d pages, failed pages %d, failed sitemaps %d, truncated %t; previous snapshot preserved (retry or raise snapshot limits)",
+			site.Key, len(crawlRes.Pages), crawlRes.FailedPages, crawlRes.FailedSitemaps, crawlRes.Truncated)
+	}
 	now := s.now().UTC()
-	storePages := make([]store.ContentPage, 0, len(pages))
-	for _, p := range pages {
+	storePages := make([]store.ContentPage, 0, len(crawlRes.Pages))
+	for _, p := range crawlRes.Pages {
 		storePages = append(storePages, store.ContentPage{
 			Site:        site.Key,
 			Path:        p.Path,
@@ -271,6 +293,7 @@ func (s *Service) SnapshotContent(ctx context.Context, siteRef string, opts Snap
 		return res, err
 	}
 	res.Pages = n
+	res.Complete = true
 	res.FetchedAt = now.Format(time.RFC3339)
 	s.logger.Info("content snapshot stored", "site", site.Key, "pages", n)
 	return res, nil

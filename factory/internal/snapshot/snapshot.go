@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"path"
 	"strings"
@@ -19,6 +21,8 @@ import (
 const (
 	defaultSitemapLimit = 20
 	maxSitemapBytes     = 5 << 20
+	maxRedirects        = 10
+	dialTimeout         = 10 * time.Second
 )
 
 // Options controls the crawl.
@@ -30,6 +34,21 @@ type Options struct {
 	MaxBytes    int64
 	SitemapURL  string
 	MaxSitemaps int
+	// AllowPrivate disables the dial-time private/loopback IP guard. It is off
+	// by default so a malicious or compromised site cannot make the crawler hit
+	// internal services or cloud metadata endpoints. Only enable it for trusted
+	// internal sites or local tests.
+	AllowPrivate bool
+}
+
+// CrawlResult is the outcome of a crawl, including completeness signals used
+// to avoid replacing a good snapshot with a partial one.
+type CrawlResult struct {
+	Pages          []Page
+	FailedPages    int
+	FailedSitemaps int
+	Truncated      bool
+	Complete       bool
 }
 
 // Page is one HTML page discovered through the sitemap.
@@ -56,11 +75,23 @@ type crawler struct {
 // Crawl fetches the site's sitemap (following sitemap index children), then
 // fetches up to Options.Limit HTML pages with bounded concurrency. Page-level
 // failures are logged and skipped; failure to fetch or parse the root sitemap
-// is returned as an error.
+// is returned as an error. Use CrawlDetailed when failures need to be
+// distinguished from a complete crawl.
 func Crawl(ctx context.Context, baseURL string, opts Options, logger *slog.Logger) ([]Page, error) {
+	res, err := CrawlDetailed(ctx, baseURL, opts, logger)
+	if err != nil {
+		return nil, err
+	}
+	return res.Pages, nil
+}
+
+// CrawlDetailed is Crawl with completeness reporting. Complete is true only
+// when every eligible page was fetched, every child sitemap was fetched and
+// parsed, and no crawl limit truncated the result.
+func CrawlDetailed(ctx context.Context, baseURL string, opts Options, logger *slog.Logger) (CrawlResult, error) {
 	base, err := url.Parse(strings.TrimSpace(baseURL))
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
-		return nil, fmt.Errorf("invalid base URL %q", baseURL)
+		return CrawlResult{}, fmt.Errorf("invalid base URL %q", baseURL)
 	}
 	base.Path = strings.TrimRight(base.Path, "/")
 	opts = normalizeOptions(opts)
@@ -70,30 +101,43 @@ func Crawl(ctx context.Context, baseURL string, opts Options, logger *slog.Logge
 	c := &crawler{
 		base:     base,
 		opts:     opts,
-		client:   &http.Client{Timeout: opts.Timeout},
 		logger:   logger,
 		rootHost: strings.ToLower(base.Host),
 	}
-	sitemapURL := opts.SitemapURL
+	c.client = c.newHTTPClient()
+	defer c.client.CloseIdleConnections()
+
+	sitemapURL := strings.TrimSpace(opts.SitemapURL)
 	if sitemapURL == "" {
 		sitemapURL = strings.TrimRight(base.String(), "/") + "/sitemap.xml"
 	}
-	urls, err := c.collectURLs(ctx, sitemapURL)
+	if err := c.validateURLString(sitemapURL); err != nil {
+		return CrawlResult{}, fmt.Errorf("sitemap URL %s: %w", sitemapURL, err)
+	}
+	collected, err := c.collectURLs(ctx, sitemapURL)
 	if err != nil {
-		return nil, err
+		return CrawlResult{}, err
 	}
 	targets := make([]string, 0, opts.Limit)
-	for _, u := range urls {
+	truncated := collected.truncated
+	for _, u := range collected.urls {
 		if !c.eligiblePage(u) {
 			continue
 		}
-		targets = append(targets, u)
 		if len(targets) >= opts.Limit {
+			truncated = true
 			break
 		}
+		targets = append(targets, u)
 	}
 	if len(targets) == 0 {
-		return []Page{}, nil
+		res := CrawlResult{
+			Pages:          []Page{},
+			FailedSitemaps: collected.failedSitemaps,
+			Truncated:      truncated,
+		}
+		res.Complete = res.FailedSitemaps == 0 && !res.Truncated
+		return res, nil
 	}
 
 	results := make([]Page, len(targets))
@@ -120,7 +164,7 @@ func Crawl(ctx context.Context, baseURL string, opts Options, logger *slog.Logge
 		case <-ctx.Done():
 			close(jobs)
 			wg.Wait()
-			return nil, ctx.Err()
+			return CrawlResult{}, ctx.Err()
 		case jobs <- i:
 		}
 	}
@@ -128,12 +172,152 @@ func Crawl(ctx context.Context, baseURL string, opts Options, logger *slog.Logge
 	wg.Wait()
 
 	out := make([]Page, 0, len(targets))
+	failedPages := 0
 	for i := range results {
 		if ok[i] {
 			out = append(out, results[i])
+		} else {
+			failedPages++
 		}
 	}
-	return out, nil
+	res := CrawlResult{
+		Pages:          out,
+		FailedPages:    failedPages,
+		FailedSitemaps: collected.failedSitemaps,
+		Truncated:      truncated,
+	}
+	res.Complete = failedPages == 0 && collected.failedSitemaps == 0 && !truncated
+	return res, nil
+}
+
+func (c *crawler) newHTTPClient() *http.Client {
+	var transport *http.Transport
+	if base, ok := http.DefaultTransport.(*http.Transport); ok {
+		transport = base.Clone()
+	} else {
+		transport = &http.Transport{}
+	}
+	// Never route through environment proxies: the dial-time IP guard must see
+	// the actual target address rather than a proxy address.
+	transport.Proxy = nil
+	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}
+	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return c.dialContext(ctx, dialer, network, addr)
+	}
+	return &http.Client{
+		Timeout:   c.opts.Timeout,
+		Transport: transport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= maxRedirects {
+				return fmt.Errorf("stopped after %d redirects", maxRedirects)
+			}
+			if err := c.validateURL(req.URL); err != nil {
+				return fmt.Errorf("redirect to disallowed URL: %w", err)
+			}
+			return nil
+		},
+	}
+}
+
+// validateURL enforces the same-origin policy: http/https only and the URL's
+// host (including non-default port) must match the site base URL host.
+func (c *crawler) validateURL(u *url.URL) error {
+	if u == nil {
+		return fmt.Errorf("empty URL")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("scheme %q is not http/https", u.Scheme)
+	}
+	if u.Host == "" {
+		return fmt.Errorf("missing host")
+	}
+	if strings.ToLower(u.Host) != c.rootHost {
+		return fmt.Errorf("host %q is not the site host %q", u.Host, c.rootHost)
+	}
+	return nil
+}
+
+func (c *crawler) validateURLString(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("parse URL: %w", err)
+	}
+	return c.validateURL(u)
+}
+
+func (c *crawler) dialContext(ctx context.Context, dialer *net.Dialer, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, fmt.Errorf("invalid dial address %q: %w", addr, err)
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.WithZone("").Unmap()
+		if !c.opts.AllowPrivate && isBlockedIP(ip) {
+			return nil, fmt.Errorf("dial blocked: %s is a private/loopback address (set snapshot.allow_private to allow internal targets)", host)
+		}
+		return dialer.DialContext(ctx, network, addr)
+	}
+	resolved, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, fmt.Errorf("resolve %s: %w", host, err)
+	}
+	if len(resolved) == 0 {
+		return nil, fmt.Errorf("resolve %s: no addresses", host)
+	}
+	var lastErr error
+	for _, entry := range resolved {
+		ip, ok := netip.AddrFromSlice(entry.IP)
+		if !ok {
+			continue
+		}
+		ip = ip.Unmap()
+		if !c.opts.AllowPrivate && isBlockedIP(ip) {
+			lastErr = fmt.Errorf("dial blocked: %s resolves to private/loopback address %s (set snapshot.allow_private to allow internal targets)", host, ip)
+			continue
+		}
+		target := net.JoinHostPort(entry.IP.String(), port)
+		if entry.Zone != "" {
+			target = net.JoinHostPort(entry.IP.String()+"%"+entry.Zone, port)
+		}
+		conn, dialErr := dialer.DialContext(ctx, network, target)
+		if dialErr == nil {
+			return conn, nil
+		}
+		lastErr = dialErr
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("resolve %s: no usable addresses", host)
+	}
+	return nil, lastErr
+}
+
+var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
+
+// isBlockedIP reports whether ip belongs to a private, loopback, link-local,
+// CGNAT, unspecified, multicast or broadcast range that the crawler must not
+// contact by default.
+func isBlockedIP(ip netip.Addr) bool {
+	if !ip.IsValid() {
+		return true
+	}
+	ip = ip.Unmap()
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsUnspecified() || ip.IsMulticast() ||
+		ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() {
+		return true
+	}
+	if ip.Is4() {
+		a := ip.As4()
+		if cgnatPrefix.Contains(ip) {
+			return true
+		}
+		if a[0] == 0 {
+			return true // 0.0.0.0/8 "this network"
+		}
+		if a[0] == 255 && a[1] == 255 && a[2] == 255 && a[3] == 255 {
+			return true // limited broadcast
+		}
+	}
+	return false
 }
 
 func normalizeOptions(o Options) Options {
@@ -163,6 +347,9 @@ func (c *crawler) fetch(ctx context.Context, rawURL string, maxBytes int64) ([]b
 	if err != nil {
 		return nil, "", fmt.Errorf("build request: %w", err)
 	}
+	if err := c.validateURL(req.URL); err != nil {
+		return nil, "", err
+	}
 	req.Header.Set("User-Agent", c.opts.UserAgent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
 	resp, err := c.client.Do(req)
@@ -170,6 +357,14 @@ func (c *crawler) fetch(ctx context.Context, rawURL string, maxBytes int64) ([]b
 		return nil, "", err
 	}
 	defer resp.Body.Close()
+	// Defense in depth: CheckRedirect already rejects disallowed hops, but
+	// verify the final response URL before reading any body.
+	if resp.Request == nil || resp.Request.URL == nil {
+		return nil, "", fmt.Errorf("response has no final URL")
+	}
+	if err := c.validateURL(resp.Request.URL); err != nil {
+		return nil, "", fmt.Errorf("final response URL disallowed: %w", err)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, "", fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
@@ -214,7 +409,14 @@ type sitemapItem struct {
 	depth int
 }
 
-func (c *crawler) collectURLs(ctx context.Context, rootSitemap string) ([]string, error) {
+type collectResult struct {
+	urls           []string
+	failedSitemaps int
+	truncated      bool
+}
+
+func (c *crawler) collectURLs(ctx context.Context, rootSitemap string) (collectResult, error) {
+	var out collectResult
 	queue := []sitemapItem{{url: rootSitemap, depth: 0}}
 	visited := make(map[string]bool)
 	seenPage := make(map[string]bool)
@@ -229,13 +431,22 @@ func (c *crawler) collectURLs(ctx context.Context, rootSitemap string) ([]string
 		visited[item.url] = true
 		if fetchedSitemaps >= c.opts.MaxSitemaps {
 			c.logger.Warn("snapshot: sitemap limit reached; ignoring remaining sitemaps", "max_sitemaps", c.opts.MaxSitemaps)
+			out.truncated = true
 			break
+		}
+		if err := c.validateURLString(item.url); err != nil {
+			if item.depth == 0 {
+				return collectResult{}, fmt.Errorf("sitemap %s: %w", item.url, err)
+			}
+			c.logger.Warn("snapshot: ignoring child sitemap outside site host", "url", item.url, "error", err.Error())
+			continue
 		}
 		body, _, err := c.fetch(ctx, item.url, maxSitemapBytes)
 		if err != nil {
 			if item.depth == 0 {
-				return nil, fmt.Errorf("fetch sitemap %s: %w", item.url, err)
+				return collectResult{}, fmt.Errorf("fetch sitemap %s: %w", item.url, err)
 			}
+			out.failedSitemaps++
 			c.logger.Warn("snapshot: skipping child sitemap", "url", item.url, "error", err.Error())
 			continue
 		}
@@ -243,18 +454,27 @@ func (c *crawler) collectURLs(ctx context.Context, rootSitemap string) ([]string
 		var doc sitemapDoc
 		if err := xml.Unmarshal(body, &doc); err != nil {
 			if item.depth == 0 {
-				return nil, fmt.Errorf("parse sitemap %s: %w", item.url, err)
+				return collectResult{}, fmt.Errorf("parse sitemap %s: %w", item.url, err)
 			}
+			out.failedSitemaps++
 			c.logger.Warn("snapshot: skipping unparseable child sitemap", "url", item.url, "error", err.Error())
 			continue
 		}
 		if len(doc.Sitemaps) > 0 {
 			if item.depth >= 2 {
+				c.logger.Warn("snapshot: ignoring nested sitemap index beyond depth limit", "url", item.url, "depth", item.depth)
+				out.truncated = true
 				continue
 			}
 			for _, sm := range doc.Sitemaps {
 				loc := strings.TrimSpace(sm.Loc)
-				if loc == "" || !isHTTPURL(loc) {
+				if loc == "" {
+					continue
+				}
+				if err := c.validateURLString(loc); err != nil {
+					// Off-host child sitemaps are a policy rejection, not a
+					// fetch failure: warn, skip, and do not poison completeness.
+					c.logger.Warn("snapshot: ignoring child sitemap URL outside site host", "url", loc, "error", err.Error())
 					continue
 				}
 				queue = append(queue, sitemapItem{url: loc, depth: item.depth + 1})
@@ -274,7 +494,8 @@ func (c *crawler) collectURLs(ctx context.Context, rootSitemap string) ([]string
 			pageURLs = append(pageURLs, clean)
 		}
 	}
-	return pageURLs, nil
+	out.urls = pageURLs
+	return out, nil
 }
 
 func isHTTPURL(raw string) bool {
