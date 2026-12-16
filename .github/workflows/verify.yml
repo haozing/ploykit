@@ -161,3 +161,62 @@ jobs:
       - run: node tools/tarball-smoke.mjs
       - run: npm test --workspaces --if-present
       - run: npm run check:web
+
+  # Site template fresh-site gate: generate a site from templates/site using the
+  # local --local links, vendor the framework checkout into the Docker build
+  # context, build the real image, start PostgreSQL + app + Caddy (internal TLS
+  # CI profile), and run tools/site-smoke.sh through HTTPS/HTTP2: health,
+  # robots/sitemap, login with CSRF rotation, content ingest->publish->SSR, and
+  # site_verification_meta with a stale If-None-Match returning 200.
+  site-template:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # Template drift gate before generating: embedded templates and the
+      # generator's rendered output must match templates/site byte-for-byte.
+      - run: go test -short ./cmd/ploykit/... ./versions/
+      - run: go run ./cmd/ploykit new-site /tmp/site --local --brief tools/fixtures/site.yaml
+      - run: npm ci
+      - run: npm run build
+      # --local generated sites carry host-absolute file: @ploykit deps and a
+      # go.mod replace; neither resolves inside a Docker build context. Vendor
+      # the checkout into /tmp/site/local/framework and rewrite both files to
+      # relative paths.
+      - run: bash tools/prepare-local-site.sh /tmp/site
+      - name: Build generated site on the host (web + Go)
+        run: |
+          cd /tmp/site/web
+          npm install
+          npm run build
+          cd /tmp/site
+          go build ./...
+      - name: Start the stack (real image + Postgres + Caddy, internal TLS)
+        working-directory: /tmp/site
+        run: |
+          set -o pipefail
+          SITE_UP_CI=1 ./scripts/site-up.sh --email admin@localhost | tee /tmp/site-up.log
+          password=$(awk '/^[[:space:]]*Password:/ { print $2 }' /tmp/site-up.log | tail -n 1 | tr -d '\r')
+          if [ -z "$password" ]; then
+            echo "::error::site-up did not print an admin password (see log above)"
+            exit 1
+          fi
+          echo "::add-mask::$password"
+          echo "ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Smoke test through Caddy (HTTPS/HTTP2 + content + ETag)
+        run: |
+          BASE_URL=https://localhost ADMIN_EMAIL=admin@localhost ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+            bash tools/site-smoke.sh
+      - name: Tear down the stack
+        if: always()
+        run: |
+          if [ -f /tmp/site/deploy/docker-compose.yml ] && [ -f /tmp/site/.env ]; then
+            (cd /tmp/site && docker compose -f deploy/docker-compose.yml --env-file .env down -v) || true
+          fi

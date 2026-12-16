@@ -98,3 +98,114 @@ jobs:
               fi
             fi
           done
+
+  # Published-dependency release gate: after npm + the Go module are published,
+  # generate a site WITHOUT --local so every dependency resolves from
+  # proxy.golang.org / the npm registry at the released version, then build the
+  # real image, start the full stack (internal TLS CI profile), and run the same
+  # tools/site-smoke.sh. This is the proof that the capabilities a generated site
+  # references actually exist in the release artifacts — --local must never
+  # substitute here.
+  published-site:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # The generator resolves versions from versions.json. If the manifest was
+      # not bumped before tagging, new-site would silently test an older
+      # release — fail loudly instead. versions_test guarantees the npm ranges
+      # match the tagged workspace package versions.
+      - name: Assert versions.json matches the release tag
+        run: |
+          node -e '
+          const fs = require("node:fs");
+          const tag = process.env.GITHUB_REF_NAME;
+          const man = JSON.parse(fs.readFileSync("versions.json", "utf8"));
+          if (man.goModule !== tag) {
+            console.error("::error::versions.json goModule " + man.goModule + " != release tag " + tag + "; bump versions.json before tagging so this gate tests the released version");
+            process.exit(1);
+          }
+          console.log("versions.json goModule " + man.goModule + " matches release tag; npm ranges " + JSON.stringify(man.npm));
+          '
+      - name: Wait for proxy.golang.org and npm to serve the release
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          module_lower="${GITHUB_REPOSITORY,,}"
+          echo "waiting for proxy.golang.org to serve ${tag} ..."
+          for attempt in $(seq 1 60); do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "https://proxy.golang.org/${module_lower}/@v/${tag}.info" || true)
+            if [ "$code" = "200" ]; then
+              echo "Go proxy serves ${tag}"
+              break
+            fi
+            if [ "$attempt" -eq 60 ]; then
+              echo "::error::proxy.golang.org did not serve ${tag} within 10 minutes (last HTTP ${code})"
+              exit 1
+            fi
+            sleep 10
+          done
+          for pkg in client runtime hooks ui vite; do
+            v=$(node -p "require('./packages/${pkg}/package.json').version")
+            echo "waiting for @ploykit/${pkg}@${v} on npm ..."
+            for attempt in $(seq 1 60); do
+              if [ "$(npm view "@ploykit/${pkg}@${v}" version 2>/dev/null | tr -d '\r')" = "$v" ]; then
+                echo "npm serves @ploykit/${pkg}@${v}"
+                break
+              fi
+              if [ "$attempt" -eq 60 ]; then
+                echo "::error::npm did not serve @ploykit/${pkg}@${v} within 10 minutes"
+                exit 1
+              fi
+              sleep 10
+            done
+          done
+      - name: Generate site from published versions (no --local)
+        run: go run ./cmd/ploykit new-site /tmp/site --brief tools/fixtures/site.yaml
+      - name: Build generated site on the host (web + Go from published artifacts)
+        run: |
+          cd /tmp/site
+          for attempt in $(seq 1 30); do
+            if go mod download; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              echo "::error::go mod download did not resolve the released module within 5 minutes"
+              exit 1
+            fi
+            sleep 10
+          done
+          go build ./...
+          cd web
+          npm install
+          npm run build
+      - name: Start the stack (real image + Postgres + Caddy, internal TLS)
+        working-directory: /tmp/site
+        run: |
+          set -o pipefail
+          SITE_UP_CI=1 ./scripts/site-up.sh --email admin@localhost | tee /tmp/site-up.log
+          password=$(awk '/^[[:space:]]*Password:/ { print $2 }' /tmp/site-up.log | tail -n 1 | tr -d '\r')
+          if [ -z "$password" ]; then
+            echo "::error::site-up did not print an admin password (see log above)"
+            exit 1
+          fi
+          echo "::add-mask::$password"
+          echo "ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Smoke test through Caddy (HTTPS/HTTP2 + content + ETag)
+        run: |
+          BASE_URL=https://localhost ADMIN_EMAIL=admin@localhost ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+            bash tools/site-smoke.sh
+      - name: Tear down the stack
+        if: always()
+        run: |
+          if [ -f /tmp/site/deploy/docker-compose.yml ] && [ -f /tmp/site/.env ]; then
+            (cd /tmp/site && docker compose -f deploy/docker-compose.yml --env-file .env down -v) || true
+          fi
