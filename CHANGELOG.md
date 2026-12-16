@@ -9,6 +9,15 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [0.39.1] — 2026-12-16
+
+Go-only patch release. Fixes the release workflow's proxy.golang.org module-path
+check (the `github.com/` prefix was missing in both the tag-reuse guard and the
+published-site wait loop), which made the v0.39.0 published-site gate fail even
+though the Go module and npm packages were published. No runtime code, npm
+packages, or template changes (`@ploykit/client` 0.7.11, runtime 0.11.2, hooks
+0.10.3, ui 2.13.0 were published with v0.39.0; template 0.1.1 unchanged).
+
 ## [0.39.0] — 2026-12-16
 
 Go + npm release. Headline: **the site factory** — a composition library (`app`), the framework `content` domain, the `cmd/ploykit` generator/upgrader/fleet CLI, and the thin `templates/site` template that takes a site from a brief to a running HTTPS/HTTP2 stack with one deploy script. Also carries the JSON-LD and password-door follow-ups below. npm: `@ploykit/client` 0.7.11, `@ploykit/runtime` 0.11.2, `@ploykit/hooks` 0.10.3, `@ploykit/ui` 2.13.0; `@ploykit/vite` unchanged.
