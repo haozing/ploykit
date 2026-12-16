@@ -34,6 +34,38 @@ func siteContentRouteOptions(site SiteConfig, defaultLang, siteURL string) conte
 	}
 }
 
+// SiteLangFor returns the <html lang> resolver for a Site declaration's
+// content collections: language-prefixed content pages use their own language,
+// other content pages use the default content language, and every non-content
+// page keeps the site language. It is the exported seam for build-time tools
+// (cmd/render) that must mirror the runtime render hook without reimplementing
+// the path rules.
+func SiteLangFor(site SiteConfig) func(string) string {
+	defaultLang := site.DefaultLang
+	if defaultLang == "" {
+		defaultLang = site.Lang
+	}
+	siteLang := site.Lang
+	if siteLang == "" {
+		siteLang = defaultLang
+	}
+	return contentLangFor(defaultLang, siteLang, site.Collections)
+}
+
+// SiteContentRouteOptions returns the content RouteOptions the Site profile
+// registers at runtime, with siteURL as the absolute origin content links and
+// feeds absolutize against. Build-time route registration (cmd/render) passes
+// the validated base URL so build and runtime agree on every option.
+func SiteContentRouteOptions(site SiteConfig, siteURL string) content.RouteOptions {
+	if site.DefaultLang == "" {
+		site.DefaultLang = site.Lang
+	}
+	if site.Lang == "" {
+		site.Lang = site.DefaultLang
+	}
+	return siteContentRouteOptions(site, site.DefaultLang, siteURL)
+}
+
 // siteContentURL resolves the origin content links/feeds absolutize against:
 // PUBLIC_BASE_URL when valid, else APP_URL (Config.SiteURL). Empty disables
 // absolutization (relative links).
