@@ -13,11 +13,27 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 const DefaultIndexNowEndpoint = "https://api.indexnow.org/indexnow"
+
+// DefaultSitemapShardPathPrefix is the URL path prefix used when
+// SitemapOptions.ShardPathPrefix is empty. The application mounts
+// SitemapShardHandler under this prefix (e.g. /sitemaps/sitemap-1.xml).
+const DefaultSitemapShardPathPrefix = "/sitemaps"
+
+// SitemapAlternate is one hreflang alternate emitted as
+// <xhtml:link rel="alternate" hreflang="..." href="..."/> inside a <url>
+// block. Href may be absolute or root-relative; relative values are
+// absolutized against the handler's baseURL.
+type SitemapAlternate struct {
+	Hreflang string
+	Href     string
+}
 
 type SitemapOptions struct {
 	Filter func(route RouteSpec, location string, params Params) bool
@@ -32,6 +48,36 @@ type SitemapOptions struct {
 	Lastmod func(ctx context.Context, route RouteSpec, location string, params Params) (time.Time, bool)
 
 	Registry *Registry
+
+	// ShardSize caps how many URLs one sitemap file carries. Zero keeps the
+	// single-urlset behavior (byte-identical to the pre-sharding output).
+	// When positive and the entries exceed ShardSize, the primary route
+	// serves a <sitemapindex> whose <sitemap><loc> entries point at
+	// ${baseURL}${ShardPathPrefix}/sitemap-1.xml, sitemap-2.xml, ... (1-based
+	// numbering, each shard holds at most ShardSize URLs in the same sorted
+	// order). When the total fits in one shard, the primary route keeps
+	// serving the plain urlset. Negative values panic at construction.
+	ShardSize int
+
+	// ShardPathPrefix is the URL path prefix under which the application
+	// mounts SitemapShardHandler (default DefaultSitemapShardPathPrefix =
+	// "/sitemaps"). It must start with "/" and must not end with "/" (nor be
+	// "/" itself); malformed or whitespace-carrying values panic at
+	// construction.
+	ShardPathPrefix string
+
+	// Alternates optionally returns hreflang alternates for one root-relative
+	// location ("/blog/hello" — the same value Filter and Lastmod receive).
+	// Entries with an empty Hreflang or Href are skipped; relative Href values
+	// are absolutized against baseURL. When at least one emitted URL carries an
+	// alternate, the <urlset> root declares xmlns:xhtml; when none are emitted
+	// the output is byte-identical to the no-alternates output.
+	Alternates func(location string) []SitemapAlternate
+
+	// CacheTTL, when positive, caches the generated entries (including
+	// Lastmod and Alternates results) for this duration on the handler
+	// instance. Zero keeps per-request generation (no caching).
+	CacheTTL time.Duration
 }
 
 // SitemapHandler serves /sitemap.xml from the route table + Paths registry.
@@ -39,52 +85,246 @@ type SitemapOptions struct {
 // a malformed value panics at construction time; mount the route only when an
 // origin is actually known (see example wiring for the env-driven pattern).
 func SitemapHandler(routes []RouteSpec, baseURL string, opts SitemapOptions) http.Handler {
-	if err := validateAbsoluteOrigin(baseURL); err != nil {
-		panic(fmt.Sprintf("renderx: SitemapHandler baseURL %q 必须是绝对 http(s) origin: %v", baseURL, err))
-	}
-	reg := opts.Registry
-	if reg == nil {
-		reg = defaultRegistry
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set(HeaderTier, TierSitemap)
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		locs, err := sitemapEntries(r.Context(), routes, baseURL, opts, reg)
-		if err != nil {
-			http.Error(w, "sitemap 生成失败", http.StatusInternalServerError)
-			return
-		}
-		var buf bytes.Buffer
-		buf.WriteString(xml.Header)
-		buf.WriteString(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` + "\n")
-		for _, e := range locs {
-			buf.WriteString("  <url><loc>")
-			xml.EscapeText(&buf, []byte(e.loc))
-			buf.WriteString("</loc>")
-			if !e.lastmod.IsZero() {
-				// W3C date（YYYY-MM-DD，sitemaps.org 认可的最短 lastmod 形态；
-				// UTC 归一后取日期，时区信息不进文件）。
-				buf.WriteString("<lastmod>")
-				buf.WriteString(e.lastmod.UTC().Format("2006-01-02"))
-				buf.WriteString("</lastmod>")
-			}
-			buf.WriteString("</url>\n")
-		}
-		buf.WriteString("</urlset>\n")
-		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(buf.Bytes())
-	})
+	return &sitemapHandler{svc: newSitemapService(routes, baseURL, opts)}
+}
+
+// SitemapShardHandler serves the /sitemap-<n>.xml shard files referenced by a
+// sharded sitemap index. The shard number is read from the request path's last
+// segment, which must match ^sitemap-([1-9][0-9]*)\.xml$; any other segment, a
+// non-positive/non-numeric number, an out-of-range shard, or a configuration
+// where the entry count does not exceed ShardSize (so no index/shards exist)
+// answers 404. It uses the same entry generation (Filter/Lastmod/Alternates/
+// Registry) as SitemapHandler, so shards match the index. The application
+// mounts it under SitemapOptions.ShardPathPrefix (for example with a wildcard
+// route under that prefix); only GET/HEAD are served (405 otherwise), and the
+// response carries the same X-Renderx-Tier: sitemap and application/xml
+// headers as the primary route.
+func SitemapShardHandler(routes []RouteSpec, baseURL string, opts SitemapOptions) http.Handler {
+	return &sitemapShardHandler{svc: newSitemapService(routes, baseURL, opts)}
 }
 
 // sitemapEntry 是 sitemap 的一条输出：loc 必有，lastmod 零值表示不带。
 type sitemapEntry struct {
-	loc     string
-	lastmod time.Time
+	loc        string
+	lastmod    time.Time
+	alternates []SitemapAlternate
+}
+
+// sitemapService holds the immutable sitemap inputs plus the optional
+// generation cache shared by the primary and shard handlers.
+type sitemapService struct {
+	baseURL string
+	routes  []RouteSpec
+	opts    SitemapOptions
+	reg     *Registry
+
+	now func() time.Time
+
+	mu       sync.Mutex
+	hasCache bool
+	expires  time.Time
+	entries  []sitemapEntry
+}
+
+func newSitemapService(routes []RouteSpec, baseURL string, opts SitemapOptions) *sitemapService {
+	if err := validateAbsoluteOrigin(baseURL); err != nil {
+		panic(fmt.Sprintf("renderx: SitemapHandler baseURL %q 必须是绝对 http(s) origin: %v", baseURL, err))
+	}
+	if opts.ShardSize < 0 {
+		panic(fmt.Sprintf("renderx: SitemapOptions.ShardSize %d 不能为负（0 = 单文件）", opts.ShardSize))
+	}
+	opts.ShardPathPrefix = normalizeSitemapShardPrefix(opts.ShardPathPrefix)
+	reg := opts.Registry
+	if reg == nil {
+		reg = defaultRegistry
+	}
+	return &sitemapService{
+		baseURL: strings.TrimSuffix(baseURL, "/"),
+		routes:  routes,
+		opts:    opts,
+		reg:     reg,
+		now:     time.Now,
+	}
+}
+
+func normalizeSitemapShardPrefix(raw string) string {
+	if raw == "" {
+		return DefaultSitemapShardPathPrefix
+	}
+	if !strings.HasPrefix(raw, "/") || raw == "/" || strings.HasSuffix(raw, "/") ||
+		strings.ContainsAny(raw, " \t\r\n?#") {
+		panic(fmt.Sprintf("renderx: SitemapOptions.ShardPathPrefix %q 非法：须以 / 开头、不以 / 结尾（且不能只有 /），不含空白、? 或 #", raw))
+	}
+	return raw
+}
+
+func (s *sitemapService) getEntries(ctx context.Context) ([]sitemapEntry, error) {
+	if s.opts.CacheTTL <= 0 {
+		return sitemapEntries(ctx, s.routes, s.baseURL, s.opts, s.reg)
+	}
+	now := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.hasCache && now.Before(s.expires) {
+		return s.entries, nil
+	}
+	entries, err := sitemapEntries(ctx, s.routes, s.baseURL, s.opts, s.reg)
+	if err != nil {
+		return nil, err
+	}
+	s.entries = entries
+	s.expires = now.Add(s.opts.CacheTTL)
+	s.hasCache = true
+	return entries, nil
+}
+
+type sitemapHandler struct {
+	svc *sitemapService
+}
+
+func (h *sitemapHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set(HeaderTier, TierSitemap)
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	entries, err := h.svc.getEntries(r.Context())
+	if err != nil {
+		http.Error(w, "sitemap 生成失败", http.StatusInternalServerError)
+		return
+	}
+	var out []byte
+	if h.svc.opts.ShardSize > 0 && len(entries) > h.svc.opts.ShardSize {
+		out = renderSitemapIndex(h.svc.baseURL, h.svc.opts.ShardPathPrefix, len(entries), h.svc.opts.ShardSize)
+	} else {
+		out = renderSitemapURLSet(entries)
+	}
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(out)
+}
+
+var sitemapShardFileRE = regexp.MustCompile(`^sitemap-([1-9][0-9]*)\.xml$`)
+
+type sitemapShardHandler struct {
+	svc *sitemapService
+}
+
+func (h *sitemapShardHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set(HeaderTier, TierSitemap)
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	n, ok := sitemapShardNumber(r.URL.Path)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	shardSize := h.svc.opts.ShardSize
+	if shardSize <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	entries, err := h.svc.getEntries(r.Context())
+	if err != nil {
+		http.Error(w, "sitemap 生成失败", http.StatusInternalServerError)
+		return
+	}
+	// Single-file mode (entries fit in one shard): the primary route serves
+	// the urlset, no index and no shards exist.
+	if len(entries) <= shardSize {
+		http.NotFound(w, r)
+		return
+	}
+	shardCount := (len(entries) + shardSize - 1) / shardSize
+	if n > shardCount {
+		http.NotFound(w, r)
+		return
+	}
+	start := (n - 1) * shardSize
+	end := start + shardSize
+	if end > len(entries) {
+		end = len(entries)
+	}
+	out := renderSitemapURLSet(entries[start:end])
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodHead {
+		return
+	}
+	_, _ = w.Write(out)
+}
+
+func sitemapShardNumber(path string) (int, bool) {
+	seg := path
+	if i := strings.LastIndexByte(seg, '/'); i >= 0 {
+		seg = seg[i+1:]
+	}
+	m := sitemapShardFileRE.FindStringSubmatch(seg)
+	if m == nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil || n < 1 {
+		return 0, false
+	}
+	return n, true
+}
+
+func renderSitemapURLSet(entries []sitemapEntry) []byte {
+	withXhtml := false
+	for _, e := range entries {
+		if len(e.alternates) > 0 {
+			withXhtml = true
+			break
+		}
+	}
+	var buf bytes.Buffer
+	buf.WriteString(xml.Header)
+	buf.WriteString(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"`)
+	if withXhtml {
+		buf.WriteString(` xmlns:xhtml="http://www.w3.org/1999/xhtml"`)
+	}
+	buf.WriteString(">\n")
+	for _, e := range entries {
+		buf.WriteString("  <url><loc>")
+		xml.EscapeText(&buf, []byte(e.loc))
+		buf.WriteString("</loc>")
+		if !e.lastmod.IsZero() {
+			// W3C date（YYYY-MM-DD，sitemaps.org 认可的最短 lastmod 形态；
+			// UTC 归一后取日期，时区信息不进文件）。
+			buf.WriteString("<lastmod>")
+			buf.WriteString(e.lastmod.UTC().Format("2006-01-02"))
+			buf.WriteString("</lastmod>")
+		}
+		for _, alt := range e.alternates {
+			buf.WriteString(`<xhtml:link rel="alternate" hreflang="`)
+			xml.EscapeText(&buf, []byte(alt.Hreflang))
+			buf.WriteString(`" href="`)
+			xml.EscapeText(&buf, []byte(alt.Href))
+			buf.WriteString(`"/>`)
+		}
+		buf.WriteString("</url>\n")
+	}
+	buf.WriteString("</urlset>\n")
+	return buf.Bytes()
+}
+
+func renderSitemapIndex(base, prefix string, total, shardSize int) []byte {
+	shards := (total + shardSize - 1) / shardSize
+	var buf bytes.Buffer
+	buf.WriteString(xml.Header)
+	buf.WriteString(`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` + "\n")
+	for i := 1; i <= shards; i++ {
+		buf.WriteString("  <sitemap><loc>")
+		xml.EscapeText(&buf, []byte(base+prefix+"/sitemap-"+strconv.Itoa(i)+".xml"))
+		buf.WriteString("</loc></sitemap>\n")
+	}
+	buf.WriteString("</sitemapindex>\n")
+	return buf.Bytes()
 }
 
 func sitemapEntries(ctx context.Context, routes []RouteSpec, baseURL string, opts SitemapOptions, reg *Registry) ([]sitemapEntry, error) {
@@ -96,6 +336,19 @@ func sitemapEntries(ctx context.Context, routes []RouteSpec, baseURL string, opt
 			if t, ok := opts.Lastmod(ctx, rt, loc, params); ok {
 				// 零值时间视为"回调误报"，同样按无 lastmod 处理。
 				e.lastmod = t
+			}
+		}
+		if opts.Alternates != nil {
+			for _, alt := range opts.Alternates(loc) {
+				hreflang := strings.TrimSpace(alt.Hreflang)
+				href := strings.TrimSpace(alt.Href)
+				if hreflang == "" || href == "" {
+					continue
+				}
+				e.alternates = append(e.alternates, SitemapAlternate{
+					Hreflang: hreflang,
+					Href:     joinBaseURL(base, href),
+				})
 			}
 		}
 		entries = append(entries, e)

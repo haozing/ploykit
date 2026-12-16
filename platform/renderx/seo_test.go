@@ -471,3 +471,366 @@ func TestIndexNowReportsErrorBody(t *testing.T) {
 		t.Errorf("错误信息应压成单行: %q", msg)
 	}
 }
+
+func TestSitemapZeroValueAndFittingShardByteIdentical(t *testing.T) {
+	reg := NewRegistry()
+	reg.RegisterPaths("/blog/:slug", func(ctx context.Context) ([]PagePath, error) {
+		return []PagePath{{Params: Params{"slug": "hello"}}, {Params: Params{"slug": "world"}}}, nil
+	})
+	filter := func(route RouteSpec, location string, params Params) bool {
+		return location != "/blog/world"
+	}
+	want := `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://example.com/</loc></url>
+  <url><loc>https://example.com/blog/hello</loc></url>
+  <url><loc>https://example.com/pricing</loc></url>
+</urlset>
+`
+	// Zero ShardSize (existing behavior).
+	if got := body(t, get(t, SitemapHandler(seoTestRoutes(), "https://example.com", SitemapOptions{Registry: reg, Filter: filter}), "/sitemap.xml")); got != want {
+		t.Errorf("zero ShardSize 输出变了：\n%s", got)
+	}
+	// ShardSize > 0 but entries (3) <= ShardSize: still the single urlset.
+	for _, size := range []int{3, 10} {
+		h := SitemapHandler(seoTestRoutes(), "https://example.com", SitemapOptions{Registry: reg, Filter: filter, ShardSize: size})
+		if got := body(t, get(t, h, "/sitemap.xml")); got != want {
+			t.Errorf("ShardSize=%d 且条目不足一片时应保持单 urlset：\n%s", size, got)
+		}
+	}
+	// Alternates returning nothing keeps output byte-identical (no xhtml ns).
+	h := SitemapHandler(seoTestRoutes(), "https://example.com", SitemapOptions{
+		Registry:   reg,
+		Filter:     filter,
+		Alternates: func(string) []SitemapAlternate { return nil },
+	})
+	if got := body(t, get(t, h, "/sitemap.xml")); got != want {
+		t.Errorf("Alternates 无输出时仍应保持原字节：\n%s", got)
+	}
+}
+
+func TestSitemapShardingIndexAndShards(t *testing.T) {
+	reg := NewRegistry()
+	reg.RegisterPaths("/blog/:slug", func(ctx context.Context) ([]PagePath, error) {
+		return []PagePath{{Params: Params{"slug": "hello"}}, {Params: Params{"slug": "world"}}}, nil
+	})
+	opts := SitemapOptions{
+		Registry:  reg,
+		Filter:    func(route RouteSpec, location string, params Params) bool { return location != "/blog/world" },
+		ShardSize: 2,
+	}
+	h := SitemapHandler(seoTestRoutes(), "https://example.com", opts)
+
+	got := body(t, get(t, h, "/sitemap.xml"))
+	wantIndex := `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>https://example.com/sitemaps/sitemap-1.xml</loc></sitemap>
+  <sitemap><loc>https://example.com/sitemaps/sitemap-2.xml</loc></sitemap>
+</sitemapindex>
+`
+	if got != wantIndex {
+		t.Errorf("sitemapindex golden 不符：\n--- got ---\n%s--- want ---\n%s", got, wantIndex)
+	}
+
+	sh := SitemapShardHandler(seoTestRoutes(), "https://example.com", opts)
+	resp := get(t, sh, "/sitemaps/sitemap-1.xml")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET shard 1 = %d, want 200", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "application/xml; charset=utf-8" {
+		t.Errorf("Content-Type = %q", ct)
+	}
+	if tier := resp.Header.Get(HeaderTier); tier != TierSitemap {
+		t.Errorf("tier = %q, want %q", tier, TierSitemap)
+	}
+	wantShard1 := `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://example.com/</loc></url>
+  <url><loc>https://example.com/blog/hello</loc></url>
+</urlset>
+`
+	if got := body(t, resp); got != wantShard1 {
+		t.Errorf("shard 1 内容不符：\n--- got ---\n%s--- want ---\n%s", got, wantShard1)
+	}
+
+	wantShard2 := `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://example.com/pricing</loc></url>
+</urlset>
+`
+	if got := body(t, get(t, sh, "/sitemaps/sitemap-2.xml")); got != wantShard2 {
+		t.Errorf("shard 2 内容不符：\n--- got ---\n%s--- want ---\n%s", got, wantShard2)
+	}
+
+	// 分片号取自路径最后一段：挂载前缀任意。
+	if got := body(t, get(t, sh, "/mounted/anywhere/sitemap-2.xml")); got != wantShard2 {
+		t.Errorf("末段解析应不依赖挂载前缀：\n%s", got)
+	}
+
+	// 自定义前缀（无尾斜杠）进入 index URL。
+	custom := opts
+	custom.ShardPathPrefix = "/sitemap"
+	h2 := SitemapHandler(seoTestRoutes(), "https://example.com", custom)
+	got2 := body(t, get(t, h2, "/sitemap.xml"))
+	if !strings.Contains(got2, "<loc>https://example.com/sitemap/sitemap-1.xml</loc>") ||
+		!strings.Contains(got2, "<loc>https://example.com/sitemap/sitemap-2.xml</loc>") {
+		t.Errorf("自定义 ShardPathPrefix 未进入 index：\n%s", got2)
+	}
+}
+
+func TestSitemapShardRejectionsAndMethods(t *testing.T) {
+	reg := NewRegistry()
+	reg.RegisterPaths("/blog/:slug", func(ctx context.Context) ([]PagePath, error) {
+		return []PagePath{{Params: Params{"slug": "hello"}}, {Params: Params{"slug": "world"}}}, nil
+	})
+	// 4 entries (/ /blog/hello /blog/world /pricing), shard size 2 => 2 shards.
+	opts := SitemapOptions{Registry: reg, ShardSize: 2}
+	sh := SitemapShardHandler(seoTestRoutes(), "https://example.com", opts)
+
+	badPaths := []string{
+		"/sitemaps/sitemap-0.xml",
+		"/sitemaps/sitemap-01.xml",
+		"/sitemaps/sitemap-3.xml",
+		"/sitemaps/sitemap-x.xml",
+		"/sitemaps/sitemap.xml",
+		"/sitemaps/",
+		"/",
+		"/sitemaps/sitemap-999999999999999999999.xml",
+	}
+	for _, p := range badPaths {
+		resp := get(t, sh, p)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", p, resp.StatusCode)
+		}
+	}
+
+	resp := do(t, sh, http.MethodPost, "/sitemaps/sitemap-1.xml")
+	if resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("POST shard = %d, want 405", resp.StatusCode)
+	}
+	if allow := resp.Header.Get("Allow"); allow != "GET, HEAD" {
+		t.Errorf("405 Allow = %q", allow)
+	}
+	if tier := resp.Header.Get(HeaderTier); tier != TierSitemap {
+		t.Errorf("405 tier = %q", tier)
+	}
+	resp.Body.Close()
+
+	head := do(t, sh, http.MethodHead, "/sitemaps/sitemap-1.xml")
+	if head.StatusCode != http.StatusOK {
+		t.Errorf("HEAD shard = %d, want 200", head.StatusCode)
+	}
+	if ct := head.Header.Get("Content-Type"); ct != "application/xml; charset=utf-8" {
+		t.Errorf("HEAD Content-Type = %q", ct)
+	}
+	if got := body(t, head); got != "" {
+		t.Errorf("HEAD 不应有 body, got %q", got)
+	}
+
+	// ShardSize == 0: no shards exist at all.
+	shZero := SitemapShardHandler(seoTestRoutes(), "https://example.com", SitemapOptions{Registry: reg})
+	if resp := get(t, shZero, "/sitemaps/sitemap-1.xml"); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("ShardSize=0 GET shard = %d, want 404", resp.StatusCode)
+		resp.Body.Close()
+	} else {
+		resp.Body.Close()
+	}
+
+	// Entries fit in one shard (4 <= 10): single-file mode, no shard route.
+	shFit := SitemapShardHandler(seoTestRoutes(), "https://example.com", SitemapOptions{Registry: reg, ShardSize: 10})
+	if resp := get(t, shFit, "/sitemaps/sitemap-1.xml"); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("条目不足一片时 shard 路由应 404, got %d", resp.StatusCode)
+		resp.Body.Close()
+	} else {
+		resp.Body.Close()
+	}
+}
+
+func TestSitemapShardLastmodAndAlternates(t *testing.T) {
+	routes := []RouteSpec{
+		{Path: "/a", PageID: "a", Render: ModeStatic},
+		{Path: "/b", PageID: "b", Render: ModeStatic},
+		{Path: "/c", PageID: "c", Render: ModeStatic},
+	}
+	updated := time.Date(2026, 10, 17, 9, 30, 0, 0, time.FixedZone("CST", 8*3600))
+	opts := SitemapOptions{
+		ShardSize: 1,
+		Lastmod: func(_ context.Context, _ RouteSpec, location string, _ Params) (time.Time, bool) {
+			if location == "/a" || location == "/b" {
+				return updated, true
+			}
+			return time.Time{}, false
+		},
+		Alternates: func(location string) []SitemapAlternate {
+			switch location {
+			case "/a":
+				return []SitemapAlternate{
+					{Hreflang: "de", Href: "/de/a"},
+					{Hreflang: "fr", Href: "https://example.com/fr/a"},
+					{Hreflang: "ja", Href: "https://example.com/x?a=1&b=2"},
+				}
+			case "/b":
+				// 空字段被跳过，/b 不产生任何 alternate（该片不应带 xhtml ns）。
+				return []SitemapAlternate{{Hreflang: "", Href: "/x"}, {Hreflang: "de", Href: "  "}}
+			}
+			return nil
+		},
+	}
+	sh := SitemapShardHandler(routes, "https://example.com", opts)
+
+	wantA := `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url><loc>https://example.com/a</loc><lastmod>2026-10-17</lastmod><xhtml:link rel="alternate" hreflang="de" href="https://example.com/de/a"/><xhtml:link rel="alternate" hreflang="fr" href="https://example.com/fr/a"/><xhtml:link rel="alternate" hreflang="ja" href="https://example.com/x?a=1&amp;b=2"/></url>
+</urlset>
+`
+	if got := body(t, get(t, sh, "/sitemaps/sitemap-1.xml")); got != wantA {
+		t.Errorf("shard A（lastmod+alternates）不符：\n--- got ---\n%s--- want ---\n%s", got, wantA)
+	}
+
+	wantB := `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://example.com/b</loc><lastmod>2026-10-17</lastmod></url>
+</urlset>
+`
+	if got := body(t, get(t, sh, "/sitemaps/sitemap-2.xml")); got != wantB {
+		t.Errorf("shard B（无有效 alternate 不应带 xhtml ns）不符：\n--- got ---\n%s--- want ---\n%s", got, wantB)
+	}
+
+	wantC := `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://example.com/c</loc></url>
+</urlset>
+`
+	if got := body(t, get(t, sh, "/sitemaps/sitemap-3.xml")); got != wantC {
+		t.Errorf("shard C 不符：\n--- got ---\n%s--- want ---\n%s", got, wantC)
+	}
+}
+
+func TestSitemapAlternatesSingleFile(t *testing.T) {
+	routes := []RouteSpec{
+		{Path: "/", PageID: "landing", Render: ModeStatic},
+		{Path: "/blog/:slug", PageID: "blog-post", Render: ModeStatic},
+	}
+	reg := NewRegistry()
+	reg.RegisterPaths("/blog/:slug", func(ctx context.Context) ([]PagePath, error) {
+		return []PagePath{{Params: Params{"slug": "hello"}}}, nil
+	})
+	h := SitemapHandler(routes, "https://example.com", SitemapOptions{
+		Registry: reg,
+		Alternates: func(location string) []SitemapAlternate {
+			if location == "/blog/hello" {
+				return []SitemapAlternate{
+					{Hreflang: "en", Href: "/blog/hello"},
+					{Hreflang: "zh", Href: "https://example.com/zh/blog/hello"},
+				}
+			}
+			return nil
+		},
+	})
+	want := `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url><loc>https://example.com/</loc></url>
+  <url><loc>https://example.com/blog/hello</loc><xhtml:link rel="alternate" hreflang="en" href="https://example.com/blog/hello"/><xhtml:link rel="alternate" hreflang="zh" href="https://example.com/zh/blog/hello"/></url>
+</urlset>
+`
+	if got := body(t, get(t, h, "/sitemap.xml")); got != want {
+		t.Errorf("单文件 alternates golden 不符：\n--- got ---\n%s--- want ---\n%s", got, want)
+	}
+}
+
+func TestSitemapCacheTTL(t *testing.T) {
+	var pathsCalls atomic.Int32
+	reg := NewRegistry()
+	reg.RegisterPaths("/blog/:slug", func(ctx context.Context) ([]PagePath, error) {
+		pathsCalls.Add(1)
+		return []PagePath{{Params: Params{"slug": "hello"}}}, nil
+	})
+	h := SitemapHandler(seoTestRoutes(), "https://example.com", SitemapOptions{
+		Registry: reg,
+		CacheTTL: time.Minute,
+	})
+	svc := h.(*sitemapHandler).svc
+	cur := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return cur }
+
+	if got := body(t, get(t, h, "/sitemap.xml")); !strings.Contains(got, "/blog/hello") {
+		t.Fatalf("sitemap 缺少 /blog/hello: %s", got)
+	}
+	if n := pathsCalls.Load(); n != 1 {
+		t.Fatalf("首次请求应生成 1 次, got %d", n)
+	}
+	body(t, get(t, h, "/sitemap.xml"))
+	if n := pathsCalls.Load(); n != 1 {
+		t.Errorf("TTL 内应命中缓存（不应重新生成）, got %d 次", n)
+	}
+	cur = cur.Add(30 * time.Second)
+	body(t, get(t, h, "/sitemap.xml"))
+	if n := pathsCalls.Load(); n != 1 {
+		t.Errorf("TTL 未过期仍应命中缓存, got %d 次", n)
+	}
+	cur = cur.Add(31 * time.Second)
+	body(t, get(t, h, "/sitemap.xml"))
+	if n := pathsCalls.Load(); n != 2 {
+		t.Errorf("TTL 过期后应重新生成, got %d 次", n)
+	}
+
+	// CacheTTL=0 keeps per-request generation.
+	h2 := SitemapHandler(seoTestRoutes(), "https://example.com", SitemapOptions{Registry: reg})
+	body(t, get(t, h2, "/sitemap.xml"))
+	body(t, get(t, h2, "/sitemap.xml"))
+	if n := pathsCalls.Load(); n != 4 {
+		t.Errorf("零 CacheTTL 应逐请求生成（累计 4 次）, got %d", n)
+	}
+}
+
+func TestSitemapOptionsValidation(t *testing.T) {
+	routes := seoTestRoutes()
+	mustPanic := func(name string, fn func()) {
+		t.Helper()
+		defer func() {
+			if recover() == nil {
+				t.Errorf("%s 应 panic（构造期校验）", name)
+			}
+		}()
+		fn()
+	}
+	mustPanic("负 ShardSize", func() {
+		SitemapHandler(routes, "https://example.com", SitemapOptions{ShardSize: -1})
+	})
+	mustPanic("ShardPathPrefix 缺前导 /", func() {
+		SitemapHandler(routes, "https://example.com", SitemapOptions{ShardPathPrefix: "sitemaps"})
+	})
+	mustPanic("ShardPathPrefix 尾斜杠", func() {
+		SitemapHandler(routes, "https://example.com", SitemapOptions{ShardPathPrefix: "/sitemaps/"})
+	})
+	mustPanic("ShardPathPrefix 只有 /", func() {
+		SitemapHandler(routes, "https://example.com", SitemapOptions{ShardPathPrefix: "/"})
+	})
+	mustPanic("ShardPathPrefix 含空白", func() {
+		SitemapHandler(routes, "https://example.com", SitemapOptions{ShardPathPrefix: "/site maps"})
+	})
+	mustPanic("ShardPathPrefix 含 query", func() {
+		SitemapHandler(routes, "https://example.com", SitemapOptions{ShardPathPrefix: "/sitemaps?x=1"})
+	})
+	mustPanic("SitemapShardHandler 空 baseURL", func() {
+		SitemapShardHandler(routes, "", SitemapOptions{ShardSize: 1})
+	})
+	mustPanic("SitemapShardHandler 非 http(s) baseURL", func() {
+		SitemapShardHandler(routes, "ftp://example.com", SitemapOptions{ShardSize: 1})
+	})
+
+	// Valid nested prefix does not panic and drives index URLs.
+	nested := []RouteSpec{
+		{Path: "/", PageID: "landing", Render: ModeStatic},
+		{Path: "/pricing", PageID: "pricing", Render: ModeStatic},
+	}
+	h := SitemapHandler(nested, "https://example.com", SitemapOptions{
+		ShardSize:       1,
+		ShardPathPrefix: "/seo/sitemaps",
+	})
+	got := body(t, get(t, h, "/sitemap.xml"))
+	if !strings.Contains(got, "<loc>https://example.com/seo/sitemaps/sitemap-1.xml</loc>") {
+		t.Errorf("嵌套 ShardPathPrefix 未生效：\n%s", got)
+	}
+}
