@@ -4,9 +4,16 @@ import { routeTable, type RouteSpec } from '@ploykit/runtime/routes';
 import { tanstackAssembler, createPropsLoader } from '@ploykit/runtime/router-tanstack';
 import { lazyPage } from '@ploykit/runtime';
 import { LandingPage } from '@ploykit/ui/pages/LandingPage';
-import { BlogIndex, BlogIndexPaged, BlogIndexLang, BlogIndexLangPaged } from './pages/BlogIndex';
-import { BlogPost, BlogPostLang } from './pages/BlogPost';
-import { BlogTag, BlogTagLang } from './pages/BlogTag';
+import {
+  BlogIndex,
+  BlogIndexPaged,
+  BlogIndexLang,
+  BlogIndexLangPaged,
+  BlogPost,
+  BlogPostLang,
+  BlogTag,
+  BlogTagLang,
+} from './pages/BlogPages';
 import { About, Docs, Pricing } from './pages/StaticPages';
 import { AppProviders } from './providers';
 
@@ -278,9 +285,9 @@ export function buildRouteTable(auth: AuthRouteSpecs) {
     '/pricing': { component: Pricing, render: 'static' },
     '/docs': { component: Docs, render: 'static' },
     '/about': { component: About, render: 'static' },
-    // AI 博客公开面：8 条 static 路由（默认语言无前缀，其他语言
-    // /blog/lang/:lang/...）。四个列表/详情/标签包装组件故意同名不同名，
-    // 是为了让每个路由有独立 pageId——props-on-navigation 按 pageId 注入。
+    // 内容公开面（content 域 blog collection）：8 条 static 路由（默认语言
+    // 无前缀，其他语言 /blog/lang/:lang/...）。BlogPages.tsx 的薄包装保持
+    // 独立组件名，让每个路由有独立 pageId——props-on-navigation 按 pageId 注入。
     '/blog': { component: BlogIndex, render: 'static' },
     '/blog/page/:n': { component: BlogIndexPaged, render: 'static' },
     '/blog/:slug': { component: BlogPost, render: 'static' },
@@ -336,7 +343,7 @@ export function buildRouteTable(auth: AuthRouteSpecs) {
     '/admin/settings': { component: AdminGroup.Settings },
     '/admin/blog': { component: AdminGroup.Blog },
     '/admin/blog/new': { component: AdminGroup.BlogNew },
-    '/admin/blog/edit/:lang/:slug': { component: AdminGroup.BlogEditor },
+    '/admin/blog/edit/:id': { component: AdminGroup.BlogEditor },
 
     '/*': { component: CatchAll }, // 兜底回首页（'/*' 过 Go 投影校验）
   },
