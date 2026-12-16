@@ -1,0 +1,291 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/haozing/ploykit-factory/internal/config"
+	"github.com/haozing/ploykit-factory/internal/gsc"
+	"github.com/haozing/ploykit-factory/internal/store"
+)
+
+type staticToken string
+
+func (s staticToken) Token(context.Context) (string, error) { return string(s), nil }
+
+func TestSyncSnapshotOpportunitiesAndMetrics(t *testing.T) {
+	dbURL := dbURLForTest(t)
+	ctx := context.Background()
+
+	// Mock site serving sitemap + one HTML page; URL is needed when building config.
+	var siteBase string
+	siteSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/sitemap.xml":
+			fmt.Fprintf(w, `<urlset><url><loc>%s/guides/bead-size</loc></url></urlset>`, siteBase)
+		case "/guides/bead-size":
+			w.Header().Set("Content-Type", "text/html")
+			io.WriteString(w, `<html><head><title>Bead Size Guide</title><meta name="description" content="Find your bead size"><meta name="keywords" content="beads, jewelry"></head><body><h1>Bead Size</h1><p>How to choose the right bead size for your bracelet.</p></body></html>`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer siteSrv.Close()
+	siteBase = siteSrv.URL
+
+	// Mock GSC API: token endpoint + searchAnalytics endpoint.
+	var gscMu sync.Mutex
+	gscCalls := 0
+	gscSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/token":
+			_, _ = io.WriteString(w, `{"access_token":"svc-token","expires_in":3600,"token_type":"Bearer"}`)
+		case strings.HasSuffix(r.URL.Path, "/searchAnalytics/query"):
+			gscMu.Lock()
+			gscCalls++
+			gscMu.Unlock()
+			if got := r.Header.Get("Authorization"); got != "Bearer svc-token" {
+				t.Errorf("Authorization = %q", got)
+			}
+			var qr gsc.QueryRequest
+			if err := json.NewDecoder(r.Body).Decode(&qr); err != nil {
+				t.Errorf("decode query: %v", err)
+				http.Error(w, "bad request", http.StatusBadRequest)
+				return
+			}
+			rows := []gsc.ApiRow{
+				{Keys: []string{"bead size", siteBase + "/guides/bead-size", qr.StartDate, "usa", "desktop"}, Clicks: 2, Impressions: 100, CTR: 0.02, Position: 9},
+				{Keys: []string{"silver clasp", siteBase + "/missing", qr.StartDate, "gbr", "mobile"}, Clicks: 1, Impressions: 50, CTR: 0.02, Position: 5},
+			}
+			_ = json.NewEncoder(w).Encode(gsc.QueryResponse{Rows: rows})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer gscSrv.Close()
+
+	siteKey := fmt.Sprintf("svc-test-%d", time.Now().UnixNano())
+	cfgYAML := fmt.Sprintf(`
+defaults:
+  timezone: UTC
+  days: 7
+  window_days: 7
+  chunk_days: 3
+  dimensions: [country, device]
+  snapshot:
+    limit: 10
+    timeout_seconds: 5
+sites:
+  - key: %s
+    domain: svc.example
+    base_url: %s
+`, siteKey, siteBase)
+	cfg, err := config.Parse([]byte(cfgYAML))
+	if err != nil {
+		t.Fatalf("config.Parse: %v", err)
+	}
+
+	st, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(st.Close)
+	if err := st.EnsureSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	gscClient := gsc.NewClient(staticToken("svc-token"), gscSrv.Client(), gscSrv.URL+"/webmasters/v3", quietLogger())
+	svc, err := New(Options{
+		Config: cfg,
+		Store:  st,
+		GSC:    gscClient,
+		Logger: quietLogger(),
+		Now:    func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatalf("service.New: %v", err)
+	}
+
+	// 1. Sync 7 days ending yesterday (2026-12-15) in 3-day chunks.
+	syncRes, err := svc.SyncGSC(ctx, siteKey, SyncOptions{Days: 7})
+	if err != nil {
+		t.Fatalf("SyncGSC: %v", err)
+	}
+	if syncRes.StartDate != "2026-12-09" || syncRes.EndDate != "2026-12-15" {
+		t.Fatalf("sync window = %s..%s", syncRes.StartDate, syncRes.EndDate)
+	}
+	if syncRes.Chunks != 3 || syncRes.Rows != 6 || syncRes.Upserted != 6 {
+		t.Fatalf("sync result = %+v", syncRes)
+	}
+	if gscCalls != 3 {
+		t.Fatalf("gsc calls = %d, want 3 chunks", gscCalls)
+	}
+
+	// Re-running the same window is idempotent.
+	if _, err := svc.SyncGSC(ctx, siteKey, SyncOptions{Days: 7}); err != nil {
+		t.Fatalf("second SyncGSC: %v", err)
+	}
+
+	// 2. Snapshot content.
+	snapRes, err := svc.SnapshotContent(ctx, siteKey, SnapshotOptions{})
+	if err != nil {
+		t.Fatalf("SnapshotContent: %v", err)
+	}
+	if snapRes.Pages != 1 || snapRes.Site != siteKey {
+		t.Fatalf("snapshot result = %+v", snapRes)
+	}
+
+	// 3. Opportunities over the 7-day window ending 2026-12-15.
+	report, err := svc.Opportunities(ctx, siteKey, OpportunitiesOptions{AsOf: "2026-12-15"})
+	if err != nil {
+		t.Fatalf("Opportunities: %v", err)
+	}
+	if report.Site != siteKey || report.Window.StartDate != "2026-12-09" || report.Window.EndDate != "2026-12-15" || report.Window.Days != 7 {
+		t.Fatalf("report window = %+v", report.Window)
+	}
+	if report.ContentGap.Skipped != "" {
+		t.Fatalf("content gap unexpectedly skipped: %q", report.ContentGap.Skipped)
+	}
+	foundGap := false
+	for _, op := range report.ContentGap.Items {
+		if op.Query == "silver clasp" {
+			foundGap = true
+		}
+		if op.Query == "bead size" {
+			t.Fatalf("matching query should not be a content gap: %+v", op)
+		}
+	}
+	if !foundGap {
+		t.Fatalf("expected silver clasp content gap, got %+v", report.ContentGap.Items)
+	}
+	foundStriking := false
+	for _, op := range report.StrikingDistance {
+		if op.Query == "bead size" {
+			foundStriking = true
+			// 7 days synced -> 3 rows for the query (one per chunk date) -> clicks 6.
+			if op.Evidence.Clicks != 6 || op.Evidence.Impressions != 300 {
+				t.Fatalf("striking evidence = %+v", op.Evidence)
+			}
+		}
+	}
+	if !foundStriking {
+		t.Fatalf("expected bead size striking distance, got %+v", report.StrikingDistance)
+	}
+
+	// Top override is applied to the report thresholds.
+	topReport, err := svc.Opportunities(ctx, siteKey, OpportunitiesOptions{AsOf: "2026-12-15", Top: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if topReport.Thresholds.Top != 1 {
+		t.Fatalf("thresholds top = %d", topReport.Thresholds.Top)
+	}
+
+	// 4. Page metrics: site-relative path is normalized to the full URL.
+	metrics, err := svc.PageMetrics(ctx, siteKey, PageMetricsOptions{
+		Days: 7, Page: "/guides/bead-size", Limit: 10, AsOf: "2026-12-15",
+	})
+	if err != nil {
+		t.Fatalf("PageMetrics: %v", err)
+	}
+	if metrics.Page != siteBase+"/guides/bead-size" {
+		t.Fatalf("normalized page = %q", metrics.Page)
+	}
+	if len(metrics.Pages) != 1 {
+		t.Fatalf("pages = %+v", metrics.Pages)
+	}
+	p := metrics.Pages[0]
+	if p.Clicks != 6 || p.Impressions != 300 || p.Position != 9 {
+		t.Fatalf("page metric = %+v", p)
+	}
+	if len(metrics.Queries) != 1 || metrics.Queries[0].Query != "bead size" {
+		t.Fatalf("queries = %+v", metrics.Queries)
+	}
+
+	all, err := svc.PageMetrics(ctx, siteKey, PageMetricsOptions{Days: 7, AsOf: "2026-12-15"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all.Pages) != 2 || len(all.Queries) != 2 {
+		t.Fatalf("all metrics = pages %d queries %d", len(all.Pages), len(all.Queries))
+	}
+}
+
+func TestSyncGSCWithoutCredentials(t *testing.T) {
+	cfg, err := config.Parse([]byte(`
+sites:
+  - key: a
+    domain: a.example
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Store is required by New, but SyncGSC fails on missing GSC before touching DB.
+	svc := &Service{cfg: cfg, now: time.Now}
+	_, err = svc.SyncGSC(context.Background(), "a", SyncOptions{})
+	if err == nil || !strings.Contains(err.Error(), "GSC credentials not configured") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestResolveEndDateAndOptions(t *testing.T) {
+	cfg, err := config.Parse([]byte(`
+defaults:
+  timezone: UTC
+sites:
+  - key: a
+    domain: a.example
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{cfg: cfg, now: func() time.Time { return time.Date(2026, 12, 16, 23, 30, 0, 0, time.UTC) }}
+	loc, err := cfg.SiteTimezone(&cfg.Sites[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	end, err := svc.resolveEndDate(loc, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := end.Format(gsc.DateLayout); got != "2026-12-15" {
+		t.Fatalf("default end = %s, want 2026-12-15", got)
+	}
+	if got, _ := svc.resolveEndDate(loc, "2026-12-01"); got.Format(gsc.DateLayout) != "2026-12-01" {
+		t.Fatalf("explicit end = %v", got)
+	}
+	if _, err := svc.resolveEndDate(loc, "bad"); err == nil {
+		t.Fatal("expected error for invalid as-of date")
+	}
+	if pickInt(0, 5) != 5 || pickInt(3, 5) != 3 || pickString("", "d") != "d" || pickInt64(0, 7) != 7 {
+		t.Fatal("pick helpers broken")
+	}
+}
+
+func quietLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
+func dbURLForTest(t *testing.T) string {
+	t.Helper()
+	url := strings.TrimSpace(config.ResolveDatabaseURL(nil))
+	if url != "" {
+		return url
+	}
+	url = strings.TrimSpace(os.Getenv("TEST_DATABASE_URL"))
+	if url == "" {
+		t.Skip("FACTORY_DATABASE_URL or TEST_DATABASE_URL not set; skipping database tests")
+	}
+	return url
+}

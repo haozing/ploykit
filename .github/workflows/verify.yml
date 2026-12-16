@@ -81,6 +81,40 @@ jobs:
       - run: python tools/check_api.py
       - run: python tools/check_docs_language.py
 
+  # Factory standalone Go module (outside the framework: no ploykit imports, own go.mod/go.sum).
+  # The PostgreSQL service runs the DB-gated store/service tests via FACTORY_DATABASE_URL.
+  factory:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: factory
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: factory
+          POSTGRES_PASSWORD: factory
+          POSTGRES_DB: factory
+        ports:
+          - 5438:5432
+        options: >-
+          --health-cmd "pg_isready -U factory -d factory"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: factory/go.mod
+          cache: true
+          cache-dependency-path: factory/go.sum
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test ./...
+        env:
+          FACTORY_DATABASE_URL: postgres://factory:factory@localhost:5438/factory?sslmode=disable
+
   # Example standalone Go module (go.mod replace points to ../, buildable from the repo root).
   # Two build shapes are compiled on purpose:
   #   - default (untagged): render/stub.go — the product must build without chromedp;

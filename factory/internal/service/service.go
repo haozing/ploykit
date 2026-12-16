@@ -1,0 +1,494 @@
+// Package service wires config, the Search Console client, the snapshot
+// crawler and the PostgreSQL store into the operations exposed by the CLI and
+// MCP tools.
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/haozing/ploykit-factory/internal/config"
+	"github.com/haozing/ploykit-factory/internal/gsc"
+	"github.com/haozing/ploykit-factory/internal/opps"
+	"github.com/haozing/ploykit-factory/internal/snapshot"
+	"github.com/haozing/ploykit-factory/internal/store"
+)
+
+// Options configures a Service.
+type Options struct {
+	Config     *config.Config
+	Store      *store.Store
+	GSC        *gsc.Client // optional; nil makes GSC sync fail with a clear message
+	HTTPClient *http.Client
+	Logger     *slog.Logger
+	Now        func() time.Time
+}
+
+// Service implements the factory operations.
+type Service struct {
+	cfg        *config.Config
+	st         *store.Store
+	gsc        *gsc.Client
+	httpClient *http.Client
+	logger     *slog.Logger
+	now        func() time.Time
+}
+
+// New builds a Service.
+func New(opts Options) (*Service, error) {
+	if opts.Config == nil {
+		return nil, errors.New("service: config is required")
+	}
+	if opts.Store == nil {
+		return nil, errors.New("service: store is required")
+	}
+	logger := opts.Logger
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
+	return &Service{
+		cfg:        opts.Config,
+		st:         opts.Store,
+		gsc:        opts.GSC,
+		httpClient: opts.HTTPClient,
+		logger:     logger,
+		now:        now,
+	}, nil
+}
+
+// Config returns the loaded configuration.
+func (s *Service) Config() *config.Config { return s.cfg }
+
+// SyncOptions controls one GSC sync run.
+type SyncOptions struct {
+	// Days is the window length ending at End (default yesterday in the
+	// site's timezone). Ignored when Start is set.
+	Days  int
+	Start string // YYYY-MM-DD
+	End   string // YYYY-MM-DD
+}
+
+// SyncResult summarizes a sync run.
+type SyncResult struct {
+	Site      string `json:"site"`
+	Domain    string `json:"domain"`
+	Property  string `json:"property"`
+	StartDate string `json:"start_date"`
+	EndDate   string `json:"end_date"`
+	Rows      int    `json:"rows"`
+	Upserted  int64  `json:"upserted"`
+	Chunks    int    `json:"chunks"`
+}
+
+// SyncGSC fetches Search Analytics rows for one site and upserts them into
+// gsc_daily in date chunks. Re-running the same window is idempotent.
+func (s *Service) SyncGSC(ctx context.Context, siteRef string, opts SyncOptions) (SyncResult, error) {
+	var res SyncResult
+	site, err := s.cfg.SiteByRef(siteRef)
+	if err != nil {
+		return res, err
+	}
+	res.Site = site.Key
+	res.Domain = site.Domain
+	res.Property = site.Property
+	if s.gsc == nil {
+		return res, errors.New("GSC credentials not configured: set GSC_SERVICE_ACCOUNT_JSON to a service account key file")
+	}
+	loc, err := s.cfg.SiteTimezone(site)
+	if err != nil {
+		return res, err
+	}
+	end, err := s.resolveEndDate(loc, opts.End)
+	if err != nil {
+		return res, err
+	}
+	days := opts.Days
+	if days <= 0 {
+		days = s.cfg.Defaults.Days
+	}
+	var start time.Time
+	if strings.TrimSpace(opts.Start) != "" {
+		start, err = gsc.ParseDate(opts.Start)
+		if err != nil {
+			return res, err
+		}
+	} else {
+		start = end.AddDate(0, 0, -(days - 1))
+	}
+	if end.Before(start) {
+		return res, fmt.Errorf("end date %s is before start date %s", gsc.FormatDate(end), gsc.FormatDate(start))
+	}
+	chunks, err := gsc.DateChunks(start, end, s.cfg.Defaults.ChunkDays)
+	if err != nil {
+		return res, err
+	}
+	enabledDims := s.cfg.DimensionsFor(site)
+	requestDims, err := gsc.RequestDimensions(enabledDims)
+	if err != nil {
+		return res, fmt.Errorf("site %q dimensions: %w", site.Key, err)
+	}
+	if err := s.st.EnsureSchema(ctx); err != nil {
+		return res, err
+	}
+	res.StartDate = gsc.FormatDate(start)
+	res.EndDate = gsc.FormatDate(end)
+
+	for i, chunk := range chunks {
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
+		cStart, cEnd := gsc.FormatDate(chunk[0]), gsc.FormatDate(chunk[1])
+		apiRows, err := s.gsc.Query(ctx, site.Property, gsc.QueryRequest{
+			StartDate:  cStart,
+			EndDate:    cEnd,
+			Dimensions: requestDims,
+			RowLimit:   s.cfg.Defaults.RowLimit,
+		})
+		if err != nil {
+			return res, fmt.Errorf("site %q chunk %s..%s: %w", site.Key, cStart, cEnd, err)
+		}
+		mapped, err := gsc.BuildDailyRows(site.Key, requestDims, apiRows)
+		if err != nil {
+			return res, fmt.Errorf("site %q chunk %s..%s: %w", site.Key, cStart, cEnd, err)
+		}
+		storeRows := make([]store.DailyRow, 0, len(mapped))
+		for _, r := range mapped {
+			storeRows = append(storeRows, store.DailyRow{
+				Site:         r.Site,
+				Date:         r.Date,
+				Query:        r.Query,
+				Page:         r.Page,
+				DimensionKey: r.DimensionKey,
+				Country:      r.Country,
+				Device:       r.Device,
+				Clicks:       r.Clicks,
+				Impressions:  r.Impressions,
+				CTR:          r.CTR,
+				Position:     r.Position,
+			})
+		}
+		upserted, err := s.st.UpsertDaily(ctx, storeRows)
+		if err != nil {
+			return res, fmt.Errorf("site %q chunk %s..%s: %w", site.Key, cStart, cEnd, err)
+		}
+		res.Chunks++
+		res.Rows += len(apiRows)
+		res.Upserted += upserted
+		s.logger.Info("gsc chunk synced",
+			"site", site.Key,
+			"chunk", i+1,
+			"chunks", len(chunks),
+			"start_date", cStart,
+			"end_date", cEnd,
+			"api_rows", len(apiRows),
+			"upserted", upserted)
+	}
+	s.logger.Info("gsc sync complete",
+		"site", site.Key,
+		"start_date", res.StartDate,
+		"end_date", res.EndDate,
+		"rows", res.Rows,
+		"upserted", res.Upserted)
+	return res, nil
+}
+
+// SnapshotOptions overrides the config defaults for one snapshot run.
+type SnapshotOptions struct {
+	Limit       int
+	Concurrency int
+	Timeout     time.Duration
+	UserAgent   string
+	MaxBytes    int64
+}
+
+// SnapshotResult summarizes a content snapshot run.
+type SnapshotResult struct {
+	Site       string `json:"site"`
+	BaseURL    string `json:"base_url"`
+	SitemapURL string `json:"sitemap_url"`
+	Pages      int64  `json:"pages"`
+	FetchedAt  string `json:"fetched_at"`
+}
+
+// SnapshotContent crawls the site's sitemap and pages and replaces the
+// site_content_page snapshot for the site.
+func (s *Service) SnapshotContent(ctx context.Context, siteRef string, opts SnapshotOptions) (SnapshotResult, error) {
+	var res SnapshotResult
+	site, err := s.cfg.SiteByRef(siteRef)
+	if err != nil {
+		return res, err
+	}
+	res.Site = site.Key
+	res.BaseURL = site.BaseURL
+	res.SitemapURL = site.SitemapURL
+
+	sc := s.cfg.Defaults.Snapshot
+	crawlOpts := snapshot.Options{
+		Limit:       pickInt(opts.Limit, sc.Limit),
+		Concurrency: pickInt(opts.Concurrency, sc.Concurrency),
+		Timeout:     opts.Timeout,
+		UserAgent:   pickString(opts.UserAgent, sc.UserAgent),
+		MaxBytes:    pickInt64(opts.MaxBytes, sc.MaxBytes),
+		SitemapURL:  site.SitemapURL,
+	}
+	if crawlOpts.Timeout <= 0 {
+		crawlOpts.Timeout = time.Duration(sc.TimeoutSeconds) * time.Second
+	}
+	pages, err := snapshot.Crawl(ctx, site.BaseURL, crawlOpts, s.logger)
+	if err != nil {
+		return res, err
+	}
+	now := s.now().UTC()
+	storePages := make([]store.ContentPage, 0, len(pages))
+	for _, p := range pages {
+		storePages = append(storePages, store.ContentPage{
+			Site:        site.Key,
+			Path:        p.Path,
+			Title:       p.Title,
+			Slug:        p.Slug,
+			Tags:        p.Tags,
+			TextSnippet: p.TextSnippet,
+			Description: p.Description,
+			H1:          p.H1,
+			FetchedAt:   now,
+		})
+	}
+	if err := s.st.EnsureSchema(ctx); err != nil {
+		return res, err
+	}
+	n, err := s.st.ReplaceSnapshot(ctx, site.Key, storePages)
+	if err != nil {
+		return res, err
+	}
+	res.Pages = n
+	res.FetchedAt = now.Format(time.RFC3339)
+	s.logger.Info("content snapshot stored", "site", site.Key, "pages", n)
+	return res, nil
+}
+
+// OpportunitiesOptions controls one opportunity report.
+type OpportunitiesOptions struct {
+	Top        int
+	WindowDays int
+	AsOf       string // YYYY-MM-DD end date; default yesterday in site timezone
+}
+
+// Opportunities builds the five-category SEO opportunity report for a site.
+func (s *Service) Opportunities(ctx context.Context, siteRef string, opts OpportunitiesOptions) (opps.Report, error) {
+	site, err := s.cfg.SiteByRef(siteRef)
+	if err != nil {
+		return opps.Report{}, err
+	}
+	loc, err := s.cfg.SiteTimezone(site)
+	if err != nil {
+		return opps.Report{}, err
+	}
+	end, err := s.resolveEndDate(loc, opts.AsOf)
+	if err != nil {
+		return opps.Report{}, err
+	}
+	windowDays := opts.WindowDays
+	if windowDays <= 0 {
+		windowDays = s.cfg.Defaults.WindowDays
+	}
+	start := end.AddDate(0, 0, -(windowDays - 1))
+	cur7Start := end.AddDate(0, 0, -6)
+	prev7End := end.AddDate(0, 0, -7)
+	prev7Start := end.AddDate(0, 0, -13)
+
+	if err := s.st.EnsureSchema(ctx); err != nil {
+		return opps.Report{}, err
+	}
+	current, err := s.st.AggregateByQueryPage(ctx, site.Key, gsc.FormatDate(start), gsc.FormatDate(end))
+	if err != nil {
+		return opps.Report{}, err
+	}
+	cur7, err := s.st.AggregateByQueryPage(ctx, site.Key, gsc.FormatDate(cur7Start), gsc.FormatDate(end))
+	if err != nil {
+		return opps.Report{}, err
+	}
+	prev7, err := s.st.AggregateByQueryPage(ctx, site.Key, gsc.FormatDate(prev7Start), gsc.FormatDate(prev7End))
+	if err != nil {
+		return opps.Report{}, err
+	}
+	snapPages, err := s.st.ContentPages(ctx, site.Key)
+	if err != nil {
+		return opps.Report{}, err
+	}
+
+	toStats := func(rows []store.QueryPageAgg) []opps.QueryPageStat {
+		out := make([]opps.QueryPageStat, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, opps.QueryPageStat{
+				Query:       r.Query,
+				Page:        r.Page,
+				Clicks:      r.Clicks,
+				Impressions: r.Impressions,
+				Position:    r.Position,
+			})
+		}
+		return out
+	}
+	toSnapshot := func(rows []store.ContentPage) []opps.ContentPage {
+		out := make([]opps.ContentPage, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, opps.ContentPage{
+				Path:        r.Path,
+				Title:       r.Title,
+				Slug:        r.Slug,
+				Tags:        r.Tags,
+				TextSnippet: r.TextSnippet,
+			})
+		}
+		return out
+	}
+
+	th := s.cfg.Defaults.Thresholds
+	if opts.Top > 0 {
+		th.Top = opts.Top
+	}
+	w := opps.Window{
+		StartDate:          gsc.FormatDate(start),
+		EndDate:            gsc.FormatDate(end),
+		Days:               windowDays,
+		DecayCurrentStart:  gsc.FormatDate(cur7Start),
+		DecayCurrentEnd:    gsc.FormatDate(end),
+		DecayPreviousStart: gsc.FormatDate(prev7Start),
+		DecayPreviousEnd:   gsc.FormatDate(prev7End),
+	}
+	report := opps.BuildReport(opps.Data{
+		Site:        site.Key,
+		GeneratedAt: s.now().UTC(),
+		Window:      w,
+		Current:     toStats(current),
+		Current7:    toStats(cur7),
+		Previous7:   toStats(prev7),
+		Snapshot:    toSnapshot(snapPages),
+	}, th)
+	return report, nil
+}
+
+// PageMetricsOptions controls the page-metrics lookup.
+type PageMetricsOptions struct {
+	Days  int
+	Page  string
+	Limit int
+	AsOf  string
+}
+
+// PageMetricsResult is returned by the seo_page_metrics tool.
+type PageMetricsResult struct {
+	Site      string              `json:"site"`
+	Domain    string              `json:"domain"`
+	Property  string              `json:"property"`
+	StartDate string              `json:"start_date"`
+	EndDate   string              `json:"end_date"`
+	Page      string              `json:"page,omitempty"`
+	Pages     []store.PageMetric  `json:"pages"`
+	Queries   []store.QueryMetric `json:"queries"`
+}
+
+// PageMetrics returns per-page and per-query metrics from gsc_daily. A page
+// filter may be a full URL or a site-relative path (e.g. "/guides/foo"); it is
+// normalized to the full URL form stored by Search Console.
+func (s *Service) PageMetrics(ctx context.Context, siteRef string, opts PageMetricsOptions) (PageMetricsResult, error) {
+	var res PageMetricsResult
+	site, err := s.cfg.SiteByRef(siteRef)
+	if err != nil {
+		return res, err
+	}
+	loc, err := s.cfg.SiteTimezone(site)
+	if err != nil {
+		return res, err
+	}
+	end, err := s.resolveEndDate(loc, opts.AsOf)
+	if err != nil {
+		return res, err
+	}
+	days := opts.Days
+	if days <= 0 {
+		days = s.cfg.Defaults.Days
+	}
+	start := end.AddDate(0, 0, -(days - 1))
+	limit := opts.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	pageFilter := strings.TrimSpace(opts.Page)
+	if pageFilter != "" && !strings.HasPrefix(pageFilter, "http://") && !strings.HasPrefix(pageFilter, "https://") {
+		if !strings.HasPrefix(pageFilter, "/") {
+			pageFilter = "/" + pageFilter
+		}
+		pageFilter = strings.TrimRight(site.BaseURL, "/") + pageFilter
+	}
+	if err := s.st.EnsureSchema(ctx); err != nil {
+		return res, err
+	}
+	pages, err := s.st.PageMetrics(ctx, site.Key, gsc.FormatDate(start), gsc.FormatDate(end), pageFilter, limit)
+	if err != nil {
+		return res, err
+	}
+	queries, err := s.st.QueryMetrics(ctx, site.Key, gsc.FormatDate(start), gsc.FormatDate(end), pageFilter, limit)
+	if err != nil {
+		return res, err
+	}
+	if pages == nil {
+		pages = []store.PageMetric{}
+	}
+	if queries == nil {
+		queries = []store.QueryMetric{}
+	}
+	res = PageMetricsResult{
+		Site:      site.Key,
+		Domain:    site.Domain,
+		Property:  site.Property,
+		StartDate: gsc.FormatDate(start),
+		EndDate:   gsc.FormatDate(end),
+		Page:      pageFilter,
+		Pages:     pages,
+		Queries:   queries,
+	}
+	return res, nil
+}
+
+// resolveEndDate returns the requested date or yesterday in the site's
+// timezone (Search Console data for today is incomplete).
+func (s *Service) resolveEndDate(loc *time.Location, raw string) (time.Time, error) {
+	if strings.TrimSpace(raw) != "" {
+		return gsc.ParseDate(raw)
+	}
+	now := s.now().In(loc)
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	return today.AddDate(0, 0, -1), nil
+}
+
+func pickInt(v, def int) int {
+	if v > 0 {
+		return v
+	}
+	return def
+}
+
+func pickInt64(v, def int64) int64 {
+	if v > 0 {
+		return v
+	}
+	return def
+}
+
+func pickString(v, def string) string {
+	if strings.TrimSpace(v) != "" {
+		return v
+	}
+	return def
+}
