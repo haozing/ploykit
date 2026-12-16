@@ -183,6 +183,32 @@ required for the smoke path.
   `internal/site/site.go`, `web/src/lib/site-config.ts`, or the collection
   block in `routes-table.tsx` (see `AGENTS.md`).
 
+## Updating a generated site (`ploykit site upgrade`)
+
+A site created with `ploykit new-site` carries `.ploykit-template.json`, the
+management manifest that records the template version, the site answers, and
+the sha256 + owner of every generated file. `ploykit` owns this file: do not
+edit it by hand. `internal/site/site.go`, `web/src/lib/site-config.ts`,
+`web/src/routes-table.tsx` and `site.yaml` are recorded as answers-owned and
+are re-rendered from the merged `site.yaml`; local edits to generated files
+are detected by hash, backed up to `<file>.ploykit-local`, and overwritten.
+
+```sh
+ploykit site upgrade --check --dir .   # report only; exit 0 up to date, 3 pending
+ploykit site upgrade --dir .           # apply the upgrade
+```
+
+Ownership rules during upgrade:
+
+| Owner | Paths | Upgrade behavior |
+|---|---|---|
+| `answers` | `site.yaml`, `internal/site/site.go`, `web/src/lib/site-config.ts`, `web/src/routes-table.tsx` | `site.yaml` is merged with new template defaults (user values kept, new fields added, removed fields reported/dropped); generated files are re-rendered. |
+| `site` | `web/src/theme.css`, `web/src/pages/**`, `web/src/templates/**` | Never touched by upgrade. Customize here. |
+| `template` | everything else | Updated when locally unmodified; if locally modified and changed in the new template, the local file is kept and the new copy is written to `<file>.ploykit-new`; files removed by the template are deleted only when unmodified. |
+
+Re-running `ploykit site upgrade` after a successful upgrade reports the site as
+up to date. `ploykit site upgrade --check` writes nothing and is safe for CI.
+
 ## How it fits together
 
 - `cmd/app/main.go` loads env into `app.Config` and calls

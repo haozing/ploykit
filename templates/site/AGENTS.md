@@ -9,6 +9,7 @@ entry stays thin and the frontend shell is a small React app.
 | Path | Purpose |
 |---|---|
 | `site.yaml` | Site factory contract (name/domain/lang/collections/integrations/pages). Edit here and regenerate. |
+| `.ploykit-template.json` | Managed by `ploykit`: template version, answers, per-file sha256 + owner (`template` / `site` / `answers`). Do not edit by hand. |
 | `internal/site/site.go` | Generated from `site.yaml`: `site.Config() app.SiteConfig`. Do not edit by hand. |
 | `cmd/app/main.go` | env -> `app.Config` -> `app.New(ctx, cfg, app.Site(...))` -> `Run`. |
 | `cmd/app/admin.go` | Headless admin CLI wrapper (`app admin create ...`). |
@@ -43,9 +44,19 @@ entry stays thin and the frontend shell is a small React app.
 
 - **Generated files**: `internal/site/site.go`, `web/src/lib/site-config.ts`,
   and the `BEGIN/END generated from site.yaml (collections)` block in
-  `web/src/routes-table.tsx`. Change `site.yaml` and run the generator / edit
-  the template's `routes-table` collection block; local edits are overwritten
-  on upgrade and detected by the upgrade hash check.
+  `web/src/routes-table.tsx`. Change `site.yaml` and re-render; never edit
+  these by hand. Local edits to generated files are detected by the upgrade
+  hash check and backed up to `<file>.ploykit-local` before being overwritten.
+  Site-owned customization points are `web/src/theme.css`, `web/src/pages/**`
+  and `web/src/templates/**`; `ploykit site upgrade` never touches them.
+- **Template management file**: `.ploykit-template.json` records the template
+  version and per-file ownership/hashes. It is owned by `ploykit` and
+  rewritten by `ploykit new-site` / `ploykit site upgrade`; never hand-edit
+  it. Upgrading a generated site is `ploykit site upgrade [--check]` (the
+  `--check` mode writes nothing and is safe for CI). Locally modified template
+  files changed upstream are kept with the new template copy written to
+  `<file>.ploykit-new`, and `site.yaml` answers are merged with new template
+  defaults.
 - **Build outputs**: `web/dist/`, `cmd/app/frontend/` (only `.placeholder` is
   tracked), `web/node_modules/`, `renderx-cache/`, `uploads/`, the `app`
   binary, `.env`. These are regenerated; never hand-edit them.
@@ -83,9 +94,9 @@ pattern-for-pattern.
 
 1. Edit `site.yaml` (add collection entry, adjust name/lang/collections).
 2. Regenerate `internal/site/site.go`, `web/src/lib/site-config.ts` and the
-   collection block in `web/src/routes-table.tsx` (generator / `ploykit site
-   upgrade`; during template development update them by hand from the same
-   answers).
+   collection block in `web/src/routes-table.tsx` from the same answers
+   (`ploykit site upgrade` for an upgrade; during template development update
+   them by hand from the same answers and re-run the template snapshot tool).
 3. Rebuild (`make build`) and verify the route table reconciles during
    `go run ./cmd/render prerender`.
 
