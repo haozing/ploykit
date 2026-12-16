@@ -290,7 +290,7 @@ func TestUpgradeOriginal010SiteToCurrent(t *testing.T) {
 	for _, c := range res.Plan {
 		changed[c.Path] = true
 	}
-	for _, p := range []string{"deploy/docker-compose.yml", "deploy/Dockerfile", "scripts/site-up.sh"} {
+	for _, p := range []string{"deploy/docker-compose.yml", "deploy/Dockerfile", "Makefile", "scripts/site-up.sh"} {
 		if !changed[p] {
 			t.Errorf("upgrade plan did not update %s", p)
 		}
@@ -313,6 +313,14 @@ func TestUpgradeOriginal010SiteToCurrent(t *testing.T) {
 			}
 			if strings.Contains(s, "# syntax=docker/dockerfile") {
 				t.Errorf("%s still contains the dockerfile frontend syntax directive", p)
+			}
+			if !strings.Contains(s, "go mod tidy") || !strings.Contains(s, "go mod download") {
+				t.Errorf("%s missing published-site local-replace module resolution after upgrade", p)
+			}
+		case "Makefile":
+			s := string(data)
+			if !strings.Contains(s, "deps:") || !strings.Contains(s, "go mod tidy") {
+				t.Errorf("%s missing deps go mod tidy target after upgrade", p)
 			}
 		case "scripts/site-up.sh":
 			s := string(data)
