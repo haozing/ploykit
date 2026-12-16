@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"os"
@@ -64,4 +66,188 @@ func TestPrerenderBaseURL(t *testing.T) {
 	for _, c := range cases {
 		assert.Equal(t, c.want, PrerenderBaseURL(c.in, log), c.note)
 	}
+}
+
+func TestRouteAuditErrorPolicy(t *testing.T) {
+	issue := func(kind string) renderx.RouteAuditIssue {
+		return renderx.RouteAuditIssue{Path: "/blog/post", Kind: kind, Detail: "detail"}
+	}
+	report := func(issues ...renderx.RouteAuditIssue) renderx.RouteAuditReport {
+		return renderx.RouteAuditReport{Pages: 1, Issues: issues}
+	}
+	cases := []struct {
+		name      string
+		report    renderx.RouteAuditReport
+		strict    bool
+		wantFail  bool
+		wantParts []string
+		noParts   []string
+	}{
+		{
+			name:   "clean report passes non-strict",
+			report: report(),
+		},
+		{
+			name:   "clean report passes strict",
+			report: report(),
+			strict: true,
+		},
+		{
+			name:      "missing_title fails even non-strict",
+			report:    report(issue(renderx.AuditKindMissingTitle)),
+			wantFail:  true,
+			wantParts: []string{"missing_title=1", "/blog/post[missing_title]"},
+		},
+		{
+			name:   "missing_description warns non-strict",
+			report: report(issue(renderx.AuditKindMissingDescription)),
+		},
+		{
+			name:      "missing_description fails strict",
+			report:    report(issue(renderx.AuditKindMissingDescription)),
+			strict:    true,
+			wantFail:  true,
+			wantParts: []string{"missing_description=1", "/blog/post[missing_description]"},
+		},
+		{
+			name:   "noindex never fails strict",
+			report: report(issue(renderx.AuditKindNoindex)),
+			strict: true,
+		},
+		{
+			name:      "strict fails other issue while ignoring noindex",
+			report:    report(issue(renderx.AuditKindNoindex), issue(renderx.AuditKindMissingCanonical)),
+			strict:    true,
+			wantFail:  true,
+			wantParts: []string{"missing_canonical=1", "/blog/post[missing_canonical]"},
+			noParts:   []string{"noindex"},
+		},
+		{
+			name:      "invalid_jsonld fails strict",
+			report:    report(issue(renderx.AuditKindInvalidJSONLD)),
+			strict:    true,
+			wantFail:  true,
+			wantParts: []string{"invalid_jsonld=1"},
+		},
+		{
+			name:   "invalid_jsonld warns non-strict",
+			report: report(issue(renderx.AuditKindInvalidJSONLD)),
+		},
+		{
+			name:      "duplicate_title fails strict",
+			report:    report(issue(renderx.AuditKindDuplicateTitle)),
+			strict:    true,
+			wantFail:  true,
+			wantParts: []string{"duplicate_title=1"},
+		},
+		{
+			name:      "duplicate_jsonld fails strict",
+			report:    report(issue(renderx.AuditKindDuplicateJSONLD)),
+			strict:    true,
+			wantFail:  true,
+			wantParts: []string{"duplicate_jsonld=1"},
+		},
+		{
+			name:      "missing_og_image fails strict",
+			report:    report(issue(renderx.AuditKindMissingOGImage)),
+			strict:    true,
+			wantFail:  true,
+			wantParts: []string{"missing_og_image=1"},
+		},
+		{
+			name:      "render_error fails strict",
+			report:    report(issue(renderx.AuditKindRenderError)),
+			strict:    true,
+			wantFail:  true,
+			wantParts: []string{"render_error=1"},
+		},
+		{
+			name:   "render_error warns non-strict",
+			report: report(issue(renderx.AuditKindRenderError)),
+		},
+		{
+			name:      "strict summarizes multiple kinds deterministically",
+			report:    report(issue(renderx.AuditKindMissingDescription), issue(renderx.AuditKindMissingCanonical)),
+			strict:    true,
+			wantFail:  true,
+			wantParts: []string{"2 failing issue(s)", "missing_canonical=1, missing_description=1"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := routeAuditError(c.report, c.strict)
+			if !c.wantFail {
+				require.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			for _, part := range c.wantParts {
+				assert.Contains(t, err.Error(), part)
+			}
+			for _, part := range c.noParts {
+				assert.NotContains(t, err.Error(), part)
+			}
+		})
+	}
+}
+
+type auditPageRenderer struct {
+	routes []renderx.RouteSpec
+	head   []renderx.HeadEntry
+	html   string
+}
+
+func (r auditPageRenderer) Routes(context.Context) ([]renderx.RouteSpec, error) {
+	return r.routes, nil
+}
+
+func (r auditPageRenderer) Render(context.Context, string, string, json.RawMessage) (renderx.RenderResult, error) {
+	b, err := json.Marshal(r.head)
+	if err != nil {
+		return renderx.RenderResult{}, err
+	}
+	s := renderx.NewSink()
+	s.Append("head", b)
+	return renderx.RenderResult{HTML: r.html, Sink: s}, nil
+}
+
+func auditTestHead(title, desc, canonical string) []renderx.HeadEntry {
+	return []renderx.HeadEntry{
+		{Tag: "title", Children: title},
+		{Tag: "meta", Attrs: map[string]string{"name": "description", "content": desc}},
+		{Tag: "link", Attrs: map[string]string{"rel": "canonical", "href": canonical}},
+		{Tag: "meta", Attrs: map[string]string{"property": "og:title", "content": title}},
+		{Tag: "meta", Attrs: map[string]string{"property": "og:image", "content": "https://example.com/og.png"}},
+	}
+}
+
+func TestRunRouteAuditAppliesPolicy(t *testing.T) {
+	routes := []renderx.RouteSpec{{Path: "/", PageID: "home", Render: renderx.ModeStatic}}
+	reg := renderx.NewRegistry()
+	log := slogDiscard()
+
+	good := auditPageRenderer{routes: routes, html: "<main>home</main>",
+		head: auditTestHead("Home", "Home description", "https://example.com/")}
+	require.NoError(t, runRouteAudit(context.Background(), PrerenderConfig{Lang: "en"}, good, routes, reg, "b1", renderx.ViteAssets{}, log))
+	require.NoError(t, runRouteAudit(context.Background(), PrerenderConfig{Lang: "en", StrictSEO: true}, good, routes, reg, "b1", renderx.ViteAssets{}, log))
+
+	noDesc := auditPageRenderer{routes: routes, html: "<main>home</main>",
+		head: auditTestHead("Home", "", "https://example.com/")}
+	require.NoError(t, runRouteAudit(context.Background(), PrerenderConfig{Lang: "en"}, noDesc, routes, reg, "b1", renderx.ViteAssets{}, log),
+		"missing description is a warning without StrictSEO")
+	err := runRouteAudit(context.Background(), PrerenderConfig{Lang: "en", StrictSEO: true}, noDesc, routes, reg, "b1", renderx.ViteAssets{}, log)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "missing_description")
+
+	noTitle := auditPageRenderer{routes: routes, html: "<main>home</main>",
+		head: auditTestHead("", "Home description", "https://example.com/")}
+	err = runRouteAudit(context.Background(), PrerenderConfig{Lang: "en"}, noTitle, routes, reg, "b1", renderx.ViteAssets{}, log)
+	require.Error(t, err, "missing title fails even non-strict")
+	assert.Contains(t, err.Error(), "missing_title")
+
+	noindexHead := append(auditTestHead("Home", "Home description", "https://example.com/"),
+		renderx.HeadEntry{Tag: "meta", Attrs: map[string]string{"name": "robots", "content": "noindex, follow"}})
+	noindex := auditPageRenderer{routes: routes, html: "<main>home</main>", head: noindexHead}
+	require.NoError(t, runRouteAudit(context.Background(), PrerenderConfig{Lang: "en", StrictSEO: true}, noindex, routes, reg, "b1", renderx.ViteAssets{}, log),
+		"noindex is an intentional marker and must not fail strict mode")
 }

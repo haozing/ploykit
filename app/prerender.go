@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -54,6 +55,19 @@ type PrerenderConfig struct {
 	Register func(reg *renderx.Registry, baseURL string) error
 	// SEOAudit controls the post-build SEO audit (nil = defaults).
 	SEOAudit *SEOAuditOptions
+	// AuditRoutes runs renderx.AuditRoutes after prerender: an in-memory SEO
+	// audit over every static route, including Loader-backed published
+	// content enumerated from the registry's Paths functions (pages that are
+	// never embedded). It never writes to disk or the prerender output. Callers
+	// enable it when the registered loaders can reach their database
+	// (example's cmd/render enables it when DATABASE_URL is set).
+	AuditRoutes bool
+	// StrictSEO promotes route-audit findings to build failures. Without it
+	// only missing_title fails (the existing build contract) and all other
+	// kinds are logged as warnings; with it every kind except noindex fails.
+	// noindex is an intentional marker (e.g. thin tag archives) and never
+	// fails the build in either mode.
+	StrictSEO bool
 }
 
 // PrerenderBaseURL validates PUBLIC_BASE_URL as the og:* absolutization base:
@@ -195,35 +209,115 @@ func Prerender(ctx context.Context, cfg PrerenderConfig) error {
 	if auditOpts == nil {
 		auditOpts = &SEOAuditOptions{}
 	}
-	if auditOpts.Disabled {
+	if !auditOpts.Disabled {
+		rep, err := auditSEOFiles(outDir, manifest)
+		if err != nil {
+			log.Error("SEO 体检读产物", "err", err)
+			return fmt.Errorf("SEO audit: %w", err)
+		}
+		for _, p := range rep.missingDesc {
+			log.Warn("SEO 体检：缺 meta description", "path", p)
+		}
+		for _, p := range rep.missingCanonical {
+			log.Warn("SEO 体检：缺 canonical", "path", p)
+		}
+		for _, p := range rep.duplicateCanonical {
+			log.Warn("SEO 体检：重复 canonical（一页只应有一个；SSR head 不会去重）", "path", p)
+		}
+		if len(rep.missingTitle) > 0 {
+			log.Error("SEO 体检：预渲染产物缺 <title>（useSEO 未调用？）", "pages", rep.missingTitle)
+			return fmt.Errorf("SEO 体检：%d 页缺少 <title>", len(rep.missingTitle))
+		}
+		if auditOpts.StrictDescription && len(rep.missingDesc) > 0 {
+			return fmt.Errorf("SEO 体检：%d 页缺少 meta description", len(rep.missingDesc))
+		}
+		log.Info("SEO 体检通过", "pages", len(manifest.Pages),
+			"missing_description", len(rep.missingDesc),
+			"missing_canonical", len(rep.missingCanonical),
+			"duplicate_canonical", len(rep.duplicateCanonical))
+	}
+	if cfg.AuditRoutes {
+		if err := runRouteAudit(ctx, cfg, pool, routes, reg, buildID, assets, log); err != nil {
+			log.Error("运行期 SEO 审计失败", "err", err)
+			return err
+		}
+	}
+	return nil
+}
+
+// routeAuditError classifies a RouteAuditReport under the build's SEO policy:
+// missing_title always fails the build (the existing contract); strict
+// additionally fails on every issue kind except noindex, which is an
+// intentional marker (thin archive pages) rather than a defect. Returns nil
+// when no failing issue remains, otherwise a concise summary naming the
+// failing kinds and the first few locations.
+func routeAuditError(rep renderx.RouteAuditReport, strict bool) error {
+	counts := map[string]int{}
+	var failing []renderx.RouteAuditIssue
+	for _, issue := range rep.Issues {
+		if issue.Kind == renderx.AuditKindNoindex {
+			continue
+		}
+		if !strict && issue.Kind != renderx.AuditKindMissingTitle {
+			continue
+		}
+		failing = append(failing, issue)
+		counts[issue.Kind]++
+	}
+	if len(failing) == 0 {
 		return nil
 	}
-	rep, err := auditSEOFiles(outDir, manifest)
+	kinds := make([]string, 0, len(counts))
+	for kind := range counts {
+		kinds = append(kinds, kind)
+	}
+	sort.Strings(kinds)
+	parts := make([]string, 0, len(kinds))
+	for _, kind := range kinds {
+		parts = append(parts, fmt.Sprintf("%s=%d", kind, counts[kind]))
+	}
+	examples := make([]string, 0, 3)
+	for _, issue := range failing {
+		if len(examples) == 3 {
+			break
+		}
+		examples = append(examples, issue.Path+"["+issue.Kind+"]")
+	}
+	return fmt.Errorf("route audit: %d failing issue(s) (%s): %s",
+		len(failing), strings.Join(parts, ", "), strings.Join(examples, ", "))
+}
+
+// runRouteAudit runs renderx.AuditRoutes with the same pipeline values used
+// by Prerender (renderer, routes, registry, assets, language overrides) and
+// applies the strict/non-strict failure policy. Findings are logged
+// individually; noindex markers are reported at info level, everything else
+// at warn level, so a non-strict build still surfaces them without failing.
+func runRouteAudit(ctx context.Context, cfg PrerenderConfig, renderer renderx.Renderer, routes []renderx.RouteSpec, reg *renderx.Registry, buildID string, assets renderx.ViteAssets, log *slog.Logger) error {
+	if log == nil {
+		log = slog.Default()
+	}
+	rep, err := renderx.AuditRoutes(ctx, renderx.AuditRoutesDeps{
+		Renderer: renderer,
+		Routes:   routes,
+		Registry: reg,
+		BuildID:  buildID,
+		Assets:   assets,
+		Lang:     cfg.Lang,
+		LangFor:  cfg.LangFor,
+		Warn:     func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) },
+	})
 	if err != nil {
-		log.Error("SEO 体检读产物", "err", err)
-		return fmt.Errorf("SEO audit: %w", err)
+		return fmt.Errorf("route audit: %w", err)
 	}
-	for _, p := range rep.missingDesc {
-		log.Warn("SEO 体检：缺 meta description", "path", p)
+	for _, issue := range rep.Issues {
+		if issue.Kind == renderx.AuditKindNoindex {
+			log.Info("运行期 SEO 审计：noindex 标记（有意为之，不算缺陷）", "path", issue.Path, "detail", issue.Detail)
+			continue
+		}
+		log.Warn("运行期 SEO 审计", "path", issue.Path, "kind", issue.Kind, "detail", issue.Detail)
 	}
-	for _, p := range rep.missingCanonical {
-		log.Warn("SEO 体检：缺 canonical", "path", p)
-	}
-	for _, p := range rep.duplicateCanonical {
-		log.Warn("SEO 体检：重复 canonical（一页只应有一个；SSR head 不会去重）", "path", p)
-	}
-	if len(rep.missingTitle) > 0 {
-		log.Error("SEO 体检：预渲染产物缺 <title>（useSEO 未调用？）", "pages", rep.missingTitle)
-		return fmt.Errorf("SEO 体检：%d 页缺少 <title>", len(rep.missingTitle))
-	}
-	if auditOpts.StrictDescription && len(rep.missingDesc) > 0 {
-		return fmt.Errorf("SEO 体检：%d 页缺少 meta description", len(rep.missingDesc))
-	}
-	log.Info("SEO 体检通过", "pages", len(manifest.Pages),
-		"missing_description", len(rep.missingDesc),
-		"missing_canonical", len(rep.missingCanonical),
-		"duplicate_canonical", len(rep.duplicateCanonical))
-	return nil
+	log.Info("运行期 SEO 审计完成", "pages", rep.Pages, "issues", len(rep.Issues))
+	return routeAuditError(rep, cfg.StrictSEO)
 }
 
 // seoReport is the audit's pure result (Prerender owns logging / failure).
