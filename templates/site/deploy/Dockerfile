@@ -44,13 +44,18 @@ RUN if [ -n "$APK_MIRROR" ]; then \
     && apk add --no-cache nodejs
 WORKDIR /src
 
-# Copy the full context before go mod download: --local generated sites carry
-# a relative replace (./local/framework) and need the vendored checkout in
-# place for module resolution. Published sites pin github.com/haozing/ploykit
-# from the Go module proxy and ignore local/.
+# Copy the full context before Go module resolution: --local generated sites
+# carry a relative replace (./local/framework) and need the vendored checkout
+# in place for module resolution. Published sites pin github.com/haozing/ploykit
+# from the Go module proxy and need `go mod tidy` to record its go.sum entry
+# (the template's local replace means the published checksum is absent).
 COPY . .
 RUN if [ -n "$GOPROXY" ]; then go env -w GOPROXY="$GOPROXY"; fi \
-    && go mod download
+    && if grep -q '^replace github\.com/haozing/ploykit' go.mod; then \
+         go mod download; \
+       else \
+         go mod tidy; \
+       fi
 
 # web/node_modules supplies both esbuild's SSR bundle resolution (react,
 # tanstack, ...) and the @ploykit/* source aliases (PackagesDir points at

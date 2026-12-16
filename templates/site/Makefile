@@ -2,7 +2,7 @@ SHELL := /bin/sh
 
 COMPOSE := docker compose -f deploy/docker-compose.yml --env-file .env
 
-.PHONY: dev build prebuild render test verify clean up image down logs admin
+.PHONY: dev build prebuild deps render test verify clean up image down logs admin
 
 # Build the framework packages first when this template is developed inside
 # the ploykit checkout (templates/site). Generated sites resolve @ploykit/*
@@ -10,9 +10,16 @@ COMPOSE := docker compose -f deploy/docker-compose.yml --env-file .env
 prebuild:
 	@if [ -d ../../packages/ui ]; then npm run build --prefix ../../packages/ui; fi
 
+# Resolve Go modules. Published generated sites pin github.com/haozing/ploykit
+# without its go.sum checksum (the template keeps a local replace); `go mod
+# tidy` records the released module checksum. Template-in-place and --local
+# sites keep the replace and resolve from the checkout, so no tidy is needed.
+deps:
+	@if ! grep -q '^replace github\.com/haozing/ploykit' go.mod; then go mod tidy; fi
+
 # Full production build: Vite client bundle -> SSR prerender -> precompress
 # sidecars -> embed into cmd/app/frontend -> Go binary.
-build: prebuild
+build: prebuild deps
 	cd web && npm run build
 	go run ./cmd/render prerender
 	node tools/precompress.mjs web/dist
@@ -22,7 +29,7 @@ build: prebuild
 	go build -o app ./cmd/app
 
 # Re-run only the prerender step (requires a prior `cd web && npm run build`).
-render:
+render: deps
 	go run ./cmd/render prerender
 
 # Vite dev server with /api /auth /config /uploads proxies to :8030.
@@ -30,11 +37,11 @@ render:
 dev:
 	cd web && npm run dev
 
-test:
+test: deps
 	go test ./...
 	cd web && npm run check
 
-verify:
+verify: deps
 	go build ./...
 	go vet ./...
 	go test ./...

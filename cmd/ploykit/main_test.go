@@ -99,7 +99,7 @@ func TestNewSiteAndUpgradeCLI(t *testing.T) {
 	if code != exitOK {
 		t.Fatalf("new-site exit=%d stderr=%s", code, errOut)
 	}
-	if !strings.Contains(out, `Created site "MySite"`) || !strings.Contains(out, "Next steps:") || !strings.Contains(out, "scripts/site-up.sh") {
+	if !strings.Contains(out, `Created site "MySite"`) || !strings.Contains(out, "Next steps:") || !strings.Contains(out, "scripts/site-up.sh") || !strings.Contains(out, "--email admin@example.com") || strings.Contains(out, "admin@localhost") {
 		t.Errorf("unexpected new-site output:\n%s", out)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".ploykit-template.json")); err != nil {

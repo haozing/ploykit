@@ -31,7 +31,10 @@ printf '%s\n' 'a-strong-password' | ./app admin ensure --email admin@example.com
 ```
 
 Open `https://<PUBLIC_BASE_URL>` (or `http://localhost:8030`) for the public
-site, and `/admin/login` for the admin console. `admin ensure` bootstraps the
+site, and `/admin/login` for the admin console. For a generated site without
+`--local`, `make build` runs `go mod tidy` first so the released
+`github.com/haozing/ploykit` checksum is recorded in `go.sum`; run
+`make deps` before `go run ./cmd/app` in the dev loop. `admin ensure` bootstraps the
 0 -> 1 platform admin in one transaction and exits 0 when it creates+promotes
 the account, 10 when the email is already a platform admin, 20 when the email
 is an ordinary user, and 21 when a different platform admin already exists
@@ -43,6 +46,7 @@ is an ordinary user, and 21 when a different platform admin already exists
 Run the backend and Vite dev server in two terminals:
 
 ```sh
+make deps                 # generated sites: record the published framework checksum (no-op with --local)
 go run ./cmd/app          # terminal 1 (reads exported env)
 make dev                  # terminal 2: Vite on :5173, proxies /api /auth /config /uploads to :8030
 ```

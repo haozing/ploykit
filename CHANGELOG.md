@@ -9,6 +9,19 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [0.39.3] — 2026-12-16
+
+Go-only patch release. Fixes the published-site build for generated sites:
+the template's `go.sum` has no `github.com/haozing/ploykit` entry (template
+development uses a local replace), so a published site resolving the framework
+from the Go module proxy failed with `missing go.sum entry` even after
+`go mod download`. Template `0.1.2` runs `go mod tidy` for published sites in
+the Docker build and via `make build`/`make deps`, and the release workflow's
+`published-site` host-build gate now runs `go mod tidy` so the v0.39.2 gate
+failure is resolved. Also fixes the `ploykit new-site` next-step hint to use
+`admin@example.com` instead of an invalid `admin@<single-label-domain>` address.
+No runtime code or npm package changes.
+
 ## [0.39.2] — 2026-12-16
 
 Go-only patch release. Replaces the release workflow's in-workflow tag-reuse

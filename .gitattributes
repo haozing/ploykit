@@ -65,3 +65,4 @@ Makefile text eol=lf
 # The attribute file itself stays LF (self-referential pin; silences the
 # "LF will be replaced by CRLF" warning under core.autocrlf=true).
 .gitattributes text eol=lf
+*.tmpl text eol=lf

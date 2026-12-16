@@ -32,7 +32,8 @@ entry stays thin and the frontend shell is a small React app.
 | Command | What it does |
 |---|---|
 | `go build ./...` | Build Go packages in place. |
-| `make build` | web build -> `go run ./cmd/render prerender` -> copy dist into `cmd/app/frontend` -> `go build -o app ./cmd/app`. |
+| `make deps` | `go mod tidy` for published generated sites (records the released `github.com/haozing/ploykit` checksum in `go.sum`); no-op for template-in-place / `--local` sites. |
+| `make build` | web build -> `go run ./cmd/render prerender` -> copy dist into `cmd/app/frontend` -> `go build -o app ./cmd/app` (runs `make deps` first). |
 | `make dev` | Vite dev server on :5173 (proxies `/api`, `/auth`, `/config`, `/uploads`, `/robots.txt`, `/sitemap.xml` to :8030). Run `go run ./cmd/app` separately. |
 | `go run ./cmd/render prerender [--warm=/guides/:slug] [--strict-seo]` | Prerender static pages. Content loader routes are runtime-rendered unless listed in `--warm`; `--strict-seo` audits routes against `DATABASE_URL`. |
 | `./app admin ensure --email <e> --password-stdin` | Run migrations, idempotently ensure the platform admin. Exit codes: 0 created+promoted, 10 already admin, 20 ordinary user exists, 21 another admin exists. Password is read from stdin, never argv. |

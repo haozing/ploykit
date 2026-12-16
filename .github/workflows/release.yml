@@ -165,11 +165,11 @@ jobs:
         run: |
           cd /tmp/site
           for attempt in $(seq 1 30); do
-            if go mod download; then
+            if go mod tidy; then
               break
             fi
             if [ "$attempt" -eq 30 ]; then
-              echo "::error::go mod download did not resolve the released module within 5 minutes"
+              echo "::error::go mod tidy did not resolve the released module within 5 minutes"
               exit 1
             fi
             sleep 10
