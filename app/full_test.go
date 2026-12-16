@@ -171,6 +171,7 @@ func TestFullProfileAssembly(t *testing.T) {
 		"GET /api/usage",
 		"GET /api/billing/plans",
 		"GET /api/admin/stats",
+		"POST /api/admin/users",
 		"GET /api/notifications",
 		"GET /api/audit",
 		"GET /api/workspaces/{workspaceId}/webhooks/subscriptions",
@@ -182,9 +183,9 @@ func TestFullProfileAssembly(t *testing.T) {
 	} {
 		assert.True(t, seen[pattern], "missing framework/product route %s", pattern)
 	}
-	// 154 = example contract total 190 - product routes absent from this test
+	// 155 = example contract total 191 - product routes absent from this test
 	// (task 7 + video 16 + blog 12 + uploads 2 = 37) + trivial feature 1.
-	assert.Equal(t, 154, count, "Full framework routes + shell + trivial feature drifted; got %v", sortedKeys(seen))
+	assert.Equal(t, 155, count, "Full framework routes + shell + trivial feature drifted; got %v", sortedKeys(seen))
 }
 
 func sortedKeys(m map[string]bool) []string {

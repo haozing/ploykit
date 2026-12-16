@@ -2047,6 +2047,40 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/DefaultError'
+    post:
+      operationId: adminCreateUser
+      tags: [admin]
+      summary: 管理员创建用户（platform admin；无邮件、密码由管理员设定）
+      description: |
+        无头创建账号：不发邮件、不建立会话、不经过注册门；密码由管理员设定并线下告知。
+        服务端按 identity 规则校验邮箱 / 密码强度（10+ 位、至少 3 类字符）/ 显示名称；
+        同事务触发 OnRegisterTx 钩子并审计 admin.user_create（actor 为当前管理员）。
+        重复邮箱返回 409；端口未接线返回 503。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminCreateUserInput'
+      responses:
+        '201':
+          description: 已创建用户（AdminUser 摘要）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/DefaultError'
   /api/admin/users/{id}/status:
     patch:
       operationId: adminSetUserStatus
@@ -6592,6 +6626,20 @@ components:
       properties:
         is_admin:
           type: boolean
+    AdminCreateUserInput:
+      type: object
+      required: [email, password, display_name]
+      properties:
+        email:
+          type: string
+          format: email
+          description: 账号邮箱（服务端归一化为小写并去空白）
+        password:
+          type: string
+          description: 初始密码（10+ 字符，至少 3 类字符：小写/大写/数字/符号；不回显、不落日志）
+        display_name:
+          type: string
+          description: 显示名称（1-100 字符）
     AdminChangePlanRequest:
       type: object
       required: [plan_code]

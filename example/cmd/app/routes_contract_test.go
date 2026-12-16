@@ -58,7 +58,9 @@ import (
 // 190 stays 190 after Task 3.2: the 12 old /api/blog + /api/admin/blog
 // endpoints were replaced one-for-one by the 12 /api/content/{collection}/...
 // endpoints (2 ingest + 10 admin/config).
-const expectedRouteCount = 190
+// 191 = 190 + 1（Task 2.1：POST /api/admin/users——管理员无邮件创建用户，
+// admin/adapters/http/routes_userops.go；经 UserCreator 端口，不直接 import identity）。
+const expectedRouteCount = 191
 
 // passthrough mirrors main.go's identity/schedule middleware shape for Mounts
 // that fail fast on nil guards.

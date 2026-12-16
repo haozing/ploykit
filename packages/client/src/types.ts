@@ -1111,7 +1111,14 @@ export interface paths {
         /** 用户列表（platform admin；分页） */
         get: operations["adminListUsers"];
         put?: never;
-        post?: never;
+        /**
+         * 管理员创建用户（platform admin；无邮件、密码由管理员设定）
+         * @description 无头创建账号：不发邮件、不建立会话、不经过注册门；密码由管理员设定并线下告知。
+         *     服务端按 identity 规则校验邮箱 / 密码强度（10+ 位、至少 3 类字符）/ 显示名称；
+         *     同事务触发 OnRegisterTx 钩子并审计 admin.user_create（actor 为当前管理员）。
+         *     重复邮箱返回 409；端口未接线返回 503。
+         */
+        post: operations["adminCreateUser"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3635,6 +3642,17 @@ export interface components {
         };
         SetAdminRequest: {
             is_admin: boolean;
+        };
+        AdminCreateUserInput: {
+            /**
+             * Format: email
+             * @description 账号邮箱（服务端归一化为小写并去空白）
+             */
+            email: string;
+            /** @description 初始密码（10+ 字符，至少 3 类字符：小写/大写/数字/符号；不回显、不落日志） */
+            password: string;
+            /** @description 显示名称（1-100 字符） */
+            display_name: string;
         };
         AdminChangePlanRequest: {
             plan_code: string;
@@ -6371,6 +6389,36 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    adminCreateUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCreateUserInput"];
+            };
+        };
+        responses: {
+            /** @description 已创建用户（AdminUser 摘要） */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
             default: components["responses"]["DefaultError"];
         };
     };
