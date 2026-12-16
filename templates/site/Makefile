@@ -1,6 +1,8 @@
 SHELL := /bin/sh
 
-.PHONY: dev build prebuild render test verify clean
+COMPOSE := docker compose -f deploy/docker-compose.yml --env-file .env
+
+.PHONY: dev build prebuild render test verify clean up image down logs admin
 
 # Build the framework packages first when this template is developed inside
 # the ploykit checkout (templates/site). Generated sites resolve @ploykit/*
@@ -8,12 +10,12 @@ SHELL := /bin/sh
 prebuild:
 	@if [ -d ../../packages/ui ]; then npm run build --prefix ../../packages/ui; fi
 
-# Full production build: Vite client bundle -> SSR prerender -> optional
-# precompress sidecars -> embed into cmd/app/frontend -> Go binary.
+# Full production build: Vite client bundle -> SSR prerender -> precompress
+# sidecars -> embed into cmd/app/frontend -> Go binary.
 build: prebuild
 	cd web && npm run build
 	go run ./cmd/render prerender
-	@if [ -f ../../tools/precompress.mjs ]; then node ../../tools/precompress.mjs web/dist; fi
+	node tools/precompress.mjs web/dist
 	@mkdir -p cmd/app/frontend
 	@find cmd/app/frontend -mindepth 1 -maxdepth 1 ! -name '.placeholder' -exec rm -rf {} +
 	@cp -r web/dist/. cmd/app/frontend/
@@ -43,3 +45,26 @@ clean:
 	rm -rf web/dist renderx-cache uploads
 	@mkdir -p cmd/app/frontend
 	@find cmd/app/frontend -mindepth 1 -maxdepth 1 ! -name '.placeholder' -exec rm -rf {} +
+
+# --- Docker deployment (deploy/docker-compose.yml: postgres + app + caddy) ---
+# One-session bring-up: generates .env secrets if missing, builds the image,
+# waits for health, creates the first admin. Optional: make up DOMAIN=site.tld EMAIL=me@site.tld
+up:
+	./scripts/site-up.sh $(if $(DOMAIN),--domain "$(DOMAIN)") $(if $(EMAIL),--email "$(EMAIL)")
+
+# Build the images only (requires an existing .env for compose interpolation).
+image:
+	$(COMPOSE) build
+
+# Stop the stack; named volumes (database + Caddy certificates) are kept.
+down:
+	$(COMPOSE) down
+
+logs:
+	$(COMPOSE) logs -f --tail=100
+
+# Headless admin creation in the running app container (password on stdin).
+# Usage: printf '%s\n' 'strong-password' | make admin EMAIL=you@example.com
+admin:
+	@test -n "$(EMAIL)" || { echo "usage: printf '%s\\n' 'password' | make admin EMAIL=you@example.com" >&2; exit 2; }
+	$(COMPOSE) exec -T app app admin create --email "$(EMAIL)" --password-stdin --admin
