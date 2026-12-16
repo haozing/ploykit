@@ -290,6 +290,10 @@ func TestLoaders(t *testing.T) {
 		assert.Equal(t, "comparison", entry["template"])
 		assert.Equal(t, map[string]any{"k": "v"}, props["data"])
 		assert.Equal(t, map[string]any{"k": "v"}, entry["data"])
+		assert.Contains(t, props, "related")
+		assert.Contains(t, props, "prev")
+		assert.Contains(t, props, "next")
+		assert.Contains(t, props, "breadcrumbs")
 
 		alternates := alternateURLs(props["alternates"])
 		assert.Equal(t, map[string]string{

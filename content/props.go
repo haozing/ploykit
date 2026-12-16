@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -170,6 +171,37 @@ func Alternates(ctx context.Context, pool *pgxpool.Pool, col Collection, transla
 		})
 	}
 	return out, nil
+}
+
+// CollectionDisplayName mirrors the UI's collectionLabel: "product-guides"
+// becomes "Product Guides", empty becomes "Content". Keeping the Go and TS
+// rules identical makes the breadcrumb label match the list page heading.
+func CollectionDisplayName(key string) string {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return "Content"
+	}
+	parts := strings.FieldsFunc(key, func(r rune) bool { return r == '-' || r == '_' })
+	for i, p := range parts {
+		r := []rune(p)
+		if len(r) > 0 {
+			r[0] = unicode.ToUpper(r[0])
+			parts[i] = string(r)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+// DetailBreadcrumbs is the public breadcrumb trail for a detail page:
+// Home ("/") → collection index → the current entry. URLs are site-relative
+// (the UI prepends siteURL for JSON-LD when needed) and follow the same
+// language-prefixed shape as DetailPath/IndexPath.
+func DetailBreadcrumbs(base, lang, collection, slug, title, defaultLang string) []map[string]string {
+	return []map[string]string{
+		{"name": "Home", "url": "/"},
+		{"name": CollectionDisplayName(collection), "url": IndexPath(base, lang, defaultLang)},
+		{"name": title, "url": DetailPath(base, lang, slug, defaultLang)},
+	}
 }
 
 // TagFromPath protects the tag loader from path values that cannot be a tag

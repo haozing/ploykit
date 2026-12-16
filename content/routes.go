@@ -232,14 +232,37 @@ func loadDetail(ctx context.Context, pool PoolFunc, opts RouteOptions, col Colle
 		slog.Warn("content alternates", "collection", col.Key, "slug", slug, "err", err)
 		alternates = nil
 	}
+	related, err := RelatedPublished(ctx, db, col.Key, lang, slug, e.Tags, MaxRelated)
+	if err != nil {
+		slog.Warn("content related", "collection", col.Key, "slug", slug, "err", err)
+		related = nil
+	}
+	relatedJSON := make([]map[string]any, 0, len(related))
+	for _, c := range related {
+		relatedJSON = append(relatedJSON, CardJSON(c))
+	}
+	prev, next, err := AdjacentPublished(ctx, db, col.Key, lang, slug)
+	if err != nil {
+		slog.Warn("content adjacent", "collection", col.Key, "slug", slug, "err", err)
+		prev, next = nil, nil
+	}
+	var prevJSON, nextJSON any
+	if prev != nil {
+		prevJSON = CardJSON(*prev)
+	}
+	if next != nil {
+		nextJSON = CardJSON(*next)
+	}
 	d := DetailFromEntry(e, contentHTML)
 	return map[string]any{
 		"collection": col.Key, "basePath": col.BasePath, "entry": DetailJSON(d),
 		// Template/data travel at the top level too (ContentEntry selects the
 		// shell with props.template); list pages never carry them.
 		"template": e.Template, "data": d.Data,
-		"ogImage": e.CoverURL,
-		"siteURL": opts.SiteURL, "lang": lang, "defaultLang": opts.DefaultLang,
+		"related": relatedJSON, "prev": prevJSON, "next": nextJSON,
+		"breadcrumbs": DetailBreadcrumbs(col.BasePath, lang, col.Key, e.Slug, e.Title, opts.DefaultLang),
+		"ogImage":     e.CoverURL,
+		"siteURL":     opts.SiteURL, "lang": lang, "defaultLang": opts.DefaultLang,
 		"siteLang": opts.SiteLang, "alternates": alternates,
 	}, nil
 }

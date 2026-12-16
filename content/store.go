@@ -279,6 +279,105 @@ func ListPublishedByTag(ctx context.Context, pool *pgxpool.Pool, collection, lan
 	return out, total, rows.Err()
 }
 
+// MaxRelated caps the related-entries list on a detail page.
+const MaxRelated = 5
+
+// RelatedPublished returns up to limit published entries in the same
+// collection and language that share at least one tag with tags, excluding
+// excludeSlug (the current entry). Ordering is deterministic: most shared tags
+// first, then newest published_at, then id DESC (the same total order the list
+// pages use). A missing/empty tag set yields an empty slice and no query.
+func RelatedPublished(ctx context.Context, pool *pgxpool.Pool, collection, lang, excludeSlug string, tags []string, limit int) ([]Card, error) {
+	if len(tags) == 0 {
+		return []Card{}, nil
+	}
+	if limit <= 0 || limit > MaxRelated {
+		limit = MaxRelated
+	}
+	rows, err := pool.Query(ctx,
+		`SELECT c.slug, c.title, c.excerpt, c.cover_url, c.tags, c.lang, c.published_at
+		 FROM content_entry c
+		 WHERE c.collection=$1 AND c.lang=$2 AND c.status='published'
+		   AND c.slug <> $3
+		   AND c.tags && $4::text[]
+		 ORDER BY (SELECT count(*) FROM unnest(c.tags) AS t(tag) WHERE t.tag = ANY($4::text[])) DESC,
+		          c.published_at DESC NULLS LAST, c.id DESC
+		 LIMIT $5`,
+		collection, lang, excludeSlug, textArray(tags), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Card{}
+	for rows.Next() {
+		c, err := scanCard(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// AdjacentPublished returns the published neighbors of slug in the same
+// collection and language.
+//
+// Direction (documented contract, matches blog chronology):
+//
+//	prev = older  (published earlier: lower published_at, or same timestamp
+//	               with a smaller id)
+//	next = newer  (published later: higher published_at, or same timestamp
+//	               with a larger id)
+//
+// Both follow the list-page total order published_at DESC NULLS LAST, id DESC,
+// so ties and NULL published_at resolve deterministically and prev/next always
+// agree with what the index pages show. Missing neighbors are returned as nil.
+// The current entry is excluded from its own neighborhood; if slug is not a
+// published entry the result is (nil, nil, nil).
+func AdjacentPublished(ctx context.Context, pool *pgxpool.Pool, collection, lang, slug string) (prev, next *Card, err error) {
+	rows, err := pool.Query(ctx,
+		`WITH ordered AS (
+		   SELECT id, slug, title, excerpt, cover_url, tags, lang, published_at,
+		          row_number() OVER (ORDER BY published_at DESC NULLS LAST, id DESC) AS rn
+		   FROM content_entry
+		   WHERE collection=$1 AND lang=$2 AND status='published'
+		 ), cur AS (
+		   SELECT rn FROM ordered WHERE slug=$3
+		 )
+		 SELECT o.slug, o.title, o.excerpt, o.cover_url, o.tags, o.lang, o.published_at,
+		        CASE WHEN o.rn < cur.rn THEN 'next' ELSE 'prev' END AS side
+		 FROM ordered o, cur
+		 WHERE o.rn IN (cur.rn - 1, cur.rn + 1)`,
+		collection, lang, slug)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c Card
+		var published *time.Time
+		var side string
+		if err := rows.Scan(&c.Slug, &c.Title, &c.Excerpt, &c.CoverURL, &c.Tags, &c.Lang, &published, &side); err != nil {
+			return nil, nil, err
+		}
+		if c.Tags == nil {
+			c.Tags = []string{}
+		}
+		c.PublishedAt = published
+		if side == "next" {
+			card := c
+			next = &card
+		} else {
+			card := c
+			prev = &card
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	return prev, next, nil
+}
+
 func MaxPublishedUpdated(ctx context.Context, pool *pgxpool.Pool, collection, lang string) (time.Time, bool, error) {
 	var t *time.Time
 	if err := pool.QueryRow(ctx,
