@@ -74,6 +74,18 @@ type Action struct {
 	Detail string
 }
 
+// FileChange is one file mutation planned or applied by a run, relative to
+// the directory state at the start of the run. Old/New are nil when the file
+// did not exist before / does not exist after (see OldExists/NewExists).
+// Sidecars (.ploykit-new / .ploykit-local) and the manifest are not included.
+type FileChange struct {
+	Path      string
+	Old       []byte
+	OldExists bool
+	New       []byte
+	NewExists bool
+}
+
 // Result is the outcome of Run.
 type Result struct {
 	FromVersion string
@@ -81,6 +93,10 @@ type Result struct {
 	UpToDate    bool
 	Check       bool
 	Actions     []Action
+	// Plan lists the content changes the run made (or, with Check, would
+	// make), sorted by path. Check mode leaves the site directory untouched
+	// while still reporting the exact planned file contents here.
+	Plan []FileChange
 }
 
 // Count returns the number of actions of kind k.
@@ -220,11 +236,20 @@ func Run(opts Options) (Result, error) {
 			Path:   sitegen.PathSiteYAML,
 			Detail: fmt.Sprintf("migrated answers schema_version %d -> %d", schema, currentSchema),
 		})
+		encoded, err := sitegen.MarshalAnswers(migrated)
+		if err != nil {
+			return res, err
+		}
+		if !bytes.Equal(encoded, curYAML) {
+			res.Plan = append(res.Plan, FileChange{
+				Path:      sitegen.PathSiteYAML,
+				Old:       curYAML,
+				OldExists: true,
+				New:       encoded,
+				NewExists: true,
+			})
+		}
 		if !opts.Check {
-			encoded, err := sitegen.MarshalAnswers(migrated)
-			if err != nil {
-				return res, err
-			}
 			if !bytes.Equal(encoded, curYAML) {
 				if err := os.WriteFile(filepath.Join(opts.Dir, sitegen.PathSiteYAML), encoded, 0o644); err != nil {
 					return res, fmt.Errorf("write %s: %w", sitegen.PathSiteYAML, err)
@@ -268,6 +293,7 @@ func Run(opts Options) (Result, error) {
 		check:  opts.Check,
 		files:  map[string][]byte{},
 		exists: map[string]bool{},
+		orig:   map[string]cachedFile{},
 	}
 	if m.Files == nil {
 		m.Files = map[string]sitegen.FileRecord{}
@@ -287,6 +313,7 @@ func Run(opts Options) (Result, error) {
 		oldFiles = newFiles
 		oldVer = newVer
 	}
+	res.Plan = st.changes()
 	return res, nil
 }
 
@@ -393,14 +420,36 @@ func compareVersions(a, b string) (int, error) {
 	return 0, nil
 }
 
+// cachedFile is a file's content and existence before a run touches it.
+type cachedFile struct {
+	data   []byte
+	exists bool
+}
+
 // diskState caches disk reads and applies writes/deletes in memory always,
 // persisting them only when check is false. In --check mode the simulated
 // state lets multi-step plans compute the same actions without touching disk.
+// orig records each touched path's initial state so Result.Plan can report
+// the planned/applied content changes.
 type diskState struct {
 	dir    string
 	check  bool
 	files  map[string][]byte
 	exists map[string]bool
+	orig   map[string]cachedFile
+}
+
+func (s *diskState) ensureOrig(rel string) {
+	if _, ok := s.orig[rel]; ok {
+		return
+	}
+	full := filepath.Join(s.dir, filepath.FromSlash(rel))
+	data, err := os.ReadFile(full)
+	if err != nil {
+		s.orig[rel] = cachedFile{exists: false}
+		return
+	}
+	s.orig[rel] = cachedFile{data: append([]byte(nil), data...), exists: true}
 }
 
 func (s *diskState) read(rel string) ([]byte, bool, error) {
@@ -415,16 +464,19 @@ func (s *diskState) read(rel string) ([]byte, bool, error) {
 	if err != nil {
 		if os.IsNotExist(err) {
 			s.exists[rel] = false
+			s.orig[rel] = cachedFile{exists: false}
 			return nil, false, nil
 		}
 		return nil, false, fmt.Errorf("read %s: %w", rel, err)
 	}
 	s.files[rel] = append([]byte(nil), data...)
 	s.exists[rel] = true
+	s.orig[rel] = cachedFile{data: append([]byte(nil), data...), exists: true}
 	return data, true, nil
 }
 
 func (s *diskState) write(rel string, data []byte) error {
+	s.ensureOrig(rel)
 	s.files[rel] = append([]byte(nil), data...)
 	s.exists[rel] = true
 	if s.check {
@@ -448,6 +500,7 @@ func (s *diskState) write(rel string, data []byte) error {
 }
 
 func (s *diskState) remove(rel string) error {
+	s.ensureOrig(rel)
 	s.exists[rel] = false
 	delete(s.files, rel)
 	if s.check {
@@ -458,6 +511,40 @@ func (s *diskState) remove(rel string) error {
 		return fmt.Errorf("remove %s: %w", rel, err)
 	}
 	return nil
+}
+
+// changes returns the net initial-state -> final-state differences for every
+// path touched during the run, sorted by path.
+func (s *diskState) changes() []FileChange {
+	if len(s.orig) == 0 {
+		return nil
+	}
+	paths := make([]string, 0, len(s.orig))
+	for p := range s.orig {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	var out []FileChange
+	for _, p := range paths {
+		orig := s.orig[p]
+		newExists := false
+		var newData []byte
+		if ex, ok := s.exists[p]; ok && ex {
+			newExists = true
+			newData = s.files[p]
+		}
+		if orig.exists == newExists && (!orig.exists || bytes.Equal(orig.data, newData)) {
+			continue
+		}
+		out = append(out, FileChange{
+			Path:      p,
+			Old:       orig.data,
+			OldExists: orig.exists,
+			New:       newData,
+			NewExists: newExists,
+		})
+	}
+	return out
 }
 
 func (s *diskState) writeSidecar(rel, suffix string, data []byte) error {
