@@ -44,7 +44,10 @@ type renderDeps struct {
 	indexNowKey string
 	lang        string
 	hooks       RenderHooks
-	log         *slog.Logger
+	// extraHead optionally returns response-time head entries injected into
+	// every HTML response (site_verification_meta). nil = no injection.
+	extraHead func(ctx context.Context, path string) []renderx.HeadEntry
+	log       *slog.Logger
 }
 
 // ValidatedBaseURL normalizes PUBLIC_BASE_URL into a usable origin: trailing
@@ -214,6 +217,10 @@ func mountRenderx(ctx context.Context, d renderDeps) (h http.Handler, eng *rende
 		Assets:      assets,
 		Lang:        d.lang,
 		LangFor:     d.hooks.LangFor,
+		// Response-time head injection (site_verification_meta snapshot): the
+		// callback runs per HTML response, never enters cached HTML/cache keys,
+		// and its digest chains into the document ETag (renderx semantics).
+		ExtraHead: d.extraHead,
 		// Unknown paths fall back to 404 (S-12): only HTML shell documents are
 		// downgraded to 404 — humans still get the shell bytes (client routing
 		// boots normally), crawlers see an honest 404 instead of an indexable

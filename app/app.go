@@ -146,6 +146,7 @@ type App struct {
 	metricsMount   *metrics.Mount
 	engPool        *renderx.EnginePool
 	handler        http.Handler
+	verifyMeta     *verifyMetaProvider
 
 	authSessions webx.SessionStore
 	authPATs     webx.PATLookup
@@ -299,6 +300,9 @@ func New(ctx context.Context, cfg Config, profile Profile, opts ...Option) (*App
 	a.secrets = secrets
 	a.settings = siteSettings.WithSealer(secrets)
 	a.auditor = auditrec.NewRecorder(a.pool, log)
+	// Site-wide verification meta snapshot: resolves the live settings.Store
+	// lazily so wiring order stays intact (reads happen at request time).
+	a.verifyMeta = newVerifyMetaProvider(storeVerifyMetaReader(func() *settings.Store { return a.settings }), log, 0)
 
 	// Auth config from Config (Secure flag + resolved IP-hash salt).
 	a.authCfg = webx.DefaultAuthConfig()
@@ -455,6 +459,16 @@ func (a *App) installShell(ctx context.Context) error {
 	return nil
 }
 
+// extraHead is the renderx HandlerDeps.ExtraHead callback: it injects the
+// site_verification_meta snapshot into every HTML response at serve time.
+// A missing provider (directly constructed App in tests) yields no entries.
+func (a *App) extraHead(ctx context.Context, _ string) []renderx.HeadEntry {
+	if a.verifyMeta == nil {
+		return nil
+	}
+	return a.verifyMeta.entries(ctx)
+}
+
 // mountRender roots the frontend FS, assembles the renderx pipeline and
 // mounts the "/" catch-all (renderx when the SSR bundle exists, the SPA
 // frontend handler in degraded mode).
@@ -474,6 +488,7 @@ func (a *App) mountRender(ctx context.Context, trafficMW func(http.Handler) http
 		indexNowKey: a.cfg.IndexNowKey,
 		lang:        a.cfg.Lang,
 		hooks:       a.renderHooks,
+		extraHead:   a.extraHead,
 		log:         a.log,
 	})
 	if err != nil {
