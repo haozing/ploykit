@@ -2,7 +2,12 @@ package content
 
 import (
 	"context"
+	"encoding/json"
+	"encoding/xml"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -11,6 +16,38 @@ import (
 
 	"github.com/haozing/ploykit/platform/renderx"
 )
+
+// auditFakeRenderer is the deterministic Renderer for AuditRoutes in the
+// hundred-entry acceptance test. It records the loader-rendered props it
+// receives and emits a complete SEO head (title, description, canonical,
+// og:title/og:image, valid JSON-LD) unique per location.
+type auditFakeRenderer struct {
+	routes []renderx.RouteSpec
+	seen   map[string]json.RawMessage
+}
+
+func (f *auditFakeRenderer) Routes(context.Context) ([]renderx.RouteSpec, error) {
+	return f.routes, nil
+}
+
+func (f *auditFakeRenderer) Render(_ context.Context, pageID, location string, props json.RawMessage) (renderx.RenderResult, error) {
+	f.seen[location] = append(json.RawMessage(nil), props...)
+	entries := []renderx.HeadEntry{
+		{Tag: "title", Children: "Title " + pageID + " " + location},
+		{Tag: "meta", Attrs: map[string]string{"name": "description", "content": "Description " + location}},
+		{Tag: "link", Attrs: map[string]string{"rel": "canonical", "href": "https://example.com" + location}},
+		{Tag: "meta", Attrs: map[string]string{"property": "og:title", "content": "OG " + location}},
+		{Tag: "meta", Attrs: map[string]string{"property": "og:image", "content": "https://example.com/og.png"}},
+		{Tag: "script", Attrs: map[string]string{"type": "application/ld+json"}, Children: `{"@context":"https://schema.org","@type":"WebPage"}`},
+	}
+	payload, err := json.Marshal(entries)
+	if err != nil {
+		return renderx.RenderResult{}, err
+	}
+	sink := renderx.NewSink()
+	sink.Append("head", payload)
+	return renderx.RenderResult{HTML: "<main>" + pageID + "</main>", Sink: sink}, nil
+}
 
 // TestTemplateValidation covers the template field on both the ingest front
 // matter and the admin EntryInput path: empty defaults to article, valid names
@@ -120,4 +157,98 @@ func TestProgrammaticHundredEntries(t *testing.T) {
 	assert.Equal(t, "comparison", props["template"])
 	assert.Equal(t, map[string]any{"index": float64(0)}, props["data"])
 	assert.Equal(t, "comparison", props["entry"].(map[string]any)["template"])
+
+	// --- DoD path: 100 entries ingest -> publish -> sitemap -> AuditRoutes ---
+	routes := []renderx.RouteSpec{
+		{Path: "/guides", PageID: "guides-index", Render: renderx.ModeStatic},
+		{Path: "/guides/page/:n", PageID: "guides-page", Render: renderx.ModeStatic},
+		{Path: "/guides/:slug", PageID: "guides-detail", Render: renderx.ModeStatic},
+		{Path: "/guides/tag/:tag", PageID: "guides-tag", Render: renderx.ModeStatic},
+	}
+	sreg := renderx.NewRegistry()
+	require.NoError(t, RegisterRoutes(sreg, poolFn, RouteOptions{
+		DefaultLang: DefaultLang,
+		Collections: []Collection{{Key: col, BasePath: "/guides", PageSize: pageSize, Tags: true}},
+	}))
+
+	// Sitemap base entries are generated from the same registered Paths
+	// functions; compute the expected totals from Paths (not hard-coded only).
+	pathCount := func(pattern string) int {
+		fn, err := sreg.LookupPaths(pattern)
+		require.NoError(t, err)
+		instances, err := fn(ctx)
+		require.NoError(t, err)
+		return len(instances)
+	}
+	detailPaths := pathCount("/guides/:slug")
+	listPaths := pathCount("/guides/page/:n")
+	tagPaths := pathCount("/guides/tag/:tag")
+	expectedPages := 1 + detailPaths + listPaths + tagPaths // +1 parameterless base
+	assert.Equal(t, total, detailPaths)
+	assert.Equal(t, (total+pageSize-1)/pageSize-1, listPaths)
+	assert.Equal(t, 1, tagPaths)
+	assert.Equal(t, 1+total+8+1, expectedPages)
+
+	sitemap := renderx.SitemapHandler(routes, "https://example.com", renderx.SitemapOptions{Registry: sreg})
+	rec := httptest.NewRecorder()
+	sitemap.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	var sitemapDoc struct {
+		XMLName xml.Name `xml:"urlset"`
+		URLs    []struct {
+			Loc string `xml:"loc"`
+		} `xml:"url"`
+	}
+	require.NoError(t, xml.Unmarshal(rec.Body.Bytes(), &sitemapDoc))
+
+	const baseLoc = "https://example.com/guides"
+	firstLoc := baseLoc + "/" + firstSlug
+	var baseCount, detailCount, listCount, tagCount int
+	firstSeen := false
+	for _, u := range sitemapDoc.URLs {
+		switch {
+		case u.Loc == baseLoc:
+			baseCount++
+		case strings.HasPrefix(u.Loc, baseLoc+"/page/"):
+			listCount++
+		case strings.HasPrefix(u.Loc, baseLoc+"/tag/"):
+			tagCount++
+		case strings.HasPrefix(u.Loc, baseLoc+"/"):
+			detailCount++
+			if u.Loc == firstLoc {
+				firstSeen = true
+			}
+		}
+	}
+	assert.Equal(t, total, detailCount, "/guides/:slug entries in sitemap")
+	assert.Equal(t, 8, listCount, "/guides/page/:n entries in sitemap")
+	assert.Equal(t, 1, tagCount, "/guides/tag/:tag entries in sitemap")
+	assert.Equal(t, 1, baseCount, "/guides base entry in sitemap")
+	assert.Len(t, sitemapDoc.URLs, expectedPages)
+	assert.True(t, firstSeen, "sitemap must contain %s", firstLoc)
+
+	// AuditRoutes over the full 100-entry route set: every static route
+	// (base/list/tag/detail) renders through the registered content loaders
+	// and the deterministic fake Renderer returns a complete SEO document.
+	// Zero issues expected.
+	fake := &auditFakeRenderer{routes: routes, seen: map[string]json.RawMessage{}}
+	report, err := renderx.AuditRoutes(ctx, renderx.AuditRoutesDeps{
+		Renderer: fake,
+		Routes:   routes,
+		Registry: sreg,
+		Lang:     DefaultLang,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, expectedPages, report.Pages)
+	assert.Empty(t, report.Issues, "all 100 pages + base/list/tag must be SEO-clean: %+v", report.Issues)
+	assert.Len(t, fake.seen, expectedPages, "every audited page must reach the Renderer")
+
+	// The detail loader props travel into the Renderer for the first entry.
+	firstDetailPath := "/guides/" + firstSlug
+	rawDetailProps, ok := fake.seen[firstDetailPath]
+	require.True(t, ok, "detail page %s was not rendered", firstDetailPath)
+	var detailProps map[string]any
+	require.NoError(t, json.Unmarshal(rawDetailProps, &detailProps))
+	assert.Equal(t, "comparison", detailProps["template"])
+	assert.Equal(t, "comparison", detailProps["entry"].(map[string]any)["template"])
 }
