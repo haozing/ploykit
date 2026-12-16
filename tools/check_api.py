@@ -10,7 +10,7 @@ CI/合并期门禁直接跑 `python tools/check_api.py`。
   - app/*.go（组合层外壳：/config /healthz /readyz /debug/pool /dev/indexnow）
   - example/cmd/app/main.go（域装配期仍留在 example 的 inline 路由）
   - example/internal/task/*.go（产品 task 域）
-  - example/internal/blog/*.go（产品 blog 域）
+  - content/http.go（框架 content 域的 ingest/admin HTTP 入口）
 
 解析规则：
   - Go 1.22 ServeMux pattern 注册：`<recv>.Handle/HandleFunc("METHOD /path", ...)`，
@@ -49,8 +49,8 @@ SCAN_FILES = [
     *sorted(ROOT.glob("platform/devx/*.go")),
     *sorted(ROOT.glob("app/*.go")),
     ROOT / "example" / "cmd" / "app" / "main.go",
+    ROOT / "content" / "http.go",
     *sorted((ROOT / "example" / "internal").glob("task/*.go")),
-    *sorted((ROOT / "example" / "internal").glob("blog/*.go")),
     *sorted((ROOT / "example" / "internal" / "video" / "adapters" / "http").glob("*.go")),
 ]
 

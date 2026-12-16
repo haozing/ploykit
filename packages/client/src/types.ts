@@ -2250,60 +2250,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/blog/ingest": {
+    "/api/content/{collection}/ingest": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description 已声明的 collection key（example: blog） */
+                collection: string;
+            };
             cookie?: never;
         };
         get?: never;
         put?: never;
         /**
-         * AI 摄取 Markdown（平台管理员或 BLOG_INGEST_USER_IDS 放行的服务账号；只产出 draft；(source, external_id, lang) 幂等）
-         * @description Content-Type text/markdown 时请求体为 YAML front matter + Markdown；
-         *     application/json 时为 front + content 对象。
+         * AI 摄取 Markdown 草稿（平台管理员或 CONTENT_INGEST_USER_IDS 放行的服务账号；只产出 draft；(source, external_id, lang) 幂等）
+         * @description `{collection}` 必须是已声明的 collection（example: blog）。
+         *     Content-Type text/markdown 时请求体为 YAML front matter + Markdown；
+         *     application/json 时为 `{"front": {...}, "content": "..."}`。
          *     授权：主体必须是平台管理员（PAT 继承 owner 的管理员位），PAT 的
-         *     blog:write scope 只是第二道收窄；非管理员服务账号需在 BLOG_INGEST_USER_IDS
-         *     中显式放行。
-         *     同一 source+external_id+lang 的草稿可更新；已发布文章拒绝覆盖
-         *     （409 E_ALREADY_PUBLISHED，先下架或到管理台编辑）。正文 ≤64KB；
-         *     渲染后 HTML 超 448KB 返回 413 E_CONTENT_TOO_LARGE；redirect_from
-         *     被他人声明返回 409 E_REDIRECT_CONFLICT。
+         *     content:write scope 只是第二道收窄；非管理员服务账号需在
+         *     CONTENT_INGEST_USER_IDS（兼容旧名 BLOG_INGEST_USER_IDS）中显式放行。
+         *     同一 source+external_id+lang 的草稿可更新；已发布条目拒绝覆盖
+         *     （409 E_ALREADY_PUBLISHED）。正文 ≤64KB；渲染后 HTML 超 448KB 返回
+         *     413 E_CONTENT_TOO_LARGE；redirect_from 被他人声明返回 409
+         *     E_REDIRECT_CONFLICT。
          */
-        post: operations["ingestBlogPost"];
+        post: operations["ingestContentEntry"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/blog/assets": {
+    "/api/content/{collection}/assets": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+            };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** 博客图片上传（平台管理员；multipart file；≤3MB；jpeg/png/webp/gif） */
-        post: operations["uploadBlogAsset"];
+        /** 内容图片上传（平台管理员或 allowlist；multipart file；≤3MB；jpeg/png/webp/gif） */
+        post: operations["uploadContentAsset"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/admin/blog/config": {
+    "/api/content/{collection}/admin/config": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+            };
             cookie?: never;
         };
-        /** 审阅台配置（默认语言 + 已发布语言；平台管理员） */
-        get: operations["getBlogAdminConfig"];
+        /** 审阅台配置（collection 元数据 + 默认语言 + 已发布语言；平台管理员） */
+        get: operations["getContentAdminConfig"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2312,105 +2320,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/blog/posts": {
+    "/api/content/{collection}/admin/entries": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+            };
             cookie?: never;
         };
-        /** 文章列表（平台管理员；status= draft|published|空；lang 可过滤） */
-        get: operations["listBlogPosts"];
+        /** 内容列表（平台管理员；status=draft|published|空；lang 可过滤） */
+        get: operations["listContentEntries"];
         put?: never;
-        /** 人工新建草稿（平台管理员；AI 主路径是 /api/blog/ingest） */
-        post: operations["createBlogPost"];
+        /** 人工新建草稿（平台管理员；AI 主路径是 /api/content/{collection}/ingest） */
+        post: operations["createContentEntry"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/admin/blog/posts/{slug}": {
+    "/api/content/{collection}/admin/entries/{id}": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+                /** @description 内容条目 UUID（跨 collection/lang 唯一） */
+                id: string;
+            };
             cookie?: never;
         };
-        /** 文章详情（平台管理员；?lang= 缺省为默认语言） */
-        get: operations["getBlogPost"];
-        /** 保存文章（平台管理员；已发布改 slug 自动 301） */
-        put: operations["updateBlogPost"];
+        /** 内容详情（平台管理员；按 UUID 取 entry + 翻译组） */
+        get: operations["getContentEntry"];
+        /** 保存内容（平台管理员；已发布改 slug 自动 301；lang 不可改） */
+        put: operations["updateContentEntry"];
         post?: never;
-        /** 删除文章（硬删除 + 跳转清理；平台管理员） */
-        delete: operations["deleteBlogPost"];
+        /** 删除内容（硬删除 + 指向该条目的跳转清理；平台管理员） */
+        delete: operations["deleteContentEntry"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/admin/blog/posts/{slug}/publish": {
+    "/api/content/{collection}/admin/entries/{id}/publish": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+                id: string;
+            };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** 发布（写 published_at + 301 同步 + renderx 失效；平台管理员） */
-        post: operations["publishBlogPost"];
+        /** 发布（写 published_at + 301 同步 + OnChanged 缓存失效/IndexNow；平台管理员） */
+        post: operations["publishContentEntry"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/admin/blog/posts/{slug}/unpublish": {
+    "/api/content/{collection}/admin/entries/{id}/unpublish": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+                id: string;
+            };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** 下架（公开页 404 + 指向该文的跳转清除；平台管理员） */
-        post: operations["unpublishBlogPost"];
+        /** 下架（公开页 404 + 指向该条目的跳转清除；平台管理员） */
+        post: operations["unpublishContentEntry"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/admin/blog/preview": {
+    "/api/content/{collection}/admin/preview": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+            };
             cookie?: never;
         };
         get?: never;
         put?: never;
         /** 渲染预览（与公开页同一 RenderHTML + 白名单清洗；平台管理员） */
-        post: operations["previewBlogPost"];
+        post: operations["previewContentEntry"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/admin/blog/upload": {
+    "/api/content/{collection}/admin/assets": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+            };
             cookie?: never;
         };
         get?: never;
         put?: never;
         /** 封面/正文图上传（平台管理员；multipart file；≤3MB；jpeg/png/webp/gif） */
-        post: operations["uploadBlogAdminImage"];
+        post: operations["uploadContentAdminAsset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3673,11 +3697,44 @@ export interface components {
             type: string;
             description: string;
         };
-        BlogPostInput: {
+        ContentEntryInput: {
+            /** @description 标题（必填，≤200 字符） */
             title: string;
+            /** @description 小写 ASCII slug；缺省从 ASCII 标题派生；page/tag/lang 为保留 slug */
             slug?: string;
             excerpt?: string;
-            content: string;
+            /** @description Markdown/HTML 正文（≤64KB） */
+            content?: string;
+            /** @enum {string} */
+            body_format?: "markdown" | "html";
+            seo_title?: string;
+            keywords?: string;
+            description?: string;
+            /** @description 空、/uploads/... 或 https:// URL */
+            cover_url?: string;
+            tags?: string[];
+            /** @description 创建时生效（规范化 zh-CN 形态）；更新时忽略 */
+            lang?: string;
+            translation_key?: string;
+            redirect_from?: string[];
+            /** @default article */
+            template: string;
+            data?: {
+                [key: string]: unknown;
+            };
+        };
+        ContentEntry: {
+            /** Format: uuid */
+            id?: string;
+            collection?: string;
+            slug?: string;
+            lang?: string;
+            translation_key?: string;
+            /** @enum {string} */
+            status?: "draft" | "published";
+            title?: string;
+            excerpt?: string;
+            content?: string;
             /** @enum {string} */
             body_format?: "markdown" | "html";
             seo_title?: string;
@@ -3685,9 +3742,42 @@ export interface components {
             description?: string;
             cover_url?: string;
             tags?: string[];
-            lang?: string;
-            translation_key?: string;
+            template?: string;
+            data?: {
+                [key: string]: unknown;
+            };
+            source?: string;
+            external_id?: string;
+            content_hash?: string;
             redirect_from?: string[];
+            /** Format: date-time */
+            published_at?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        ContentAdminRow: {
+            /** Format: uuid */
+            id?: string;
+            collection?: string;
+            slug?: string;
+            title?: string;
+            /** @enum {string} */
+            status?: "draft" | "published";
+            lang?: string;
+            tags?: string[];
+            source?: string;
+            template?: string;
+            translation_key?: string;
+            /** Format: date-time */
+            published_at?: string | null;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        ContentTranslation: {
+            lang?: string;
+            slug?: string;
         };
         Task: {
             id: string;
@@ -8386,11 +8476,14 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
-    ingestBlogPost: {
+    ingestContentEntry: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description 已声明的 collection key（example: blog） */
+                collection: string;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -8410,7 +8503,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        post?: Record<string, never>;
+                        entry?: components["schemas"]["ContentEntry"];
+                        id?: string;
+                        slug?: string;
+                        /** @enum {string} */
+                        status?: "draft" | "published";
                         created?: boolean;
                         updated?: boolean;
                         unchanged?: boolean;
@@ -8424,22 +8521,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        post?: Record<string, never>;
+                        entry?: components["schemas"]["ContentEntry"];
+                        id?: string;
+                        slug?: string;
+                        /** @enum {string} */
+                        status?: "draft" | "published";
                         created?: boolean;
+                        updated?: boolean;
+                        unchanged?: boolean;
                     };
                 };
             };
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["DefaultError"];
+            413: components["responses"]["DefaultError"];
             default: components["responses"]["DefaultError"];
         };
     };
-    uploadBlogAsset: {
+    uploadContentAsset: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -8464,15 +8571,20 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             413: components["responses"]["DefaultError"];
             default: components["responses"]["DefaultError"];
         };
     };
-    getBlogAdminConfig: {
+    getContentAdminConfig: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -8484,16 +8596,21 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        collection?: string;
+                        basePath?: string;
+                        pageSize?: number;
+                        tags?: boolean;
                         defaultLang?: string;
                         languages?: string[];
                     };
                 };
             };
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["DefaultError"];
         };
     };
-    listBlogPosts: {
+    listContentEntries: {
         parameters: {
             query?: {
                 status?: string;
@@ -8502,7 +8619,9 @@ export interface operations {
                 size?: number;
             };
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -8514,27 +8633,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        items?: Record<string, never>[];
+                        items?: components["schemas"]["ContentAdminRow"][];
                         page?: number;
                         totalPages?: number;
                         defaultLang?: string;
+                        collection?: string;
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["DefaultError"];
         };
     };
-    createBlogPost: {
+    createContentEntry: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+            };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BlogPostInput"];
+                "application/json": components["schemas"]["ContentEntryInput"];
             };
         };
         responses: {
@@ -8545,24 +8669,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        post?: Record<string, never>;
+                        entry?: components["schemas"]["ContentEntry"];
                     };
                 };
             };
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["DefaultError"];
+            413: components["responses"]["DefaultError"];
             default: components["responses"]["DefaultError"];
         };
     };
-    getBlogPost: {
+    getContentEntry: {
         parameters: {
-            query?: {
-                lang?: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                slug: string;
+                collection: string;
+                /** @description 内容条目 UUID（跨 collection/lang 唯一） */
+                id: string;
             };
             cookie?: never;
         };
@@ -8575,8 +8701,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        post?: Record<string, never>;
-                        translations?: Record<string, never>[];
+                        entry?: components["schemas"]["ContentEntry"];
+                        translations?: components["schemas"]["ContentTranslation"][];
                     };
                 };
             };
@@ -8585,20 +8711,20 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
-    updateBlogPost: {
+    updateContentEntry: {
         parameters: {
-            query?: {
-                lang?: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                slug: string;
+                collection: string;
+                /** @description 内容条目 UUID（跨 collection/lang 唯一） */
+                id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BlogPostInput"];
+                "application/json": components["schemas"]["ContentEntryInput"];
             };
         };
         responses: {
@@ -8609,7 +8735,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        post?: Record<string, never>;
+                        entry?: components["schemas"]["ContentEntry"];
                     };
                 };
             };
@@ -8617,17 +8743,18 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["DefaultError"];
+            413: components["responses"]["DefaultError"];
             default: components["responses"]["DefaultError"];
         };
     };
-    deleteBlogPost: {
+    deleteContentEntry: {
         parameters: {
-            query?: {
-                lang?: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                slug: string;
+                collection: string;
+                /** @description 内容条目 UUID（跨 collection/lang 唯一） */
+                id: string;
             };
             cookie?: never;
         };
@@ -8645,14 +8772,13 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
-    publishBlogPost: {
+    publishContentEntry: {
         parameters: {
-            query?: {
-                lang?: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                slug: string;
+                collection: string;
+                id: string;
             };
             cookie?: never;
         };
@@ -8665,7 +8791,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        post?: Record<string, never>;
+                        entry?: components["schemas"]["ContentEntry"];
                     };
                 };
             };
@@ -8674,14 +8800,13 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
-    unpublishBlogPost: {
+    unpublishContentEntry: {
         parameters: {
-            query?: {
-                lang?: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                slug: string;
+                collection: string;
+                id: string;
             };
             cookie?: never;
         };
@@ -8694,7 +8819,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        post?: Record<string, never>;
+                        entry?: components["schemas"]["ContentEntry"];
                     };
                 };
             };
@@ -8703,11 +8828,13 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
-    previewBlogPost: {
+    previewContentEntry: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -8733,14 +8860,17 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["DefaultError"];
         };
     };
-    uploadBlogAdminImage: {
+    uploadContentAdminAsset: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                collection: string;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -8765,6 +8895,9 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             413: components["responses"]["DefaultError"];
             default: components["responses"]["DefaultError"];
         };

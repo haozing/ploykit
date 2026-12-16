@@ -49,7 +49,7 @@ var domainNames = []string{
 	"identity", "workspace", "billing", "quota",
 	"admin", "notify", "audit", "analytics", "webhooks",
 
-	"schedule", "settings",
+	"schedule", "settings", "content",
 }
 
 func domainOf(rel string) string {
