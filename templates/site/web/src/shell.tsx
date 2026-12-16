@@ -1,8 +1,18 @@
 import { type ReactNode } from 'react';
 import { Navigate, useLocation } from '@tanstack/react-router';
-import { BookOpen, ShieldOff } from 'lucide-react';
+import {
+  BookOpen,
+  LayoutDashboard,
+  ScrollText,
+  Settings,
+  ShieldOff,
+  Users,
+} from 'lucide-react';
 import { useAuth } from '@ploykit/hooks';
-import { AdminShell } from '@ploykit/ui/pages/admin/AdminShell';
+import {
+  AdminShell,
+  type AdminNavItem,
+} from '@ploykit/ui/pages/admin/AdminShell';
 import { SITE_COLLECTIONS, SITE_NAME } from './lib/site-config';
 
 /**
@@ -10,6 +20,32 @@ import { SITE_COLLECTIONS, SITE_NAME } from './lib/site-config';
  * so lazy admin routes (which import AdminShell) do not drag the console into
  * the public entry chunk.
  */
+
+// AdminShell's built-in NAV includes the full SaaS console (workspaces, plans,
+// orders, webhook deliveries, SSO). app.Site mounts only MountCore routes, so
+// pass the exact core subset the template serves.
+const CORE_ADMIN_NAV: AdminNavItem[] = [
+  {
+    to: '/admin/overview',
+    label: 'admin.shell.nav.overview',
+    icon: <LayoutDashboard size={16} aria-hidden="true" />,
+  },
+  {
+    to: '/admin/users',
+    label: 'admin.shell.nav.users',
+    icon: <Users size={16} aria-hidden="true" />,
+  },
+  {
+    to: '/admin/audit',
+    label: 'admin.shell.nav.audit',
+    icon: <ScrollText size={16} aria-hidden="true" />,
+  },
+  {
+    to: '/admin/settings',
+    label: 'admin.shell.nav.settings',
+    icon: <Settings size={16} aria-hidden="true" />,
+  },
+];
 
 const SITE_LINKS = [
   { to: '/', label: 'Home' },
@@ -92,6 +128,7 @@ export function AdminConsole({ children }: { children: ReactNode }) {
       <AdminShell
         productPath="/"
         loginPath="/admin/login"
+        navItems={CORE_ADMIN_NAV}
         extraNav={SITE_COLLECTIONS.map((collection) => ({
           to: `/admin/content/${collection.key}`,
           label: collection.key,

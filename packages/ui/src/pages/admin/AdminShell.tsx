@@ -103,6 +103,13 @@ export interface AdminShellProps {
   /** 用户面板的账户菜单项（与产品壳 AppShell 的 userMenuItems 同一份） */
   userMenuItems?: UserMenuExtraItem[];
 
+  /**
+   * 侧栏主导航项；缺省 = 内置九项全量管理台导航（example 等全量产品行为不变）。
+   * 传入时替换内置 NAV（传 [] 表示不渲染任何内置项）；extraNav 仍追加在它后面。
+   * 精简产品（如 app.Site）用它只暴露自己真实挂载的管理页。
+   */
+  navItems?: AdminNavItem[];
+
   /** 产品自建管理页的侧栏项（如内容/博客）；缺省 = 现有九项不变 */
   extraNav?: AdminNavItem[];
 }
@@ -112,6 +119,7 @@ export function AdminShell({
   productPath = '/app',
   loginPath = '/login',
   userMenuItems,
+  navItems,
   extraNav,
 }: AdminShellProps) {
   const { user, loading } = useAuth();
@@ -141,7 +149,8 @@ export function AdminShell({
     return null;
   }
 
-  const nav = extraNav && extraNav.length > 0 ? [...NAV, ...extraNav] : NAV;
+  const baseNav = navItems ?? NAV;
+  const nav = extraNav && extraNav.length > 0 ? [...baseNav, ...extraNav] : baseNav;
   const navLabel = (item: AdminNavItem) => item.labelText ?? t(item.label);
   const activeItem = nav.find((item) => isActive(pathname, item));
 
