@@ -220,7 +220,17 @@ func scanCreditLot(row pgx.Row) (CreditLot, error) {
 	var l CreditLot
 	err := row.Scan(&l.ID, &l.WorkspaceID, &l.QuotaKey, &l.Amount, &l.Remaining,
 		&l.Reason, &l.RefID, &l.ExpiresAt, &l.CreatedAt)
-	return l, err
+	if err != nil {
+		return l, err
+	}
+	// Normalize timestamps to UTC so direct DB reads and JSON replay results
+	// carry identical time values (pgx may scan timestamptz in time.Local).
+	l.CreatedAt = l.CreatedAt.UTC()
+	if l.ExpiresAt != nil {
+		t := l.ExpiresAt.UTC()
+		l.ExpiresAt = &t
+	}
+	return l, nil
 }
 
 func normalizeCreditNow(now time.Time) time.Time {

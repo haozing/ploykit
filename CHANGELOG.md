@@ -13,7 +13,9 @@ entry below says whether it is Go-only). Consumers pin each side independently.
 
 Go-only patch release. Normalizes line endings in the template `0.1.4`
 snapshot/archive so the embedded-history drift tests are deterministic on
-Linux and Windows; no runtime, npm package, or template version changes.
+Linux and Windows, and normalizes credit-wallet lot timestamps to UTC so
+idempotent replay results compare deterministically across timezones. No
+runtime API, npm package, or template version changes.
 
 ## [0.41.0] — 2026-12-17
 
