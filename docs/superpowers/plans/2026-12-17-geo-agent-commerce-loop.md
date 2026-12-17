@@ -497,8 +497,9 @@ type Observer interface {
   - `example` 模块 `go test ./...` 与 fidelity
   - `go test ./internal/arch`、`python tools/check_api.py`、`python tools/check_docs_language.py`
   - 真实生成站点/构建/快照漂移测试（若改模板）
-- [ ] **Task 6.3 发布（需用户确认）**
+- [x] **Task 6.3 发布（需用户确认）**
   - 按仓库流程更新 `versions.json`/`package-lock.json`/`CHANGELOG.md`（并发/重发规则按现有 release 流程），commit + tag + push，跟踪 Release workflow 的 `publish` + `published-site`。
+  - 已发布 v0.41.0（commit 77895c8，tag v0.41.0）：publish job 成功（@ploykit/client 0.7.12、@ploykit/ui 2.15.0；其余包跳过），published-site job 成功（真实 npm/Go registry 非本地生成站点 + Docker/Postgres/Caddy 栈 smoke）；另在 101.35.49.253 实机验证真实栈 smoke（HTTP/2、登录、上传、内容发布、ETag/verification meta）通过并清理测试资源。
 
 ---
 
