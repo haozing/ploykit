@@ -500,6 +500,7 @@ type Observer interface {
 - [x] **Task 6.3 发布（需用户确认）**
   - 按仓库流程更新 `versions.json`/`package-lock.json`/`CHANGELOG.md`（并发/重发规则按现有 release 流程），commit + tag + push，跟踪 Release workflow 的 `publish` + `published-site`。
   - 已发布 v0.41.0（commit 77895c8，tag v0.41.0）：publish job 成功（@ploykit/client 0.7.12、@ploykit/ui 2.15.0；其余包跳过），published-site job 成功（真实 npm/Go registry 非本地生成站点 + Docker/Postgres/Caddy 栈 smoke）；另在 101.35.49.253 实机验证真实栈 smoke（HTTP/2、登录、上传、内容发布、ETag/verification meta）通过并清理测试资源。
+  - 补发 v0.41.1（commit 16a9a23，tag v0.41.1，Go-only）：修复模板 0.1.4 snapshot 行尾归一与 credit wallet 时间戳 UTC 归一，master verify 与 Release publish + published-site 均成功（npm 包版本未变，全部跳过）。
 
 ---
 
