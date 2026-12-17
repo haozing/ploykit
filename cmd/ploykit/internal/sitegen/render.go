@@ -3,6 +3,7 @@ package sitegen
 import (
 	"fmt"
 	"go/format"
+	"html"
 	"io/fs"
 	"strconv"
 	"strings"
@@ -16,11 +17,12 @@ const (
 	PathSiteGo      = "internal/site/site.go"
 	PathSiteConfig  = "web/src/lib/site-config.ts"
 	PathRoutesTable = "web/src/routes-table.tsx"
+	PathWebIndex    = "web/index.html"
 )
 
 // AnswersFiles lists the files owned by answers. site.yaml is the input; the
-// other three are rendered from it.
-var AnswersFiles = []string{PathSiteYAML, PathSiteGo, PathSiteConfig, PathRoutesTable}
+// other files are rendered from it.
+var AnswersFiles = []string{PathSiteYAML, PathSiteGo, PathSiteConfig, PathRoutesTable, PathWebIndex}
 
 // RenderGenerated renders the answers-owned generated files from site.yaml
 // answers. templateFS supplies the routes-table.tsx base around the generated
@@ -42,11 +44,41 @@ func RenderGenerated(a Answers, templateFS fs.FS) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	indexBase, err := fs.ReadFile(templateFS, PathWebIndex)
+	if err != nil {
+		return nil, fmt.Errorf("template %s: %w", PathWebIndex, err)
+	}
+	index, err := RenderIndexHTML(indexBase, norm)
+	if err != nil {
+		return nil, err
+	}
 	return map[string][]byte{
 		PathSiteGo:      siteGo,
 		PathSiteConfig:  RenderSiteConfig(norm),
 		PathRoutesTable: routes,
+		PathWebIndex:    index,
 	}, nil
+}
+
+// RenderIndexHTML rewrites the template shell's placeholder title and language
+// to the generated site answers. The shell is answers-owned so an upgrade
+// refreshes the browser-tab title (admin CSR routes otherwise keep the
+// template placeholder) and keeps SPA-shell routes on the declared language.
+func RenderIndexHTML(base []byte, a Answers) ([]byte, error) {
+	const titlePlaceholder = "<title>MySite</title>"
+	const langPlaceholder = `<html lang="en">`
+	src := string(base)
+	if !strings.Contains(src, titlePlaceholder) {
+		return nil, fmt.Errorf("%s: missing %s placeholder", PathWebIndex, titlePlaceholder)
+	}
+	if !strings.Contains(src, langPlaceholder) {
+		return nil, fmt.Errorf("%s: missing %s placeholder", PathWebIndex, langPlaceholder)
+	}
+	title := "<title>" + html.EscapeString(a.Name) + "</title>"
+	lang := `<html lang="` + html.EscapeString(a.Lang) + `">`
+	out := strings.Replace(src, titlePlaceholder, title, 1)
+	out = strings.Replace(out, langPlaceholder, lang, 1)
+	return []byte(out), nil
 }
 
 // RenderSiteGo renders internal/site/site.go. The output is gofmt'd so it is

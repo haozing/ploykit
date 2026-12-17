@@ -15,6 +15,6 @@ collections:
     templates: [article, comparison]
 integrations:
   ga4: ""                    # optional; also configurable in admin settings / GA4_MEASUREMENT_ID
-  indexnow: true
-  gsc_verification: ""       # optional; also configurable in admin settings / SITE_VERIFICATION_META
+  indexnow: true             # generator contract flag; runtime push uses INDEXNOW_KEY
+  gsc_verification: ""       # optional token; runtime default for site_verification_meta (overridden by SITE_VERIFICATION_META/admin settings)
 pages: [home, tool, pricing, about, docs]   # generated sample page set

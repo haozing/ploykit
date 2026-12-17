@@ -126,6 +126,7 @@ func installSiteContent(_ context.Context, a *App, cfg Config, site SiteConfig, 
 				siteContentRouteOptions(site, defaultLang, baseURL))
 		},
 		LangFor:                contentLangFor(defaultLang, site.Lang, collections),
+		SitemapFilter:          siteSitemapFilter(),
 		SitemapLastmod:         ContentSitemapLastmod(pool, defaultLang, collections),
 		SitemapLastmodBatch:    ContentSitemapLastmodBatch(pool, defaultLang, collections),
 		SitemapShardSize:       contentSitemapShardSize(cfg),
@@ -159,6 +160,15 @@ func installSiteContent(_ context.Context, a *App, cfg Config, site SiteConfig, 
 		})
 	}
 	return nil
+}
+
+// siteSitemapFilter keeps the admin only static shells out of the public
+// sitemap: /admin/login is noindex and disallowed by robots.txt, so listing
+// it in /sitemap.xml would contradict both signals.
+func siteSitemapFilter() func(renderx.RouteSpec, string, renderx.Params) bool {
+	return func(_ renderx.RouteSpec, location string, _ renderx.Params) bool {
+		return location != "/admin" && !strings.HasPrefix(location, "/admin/")
+	}
 }
 
 // contentLangFor picks <html lang> per path: a language-prefixed content page

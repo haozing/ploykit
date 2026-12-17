@@ -7,15 +7,18 @@ import {
   alternatesFromPayload,
   asBasePath,
   asData,
+  asImageDimension,
   asLang,
   asOgImage,
   asString,
+  asTagsEnabled,
   asTemplate,
   breadcrumbsFromPayload,
   collectionLabel,
   DEFAULT_CONTENT_LANG,
   entryFromPayload,
   neighborFromPayload,
+  presentationString,
   relatedFromPayload,
 } from './content-props'
 import { detailPath, indexPath } from './content-url'
@@ -41,12 +44,16 @@ export interface ContentEntryProps {
   next?: unknown
   breadcrumbs?: unknown
   ogImage?: unknown
+  ogImageAlt?: unknown
+  ogImageWidth?: unknown
+  ogImageHeight?: unknown
   siteURL?: unknown
   lang?: unknown
   defaultLang?: unknown
   siteLang?: unknown
   alternates?: unknown
   basePath?: unknown
+  tagsEnabled?: unknown
   // Per-site template overrides merged over the global template registry.
   templates?: Record<string, ContentTemplateComponent>
   // Presentation props (theme slots).
@@ -74,12 +81,16 @@ function ContentEntryView(props: ContentEntryProps) {
   const template = asTemplate(props.template ?? entry?.template)
   const entryData = entry?.data ?? {}
   const data = Object.keys(entryData).length > 0 ? entryData : asData(props.data)
-  const ogImage = entry?.cover_url || asOgImage(props.ogImage)
-  const Template = resolveContentTemplate(template, props.templates)
-
   const canonical = entry ? detailPath(basePath, lang, entry.slug, defaultLang) : ''
   const title = entry ? entry.seo_title || entry.title : heading
   const description = entry ? entry.description || entry.excerpt : ''
+  const ogImage = entry?.cover_url || asOgImage(props.ogImage)
+  const ogImageAlt = presentationString(props.ogImageAlt) || title
+  const ogImageWidth = asImageDimension(props.ogImageWidth)
+  const ogImageHeight = asImageDimension(props.ogImageHeight)
+  const usingDefaultOg = !entry?.cover_url && ogImage !== ''
+  const tagsEnabled = asTagsEnabled(props.tagsEnabled)
+  const Template = resolveContentTemplate(template, props.templates)
 
   useContentHead({
     title,
@@ -93,6 +104,9 @@ function ContentEntryView(props: ContentEntryProps) {
     article: Boolean(entry),
     keywords: entry?.keywords,
     ogImage: ogImage || undefined,
+    ogImageAlt: ogImage ? ogImageAlt : undefined,
+    ogImageWidth: usingDefaultOg ? ogImageWidth : undefined,
+    ogImageHeight: usingDefaultOg ? ogImageHeight : undefined,
     publishedTime: entry?.published_at,
     modifiedTime: entry?.updated_at,
   })
@@ -165,7 +179,7 @@ function ContentEntryView(props: ContentEntryProps) {
 
   return (
     <main
-      className={`mx-auto w-full max-w-3xl flex-1 px-4 py-10${props.className ? ` ${props.className}` : ''}`}
+      className={`mx-auto w-full max-w-4xl flex-1 px-4 py-10 md:py-14${props.className ? ` ${props.className}` : ''}`}
       data-collection={collection || undefined}
       data-template={template}
     >
@@ -184,6 +198,7 @@ function ContentEntryView(props: ContentEntryProps) {
         prev={prev}
         next={next}
         breadcrumbs={breadcrumbs}
+        tagsEnabled={tagsEnabled}
       />
     </main>
   )

@@ -36,6 +36,7 @@ RUN npm run build
 FROM golang:1.27-alpine AS build
 ARG APK_MIRROR=
 ARG GOPROXY=
+ARG PUBLIC_BASE_URL=
 # nodejs only runs tools/precompress.mjs (zlib brotli sidecars) after prerender
 # has written the SSR bundle and prerender tree.
 RUN if [ -n "$APK_MIRROR" ]; then \
@@ -65,8 +66,10 @@ COPY --from=web /src/web/node_modules ./web/node_modules
 COPY --from=web /src/web/dist ./web/dist
 
 # Build the SSR bundle + static prerender tree, then brotli sidecars for the
-# final asset set (including ssr-bundle.js written by prerender).
-RUN go run ./cmd/render prerender
+# final asset set (including ssr-bundle.js written by prerender). PUBLIC_BASE_URL
+# is a build-time input for canonical/og absolute URLs (falls back to the
+# site.yaml domain in cmd/render when empty).
+RUN PUBLIC_BASE_URL="$PUBLIC_BASE_URL" go run ./cmd/render prerender
 RUN node tools/precompress.mjs web/dist
 
 # Embed the complete dist tree (manifest, prerender/, ssr bundle, .br sidecars).

@@ -173,7 +173,7 @@ export function useWorkspaceCtx(): WorkspaceContextValue {
 
 
 
-export function PloykitProvider({ children, queryClient, workspaceHeaderSource }: {
+export function PloykitProvider({ children, queryClient, workspaceHeaderSource, workspacesEnabled = true }: {
   children: ReactNode
 
   queryClient?: QueryClient
@@ -184,6 +184,11 @@ export function PloykitProvider({ children, queryClient, workspaceHeaderSource }
    *  'consumer'——Provider 完全不注册，消费方自行调
    *  setWorkspaceIdProvider(自己的 getter)，切换语义归消费方。 */
   workspaceHeaderSource?: 'kit' | 'consumer'
+  /** Whether the product has a workspace domain. Single-tenant profiles
+   *  (app.Site / content-only sites) pass false so a signed-in user does not
+   *  fire a 404 GET /api/workspaces on every admin page. Default true keeps
+   *  the SaaS product behavior unchanged. */
+  workspacesEnabled?: boolean
 }) {
   const [qc] = useState(() => queryClient ?? createDefaultQueryClient())
 
@@ -194,7 +199,7 @@ export function PloykitProvider({ children, queryClient, workspaceHeaderSource }
   }, [qc])
   return (
     <QueryClientProvider client={qc}>
-      <AuthLayer>
+      <AuthLayer workspacesEnabled={workspacesEnabled}>
         <WorkspaceLayer workspaceHeaderSource={workspaceHeaderSource ?? 'kit'}>{children}</WorkspaceLayer>
       </AuthLayer>
     </QueryClientProvider>
@@ -203,7 +208,7 @@ export function PloykitProvider({ children, queryClient, workspaceHeaderSource }
 
 
 
-function AuthLayer({ children }: { children: ReactNode }) {
+function AuthLayer({ children, workspacesEnabled = true }: { children: ReactNode; workspacesEnabled?: boolean }) {
   const qc = useQueryClient()
   
   
@@ -220,7 +225,7 @@ function AuthLayer({ children }: { children: ReactNode }) {
   const authed = meQ.data != null
   const wsQ = useQuery({
     queryKey: queryKeys.workspaceList,
-    enabled: authed,
+    enabled: authed && workspacesEnabled,
     queryFn: () =>
       api.get<PKWorkspace[]>('/api/workspaces').catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 401) return [] as PKWorkspace[]
@@ -244,7 +249,7 @@ function AuthLayer({ children }: { children: ReactNode }) {
   // wsQ 被 disable 时 v5 语义是 status 恒 'pending'（isPending 恒 true）——匿名
   // 态不能把 loading 卡死成永远 true（消费方拿 loading 渲染全页 spinner），
   // 故仅登录态把 wsQ 计入 loading。
-  const loading = meQ.isPending || (authed && wsQ.isPending)
+  const loading = meQ.isPending || (authed && workspacesEnabled && wsQ.isPending)
 
   
   
@@ -283,7 +288,7 @@ function AuthLayer({ children }: { children: ReactNode }) {
     user,
     workspaces,
     loading,
-    error: meQ.error ?? wsQ.error ?? null,
+    error: meQ.error ?? (workspacesEnabled ? wsQ.error : null) ?? null,
     refresh,
     logout,
     // eslint-disable-next-line react-hooks/exhaustive-deps

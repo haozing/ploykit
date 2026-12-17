@@ -586,6 +586,20 @@ describe('AdminSettingsPage', () => {
       });
     });
 
+    it('signupEnabled=false hides the signup card for password-only products', async () => {
+      const qc = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      render(
+        <QueryClientProvider client={qc}>
+          <AdminSettingsPage signupEnabled={false} />
+        </QueryClientProvider>,
+      );
+      await screen.findByText('Top announcement banner');
+      expect(screen.queryByText('Signup switch and domain allowlist')).not.toBeInTheDocument();
+      expect(screen.queryByText('Open signup')).not.toBeInTheDocument();
+    });
+
     it('无注册键 → 整卡不渲染；children 渲染在框架卡之后', async () => {
       const qc = new QueryClient({
         defaultOptions: { queries: { retry: false } },

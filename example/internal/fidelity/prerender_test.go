@@ -269,7 +269,7 @@ func contentPageCases() []contentPageCase {
 			props: `{"collection":"blog","basePath":"/blog","entries":[` + contentCardA + `,` + contentCardB + `],"page":1,"totalPages":3,"lang":"zh-CN",` +
 				`"defaultLang":"zh-CN","siteLang":"zh-CN","siteURL":"https://example.com","languages":` + contentLanguages + `}`,
 			wantHTML: []string{
-				`<h1 class="text-3xl font-bold tracking-tight text-foreground md:text-4xl">Blog</h1>`,
+				`<h1 class="mt-3 text-3xl font-bold tracking-tight text-foreground md:text-5xl">Blog</h1>`,
 				`href="/blog/hello-renderx"`, `href="/blog/quickjs-inside"`, `href="/blog/tag/renderx"`,
 				`Page 1 of 3`, `href="/blog/page/2"`, `href="/blog/lang/en"`,
 				`<time dateTime="2026-12-06T23:30:00Z">2026-12-06</time>`,
@@ -310,7 +310,7 @@ func contentPageCases() []contentPageCase {
 			props: `{"collection":"blog","basePath":"/blog","entry":` + contentDetail + `,"alternates":` + contentAlternates + `,"lang":"zh-CN",` +
 				`"defaultLang":"zh-CN","siteURL":"https://example.com"}`,
 			wantHTML: []string{
-				`<h1 class="mt-4 text-3xl font-bold leading-tight tracking-tight text-foreground md:text-4xl">Hello renderx</h1>`,
+				`<h1 class="mt-4 text-3xl font-bold leading-[1.15] tracking-tight text-foreground md:text-[2.75rem]">Hello renderx</h1>`,
 				// content_html is server-sanitized Markdown; the page injects it as HTML.
 				`<h2>Body</h2><p>Rendered <strong>Markdown</strong>.</p>`,
 				`href="/blog/tag/renderx"`, `href="/blog/lang/en/hello-renderx"`,

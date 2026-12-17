@@ -23,7 +23,7 @@ func TestRenderGeneratedMatchesTemplateDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderGenerated: %v", err)
 	}
-	for _, p := range []string{PathSiteGo, PathSiteConfig, PathRoutesTable} {
+	for _, p := range []string{PathSiteGo, PathSiteConfig, PathRoutesTable, PathWebIndex} {
 		want, err := fs.ReadFile(siteFS, p)
 		if err != nil {
 			t.Fatalf("read template %s: %v", p, err)
@@ -60,6 +60,20 @@ func TestRenderGeneratedCustomAnswers(t *testing.T) {
 	}
 	if norm.DefaultLang != "zh-CN" || norm.Collections[0].Base != "/guides" || norm.Collections[0].PageSize != 12 {
 		t.Fatalf("normalize: %+v", norm)
+	}
+	indexBase, err := fs.ReadFile(siteFS, PathWebIndex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	indexHTML, err := RenderIndexHTML(indexBase, norm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(indexHTML); !strings.Contains(got, "<title>Bead Size</title>") {
+		t.Errorf("rendered index.html missing site-name title:\n%s", got)
+	}
+	if got := string(indexHTML); !strings.Contains(got, `<html lang="zh-CN">`) {
+		t.Errorf("rendered index.html missing site language:\n%s", got)
 	}
 	siteGo, err := RenderSiteGo(norm)
 	if err != nil {

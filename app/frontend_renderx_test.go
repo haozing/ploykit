@@ -217,17 +217,22 @@ func TestMountRenderxBundleWithoutManifest(t *testing.T) {
 
 func TestSitemapOptionsFromHooks(t *testing.T) {
 	zero := sitemapOptionsFromHooks(RenderHooks{})
+	assert.Nil(t, zero.Filter)
 	assert.Nil(t, zero.Lastmod)
 	assert.Zero(t, zero.ShardSize)
 	assert.Equal(t, renderx.DefaultSitemapShardPathPrefix, zero.ShardPathPrefix)
 	assert.Nil(t, zero.Alternates)
 	assert.Zero(t, zero.CacheTTL)
 
-	var lastmodCalled, alternatesCalled bool
+	var lastmodCalled, alternatesCalled, filterCalled bool
 	hooks := RenderHooks{
 		SitemapShardSize:   500,
 		SitemapShardPrefix: "/maps",
 		SitemapCacheTTL:    5 * time.Minute,
+		SitemapFilter: func(_ renderx.RouteSpec, location string, _ renderx.Params) bool {
+			filterCalled = true
+			return location != "/admin/login"
+		},
 		SitemapLastmod: func(context.Context, renderx.RouteSpec, string, renderx.Params) (time.Time, bool) {
 			lastmodCalled = true
 			return time.Time{}, false
@@ -238,8 +243,11 @@ func TestSitemapOptionsFromHooks(t *testing.T) {
 		},
 	}
 	got := sitemapOptionsFromHooks(hooks)
+	require.NotNil(t, got.Filter)
 	require.NotNil(t, got.Lastmod)
 	require.NotNil(t, got.Alternates)
+	assert.False(t, got.Filter(renderx.RouteSpec{}, "/admin/login", nil))
+	assert.True(t, filterCalled, "SitemapFilter must map onto SitemapOptions.Filter")
 	assert.Equal(t, 500, got.ShardSize)
 	assert.Equal(t, "/maps", got.ShardPathPrefix)
 	assert.Equal(t, 5*time.Minute, got.CacheTTL)

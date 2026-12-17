@@ -91,7 +91,17 @@ function EventTypeCode({ type }: { type: string }) {
 }
 
 // 事件汇总表列定义已移入组件（i18n：表头走组件级 t()，随 Provider 语言切换）
-export function OverviewPage() {
+export interface OverviewPageProps {
+  /** Full SaaS consoles show workspace/plan metrics; single-tenant sites hide them. */
+  workspacesEnabled?: boolean
+  /** Hide the announcement action when the product does not mount /api/admin/notify. */
+  announcementEnabled?: boolean
+}
+
+export function OverviewPage({
+  workspacesEnabled = true,
+  announcementEnabled = true,
+}: OverviewPageProps = {}) {
   const t = useT();
   const api = useApi();
   const { hash } = useLocation();
@@ -191,6 +201,64 @@ export function OverviewPage() {
         `/api/admin/analytics/recent?limit=${RECENT_LIMIT}${recentType ? `&type=${encodeURIComponent(recentType)}` : ''}`,
       ),
   });
+  const workspaceColumn: Column<RecentEventRow> = {
+    key: 'workspace_id',
+    header: t('admin.overview.colWorkspace'),
+    className: 'w-32',
+    render: (r) =>
+      r.workspace_id ? (
+        <span className="flex items-center gap-1">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span
+                  tabIndex={0}
+                  className="font-mono text-xs text-muted-foreground"
+                />
+              }
+            >
+              {r.workspace_id.slice(0, 8)}
+            </TooltipTrigger>
+            <TooltipContent>{r.workspace_id}</TooltipContent>
+          </Tooltip>
+          {/* B7：短期补偿——ID 无名称解析，给一键复制完整 ID */}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="size-6 p-0 text-muted-foreground"
+                  aria-label={t('admin.overview.copyWsIdAria', { id: r.workspace_id })}
+                  onClick={() => {
+                    const full = r.workspace_id ?? '';
+                    if (typeof navigator.clipboard?.writeText === 'function') {
+                      void navigator.clipboard
+                        .writeText(full)
+                        .then(() => toast.success(t('admin.overview.wsIdCopied')))
+                        .catch(() =>
+                          toast.error(t('admin.overview.copyFailedFull', { value: full })),
+                        );
+                    } else {
+                      toast.info(t('admin.overview.copyUnsupported', { value: full }));
+                    }
+                  }}
+                />
+              }
+            >
+              <Copy size={12} aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent>
+              {t('admin.overview.copyFullIdTip', { id: r.workspace_id })}
+            </TooltipContent>
+          </Tooltip>
+        </span>
+      ) : (
+        <span className="text-xs text-muted-foreground">
+          {t('admin.overview.workspacePlatform')}
+        </span>
+      ),
+  };
   const recentColumns: Column<RecentEventRow>[] = [
     {
       key: 'event_type',
@@ -221,64 +289,7 @@ export function OverviewPage() {
           <span className="text-xs text-muted-foreground">—</span>
         ),
     },
-    {
-      key: 'workspace_id',
-      header: t('admin.overview.colWorkspace'),
-      className: 'w-32',
-      render: (r) =>
-        r.workspace_id ? (
-          <span className="flex items-center gap-1">
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <span
-                    tabIndex={0}
-                    className="font-mono text-xs text-muted-foreground"
-                  />
-                }
-              >
-                {r.workspace_id.slice(0, 8)}
-              </TooltipTrigger>
-              <TooltipContent>{r.workspace_id}</TooltipContent>
-            </Tooltip>
-            {/* B7：短期补偿——ID 无名称解析，给一键复制完整 ID */}
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="size-6 p-0 text-muted-foreground"
-                    aria-label={t('admin.overview.copyWsIdAria', { id: r.workspace_id })}
-                    onClick={() => {
-                      const full = r.workspace_id ?? '';
-                      if (typeof navigator.clipboard?.writeText === 'function') {
-                        void navigator.clipboard
-                          .writeText(full)
-                          .then(() => toast.success(t('admin.overview.wsIdCopied')))
-                          .catch(() =>
-                            toast.error(t('admin.overview.copyFailedFull', { value: full })),
-                          );
-                      } else {
-                        toast.info(t('admin.overview.copyUnsupported', { value: full }));
-                      }
-                    }}
-                  />
-                }
-              >
-                <Copy size={12} aria-hidden="true" />
-              </TooltipTrigger>
-              <TooltipContent>
-                {t('admin.overview.copyFullIdTip', { id: r.workspace_id })}
-              </TooltipContent>
-            </Tooltip>
-          </span>
-        ) : (
-          <span className="text-xs text-muted-foreground">
-            {t('admin.overview.workspacePlatform')}
-          </span>
-        ),
-    },
+    ...(workspacesEnabled ? [workspaceColumn] : []),
     {
       key: 'created_at',
       header: t('admin.overview.colTime'),
@@ -332,30 +343,40 @@ export function OverviewPage() {
 
   // 统计卡收敛（方案 A）：近 7 天 ⊂ 近 30 天，删除 7 天卡，
   // 7 天数值并入 30 天卡的口径 tooltip（第三元为逐卡已翻译口径，无则无 tooltip）
-  const stats: [string, number, string?][] = statsQ.data
-    ? [
-        ['admin.overview.statTotalUsers', statsQ.data.total_users, t('admin.overview.caliberTotalUsers')],
-        ['admin.overview.statActiveUsers', statsQ.data.active_users, t('admin.overview.caliberActiveUsers')],
+  const stats: [string, number, string?][] = [];
+  if (statsQ.data) {
+    stats.push(
+      ['admin.overview.statTotalUsers', statsQ.data.total_users, t('admin.overview.caliberTotalUsers')],
+      ['admin.overview.statActiveUsers', statsQ.data.active_users, t('admin.overview.caliberActiveUsers')],
+    );
+    if (workspacesEnabled) {
+      stats.push(
         ['admin.overview.statWorkspaces', statsQ.data.total_workspaces],
         ['admin.overview.statPaidWorkspaces', statsQ.data.paid_workspaces, t('admin.overview.caliberPaidWorkspaces')],
-        [
-          'admin.overview.statNewUsers30d',
-          statsQ.data.new_users_30d,
-          t('admin.overview.caliberNewUsers30d', {
-            n7d: statsQ.data.new_users_7d.toLocaleString(),
-          }),
-        ],
-      ]
-    : [];
+      );
+    }
+    stats.push([
+      'admin.overview.statNewUsers30d',
+      statsQ.data.new_users_30d,
+      t('admin.overview.caliberNewUsers30d', {
+        n7d: statsQ.data.new_users_7d.toLocaleString(),
+      }),
+    ]);
+  }
+  const statsGridClass = workspacesEnabled
+    ? 'grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'
+    : 'grid gap-4 md:grid-cols-2 lg:grid-cols-3';
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={t('admin.overview.pageTitle')}
         actions={
-          <Button onClick={() => setAnnounceOpen(true)}>
-            <Megaphone /> {t('admin.overview.announceBtn')}
-          </Button>
+          announcementEnabled ? (
+            <Button onClick={() => setAnnounceOpen(true)}>
+              <Megaphone /> {t('admin.overview.announceBtn')}
+            </Button>
+          ) : undefined
         }
       />
 
@@ -367,7 +388,7 @@ export function OverviewPage() {
         />
       )}
       {statsQ.isSuccess && (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className={statsGridClass}>
           {stats.map(([labelKey, value, tip]) => {
             return (
               <Card key={labelKey} size="sm">
@@ -457,7 +478,11 @@ export function OverviewPage() {
                 ) : (
                   <PageEmpty
                     label={t('admin.overview.noEvents')}
-                    hint={t('admin.overview.noEventsHint')}
+                    hint={t(
+                      workspacesEnabled
+                        ? 'admin.overview.noEventsHint'
+                        : 'admin.overview.noEventsHintSite',
+                    )}
                   />
                 )
               }

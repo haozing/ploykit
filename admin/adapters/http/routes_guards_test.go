@@ -53,7 +53,6 @@ func TestWsOpsMountGuards(t *testing.T) {
 		{http.MethodDelete, "/api/admin/workspaces/ws-1"},
 		{http.MethodPost, "/api/admin/notify"},
 		{http.MethodGet, "/api/admin/sso"},
-		{http.MethodGet, "/api/admin/analytics/recent"},
 	})
 	adminP := &webx.Principal{UserID: "op", IsPlatformAdmin: true, Source: webx.SourceSession}
 	for _, c := range []struct{ method, path string }{

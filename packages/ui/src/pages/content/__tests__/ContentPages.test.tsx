@@ -97,7 +97,7 @@ describe('ContentIndex', () => {
     )
     expect(within(languages).getByRole('link', { name: 'en' })).toHaveClass('font-semibold')
 
-    expect(document.title).toBe('Guides — Page 2 | BeadSize')
+    expect(document.title).toBe('Guides — Page 2 (en) | BeadSize')
     expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
       'href',
       '/guides/lang/en/page/2',
@@ -108,7 +108,7 @@ describe('ContentIndex', () => {
     )
     expect(document.head.querySelector('meta[name="description"]')).toHaveAttribute(
       'content',
-      'Field guides for bead sizing.',
+      'Field guides for bead sizing — Page 2 · en.',
     )
   })
 
@@ -132,7 +132,7 @@ describe('ContentIndex', () => {
     expect(document.title).toBe('Guides')
   })
 
-  it('clears sticky JSON-LD from a previous entry on list pages', async () => {
+  it('replaces sticky JSON-LD from a previous entry with CollectionPage on list pages', async () => {
     const script = document.createElement('script')
     script.type = 'application/ld+json'
     script.textContent = '{"@type":"BlogPosting"}'
@@ -151,9 +151,13 @@ describe('ContentIndex', () => {
       />,
     )
     await screen.findByRole('heading', { name: 'Guides' })
-    await waitFor(() =>
-      expect(document.head.querySelector('script[type="application/ld+json"]')).toBeNull(),
-    )
+    await waitFor(() => {
+      const el = document.head.querySelector('script[type="application/ld+json"]')
+      expect(el).not.toBeNull()
+      const data = JSON.parse(el?.textContent || '{}')
+      expect(data['@type']).toBe('CollectionPage')
+      expect(data.mainEntity?.['@type']).toBe('ItemList')
+    })
   })
 
   it('exports distinct components for each route pageId', () => {
@@ -389,7 +393,7 @@ describe('ContentTag', () => {
       'href',
       '/guides/lang/en',
     )
-    expect(document.title).toBe('Tag: solo | BeadSize')
+    expect(document.title).toBe('Tag: solo · Guides (en) | BeadSize')
     expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute(
       'content',
       'noindex, follow',
@@ -397,6 +401,19 @@ describe('ContentTag', () => {
     expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
       'href',
       '/guides/lang/en/tag/solo',
+    )
+    const languages = screen.getByRole('navigation', { name: 'Languages' })
+    expect(within(languages).getByRole('link', { name: 'zh-CN' })).toHaveAttribute(
+      'href',
+      '/guides/tag/solo',
+    )
+    expect(within(languages).getByRole('link', { name: 'en' })).toHaveAttribute(
+      'href',
+      '/guides/lang/en/tag/solo',
+    )
+    expect(within(languages).getByRole('link', { name: 'en' })).toHaveAttribute(
+      'aria-current',
+      'page',
     )
   })
 

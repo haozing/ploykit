@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { useSiteConfig, type SiteConfig } from '@ploykit/hooks';
 import { AppProviders as PloykitAppProviders } from '@ploykit/ui/AppProviders';
 import { bootGA4 } from './analytics';
+import { SITE_LANG } from './lib/site-config';
 
 /**
  * Root provider chain. Kept separate from shell.tsx so public pages never pull
@@ -21,8 +22,9 @@ function GA4Boot() {
 }
 
 export function AppProviders({ children }: { children: ReactNode }) {
+  const uiLang = SITE_LANG.toLowerCase().startsWith('zh') ? 'zh' : 'en';
   return (
-    <PloykitAppProviders>
+    <PloykitAppProviders workspacesEnabled={false} uiLang={uiLang}>
       <GA4Boot />
       {children}
     </PloykitAppProviders>

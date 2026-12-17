@@ -110,6 +110,21 @@ export function asOgImage(v: unknown): string {
   return typeof v === 'string' ? v : ''
 }
 
+/** Collection tag pages: true unless the loader explicitly says false. */
+export function asTagsEnabled(v: unknown): boolean {
+  return v !== false
+}
+
+/** Positive integer pixel dimension for og:image:width / og:image:height. */
+export function asImageDimension(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : undefined
+}
+
+/** Presentation prop string with a default (theme slots). */
+export function presentationString(v: unknown, fallback = ''): string {
+  return typeof v === 'string' && v !== '' ? v : fallback
+}
+
 /** Human-friendly default label for a collection key ("product-guides" -> "Product Guides"). */
 export function collectionLabel(collection: unknown): string {
   const key = typeof collection === 'string' ? collection.trim() : ''

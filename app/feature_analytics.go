@@ -52,3 +52,14 @@ func (a analyticsRecentAdapter) Recent(ctx context.Context, eventType string, li
 }
 
 var _ adminapp.AnalyticsRecentEvents = analyticsRecentAdapter{}
+
+// siteAnalyticsRecent supplies the admin core's recent-events port for the
+// Site profile (which does not install the full analytics feature). Full
+// profiles reuse the shared tracker; Site builds a lightweight TrackService
+// over the same analytics repo (migrations 020/025 already create the table).
+func siteAnalyticsRecent(a *App) adminapp.AnalyticsRecentEvents {
+	if a.analyticsSvc != nil {
+		return analyticsRecentAdapter{svc: a.analyticsSvc}
+	}
+	return analyticsRecentAdapter{svc: analyticsapp.NewTrackService(analyticspg.New(a.pool, a.log), a.log)}
+}

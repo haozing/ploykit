@@ -73,12 +73,12 @@ parses yaml: the generator renders it into compiled/generated files.
 
 | Field | Maps to |
 |---|---|
-| `name`, `domain` | `internal/site/site.go` `SiteConfig.Name/Domain`; `web/src/lib/site-config.ts` constants; `PUBLIC_BASE_URL`/`APP_URL` env still drives absolute URLs. |
+| `name`, `domain` | `internal/site/site.go` `SiteConfig.Name/Domain`; `web/src/lib/site-config.ts` constants; `domain` is the build-time fallback for prerendered canonical/og absolute URLs (`PUBLIC_BASE_URL`/`APP_URL` env stays authoritative at runtime). |
 | `lang`, `default_lang` | `SiteConfig.Lang/DefaultLang` (`SITE_LANG` / `CONTENT_DEFAULT_LANG` defaults); `SITE_LANG` / `SITE_DEFAULT_LANG` / `OG_LOCALE`. |
 | `collections[]` | `SiteConfig.Collections` (`content.Collection` key/base/pageSize/tags) + the generated route block in `web/src/routes-table.tsx` + `SITE_COLLECTIONS`. `templates` are carried into `CollectionTemplates`. |
 | `integrations.ga4` | Default for the `ga4_measurement_id` setting (still overridable in admin settings / `GA4_MEASUREMENT_ID`). |
 | `integrations.indexnow` | Generator contract flag; runtime push is driven by `INDEXNOW_KEY` env. |
-| `integrations.gsc_verification` | Generator contract value; runtime verification meta is the `site_verification_meta` setting (`SITE_VERIFICATION_META` env / admin settings). |
+| `integrations.gsc_verification` | Default verification token for runtime `site_verification_meta`; overridden by `SITE_VERIFICATION_META` env / admin settings. |
 | `pages` | Sample page set shipped by the template (`home`, `tool`, `pricing`, `about`, `docs`). |
 | `theme` | `web/src/theme.css` starter. |
 
@@ -110,6 +110,8 @@ build on drift.
 Ten required variables are documented in `.env.example`: `DATABASE_URL`,
 `PUBLIC_BASE_URL`, `APP_URL`, `AUTH_SECRET`, `IP_HASH_SECRET`,
 `PLOYKIT_SEAL_KEY`, `PRODUCTION`, `SECURE_COOKIE`, `TRUSTED_PROXIES`, `ADDR`.
+`PUBLIC_BASE_URL` also passes into the Docker prerender build as a build arg
+(compose forwards it from `.env`), with the `site.yaml` domain as fallback.
 `FRONTEND_ORIGIN` (CORS + CSRF trusted origin) defaults to `APP_URL`, falling
 back to `PUBLIC_BASE_URL` and then `http://localhost:8030`; `scripts/site-up.sh`
 writes it explicitly as the public origin, and split-origin setups (for

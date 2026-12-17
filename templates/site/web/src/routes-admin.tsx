@@ -30,7 +30,7 @@ export function AdminIndex() {
 }
 
 export function AdminOverview() {
-  return adminPage(<OverviewPage />);
+  return adminPage(<OverviewPage workspacesEnabled={false} announcementEnabled={false} />);
 }
 
 export function AdminUsers() {
@@ -46,7 +46,7 @@ export function AdminAudit() {
 }
 
 export function AdminSettings() {
-  return adminPage(<AdminSettingsPage />);
+  return adminPage(<AdminSettingsPage signupEnabled={false} />);
 }
 
 export function AdminContentList() {

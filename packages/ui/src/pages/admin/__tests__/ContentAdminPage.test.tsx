@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { RouterTestHarness } from '../../../router'
+import { UiLangProvider } from '../../../i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
@@ -104,9 +105,11 @@ const CONFIG = {
 function renderWithProviders(path: string, node: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <RouterTestHarness initialEntries={[path]}>
-      <QueryClientProvider client={qc}>{node}</QueryClientProvider>
-    </RouterTestHarness>,
+    <UiLangProvider lang="zh">
+      <RouterTestHarness initialEntries={[path]}>
+        <QueryClientProvider client={qc}>{node}</QueryClientProvider>
+      </RouterTestHarness>
+    </UiLangProvider>,
   )
 }
 

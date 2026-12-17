@@ -20,6 +20,9 @@ export interface ContentHeadInput {
   ogSiteName?: string
   ogLocale?: string
   ogImage?: string
+  ogImageAlt?: string
+  ogImageWidth?: number
+  ogImageHeight?: number
   keywords?: string
   publishedTime?: string | null
   modifiedTime?: string | null
@@ -59,6 +62,9 @@ export function useContentHead(input: ContentHeadInput): void {
       ? { ogUrl: absoluteURL(input.canonical, siteURL) }
       : {}),
     ...(image ? { ogImage: image } : {}),
+    ...(image && input.ogImageAlt ? { ogImageAlt: input.ogImageAlt } : {}),
+    ...(image && input.ogImageWidth ? { ogImageWidth: input.ogImageWidth } : {}),
+    ...(image && input.ogImageHeight ? { ogImageHeight: input.ogImageHeight } : {}),
   })
 
   const description = input.description ?? ''

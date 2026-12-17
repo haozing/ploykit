@@ -87,6 +87,22 @@ beforeEach(() => {
 });
 
 describe('OverviewPage 活动流（批次 3.3）', () => {
+  it('single-tenant site hides workspace metrics and the unmounted announcement action', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <OverviewPage workspacesEnabled={false} announcementEnabled={false} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Total users')).toBeInTheDocument();
+    expect(screen.getByText('Active users')).toBeInTheDocument();
+    expect(screen.getByText('New users (last 30 days)')).toBeInTheDocument();
+    expect(screen.queryByText('Workspaces')).not.toBeInTheDocument();
+    expect(screen.queryByText('Paid workspaces')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Post announcement/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Workspace' })).not.toBeInTheDocument();
+  });
+
   it('渲染最近事件卡片：20 条倒序列表（limit=20 默认）', async () => {
     renderPage();
     expect(await screen.findByText('Recent events')).toBeInTheDocument();

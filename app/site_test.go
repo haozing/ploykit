@@ -313,10 +313,11 @@ func TestSiteProfileAssembly(t *testing.T) {
 	}
 	has := func(pattern string) bool { return patterns[pattern] }
 
-	// --- Admin core: exactly the MountCore 19 + settings 3, nothing else ---
+	// --- Admin core: exactly the MountCore 20 + settings 3, nothing else ---
 	wantAdmin := []string{
 		"DELETE /api/admin/users/{id}",
 		"GET /api/admin/analytics",
+		"GET /api/admin/analytics/recent",
 		"GET /api/admin/audit",
 		"GET /api/admin/audit/export.csv",
 		"GET /api/admin/settings",
@@ -395,7 +396,7 @@ func TestSiteProfileAssembly(t *testing.T) {
 		for _, forbidden := range []string{
 			"/api/workspaces", "/api/billing", "/api/admin/workspaces", "/api/admin/orders",
 			"/api/admin/plans", "/api/admin/billing", "/api/admin/sso", "/api/admin/webhook-deliveries",
-			"/api/admin/notify", "/api/admin/analytics/recent", "/api/tasks", "/api/video",
+			"/api/admin/notify", "/api/tasks", "/api/video",
 			"/api/schedules", "/api/webhooks", "/api/notifications", "/api/usage",
 			"/api/audit", "/api/legal", "/api/notification-types", "/api/uploads/avatar",
 			"/auth/register", "/auth/send-code", "/auth/verify-code", "/auth/forgot-password",
@@ -446,9 +447,12 @@ func TestSiteProfileAssembly(t *testing.T) {
 	hooks := a.renderHooks
 	require.NotNil(t, hooks.Routes)
 	require.NotNil(t, hooks.LangFor)
+	require.NotNil(t, hooks.SitemapFilter)
 	require.NotNil(t, hooks.SitemapLastmod)
 	require.NotNil(t, hooks.SitemapAlternates)
 	require.NotNil(t, hooks.WrapDocument)
+	assert.False(t, hooks.SitemapFilter(renderx.RouteSpec{Path: "/admin/login"}, "/admin/login", nil))
+	assert.True(t, hooks.SitemapFilter(renderx.RouteSpec{Path: "/guides"}, "/guides", nil))
 	assert.Equal(t, 500, hooks.SitemapShardSize)
 	assert.Equal(t, renderx.DefaultSitemapShardPathPrefix, hooks.SitemapShardPrefix)
 	assert.Equal(t, "en", hooks.LangFor("/guides/hello"))
@@ -467,3 +471,22 @@ var _ Profile = Site(SiteOptions{})
 // ensure the test file's webx import stays load-bearing for future route
 // introspection helpers.
 var _ = webx.NewMux
+
+func TestSiteGSCVerificationDefault(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "empty", in: "", want: ""},
+		{name: "token only", in: " abc123 ", want: "google-site-verification|abc123"},
+		{name: "name|content pair", in: "bing-site-verification|xyz", want: "bing-site-verification|xyz"},
+		{name: "full meta tag", in: `<meta name="google-site-verification" content="tok">`, want: `<meta name="google-site-verification" content="tok">`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := siteGSCVerificationDefault(SiteConfig{Integrations: Integrations{GSCVerification: tc.in}})
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}

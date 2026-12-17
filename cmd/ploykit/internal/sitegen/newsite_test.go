@@ -65,7 +65,7 @@ func TestNewSiteDefaultMatchesTemplate(t *testing.T) {
 	}
 	siteFS := templates.SiteFS()
 	// Generated files and site.yaml must match the template byte-for-byte.
-	for _, p := range []string{PathSiteYAML, PathSiteGo, PathSiteConfig, PathRoutesTable} {
+	for _, p := range []string{PathSiteYAML, PathSiteGo, PathSiteConfig, PathRoutesTable, PathWebIndex} {
 		want, err := fs.ReadFile(siteFS, p)
 		if err != nil {
 			t.Fatal(err)
@@ -85,7 +85,7 @@ func TestNewSiteDefaultMatchesTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for p, want := range tplFiles {
-		if p == "go.mod" || p == "web/package.json" {
+		if p == "go.mod" || p == "web/package.json" || p == PathWebIndex {
 			continue
 		}
 		got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(p)))
@@ -184,6 +184,7 @@ func TestNewSiteDefaultMatchesTemplate(t *testing.T) {
 		PathSiteGo:                    OwnerAnswers,
 		PathSiteConfig:                OwnerAnswers,
 		PathRoutesTable:               OwnerAnswers,
+		PathWebIndex:                  OwnerAnswers,
 		"web/src/theme.css":           OwnerSite,
 		"web/src/pages/Home.tsx":      OwnerSite,
 		"web/src/templates/index.tsx": OwnerSite,

@@ -27,6 +27,10 @@ type RenderHooks struct {
 	Routes func(ctx context.Context, pool *pgxpool.Pool, baseURL string) error
 	// LangFor overrides the document <html lang> per request path.
 	LangFor func(path string) string
+	// SitemapFilter optionally excludes routes/locations from /sitemap.xml
+	// (nil keeps every registered route). Products use it for noindex shells
+	// or admin-only static pages that must not appear in the sitemap.
+	SitemapFilter func(spec renderx.RouteSpec, location string, params renderx.Params) bool
 	// SitemapLastmod supplies per-URL lastmod for /sitemap.xml.
 	SitemapLastmod func(ctx context.Context, spec renderx.RouteSpec, location string, params renderx.Params) (time.Time, bool)
 	// SitemapLastmodBatch supplies batched lastmod for one materialized
@@ -66,6 +70,7 @@ type RenderHooks struct {
 // option and the mux route pattern.
 func sitemapOptionsFromHooks(h RenderHooks) renderx.SitemapOptions {
 	opts := renderx.SitemapOptions{
+		Filter:          h.SitemapFilter,
 		Lastmod:         h.SitemapLastmod,
 		LastmodBatch:    h.SitemapLastmodBatch,
 		ShardSize:       h.SitemapShardSize,

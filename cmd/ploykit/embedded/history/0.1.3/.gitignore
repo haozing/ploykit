@@ -1,0 +1,13 @@
+# Local environment (secrets) — never commit .env
+.env
+# Build outputs
+/app
+/app.exe
+/web/node_modules/
+/web/dist/
+/cmd/app/frontend/*
+!/cmd/app/frontend/.placeholder
+/renderx-cache/
+/uploads/
+/data/
+/local/

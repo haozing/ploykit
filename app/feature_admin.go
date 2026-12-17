@@ -31,10 +31,11 @@ func (s *fullState) mountAdmin(mux *webx.Mux) {
 		WithAuditor(s.a.auditor).
 		WithSessionRevoker(s.idRepo)
 	adminhttp.Mount(mux, adminhttp.Deps{
-		Svc:      adminSvc,
-		Rec:      s.a.auditor,
-		Sessions: s.idRepo,
-		AuthCfg:  &s.a.authCfg,
+		Svc:             adminSvc,
+		Rec:             s.a.auditor,
+		Sessions:        s.idRepo,
+		AuthCfg:         &s.a.authCfg,
+		AnalyticsRecent: analyticsRecentAdapter{svc: s.analyticsSvc},
 		Hooks: &admin.Hooks{
 			OnImpersonation: func(_ context.Context, adminUserID, targetUserID string) error {
 				log.Info("admin impersonation", "admin", adminUserID, "target", targetUserID)

@@ -221,6 +221,28 @@ func PublishedLanguages(ctx context.Context, pool *pgxpool.Pool, collection stri
 	return out, rows.Err()
 }
 
+// PublishedTagLanguages returns the languages with at least one published
+// entry carrying tag in the collection (ordered by lang).
+func PublishedTagLanguages(ctx context.Context, pool *pgxpool.Pool, collection, tag string) ([]string, error) {
+	rows, err := pool.Query(ctx,
+		`SELECT DISTINCT lang FROM content_entry
+		 WHERE collection=$1 AND status='published' AND tags @> ARRAY[$2]::text[]
+		 ORDER BY lang`, collection, tag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var l string
+		if err := rows.Scan(&l); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
 func PublishedTagSlugs(ctx context.Context, pool *pgxpool.Pool, collection, lang string, minEntries int) ([]string, error) {
 	if minEntries < 1 {
 		minEntries = 1

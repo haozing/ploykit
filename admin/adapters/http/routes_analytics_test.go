@@ -29,9 +29,9 @@ func (f *httpFakeAnalytics) Recent(_ context.Context, eventType string, limit in
 }
 
 func newAnalyticsMux(port app.AnalyticsRecentEvents) *http.ServeMux {
-	svc := app.NewWsOpsService(app.NewAdminService(&fakeRepo{}, time.Now)).WithAnalyticsEvents(port)
+	svc := app.NewAdminService(&fakeRepo{}, time.Now)
 	mux := http.NewServeMux()
-	MountWsOps(mux, WsOpsDeps{Svc: svc})
+	mountCoreDeps(mux, Deps{Svc: svc, AnalyticsRecent: port})
 	return mux
 }
 

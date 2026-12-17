@@ -52,13 +52,15 @@ func (r *coreGuardRepo) ListSSOProviders(context.Context) ([]app.SSOProviderRow,
 	return nil, nil
 }
 
-// coreRouteSet is the exact pattern set of adminhttp.MountCore: the 8 core
-// routes (no workspaces) plus the 11 user-ops routes (including Task 2.1's
-// POST /api/admin/users). Workspaces / plans / orders / billing / SSO /
-// webhooks belong to Mount / MountWsOps / MountBillingOps and must stay out.
+// coreRouteSet is the exact pattern set of adminhttp.MountCore: the 9 core
+// routes (analytics + recent events; no workspaces) plus the 11 user-ops routes
+// (including Task 2.1's POST /api/admin/users). Workspaces / plans / orders /
+// billing / SSO / webhooks belong to Mount / MountWsOps / MountBillingOps and
+// must stay out.
 var coreRouteSet = []string{
 	"DELETE /api/admin/users/{id}",
 	"GET /api/admin/analytics",
+	"GET /api/admin/analytics/recent",
 	"GET /api/admin/audit",
 	"GET /api/admin/audit/export.csv",
 	"GET /api/admin/stats",
@@ -96,7 +98,7 @@ func TestMountCoreRouteSet(t *testing.T) {
 		for _, forbidden := range []string{
 			"/api/admin/workspaces", "/api/admin/orders", "/api/admin/plans",
 			"/api/admin/billing", "/api/admin/sso", "/api/admin/webhook-deliveries",
-			"/api/admin/notify", "/api/admin/analytics/recent",
+			"/api/admin/notify",
 		} {
 			assert.NotContains(t, r.Path, forbidden, "MountCore must not register %s", r.Path)
 		}
@@ -112,7 +114,8 @@ func TestMountFullStillIncludesWorkspaces(t *testing.T) {
 	}
 	assert.True(t, patterns["GET /api/admin/workspaces"], "Mount keeps the full admin surface")
 	assert.True(t, patterns["PATCH /api/admin/workspaces/{id}/plan"])
-	assert.Len(t, mux.Routes(), 10, "Mount registers the unchanged full route count")
+	assert.True(t, patterns["GET /api/admin/analytics/recent"], "recent events is core, shared with MountCore")
+	assert.Len(t, mux.Routes(), 11, "Mount registers the full core + workspaces route count")
 }
 
 func TestMountCoreGuards(t *testing.T) {

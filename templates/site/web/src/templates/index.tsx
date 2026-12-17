@@ -6,7 +6,7 @@ import {
   CONTENT_FOCUS_RING,
 } from '@ploykit/ui/pages/content/contentArticleStyles';
 import { formatContentDate } from '@ploykit/ui/pages/content/content-props';
-import { indexPath } from '@ploykit/ui/pages/content/content-url';
+import { indexPath, tagPath } from '@ploykit/ui/pages/content/content-url';
 import {
   registerContentTemplate,
   type ContentEntryTemplateProps,
@@ -57,29 +57,51 @@ interface EntryLeadingProps {
   lang: string;
   defaultLang: string;
   backLabel: string;
+  tagsEnabled?: boolean;
 }
 
-function EntryLeading({ entry, basePath, lang, defaultLang, backLabel }: EntryLeadingProps) {
+function EntryLeading({ entry, basePath, lang, defaultLang, backLabel, tagsEnabled = true }: EntryLeadingProps) {
   const dateText = formatContentDate(entry.published_at);
   const indexHref = indexPath(basePath, lang, defaultLang);
+  const tagClass =
+    'w-fit inline-flex items-center rounded-full border border-border/70 bg-muted/70 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground transition-colors';
   return (
-    <header>
+    <header className="border-b border-border/70 pb-8">
       <p className="text-sm text-muted-foreground">
         <Link
           to={indexHref as never}
-          className={`underline-offset-4 hover:text-foreground hover:underline ${CONTENT_FOCUS_RING}`}
+          className={`underline-offset-4 hover:text-primary hover:underline ${CONTENT_FOCUS_RING}`}
         >
           {backLabel}
         </Link>
       </p>
-      <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-foreground md:text-4xl">
+      {entry.tags.length > 0 ? (
+        <div className="mt-5 flex flex-wrap gap-1.5">
+          {entry.tags.map((tag) =>
+            tagsEnabled ? (
+              <Link
+                key={tag}
+                to={tagPath(basePath, lang, tag, defaultLang) as never}
+                className={`${tagClass} hover:border-primary/30 hover:text-foreground ${CONTENT_FOCUS_RING}`}
+              >
+                {tag}
+              </Link>
+            ) : (
+              <span key={tag} className={tagClass}>
+                {tag}
+              </span>
+            ),
+          )}
+        </div>
+      ) : null}
+      <h1 className="mt-4 text-3xl font-bold leading-[1.15] tracking-tight text-foreground md:text-[2.75rem]">
         {entry.title}
       </h1>
       {entry.excerpt ? (
-        <p className="mt-4 text-lg leading-8 text-muted-foreground">{entry.excerpt}</p>
+        <p className="mt-4 max-w-2xl text-lg leading-8 text-muted-foreground">{entry.excerpt}</p>
       ) : null}
       {dateText ? (
-        <p className="mt-3 text-sm text-muted-foreground">
+        <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
           <time dateTime={entry.published_at ?? undefined}>{dateText}</time>
         </p>
       ) : null}
@@ -102,11 +124,12 @@ function EntryBody({ html }: { html: string }) {
 
 function EntryFrame({
   children,
+  tagsEnabled,
   ...leading
 }: EntryLeadingProps & { children: ReactNode }) {
   return (
     <>
-      <EntryLeading {...leading} />
+      <EntryLeading {...leading} tagsEnabled={tagsEnabled} />
       {children}
       <EntryBody html={leading.entry.content_html} />
     </>
@@ -139,7 +162,7 @@ function readComparison(data: Record<string, unknown>): ComparisonTable {
 }
 
 export function ComparisonTemplate(props: ContentEntryTemplateProps) {
-  const { entry, data, basePath, lang, defaultLang, backLabel } = props;
+  const { entry, data, basePath, lang, defaultLang, backLabel, tagsEnabled } = props;
   const { columns, rows } = readComparison(data);
   const valueCount = Math.max(
     columns.length,
@@ -154,14 +177,15 @@ export function ComparisonTemplate(props: ContentEntryTemplateProps) {
       lang={lang}
       defaultLang={defaultLang}
       backLabel={backLabel}
+      tagsEnabled={tagsEnabled}
     >
       {rows.length > 0 ? (
-        <section aria-label="Comparison" className="mt-8 overflow-x-auto">
+        <section aria-label="Comparison" className="mt-8 overflow-x-auto rounded-2xl border border-border/80 bg-card shadow-sm">
           <table className="w-full min-w-[32rem] border-collapse text-left text-sm">
             {columns.length > 0 ? (
               <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className="py-3 pr-4 font-semibold text-muted-foreground">
+                <tr className="border-b border-border/70 bg-muted/40">
+                  <th scope="col" className="px-4 py-3 font-semibold text-muted-foreground">
                     Feature
                   </th>
                   {columns.map((column, index) => (
@@ -178,8 +202,8 @@ export function ComparisonTemplate(props: ContentEntryTemplateProps) {
             ) : null}
             <tbody>
               {rows.map((row, rowIndex) => (
-                <tr key={`${row.label}-${rowIndex}`} className="border-b border-border">
-                  <th scope="row" className="py-3 pr-4 font-medium text-foreground">
+                <tr key={`${row.label}-${rowIndex}`} className="border-b border-border/60 last:border-0">
+                  <th scope="row" className="px-4 py-3 font-medium text-foreground">
                     {row.label}
                   </th>
                   {Array.from({ length: valueCount }, (_, columnIndex) => (
@@ -226,7 +250,7 @@ function readSpecs(data: Record<string, unknown>): Array<{ label: string; value:
 }
 
 export function ItemTemplate(props: ContentEntryTemplateProps) {
-  const { entry, data, basePath, lang, defaultLang, backLabel } = props;
+  const { entry, data, basePath, lang, defaultLang, backLabel, tagsEnabled } = props;
   const specs = readSpecs(data);
 
   return (
@@ -236,6 +260,7 @@ export function ItemTemplate(props: ContentEntryTemplateProps) {
       lang={lang}
       defaultLang={defaultLang}
       backLabel={backLabel}
+      tagsEnabled={tagsEnabled}
     >
       {specs.length > 0 ? (
         <section aria-label="Specifications" className="mt-8">
@@ -243,12 +268,12 @@ export function ItemTemplate(props: ContentEntryTemplateProps) {
             {specs.map((spec, index) => (
               <div
                 key={`${spec.label}-${index}`}
-                className="rounded-xl border border-border bg-card p-4"
+                className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm"
               >
                 <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   {spec.label}
                 </dt>
-                <dd className="mt-1 text-sm font-medium text-card-foreground">{spec.value}</dd>
+                <dd className="mt-1.5 text-sm font-medium text-card-foreground">{spec.value}</dd>
               </div>
             ))}
           </dl>

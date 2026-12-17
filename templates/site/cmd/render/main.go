@@ -63,6 +63,14 @@ func main() {
 		os.Exit(1)
 	}
 	siteCfg := site.Config()
+	// PUBLIC_BASE_URL drives canonical/og absolute URL rewriting during
+	// prerender. Fall back to the site.yaml domain when the build environment
+	// did not export it (Docker builds and plain `make build` both hit this)
+	// so shipped static pages never lose their absolute URLs.
+	baseURL := strings.TrimSpace(os.Getenv("PUBLIC_BASE_URL"))
+	if baseURL == "" && strings.TrimSpace(siteCfg.Domain) != "" {
+		baseURL = "https://" + strings.TrimSpace(siteCfg.Domain)
+	}
 	// Runtime route audit (AuditRoutes) renders Loader-backed pages against the
 	// database, so it runs only when DATABASE_URL is configured.
 	auditRoutes := strings.TrimSpace(os.Getenv("DATABASE_URL")) != ""
@@ -76,7 +84,7 @@ func main() {
 		// SSR alias table expects a directory containing ui/client/runtime with
 		// src/ (published packages ship src, and --local uses file: links).
 		PackagesDir: filepath.Join(wd, "web", "node_modules", "@ploykit"),
-		BaseURL:     os.Getenv("PUBLIC_BASE_URL"),
+		BaseURL:     baseURL,
 		Lang:        envOr("SITE_LANG", siteCfg.Lang),
 		LangFor:     app.SiteLangFor(siteCfg),
 		Warm:        warm,

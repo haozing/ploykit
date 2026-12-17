@@ -36,6 +36,8 @@ export interface ContentEntryTemplateProps {
   prev: ContentCard | null
   next: ContentCard | null
   breadcrumbs: ContentBreadcrumb[]
+  /** False when the collection disabled tag pages; tags stay as plain badges. */
+  tagsEnabled?: boolean
 }
 
 export type ContentTemplateComponent = ComponentType<ContentEntryTemplateProps>
@@ -59,18 +61,21 @@ export function ArticleTemplate(props: ContentEntryTemplateProps) {
     prev,
     next,
     breadcrumbs,
+    tagsEnabled = true,
   } = props
   const dateText = formatContentDate(entry.published_at)
   const indexHref = indexPath(basePath, lang, defaultLang)
+  const tagClass =
+    'w-fit inline-flex items-center rounded-full border border-border/70 bg-muted/70 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground transition-colors'
 
   return (
     <>
       {breadcrumbs.length > 0 ? (
-        <nav aria-label="Breadcrumb" className="mb-4">
-          <ol className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+        <nav aria-label="Breadcrumb" className="mb-5">
+          <ol className="flex flex-wrap items-baseline gap-1.5 text-sm text-muted-foreground">
             {breadcrumbs.map((crumb, index) => (
-              <li key={`${crumb.url}-${index}`} className="flex items-center gap-1.5">
-                {index > 0 ? <span aria-hidden="true">/</span> : null}
+              <li key={`${crumb.url}-${index}`} className="flex items-baseline gap-1.5">
+                {index > 0 ? <span aria-hidden="true" className="shrink-0 text-border">/</span> : null}
                 {index === breadcrumbs.length - 1 ? (
                   <span aria-current="page" className="text-foreground">
                     {crumb.name}
@@ -89,46 +94,55 @@ export function ArticleTemplate(props: ContentEntryTemplateProps) {
         </nav>
       ) : null}
 
-      <header>
+      <header className="border-b border-border/70 pb-8">
         <p className="text-sm text-muted-foreground">
           <Link
             to={indexHref as never}
-            className={`underline-offset-4 hover:text-foreground hover:underline ${CONTENT_FOCUS_RING}`}
+            className={`underline-offset-4 hover:text-primary hover:underline ${CONTENT_FOCUS_RING}`}
           >
             {backLabel}
           </Link>
         </p>
         {entry.tags.length > 0 ? (
-          <div className="mt-4 flex flex-wrap gap-1.5">
-            {entry.tags.map((tag) => (
-              <Link
-                key={tag}
-                to={tagPath(basePath, lang, tag, defaultLang) as never}
-                className={`w-fit inline-flex items-center rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${CONTENT_FOCUS_RING}`}
-              >
-                {tag}
-              </Link>
-            ))}
+          <div className="mt-5 flex flex-wrap gap-1.5">
+            {entry.tags.map((tag) =>
+              tagsEnabled ? (
+                <Link
+                  key={tag}
+                  to={tagPath(basePath, lang, tag, defaultLang) as never}
+                  className={`${tagClass} hover:border-primary/30 hover:text-foreground ${CONTENT_FOCUS_RING}`}
+                >
+                  {tag}
+                </Link>
+              ) : (
+                <span key={tag} className={tagClass}>
+                  {tag}
+                </span>
+              ),
+            )}
           </div>
         ) : null}
-        <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-foreground md:text-4xl">
+        <h1 className="mt-4 text-3xl font-bold leading-[1.15] tracking-tight text-foreground md:text-[2.75rem]">
           {entry.title}
         </h1>
+        {entry.excerpt ? (
+          <p className="mt-4 max-w-2xl text-lg leading-8 text-muted-foreground">{entry.excerpt}</p>
+        ) : null}
         {dateText ? (
-          <p className="mt-3 text-sm text-muted-foreground">
+          <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
             <time dateTime={entry.published_at ?? undefined}>{dateText}</time>
           </p>
         ) : null}
         {alternates.length > 1 ? (
-          <nav aria-label="Languages" className="mt-4 flex gap-3 text-sm">
+          <nav aria-label="Languages" className="mt-5 flex gap-2 text-sm">
             {alternates.map((a) => (
               <Link
                 key={a.lang}
                 to={a.url as never}
                 className={
                   a.lang === lang
-                    ? 'font-semibold text-foreground'
-                    : `text-muted-foreground hover:text-foreground ${CONTENT_FOCUS_RING}`
+                    ? 'rounded-full bg-primary/10 px-3 py-1 font-semibold text-primary'
+                    : `rounded-full px-3 py-1 text-muted-foreground hover:bg-muted hover:text-foreground ${CONTENT_FOCUS_RING}`
                 }
               >
                 {a.lang}
@@ -143,7 +157,7 @@ export function ArticleTemplate(props: ContentEntryTemplateProps) {
           src={entry.cover_url}
           alt={entry.title}
           fetchPriority="high"
-          className="mt-6 w-full rounded-xl object-cover"
+          className="mt-8 w-full rounded-2xl border border-border/70 object-cover shadow-sm"
         />
       ) : null}
 
@@ -153,25 +167,25 @@ export function ArticleTemplate(props: ContentEntryTemplateProps) {
       />
 
       {related.length > 0 ? (
-        <section aria-labelledby="content-related-heading" className="mt-12 border-t border-border pt-8">
+        <section aria-labelledby="content-related-heading" className="mt-14 border-t border-border/70 pt-10">
           <h2
             id="content-related-heading"
-            className="text-lg font-semibold tracking-tight text-foreground"
+            className="text-xl font-semibold tracking-tight text-foreground"
           >
             Related
           </h2>
-          <ul className="mt-4 grid gap-4 sm:grid-cols-2">
+          <ul className="mt-5 grid gap-4 sm:grid-cols-2">
             {related.map((item) => {
               const itemLang = item.lang || lang
               return (
                 <li key={`${itemLang}/${item.slug}`}>
                   <Link
                     to={detailPath(basePath, itemLang, item.slug, defaultLang) as never}
-                    className={`block h-full rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/50 ${CONTENT_FOCUS_RING}`}
+                    className={`block h-full rounded-2xl border border-border/80 bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md ${CONTENT_FOCUS_RING}`}
                   >
-                    <span className="block text-sm font-semibold text-foreground">{item.title}</span>
+                    <span className="block text-base font-semibold text-foreground">{item.title}</span>
                     {item.excerpt ? (
-                      <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                      <span className="mt-1.5 block text-sm leading-6 text-muted-foreground">
                         {item.excerpt}
                       </span>
                     ) : null}
@@ -186,12 +200,12 @@ export function ArticleTemplate(props: ContentEntryTemplateProps) {
       {prev || next ? (
         <nav
           aria-label="Adjacent entries"
-          className="mt-10 flex items-center justify-between gap-4 border-t border-border pt-6"
+          className="mt-12 flex items-center justify-between gap-4 border-t border-border/70 pt-6"
         >
           {prev ? (
             <Link
               to={detailPath(basePath, prev.lang || lang, prev.slug, defaultLang) as never}
-              className={`inline-flex h-10 max-w-[48%] items-center rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:border-primary/50 ${CONTENT_FOCUS_RING}`}
+              className={`inline-flex h-10 max-w-[48%] items-center rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary/40 hover:text-primary ${CONTENT_FOCUS_RING}`}
             >
               ← {prev.title}
             </Link>
@@ -201,7 +215,7 @@ export function ArticleTemplate(props: ContentEntryTemplateProps) {
           {next ? (
             <Link
               to={detailPath(basePath, next.lang || lang, next.slug, defaultLang) as never}
-              className={`inline-flex h-10 max-w-[48%] items-center rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:border-primary/50 ${CONTENT_FOCUS_RING}`}
+              className={`inline-flex h-10 max-w-[48%] items-center rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary/40 hover:text-primary ${CONTENT_FOCUS_RING}`}
             >
               {next.title} →
             </Link>

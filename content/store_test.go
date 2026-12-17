@@ -384,6 +384,27 @@ func TestTagsAndTranslations(t *testing.T) {
 	require.Equal(t, 2, total)
 	require.Len(t, cards, 2)
 
+	// Tag language availability is per tag (not collection-wide): add an en
+	// entry with "shared" and an en-only entry with "solo".
+	enShared := entryInput(prefix+"-en-shared", "en")
+	enShared.Tags = []string{"shared"}
+	e := createEntry(t, svc, col, enShared)
+	publishEntry(t, svc, col, e.ID)
+	zhTagged := entryInput(prefix+"-zh-tagged", "zh-CN")
+	zhTagged.Tags = []string{"shared"}
+	e = createEntry(t, svc, col, zhTagged)
+	publishEntry(t, svc, col, e.ID)
+	soloTagged := entryInput(prefix+"-en-solo", "en")
+	soloTagged.Tags = []string{"solo"}
+	e = createEntry(t, svc, col, soloTagged)
+	publishEntry(t, svc, col, e.ID)
+	sharedLangs, err := TagLanguages(ctx, pool, col, "shared", "en")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"en", "zh-CN"}, sharedLangs)
+	soloLangs, err := TagLanguages(ctx, pool, col, "solo", "zh-CN")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"en"}, soloLangs, "tag languages must not include a language without that tag")
+
 	// The same translation_key is one version per language; a second zh-CN
 	// version conflicts, while the en version is allowed.
 	key := fmt.Sprintf("tk-%s", col)

@@ -37,6 +37,8 @@ services:
         APK_MIRROR: ${APK_MIRROR:-}
         NPM_REGISTRY: ${NPM_REGISTRY:-}
         GOPROXY: ${GOPROXY:-}
+        # Build-time origin for prerendered canonical/og:* absolute URLs.
+        PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
     restart: unless-stopped
     env_file:
       - ../.env

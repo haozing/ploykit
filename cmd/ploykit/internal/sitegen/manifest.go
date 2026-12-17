@@ -56,7 +56,7 @@ func HashBytes(b []byte) string {
 func ClassifyOwner(rel string) string {
 	rel = path.Clean(strings.TrimPrefix(strings.ReplaceAll(rel, "\\", "/"), "./"))
 	switch rel {
-	case PathSiteYAML, PathSiteGo, PathSiteConfig, PathRoutesTable:
+	case PathSiteYAML, PathSiteGo, PathSiteConfig, PathRoutesTable, PathWebIndex:
 		return OwnerAnswers
 	case "web/src/theme.css":
 		return OwnerSite

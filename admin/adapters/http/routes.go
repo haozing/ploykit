@@ -36,6 +36,11 @@ type Deps struct {
 	AuthCfg *webx.AuthConfig
 
 	Hooks *admin.Hooks
+
+	// AnalyticsRecent feeds the admin overview's "Recent events" widget.
+	// Optional: nil answers 503 from the core route (site profile supplies a
+	// tracker-backed adapter; full products pass the analytics feature's).
+	AnalyticsRecent app.AnalyticsRecentEvents
 }
 
 // CoreDeps is the dependency set of MountCore: the admin core surface plus
@@ -68,6 +73,7 @@ func mountCoreDeps(mux webx.Router, d Deps) {
 	mux.Handle("GET /api/admin/audit", admin(d.listAudit))
 	mux.Handle("GET /api/admin/audit/export.csv", admin(d.exportAudit))
 	mux.Handle("GET /api/admin/analytics", admin(d.analyticsSummary))
+	mux.Handle("GET /api/admin/analytics/recent", admin(d.analyticsRecent))
 }
 
 // MountCore registers the thin site-profile admin surface: the core admin
@@ -309,6 +315,28 @@ func (d Deps) analyticsSummary(w http.ResponseWriter, r *http.Request, _ *webx.P
 		return
 	}
 	webx.WriteJSON(w, http.StatusOK, summary)
+}
+
+func (d Deps) analyticsRecent(w http.ResponseWriter, r *http.Request, _ *webx.Principal) {
+	limit := 20
+	if v := r.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 || n > 100 {
+			webx.ErrValidation(w, "limit must be an integer between 1 and 100")
+			return
+		}
+		limit = n
+	}
+	if d.AnalyticsRecent == nil {
+		webx.ErrUnavailable(w, "analytics events not wired")
+		return
+	}
+	rows, err := d.AnalyticsRecent.Recent(r.Context(), r.URL.Query().Get("type"), limit)
+	if err != nil {
+		webx.WriteErr(w, err)
+		return
+	}
+	webx.WriteJSON(w, http.StatusOK, rows)
 }
 
 func realIP(r *http.Request) string {

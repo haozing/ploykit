@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '@ploykit/hooks'
+import { t, useT } from '../../i18n'
 import { Link, useNavigate, useParams } from '../../router'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
@@ -142,10 +143,10 @@ function parseData(raw: string): Record<string, unknown> {
   try {
     parsed = JSON.parse(text)
   } catch {
-    throw new Error('data 不是合法 JSON')
+    throw new Error(t('admin.content.dataInvalidJson'))
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('data 必须是 JSON 对象')
+    throw new Error(t('admin.content.dataNotObject'))
   }
   return parsed as Record<string, unknown>
 }
@@ -175,7 +176,7 @@ function payloadOf(f: FormState, defaultLang: string) {
 }
 
 function errMessage(e: unknown): string {
-  return apiErrorMessage(e, '未知错误')
+  return apiErrorMessage(e, t('admin.content.errUnknown'))
 }
 
 function adminBaseOf(collection: string): string {
@@ -195,6 +196,7 @@ export interface ContentAdminListProps {
 }
 
 export function ContentAdminList({ collection, adminPath, title, description }: ContentAdminListProps) {
+  const t = useT()
   const api = useApi()
   const base = adminBaseOf(collection)
   const listPath = adminPath ?? `/admin/content/${collection}`
@@ -212,12 +214,12 @@ export function ContentAdminList({ collection, adminPath, title, description }: 
   if (q.isError) {
     return (
       <PageError
-        message={`内容列表加载失败：${errMessage(q.error)}`}
+        message={t('admin.content.listLoadFailed', { err: errMessage(q.error) })}
         onRetry={() => void q.refetch()}
       />
     )
   }
-  if (q.isLoading) return <PageLoading label="加载内容列表…" />
+  if (q.isLoading) return <PageLoading label={t('admin.content.loadingList')} />
 
   const items = q.data?.items ?? []
   const totalPages = Math.max(q.data?.totalPages ?? 1, 1)
@@ -228,10 +230,10 @@ export function ContentAdminList({ collection, adminPath, title, description }: 
         title={title ?? collectionLabel(collection)}
         description={
           description ??
-          `AI 通过 ${ingestPathOf(collection)} 投递 Markdown；这里审阅、微调、发布。`
+          t('admin.content.description', { path: ingestPathOf(collection) })
         }
         actions={
-          <Button render={<Link to={`${listPath}/new` as never} />}>新建内容</Button>
+          <Button render={<Link to={`${listPath}/new` as never} />}>{t('admin.content.new')}</Button>
         }
       />
 
@@ -246,7 +248,7 @@ export function ContentAdminList({ collection, adminPath, title, description }: 
               setPage(1)
             }}
           >
-            {s === 'draft' ? '草稿' : s === 'published' ? '已发布' : '全部'}
+            {s === 'draft' ? t('admin.content.statusDraft') : s === 'published' ? t('admin.content.statusPublished') : t('admin.content.statusAll')}
           </Button>
         ))}
         <Input
@@ -255,26 +257,26 @@ export function ContentAdminList({ collection, adminPath, title, description }: 
             setLang(e.target.value.trim())
             setPage(1)
           }}
-          placeholder="按语言过滤（如 en，留空=全部）"
+          placeholder={t('admin.content.langFilterPlaceholder')}
           className="h-9 max-w-xs"
         />
       </div>
 
       {items.length === 0 ? (
-        <PageEmpty label="没有内容" hint="等待 AI 投递第一篇 Markdown，或点右上角新建。" />
+        <PageEmpty label={t('admin.content.emptyTitle')} hint={t('admin.content.emptyHint')} />
       ) : (
         <Card>
           <CardContent className="p-0">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground">
-                  <th className="p-3">标题</th>
-                  <th className="p-3">状态</th>
-                  <th className="p-3">语言</th>
-                  <th className="p-3">模板</th>
-                  <th className="p-3">标签</th>
-                  <th className="p-3">来源</th>
-                  <th className="p-3">更新</th>
+                  <th className="p-3">{t('admin.content.colTitle')}</th>
+                  <th className="p-3">{t('admin.content.colStatus')}</th>
+                  <th className="p-3">{t('admin.content.colLang')}</th>
+                  <th className="p-3">{t('admin.content.colTemplate')}</th>
+                  <th className="p-3">{t('admin.content.colTags')}</th>
+                  <th className="p-3">{t('admin.content.colSource')}</th>
+                  <th className="p-3">{t('admin.content.colUpdated')}</th>
                   <th className="p-3" />
                 </tr>
               </thead>
@@ -284,7 +286,7 @@ export function ContentAdminList({ collection, adminPath, title, description }: 
                     <td className="max-w-[22rem] truncate p-3 font-medium">{row.title}</td>
                     <td className="p-3">
                       <Badge variant={row.status === 'published' ? 'default' : 'secondary'}>
-                        {row.status === 'published' ? '已发布' : '草稿'}
+                        {row.status === 'published' ? t('admin.content.statusPublished') : t('admin.content.statusDraft')}
                       </Badge>
                     </td>
                     <td className="p-3">{row.lang}</td>
@@ -300,7 +302,7 @@ export function ContentAdminList({ collection, adminPath, title, description }: 
                         variant="outline"
                         render={<Link to={`${listPath}/edit/${row.id}` as never} />}
                       >
-                        编辑
+                        {t('admin.content.edit')}
                       </Button>
                     </td>
                   </tr>
@@ -314,11 +316,11 @@ export function ContentAdminList({ collection, adminPath, title, description }: 
       {totalPages > 1 ? (
         <div className="mt-4 flex items-center justify-between">
           <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            上一页
+            {t('admin.content.prevPage')}
           </Button>
-          <span className="text-xs text-muted-foreground">第 {page} / {totalPages} 页</span>
+          <span className="text-xs text-muted-foreground">{t('admin.content.pageOf', { page, total: totalPages })}</span>
           <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-            下一页
+            {t('admin.content.nextPage')}
           </Button>
         </div>
       ) : null}
@@ -336,6 +338,7 @@ export interface ContentAdminEditorProps {
 }
 
 export function ContentAdminEditor({ collection, isNew = false, adminPath, entryId }: ContentAdminEditorProps) {
+  const t = useT()
   const api = useApi()
   const qc = useQueryClient()
   const navigate = useNavigate()
@@ -397,11 +400,11 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
     mutationFn: async (f: FormState) =>
       api.post<{ entry: AdminEntry }>(`${base}/entries`, payloadOf(f, defaultLang)),
     onSuccess: (data) => {
-      toast.success('草稿已创建')
+      toast.success(t('admin.content.created'))
       invalidate()
       void navigate(`${listPath}/edit/${data.entry.id}`)
     },
-    onError: (e) => toast.error(`创建失败：${errMessage(e)}`, { duration: 8000 }),
+    onError: (e) => toast.error(t('admin.content.createFailed', { err: errMessage(e) }), { duration: 8000 }),
   })
 
   const saveM = useMutation({
@@ -413,11 +416,11 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
         payloadOf(f, defaultLang),
       ),
     onSuccess: (data) => {
-      toast.success('已保存')
+      toast.success(t('admin.content.saved'))
       setForm(formFromEntry(data.entry))
       invalidate()
     },
-    onError: (e) => toast.error(`保存失败：${errMessage(e)}`, { duration: 8000 }),
+    onError: (e) => toast.error(t('admin.content.saveFailed', { err: errMessage(e) }), { duration: 8000 }),
   })
 
   const publishM = useMutation({
@@ -433,11 +436,11 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
       )
     },
     onSuccess: (data) => {
-      toast.success('已发布（缓存已失效）')
+      toast.success(t('admin.content.publishedToast'))
       setForm(formFromEntry(data.entry))
       invalidate()
     },
-    onError: (e) => toast.error(`发布失败：${errMessage(e)}`, { duration: 8000 }),
+    onError: (e) => toast.error(t('admin.content.publishFailed', { err: errMessage(e) }), { duration: 8000 }),
   })
 
   const unpublishM = useMutation({
@@ -446,29 +449,29 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
         `${base}/entries/${encodeURIComponent(id)}/unpublish`,
       ),
     onSuccess: (data) => {
-      toast.success('已下架（公开页 404，缓存已失效）')
+      toast.success(t('admin.content.unpublishedToast'))
       setForm(formFromEntry(data.entry))
       invalidate()
     },
-    onError: (e) => toast.error(`下架失败：${errMessage(e)}`, { duration: 8000 }),
+    onError: (e) => toast.error(t('admin.content.unpublishFailed', { err: errMessage(e) }), { duration: 8000 }),
   })
 
   const deleteM = useMutation({
     mutationFn: () => api.delete(`${base}/entries/${encodeURIComponent(id)}`),
     onSuccess: () => {
-      toast.success('已删除')
+      toast.success(t('admin.content.deleted'))
       invalidate()
       void navigate(listPath)
     },
-    onError: (e) => toast.error(`删除失败：${errMessage(e)}`, { duration: 8000 }),
+    onError: (e) => toast.error(t('admin.content.deleteFailed', { err: errMessage(e) }), { duration: 8000 }),
   })
 
   const remove = async () => {
     if (
       await confirm({
-        title: `删除 ${form.lang}/${form.slug}？`,
-        description: '内容连同它的 301 映射一并移除，旧地址将返回 404。该操作不可撤销。',
-        confirmText: '删除',
+        title: t('admin.content.deleteTitle', { lang: form.lang, slug: form.slug }),
+        description: t('admin.content.deleteDesc'),
+        confirmText: t('admin.content.deleteConfirm'),
         danger: true,
       })
     ) {
@@ -484,9 +487,9 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
     },
     onSuccess: (data) => {
       setForm((f) => ({ ...f, cover_url: data.url }))
-      toast.success('封面已上传，保存后生效')
+      toast.success(t('admin.content.coverUploaded'))
     },
-    onError: (e) => toast.error(`上传失败：${errMessage(e)}`, { duration: 8000 }),
+    onError: (e) => toast.error(t('admin.content.uploadFailed', { err: errMessage(e) }), { duration: 8000 }),
   })
 
   const doPreview = async () => {
@@ -498,7 +501,7 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
       })
       setPreview(data.html)
     } catch (e) {
-      toast.error(`预览失败：${errMessage(e)}`)
+      toast.error(t('admin.content.previewFailed', { err: errMessage(e) }))
     } finally {
       setPreviewing(false)
     }
@@ -510,35 +513,35 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
   }
 
   if (!isNew && id === '') {
-    return <PageError message="内容加载失败：缺少条目 id" />
+    return <PageError message={t('admin.content.entryIdRequired')} />
   }
   if (!isNew && detailQ.isError) {
     return (
       <PageError
-        message={`内容加载失败：${errMessage(detailQ.error)}`}
+        message={t('admin.content.entryLoadFailed', { err: errMessage(detailQ.error) })}
         onRetry={() => void detailQ.refetch()}
       />
     )
   }
-  if (!isNew && detailQ.isLoading) return <PageLoading label="加载内容…" />
+  if (!isNew && detailQ.isLoading) return <PageLoading label={t('admin.content.loadingEntry')} />
   // Cached data for the next row can arrive in the same tick as the route
   // change; never show (or save) the previous row's form under the new URL.
-  if (!isNew && !formReady) return <PageLoading label="加载内容…" />
+  if (!isNew && !formReady) return <PageLoading label={t('admin.content.loadingEntry')} />
 
   const langPrefix = form.lang === defaultLang ? '' : `/lang/${form.lang}`
 
   return (
     <div>
       <PageHeader
-        title={isNew ? '新建内容' : form.title || '编辑内容'}
+        title={isNew ? t('admin.content.newTitle') : form.title || t('admin.content.editTitle')}
         description={
           isNew
-            ? `人工兜底入口；AI 主路径是 ${ingestPathOf(collection)}。`
+            ? t('admin.content.newDesc', { path: ingestPathOf(collection) })
             : `${form.lang}/${form.slug}`
         }
         leading={
           <Button variant="ghost" size="sm" render={<Link to={listPath as never} />}>
-            ← 返回
+            {t('admin.content.back')}
           </Button>
         }
         actions={
@@ -548,13 +551,13 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
               onClick={save}
               disabled={!formReady || createM.isPending || saveM.isPending}
             >
-              保存
+              {t('admin.content.save')}
             </Button>
             <Button
               onClick={() => publishM.mutate(form)}
               disabled={!formReady || publishM.isPending || isNew}
             >
-              发布
+              {t('admin.content.publish')}
             </Button>
             {published ? (
               <Button
@@ -562,7 +565,7 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
                 onClick={() => unpublishM.mutate()}
                 disabled={!formReady || unpublishM.isPending}
               >
-                下架
+                {t('admin.content.unpublish')}
               </Button>
             ) : null}
             {!isNew ? (
@@ -571,7 +574,7 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
                 onClick={() => void remove()}
                 disabled={!formReady || deleteM.isPending}
               >
-                删除
+                {t('admin.content.delete')}
               </Button>
             ) : null}
           </div>
@@ -587,7 +590,7 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
 
       {detailQ.data && detailQ.data.translations.length > 0 ? (
         <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-muted-foreground">翻译组：</span>
+          <span className="text-muted-foreground">{t('admin.content.translationGroup')}</span>
           {detailQ.data.translations.map((tr) => {
             const current =
               tr.lang === (entry?.lang ?? form.lang) &&
@@ -617,29 +620,29 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>元数据</CardTitle>
-              <CardDescription>slug 发布后仍可修改；旧 URL 会自动 301。</CardDescription>
+              <CardTitle>{t('admin.content.cardMeta')}</CardTitle>
+              <CardDescription>{t('admin.content.metaDesc')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <FormField label="标题" htmlFor="content-title">
+              <FormField label={t('admin.content.fieldTitle')} htmlFor="content-title">
                 <Input id="content-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
               </FormField>
               <FormField label="Slug" htmlFor="content-slug">
                 <Input id="content-slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
                 {published && form.slug !== entry?.slug ? (
                   <p className="mt-1 text-xs text-(--warning)">
-                    旧 URL 将永久 301 到新 slug（{basePath}{langPrefix}/{entry?.slug} → {basePath}{langPrefix}/{form.slug}）。
+                    {t('admin.content.slugRedirectWarning', { from: `${basePath}${langPrefix}/${entry?.slug}`, to: `${basePath}${langPrefix}/${form.slug}` })}
                   </p>
                 ) : null}
               </FormField>
-              <FormField label="摘要（列表 + SEO 兜底）" htmlFor="content-excerpt">
+              <FormField label={t('admin.content.fieldExcerpt')} htmlFor="content-excerpt">
                 <Textarea id="content-excerpt" rows={2} value={form.excerpt} onChange={(e) => setForm({ ...form, excerpt: e.target.value })} />
               </FormField>
-              <FormField label="标签（逗号分隔，ASCII slug）" htmlFor="content-tags">
+              <FormField label={t('admin.content.fieldTags')} htmlFor="content-tags">
                 <Input id="content-tags" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="guides, sizing" />
               </FormField>
               <div className="grid gap-3 sm:grid-cols-2">
-                <FormField label="语言" htmlFor="content-lang">
+                <FormField label={t('admin.content.fieldLang')} htmlFor="content-lang">
                   {isNew ? (
                     <Select
                       value={form.lang || defaultLang}
@@ -658,19 +661,19 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
                     <Input id="content-lang" value={form.lang || defaultLang} disabled />
                   )}
                 </FormField>
-                <FormField label="正文格式" htmlFor="content-format">
+                <FormField label={t('admin.content.fieldBodyFormat')} htmlFor="content-format">
                   <Select value={form.body_format} onValueChange={(v) => setForm({ ...form, body_format: v || 'markdown' })}>
                     <SelectTrigger id="content-format">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="markdown">Markdown</SelectItem>
-                      <SelectItem value="html">HTML（导入）</SelectItem>
+                      <SelectItem value="html">{t('admin.content.formatHtml')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </FormField>
               </div>
-              <FormField label="模板（template）" htmlFor="content-template">
+              <FormField label={t('admin.content.fieldTemplate')} htmlFor="content-template">
                 <Input id="content-template" value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value })} placeholder="article" />
               </FormField>
             </CardContent>
@@ -678,23 +681,23 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
 
           <Card>
             <CardHeader>
-              <CardTitle>SEO / 归属</CardTitle>
-              <CardDescription>留空则用标题/摘要；translation_key 用于 hreflang 分组。</CardDescription>
+              <CardTitle>{t('admin.content.cardSeo')}</CardTitle>
+              <CardDescription>{t('admin.content.seoDesc')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <FormField label="SEO 标题" htmlFor="content-seo-title">
+              <FormField label={t('admin.content.fieldSeoTitle')} htmlFor="content-seo-title">
                 <Input id="content-seo-title" value={form.seo_title} onChange={(e) => setForm({ ...form, seo_title: e.target.value })} />
               </FormField>
-              <FormField label="Keywords" htmlFor="content-keywords">
+              <FormField label={t('admin.content.fieldKeywords')} htmlFor="content-keywords">
                 <Input id="content-keywords" value={form.keywords} onChange={(e) => setForm({ ...form, keywords: e.target.value })} />
               </FormField>
-              <FormField label="SEO 描述" htmlFor="content-description">
+              <FormField label={t('admin.content.fieldSeoDesc')} htmlFor="content-description">
                 <Textarea id="content-description" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
               </FormField>
-              <FormField label="翻译组 key" htmlFor="content-tk">
+              <FormField label={t('admin.content.fieldTranslationKey')} htmlFor="content-tk">
                 <Input id="content-tk" value={form.translation_key} onChange={(e) => setForm({ ...form, translation_key: e.target.value })} />
               </FormField>
-              <FormField label="旧 slug（逗号分隔，发布后 301）" htmlFor="content-redirect">
+              <FormField label={t('admin.content.fieldRedirectFrom')} htmlFor="content-redirect">
                 <Input id="content-redirect" value={form.redirect_from} onChange={(e) => setForm({ ...form, redirect_from: e.target.value })} />
               </FormField>
             </CardContent>
@@ -702,13 +705,13 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
 
           <Card>
             <CardHeader>
-              <CardTitle>模板数据（data）</CardTitle>
-              <CardDescription>JSON 对象，供页面模板读取（如 data.schema 覆盖/补充 JSON-LD）。</CardDescription>
+              <CardTitle>{t('admin.content.cardData')}</CardTitle>
+              <CardDescription>{t('admin.content.dataDesc')}</CardDescription>
             </CardHeader>
             <CardContent>
               <Textarea
                 id="content-data"
-                aria-label="模板数据（JSON）"
+                aria-label={t('admin.content.dataAria')}
                 value={form.data}
                 onChange={(e) => setForm({ ...form, data: e.target.value })}
                 rows={6}
@@ -720,13 +723,13 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
 
           <Card>
             <CardHeader>
-              <CardTitle>封面</CardTitle>
+              <CardTitle>{t('admin.content.cardCover')}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <FormField label="封面 URL" htmlFor="content-cover">
-                <Input id="content-cover" value={form.cover_url} onChange={(e) => setForm({ ...form, cover_url: e.target.value })} placeholder="/uploads/content/... 或 https://..." />
+              <FormField label={t('admin.content.fieldCoverUrl')} htmlFor="content-cover">
+                <Input id="content-cover" value={form.cover_url} onChange={(e) => setForm({ ...form, cover_url: e.target.value })} placeholder={t('admin.content.coverUrlPlaceholder')} />
               </FormField>
-              <FormField label="或上传图片（png / jpg / webp / gif，最大 3MB）" htmlFor="content-cover-file">
+              <FormField label={t('admin.content.fieldUploadCover')} htmlFor="content-cover-file">
                 <Input
                   id="content-cover-file"
                   type="file"
@@ -745,8 +748,8 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>正文（Markdown / HTML）</CardTitle>
-              <CardDescription>左侧编辑，点“渲染预览”看与公开页相同的 HTML。</CardDescription>
+              <CardTitle>{t('admin.content.cardBody')}</CardTitle>
+              <CardDescription>{t('admin.content.bodyDesc')}</CardDescription>
             </CardHeader>
             <CardContent>
               <Textarea
@@ -754,23 +757,23 @@ export function ContentAdminEditor({ collection, isNew = false, adminPath, entry
                 onChange={(e) => setForm({ ...form, content: e.target.value })}
                 rows={22}
                 className="font-mono text-sm"
-                placeholder={'## 标题\n\n正文…'}
+                placeholder={'## Heading\n\nBody…'}
               />
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle>预览</CardTitle>
+              <CardTitle>{t('admin.content.cardPreview')}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <Button variant="outline" onClick={() => void doPreview()} disabled={previewing}>
-                渲染预览
+                {t('admin.content.renderPreview')}
               </Button>
               {preview ? (
                 <div className="content-article" dangerouslySetInnerHTML={{ __html: preview }} />
               ) : (
-                <p className="text-sm text-muted-foreground">尚未生成预览。</p>
+                <p className="text-sm text-muted-foreground">{t('admin.content.noPreview')}</p>
               )}
               <style dangerouslySetInnerHTML={{ __html: CONTENT_ARTICLE_STYLES }} />
             </CardContent>

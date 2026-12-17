@@ -175,7 +175,14 @@ function copyCallbackUrl(name: string, url: string) {
 // cards), and registered keys (settings.RegisterKeys on the backend) render
 // as a generic card from the same list envelope — no product endpoints, no
 // product page code.
-export function AdminSettingsPage({ children }: { children?: ReactNode }) {
+export function AdminSettingsPage({
+  children,
+  signupEnabled = true,
+}: {
+  children?: ReactNode
+  /** Password-only products have no self-service signup routes to gate. */
+  signupEnabled?: boolean
+}) {
   const t = useT();
   const api = useApi();
   const qc = useQueryClient();
@@ -606,6 +613,7 @@ export function AdminSettingsPage({ children }: { children?: ReactNode }) {
       </Card>
 
       {/* ③ 注册管控 */}
+      {signupEnabled ? (
       <Card>
         <CardHeader>
           <CardDescription>{t('admin.settings.signupCardDesc')}</CardDescription>
@@ -661,6 +669,7 @@ export function AdminSettingsPage({ children }: { children?: ReactNode }) {
           </div>
         </CardContent>
       </Card>
+      ) : null}
 
       <Card>
         <CardHeader>

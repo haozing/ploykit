@@ -807,7 +807,7 @@ func runStep(opts *Options, st *diskState, m *sitegen.Manifest, res *Result, old
 	if err != nil {
 		return fmt.Errorf("upgrade %s -> %s: render generated files: %w", oldVer, newVer, err)
 	}
-	for _, req := range []string{sitegen.PathSiteGo, sitegen.PathSiteConfig, sitegen.PathRoutesTable} {
+	for _, req := range []string{sitegen.PathSiteGo, sitegen.PathSiteConfig, sitegen.PathRoutesTable, sitegen.PathWebIndex} {
 		if _, ok := rendered[req]; !ok {
 			return fmt.Errorf("upgrade %s -> %s: renderer did not return %s", oldVer, newVer, req)
 		}

@@ -2,7 +2,6 @@ package http
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/haozing/ploykit/admin/app"
 	"github.com/haozing/ploykit/platform/webx"
@@ -31,7 +30,6 @@ func MountWsOps(mux webx.Router, d WsOpsDeps) {
 	mux.Handle("POST /api/admin/workspaces/{id}/transfer-ownership", admin(d.mounted(d.wsTransferOwnership)))
 	mux.Handle("POST /api/admin/notify", admin(d.mounted(d.wsNotify)))
 	mux.Handle("GET /api/admin/sso", admin(d.mounted(d.ssoList)))
-	mux.Handle("GET /api/admin/analytics/recent", admin(d.mounted(d.analyticsRecent)))
 }
 
 func (d WsOpsDeps) wsDetail(w http.ResponseWriter, r *http.Request, _ *webx.Principal) {
@@ -106,24 +104,6 @@ func (d WsOpsDeps) wsTransferOwnership(w http.ResponseWriter, r *http.Request, p
 
 func (d WsOpsDeps) ssoList(w http.ResponseWriter, r *http.Request, _ *webx.Principal) {
 	rows, err := d.Svc.ListSSOProviders(r.Context())
-	if err != nil {
-		webx.WriteErr(w, err)
-		return
-	}
-	webx.WriteJSON(w, http.StatusOK, rows)
-}
-
-func (d WsOpsDeps) analyticsRecent(w http.ResponseWriter, r *http.Request, _ *webx.Principal) {
-	limit := 20
-	if v := r.URL.Query().Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n <= 0 || n > 100 {
-			webx.ErrValidation(w, "limit must be an integer between 1 and 100")
-			return
-		}
-		limit = n
-	}
-	rows, err := d.Svc.RecentEvents(r.Context(), r.URL.Query().Get("type"), limit)
 	if err != nil {
 		webx.WriteErr(w, err)
 		return

@@ -153,6 +153,37 @@ func Languages(ctx context.Context, pool *pgxpool.Pool, collection, defaultLang 
 	return out, nil
 }
 
+// TagLanguages returns the languages that actually have published entries
+// with tag, default language first when present. Unlike Languages it never
+// injects defaultLang unconditionally: a tag page's language switch and
+// hreflang alternates must only point at pages that exist.
+func TagLanguages(ctx context.Context, pool *pgxpool.Pool, collection, tag, defaultLang string) ([]string, error) {
+	langs, err := PublishedTagLanguages(ctx, pool, collection, tag)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(langs))
+	for _, l := range langs {
+		out = append(out, l)
+	}
+	if len(out) == 0 && defaultLang != "" {
+		out = append(out, defaultLang)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if i == j {
+			return false
+		}
+		if out[i] == defaultLang {
+			return true
+		}
+		if out[j] == defaultLang {
+			return false
+		}
+		return out[i] < out[j]
+	})
+	return out, nil
+}
+
 // Alternates builds the published translation set as paths for hreflang. The
 // caller composes absolute URLs with siteURL when needed.
 func Alternates(ctx context.Context, pool *pgxpool.Pool, col Collection, translationKey, defaultLang string) ([]map[string]string, error) {

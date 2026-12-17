@@ -191,7 +191,7 @@ func listProps(entries []Card, page, totalPages int, lang string, opts RouteOpti
 		"collection": col.Key, "basePath": col.BasePath,
 		"entries": out, "page": page, "totalPages": totalPages,
 		"lang": lang, "defaultLang": opts.DefaultLang, "siteLang": opts.SiteLang,
-		"siteURL": opts.SiteURL, "languages": langs,
+		"siteURL": opts.SiteURL, "languages": langs, "tagsEnabled": col.Tags,
 	}
 }
 
@@ -263,7 +263,7 @@ func loadDetail(ctx context.Context, pool PoolFunc, opts RouteOptions, col Colle
 		"breadcrumbs": DetailBreadcrumbs(col.BasePath, lang, col.Key, e.Slug, e.Title, opts.DefaultLang),
 		"ogImage":     e.CoverURL,
 		"siteURL":     opts.SiteURL, "lang": lang, "defaultLang": opts.DefaultLang,
-		"siteLang": opts.SiteLang, "alternates": alternates,
+		"siteLang": opts.SiteLang, "alternates": alternates, "tagsEnabled": col.Tags,
 	}, nil
 }
 
@@ -311,7 +311,7 @@ func loadTag(ctx context.Context, pool PoolFunc, opts RouteOptions, col Collecti
 	for _, c := range entries {
 		out = append(out, CardJSON(c))
 	}
-	langs, err := Languages(ctx, db, col.Key, opts.DefaultLang)
+	langs, err := TagLanguages(ctx, db, col.Key, tag, opts.DefaultLang)
 	if err != nil {
 		langs = []string{opts.DefaultLang}
 	}
@@ -319,7 +319,7 @@ func loadTag(ctx context.Context, pool PoolFunc, opts RouteOptions, col Collecti
 		"collection": col.Key, "basePath": col.BasePath,
 		"tag": tag, "entries": out, "count": total,
 		"lang": lang, "defaultLang": opts.DefaultLang, "siteLang": opts.SiteLang,
-		"siteURL": opts.SiteURL, "languages": langs,
+		"siteURL": opts.SiteURL, "languages": langs, "tagsEnabled": true,
 	}, nil
 }
 

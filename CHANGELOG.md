@@ -9,6 +9,81 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [0.40.0] — 2026-12-17
+
+Go + npm release. Site-factory polish focused on the template's visual design,
+SEO readiness and the bugs found by the 10-site walkthrough.
+
+### Changed
+- **Site template `0.1.3` redesign** — new light/dark theme tokens, sticky
+  dynamic header (collection links derived from `SITE_COLLECTIONS`), richer
+  footer, redesigned Home / Tool / Pricing / About / Docs / NotFound pages,
+  and content pages now wrapped in the public site chrome (header + footer).
+- **SEO defaults across the template** — default OG cover image and dimensions,
+  favicon/app icons + sitemap link, JSON-LD structured data (WebSite,
+  Organization, WebPage/AboutPage, FAQPage, WebApplication, CollectionPage +
+  ItemList, BlogPosting + BreadcrumbList), admin `noindex`, and `site.yaml`
+  `integrations.gsc_verification` now acts as the default verification meta
+  (admin settings / `SITE_VERIFICATION_META` still win).
+- **Template generator** — `web/index.html` is now an answers-owned generated
+  file; the site name replaces the placeholder `<title>` and the declared site
+  language replaces `<html lang="en">` during generation and upgrades.
+- **Admin content page i18n** — `ContentAdminPage` strings now use the shared
+  `@ploykit/ui` English/Chinese dictionaries instead of hardcoded Chinese.
+- **Content UI** — collection/tag pages emit CollectionPage ItemList JSON-LD,
+  carry optional default OG image metadata, and use theme tokens for card and
+  article styles instead of hardcoded purple/slate colors.
+- **Multilingual SEO** — collection/tag titles and descriptions include the
+  collection label, page number and non-default language so every page has a
+  unique title/description; tag language links stay on the tag page (with
+  `aria-current` on the active language) and tag loader props expose only the
+  languages that actually have entries for that tag, eliminating 404 language
+  alternates/nav links; paged list pages no longer emit hreflang alternates
+  pointing at page numbers that may not exist in another language.
+
+### Fixed
+- **Prerender absolute URLs in all builds** — `cmd/render` falls back to
+  `https://<site.yaml domain>` when `PUBLIC_BASE_URL` is not exported, and the
+  Docker build/Compose wiring now forwards `PUBLIC_BASE_URL` as a build arg;
+  static prerendered pages no longer ship root-relative canonical/og:url/
+  og:image values in Docker deployments.
+- **Sitemap hygiene** — `RenderHooks.SitemapFilter` is wired through
+  `app.Site` to exclude `/admin/login` (noindex + robots-disallowed) from
+  `/sitemap.xml`; `AdminLogin` now emits the default OG image metadata so
+  `--strict-seo` route audits pass.
+- **Single-tenant admin chrome** — `OverviewPage` accepts
+  `workspacesEnabled`/`announcementEnabled`; the Site template hides the
+  workspace/paid-workspace cards and the unmounted `Post announcement` action,
+  and uses a site-appropriate empty-events hint. `AdminSettingsPage`
+  `signupEnabled={false}` hides the registration-gate card on password-only
+  sites.
+- **Static page semantics & polish** — Home/Tool/Pricing/About/Docs/NotFound
+  render inside a single `<main>` landmark; the About contact email derives
+  from the site domain; the template declares explicit light/dark
+  `color-scheme` matching its tokens.
+- **Admin overview Recent events** — `/api/admin/analytics/recent` moved into
+  the admin core surface and is wired by `app.Site`, so the Overview widget
+  returns 200 (empty state) instead of failing with 404.
+- **Custom collection navigation** — Home CTA, header/footer nav and Docs admin
+  links no longer hardcode `/guides`; all collections declared in `site.yaml`
+  are linked and published sites with custom collections no longer emit broken
+  links.
+- **`tags: false` collections** — content loader props now carry
+  `tagsEnabled`; cards and entry templates render plain tag badges (no broken
+  `/tag/...` links) when tag pages are disabled.
+- **Admin page titles** — admin routes update the document title
+  (`Overview · <Site> Admin`, …) instead of leaving the template placeholder.
+- **Single-tenant workspace fetch** — `PloykitProvider` /
+  `AppProviders` accept `workspacesEnabled={false}`; template sites no longer
+  fire 404 `GET /api/workspaces` requests on admin pages.
+- **Template favicon** — ships `favicon.svg`, `favicon.ico`,
+  `apple-touch-icon.png` and `og-image.png` in `web/public`.
+- **Content admin at a glance** — collection list renders entries in the
+  configured UI language; default draft filter remains.
+
+npm: `@ploykit/ui` 2.14.0, `@ploykit/hooks` 0.10.4 (other packages unchanged);
+Go module version `v0.40.0`; template version `0.1.3`.
+
 ## [0.39.3] — 2026-12-16
 
 Go-only patch release. Fixes the published-site build for generated sites:

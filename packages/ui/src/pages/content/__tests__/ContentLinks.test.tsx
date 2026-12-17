@@ -205,11 +205,7 @@ describe('ContentIndex head links', () => {
         ['next', 'https://example.com/guides/lang/en/page/3'],
       ]),
     )
-    expect(linkPairs('alternate', 'hreflang')).toEqual([
-      ['zh-CN', 'https://example.com/guides/page/2'],
-      ['en', 'https://example.com/guides/lang/en/page/2'],
-      ['x-default', 'https://example.com/guides/page/2'],
-    ])
+    expect(linkPairs('alternate', 'hreflang')).toEqual([])
 
     view.unmount()
     expect(headLinks('pagination')).toHaveLength(0)

@@ -88,6 +88,24 @@ func (p *siteProfile) install(a *App, cfg Config) error {
 		return fmt.Errorf("app: site profile: settings keys: %w", err)
 	}
 
+	// 1b. site.yaml integrations.gsc_verification is the default verification
+	// token when neither the admin setting nor SITE_VERIFICATION_META supplies
+	// one (DB row > env > site.yaml default). The provider keeps its snapshot
+	// cache and validation; token-only values get the standard meta name.
+	if raw := siteGSCVerificationDefault(site); raw != "" {
+		baseRead := storeVerifyMetaReader(func() *settings.Store { return a.settings })
+		a.verifyMeta = newVerifyMetaProvider(func(ctx context.Context) (string, error) {
+			v, err := baseRead(ctx)
+			if err != nil {
+				return "", err
+			}
+			if strings.TrimSpace(v) != "" {
+				return v, nil
+			}
+			return raw, nil
+		}, log, 0)
+	}
+
 	// 2. Authorization catalog: Site is single-tenant and has no workspace
 	// roles, but the authorizer still carries the content scopes so PAT scope
 	// enforcement and Runtime.Authz() stay coherent.
@@ -216,6 +234,21 @@ func resolveSiteConfig(site SiteConfig, cfg Config) (SiteConfig, error) {
 		return SiteConfig{}, errors.New("app: site profile: Site.Integrations.GA4 must look like G-XXXXXXXXXX")
 	}
 	return site, nil
+}
+
+// siteGSCVerificationDefault normalizes the site.yaml verification token into
+// the settings `name|content` form consumed by the verification meta provider.
+// Empty means no site-level default.
+func siteGSCVerificationDefault(site SiteConfig) string {
+	raw := strings.TrimSpace(site.Integrations.GSCVerification)
+	if raw == "" {
+		return ""
+	}
+	lower := strings.ToLower(raw)
+	if !strings.Contains(raw, "|") && !strings.HasPrefix(lower, "<meta") {
+		return "google-site-verification|" + raw
+	}
+	return raw
 }
 
 // siteSettingsKeys are the product-registered settings keys of a Site. The
@@ -369,10 +402,11 @@ func mountSiteAdmin(a *App, idRepo *identitypg.Repo, sessionsSvc *identityapp.Se
 
 	adminhttp.MountCore(a.mux, adminhttp.CoreDeps{
 		Deps: adminhttp.Deps{
-			Svc:      adminSvc,
-			Rec:      a.auditor,
-			Sessions: idRepo,
-			AuthCfg:  &a.authCfg,
+			Svc:             adminSvc,
+			Rec:             a.auditor,
+			Sessions:        idRepo,
+			AuthCfg:         &a.authCfg,
+			AnalyticsRecent: siteAnalyticsRecent(a),
 			Hooks: &admin.Hooks{
 				OnImpersonation: func(_ context.Context, adminUserID, targetUserID string) error {
 					log.Info("admin impersonation", "admin", adminUserID, "target", targetUserID)

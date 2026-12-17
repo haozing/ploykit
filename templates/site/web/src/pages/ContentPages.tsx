@@ -15,43 +15,147 @@ import {
   ContentTagLang,
   type ContentTagProps,
 } from '@ploykit/ui/pages/content/ContentTag';
-import { SITE_NAME } from '../lib/site-config';
+import { SiteShell } from '../shell';
+import { SITE_COLLECTIONS, SITE_NAME } from '../lib/site-config';
+import {
+  DEFAULT_OG_IMAGE,
+  DEFAULT_OG_IMAGE_ALT,
+  DEFAULT_OG_IMAGE_HEIGHT,
+  DEFAULT_OG_IMAGE_WIDTH,
+} from '../lib/seo';
 
-const COLLECTION_DESCRIPTION = 'Practical guides, tutorials and comparisons from the team.';
+function collectionDescription(heading: string | undefined): string {
+  return `Browse ${heading ?? 'content'} from ${SITE_NAME}: practical articles, comparisons and updates.`;
+}
+
+function collectionHeading(value: unknown): string | undefined {
+  const key = typeof value === 'string' ? value : '';
+  return SITE_COLLECTIONS.find((collection) => collection.key === key)?.label;
+}
+
+const CONTENT_OG = {
+  ogImage: DEFAULT_OG_IMAGE,
+  ogImageAlt: DEFAULT_OG_IMAGE_ALT,
+  ogImageWidth: DEFAULT_OG_IMAGE_WIDTH,
+  ogImageHeight: DEFAULT_OG_IMAGE_HEIGHT,
+};
 
 // Thin wrappers around @ploykit/ui content pages. Each wrapper keeps a
 // distinct component name (not colliding with the UI exports) so routeTable()
-// derives stable pageIds on both entry bundles; siteName/description are
-// presentation props (the framework pages carry no site copy).
+// derives stable pageIds on both entry bundles; siteName/description/OG are
+// presentation props (the framework pages carry no site copy). SiteShell adds
+// the public header/footer that the framework content views deliberately omit.
 
 export function SiteContentIndex(props: ContentIndexProps) {
-  return <ContentIndex {...props} siteName={SITE_NAME} description={COLLECTION_DESCRIPTION} />;
+  return (
+    <SiteShell>
+      <ContentIndex
+        {...props}
+        {...CONTENT_OG}
+        siteName={SITE_NAME}
+        heading={collectionHeading(props.collection) ?? props.heading}
+        description={props.description ?? collectionDescription(collectionHeading(props.collection) ?? props.heading)}
+      />
+    </SiteShell>
+  );
 }
 
 export function SiteContentIndexPaged(props: ContentIndexProps) {
-  return <ContentIndexPaged {...props} siteName={SITE_NAME} description={COLLECTION_DESCRIPTION} />;
+  return (
+    <SiteShell>
+      <ContentIndexPaged
+        {...props}
+        {...CONTENT_OG}
+        siteName={SITE_NAME}
+        heading={collectionHeading(props.collection) ?? props.heading}
+        description={props.description ?? collectionDescription(collectionHeading(props.collection) ?? props.heading)}
+      />
+    </SiteShell>
+  );
 }
 
 export function SiteContentIndexLang(props: ContentIndexProps) {
-  return <ContentIndexLang {...props} siteName={SITE_NAME} description={COLLECTION_DESCRIPTION} />;
+  return (
+    <SiteShell>
+      <ContentIndexLang
+        {...props}
+        {...CONTENT_OG}
+        siteName={SITE_NAME}
+        heading={collectionHeading(props.collection) ?? props.heading}
+        description={props.description ?? collectionDescription(collectionHeading(props.collection) ?? props.heading)}
+      />
+    </SiteShell>
+  );
 }
 
 export function SiteContentIndexLangPaged(props: ContentIndexProps) {
-  return <ContentIndexLangPaged {...props} siteName={SITE_NAME} description={COLLECTION_DESCRIPTION} />;
+  return (
+    <SiteShell>
+      <ContentIndexLangPaged
+        {...props}
+        {...CONTENT_OG}
+        siteName={SITE_NAME}
+        heading={collectionHeading(props.collection) ?? props.heading}
+        description={props.description ?? collectionDescription(collectionHeading(props.collection) ?? props.heading)}
+      />
+    </SiteShell>
+  );
 }
 
 export function SiteContentEntry(props: ContentEntryProps) {
-  return <ContentEntry {...props} siteName={SITE_NAME} />;
+  return (
+    <SiteShell>
+      <ContentEntry
+        {...props}
+        siteName={SITE_NAME}
+        heading={collectionHeading(props.collection) ?? props.heading}
+        ogImage={props.ogImage || CONTENT_OG.ogImage}
+        ogImageAlt={props.ogImageAlt}
+        ogImageWidth={CONTENT_OG.ogImageWidth}
+        ogImageHeight={CONTENT_OG.ogImageHeight}
+      />
+    </SiteShell>
+  );
 }
 
 export function SiteContentEntryLang(props: ContentEntryProps) {
-  return <ContentEntryLang {...props} siteName={SITE_NAME} />;
+  return (
+    <SiteShell>
+      <ContentEntryLang
+        {...props}
+        siteName={SITE_NAME}
+        heading={collectionHeading(props.collection) ?? props.heading}
+        ogImage={props.ogImage || CONTENT_OG.ogImage}
+        ogImageAlt={props.ogImageAlt}
+        ogImageWidth={CONTENT_OG.ogImageWidth}
+        ogImageHeight={CONTENT_OG.ogImageHeight}
+      />
+    </SiteShell>
+  );
 }
 
 export function SiteContentTag(props: ContentTagProps) {
-  return <ContentTag {...props} siteName={SITE_NAME} />;
+  return (
+    <SiteShell>
+      <ContentTag
+        {...props}
+        {...CONTENT_OG}
+        siteName={SITE_NAME}
+        heading={collectionHeading(props.collection) ?? props.heading}
+      />
+    </SiteShell>
+  );
 }
 
 export function SiteContentTagLang(props: ContentTagProps) {
-  return <ContentTagLang {...props} siteName={SITE_NAME} />;
+  return (
+    <SiteShell>
+      <ContentTagLang
+        {...props}
+        {...CONTENT_OG}
+        siteName={SITE_NAME}
+        heading={collectionHeading(props.collection) ?? props.heading}
+      />
+    </SiteShell>
+  );
 }
