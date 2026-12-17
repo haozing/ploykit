@@ -60,6 +60,12 @@ const (
 	adminOverageBatch = 50
 )
 
+// PlanUpdatedHook runs after a plan update has been committed. It is
+// observational and best-effort: implementations must not rely on rolling
+// back the plan write, and an error is logged by the caller rather than
+// returned to the admin.
+type PlanUpdatedHook func(ctx context.Context, code string, before, after domain.Plan) error
+
 type BillingAdminService struct {
 	core      *BillingService
 	adminRepo AdminRepo
@@ -71,6 +77,10 @@ type BillingAdminService struct {
 	// hot-reload trigger wired after a field save. Both optional.
 	channelSettings ChannelSettingsStore
 	refresher       ChannelRefresher
+
+	// planUpdated fires after AdminUpdatePlan commits (post-commit). The app
+	// composition layer wires it to render-cache invalidation + IndexNow.
+	planUpdated PlanUpdatedHook
 }
 
 func NewBillingAdminService(core *BillingService, adminRepo AdminRepo, now Clock, log *slog.Logger) *BillingAdminService {
@@ -85,6 +95,13 @@ func NewBillingAdminService(core *BillingService, adminRepo AdminRepo, now Clock
 
 func (s *BillingAdminService) WithUsage(u AdminUsageFunc) *BillingAdminService {
 	s.usage = u
+	return s
+}
+
+// WithPlanUpdated installs the post-commit callback fired after a successful
+// AdminUpdatePlan. Returning an error from the callback is logged and ignored.
+func (s *BillingAdminService) WithPlanUpdated(fn PlanUpdatedHook) *BillingAdminService {
+	s.planUpdated = fn
 	return s
 }
 
@@ -108,7 +125,17 @@ func (s *BillingAdminService) ListPaymentEvents(ctx context.Context, f PaymentEv
 }
 
 func (s *BillingAdminService) ListPlanCodes(ctx context.Context) ([]string, error) {
-	return s.adminRepo.ListPlanCodes(ctx)
+	views, err := s.core.ListPlanViews(ctx)
+	if err != nil {
+		return nil, err
+	}
+	codes := make([]string, 0, len(views))
+	for _, v := range views {
+		if v.IsSubscriptionPlan() {
+			codes = append(codes, v.Code)
+		}
+	}
+	return codes, nil
 }
 
 func (s *BillingAdminService) AdminCancelPendingOrder(ctx context.Context, actor *webx.Principal, orderID string) error {
@@ -197,6 +224,9 @@ func (s *BillingAdminService) AdminUpdatePlan(ctx context.Context, actor *webx.P
 			return PlanView{}, webx.NewValidation("invalid plan limits key (want ^[a-z][a-z0-9_]{0,63}$): " + k)
 		}
 	}
+	if err := validatePlanPrices(domain.Plan{Code: code, Limits: limits}); err != nil {
+		return PlanView{}, webx.NewValidation(err.Error())
+	}
 
 	before, ok, err := s.core.repo.GetPlan(ctx, code)
 	if err != nil {
@@ -210,6 +240,13 @@ func (s *BillingAdminService) AdminUpdatePlan(ctx context.Context, actor *webx.P
 	if err != nil {
 		return PlanView{}, err
 	}
+	after := domain.Plan{Code: code, Name: name, Limits: limits, SortNo: in.SortNo, Currency: in.Currency}
+	// Validate product copy against the edited limits BEFORE writing, so a
+	// copy/limit mismatch is a 400 instead of a post-commit failure.
+	view, err := s.core.Catalog().ViewFor(after)
+	if err != nil {
+		return PlanView{}, webx.NewValidation(err.Error())
+	}
 	found, err := s.adminRepo.UpdatePlan(ctx, code, name, string(limitsJSON), in.SortNo, in.Currency)
 	if err != nil {
 		return PlanView{}, err
@@ -218,14 +255,20 @@ func (s *BillingAdminService) AdminUpdatePlan(ctx context.Context, actor *webx.P
 		return PlanView{}, webx.NewNotFound("plan not found")
 	}
 
-	after := domain.Plan{Code: code, Name: name, Limits: limits, SortNo: in.SortNo, Currency: in.Currency}
 	if s.core.auditor != nil {
 		// resource type "plan" — core.audit pins "order", so record via the
 		// shared auditor directly
 		s.core.auditor.Record(ctx, nil, actor, "admin.plan_change", "plan", code,
 			map[string]any{"from": planSnapshot(before), "to": planSnapshot(after)})
 	}
-	return planView(after), nil
+	// Post-commit, observational: the write is already durable; a failure in
+	// invalidation/IndexNow must never fail the admin update.
+	if s.planUpdated != nil {
+		if herr := s.planUpdated(ctx, code, before, after); herr != nil {
+			s.log.Warn("admin plan update post-commit hook failed", "plan", code, "err", herr)
+		}
+	}
+	return view, nil
 }
 
 func planSnapshot(p domain.Plan) map[string]any {

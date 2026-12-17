@@ -23,7 +23,7 @@ func TestRenderGeneratedMatchesTemplateDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderGenerated: %v", err)
 	}
-	for _, p := range []string{PathSiteGo, PathSiteConfig, PathRoutesTable, PathWebIndex} {
+	for _, p := range []string{PathSiteGo, PathSiteConfig, PathRoutesTable, PathWebIndex, PathLlmsTxt} {
 		want, err := fs.ReadFile(siteFS, p)
 		if err != nil {
 			t.Fatalf("read template %s: %v", p, err)
@@ -35,6 +35,80 @@ func TestRenderGeneratedMatchesTemplateDefault(t *testing.T) {
 	}
 }
 
+func TestRenderLlmsTxtAndOption(t *testing.T) {
+	siteFS := templates.SiteFS()
+	siteYAML, err := fs.ReadFile(siteFS, PathSiteYAML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answers, err := ParseAnswers(siteYAML)
+	if err != nil {
+		t.Fatalf("ParseAnswers: %v", err)
+	}
+	if answers.Description == "" || !answers.Integrations.LlmsTxt {
+		t.Fatalf("template site.yaml should declare description and llms_txt: %+v", answers)
+	}
+	rendered, err := RenderGenerated(answers, siteFS)
+	if err != nil {
+		t.Fatalf("RenderGenerated: %v", err)
+	}
+	llms := string(rendered[PathLlmsTxt])
+	for _, want := range []string{
+		"# MySite\n",
+		"> MySite pairs a focused browser-based tool with practical guides, comparisons and clear answers.\n",
+		"- [Home](https://example.com/): Start page with site overview",
+		"- [Pricing](https://example.com/pricing): Plans and pricing",
+		"- [Guides](https://example.com/guides): Guides collection (templates: article, comparison, alternative)",
+	} {
+		if !strings.Contains(llms, want) {
+			t.Errorf("llms.txt missing %q:\n%s", want, llms)
+		}
+	}
+	if strings.Contains(llms, "http://localhost") || strings.Contains(llms, "secret") {
+		t.Errorf("llms.txt should only contain static site.yaml answers:\n%s", llms)
+	}
+
+	// Disabled toggle omits the rendered file.
+	answers.Integrations.LlmsTxt = false
+	rendered, err = RenderGenerated(answers, siteFS)
+	if err != nil {
+		t.Fatalf("RenderGenerated (llms off): %v", err)
+	}
+	if _, ok := rendered[PathLlmsTxt]; ok {
+		t.Errorf("llms.txt should be omitted when integrations.llms_txt is false")
+	}
+}
+
+func TestRenderLlmsTxtFallbackDescriptionAndCustomPages(t *testing.T) {
+	a := Answers{
+		Name:         "Bead Size\nGuide",
+		Domain:       "beadsize.com",
+		Lang:         "en",
+		Collections:  []Collection{{Key: "buy-guides", Base: "/buy", PageSize: 8, Tags: false, Templates: []string{"article"}}},
+		Pages:        []string{"home", "custom-page"},
+		Integrations: Integrations{LlmsTxt: true},
+	}
+	norm, err := NormalizeAnswers(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(RenderLlmsTxt(norm))
+	for _, want := range []string{
+		"# Bead Size Guide\n",
+		"> Bead Size Guide — practical guides, comparisons and tools at beadsize.com.\n",
+		"- [Home](https://beadsize.com/)",
+		"- [Custom Page](https://beadsize.com/custom-page)",
+		"- [Buy Guides](https://beadsize.com/buy): Buy Guides collection (templates: article)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("llms.txt missing %q:\n%s", want, out)
+		}
+	}
+	if PagePath("home") != "/" || PagePath("/about") != "/about" || PagePath("docs") != "/docs" {
+		t.Errorf("unexpected PagePath results")
+	}
+}
+
 func TestRenderGeneratedCustomAnswers(t *testing.T) {
 	siteFS := templates.SiteFS()
 	base, err := fs.ReadFile(siteFS, PathRoutesTable)
@@ -43,15 +117,16 @@ func TestRenderGeneratedCustomAnswers(t *testing.T) {
 	}
 	a := Answers{
 		Name:        "Bead Size",
+		Description: "Bead sizing guides and a browser tool.",
 		Domain:      "beadsize.com",
 		Lang:        "zh-CN",
 		DefaultLang: "",
 		Theme:       "default",
 		Collections: []Collection{
-			{Key: "guides", Base: "/guides/", PageSize: 0, Tags: true, Templates: []string{"article", "comparison"}},
+			{Key: "guides", Base: "/guides/", PageSize: 0, Tags: true, Templates: []string{"article", "comparison", "alternative"}},
 			{Key: "buy-guides", Base: "/buy", PageSize: 8, Tags: false, Templates: []string{"article"}},
 		},
-		Integrations: Integrations{GA4: "G-ABC123", IndexNow: true, GSCVerification: "verify-token"},
+		Integrations: Integrations{GA4: "G-ABC123", IndexNow: true, GSCVerification: "verify-token", LlmsTxt: true},
 		Pages:        []string{"home", "about"},
 	}
 	norm, err := NormalizeAnswers(a)
@@ -90,6 +165,7 @@ func TestRenderGeneratedCustomAnswers(t *testing.T) {
 		`Tags:     false`,
 		`GA4:             "G-ABC123"`,
 		`GSCVerification: "verify-token"`,
+		`{"article", "comparison", "alternative"}`,
 		`"buy-guides": {"article"}`,
 	} {
 		if !strings.Contains(gs, want) {
@@ -106,6 +182,23 @@ func TestRenderGeneratedCustomAnswers(t *testing.T) {
 	} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("site-config.ts missing %q\n%s", want, cfg)
+		}
+	}
+	rendered, err := RenderGenerated(a, siteFS)
+	if err != nil {
+		t.Fatalf("RenderGenerated custom: %v", err)
+	}
+	llms := string(rendered[PathLlmsTxt])
+	for _, want := range []string{
+		"# Bead Size",
+		"> Bead sizing guides and a browser tool.",
+		"- [Home](https://beadsize.com/)",
+		"- [About](https://beadsize.com/about)",
+		"- [Guides](https://beadsize.com/guides): Guides collection (templates: article, comparison, alternative)",
+		"- [Buy Guides](https://beadsize.com/buy): Buy Guides collection (templates: article)",
+	} {
+		if !strings.Contains(llms, want) {
+			t.Errorf("llms.txt missing %q\n%s", want, llms)
 		}
 	}
 	routes, err := RenderRoutesTable(base, norm)

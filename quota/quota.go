@@ -83,6 +83,12 @@ func (s *Service) LimitsFor(ctx context.Context, workspaceID string) (Limits, st
 	return l, code, err
 }
 
+// LimitsAndModeFor returns the workspace plan's quota dimensions, plan code,
+// and limit enforcement mode ("hard" or "soft") from one plan lookup.
+func (s *Service) LimitsAndModeFor(ctx context.Context, workspaceID string) (Limits, string, string, error) {
+	return planLimitsFor(ctx, s.pool, workspaceID)
+}
+
 type rowQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
@@ -128,16 +134,92 @@ type Status struct {
 
 	Reserved int64 `json:"reserved"`
 
+	// Available is the remaining capacity for new work: max(0, Limit +
+	// Granted - Used - Reserved) for finite limits. It is always 0 when
+	// Unlimited is true — callers must check Unlimited instead of treating 0
+	// as "nothing left".
+	Available int64 `json:"available"`
+	// Unlimited reports Limit < 0 ("no cap").
+	Unlimited bool `json:"unlimited"`
+	// Mode is the plan's limit enforcement mode: "hard" (default) or "soft".
+	Mode string `json:"mode"`
+	// OverLimit reports whether actual usage has reached or crossed capacity
+	// under Mode. Finite hard mode: Used >= Limit+Granted (capacity filled or
+	// exceeded). Finite soft mode: Used > Limit+Granted (usage actually went
+	// past capacity). Unlimited quotas are never over limit. OverLimit ignores
+	// Reserved; Exceeded() keeps its legacy semantics and is not redefined to
+	// carry this projection.
+	OverLimit bool `json:"over_limit"`
+	// Exhausted reports whether the quota can no longer accept new work:
+	// finite hard mode with Used+Reserved >= Limit+Granted. Soft mode and
+	// unlimited quotas are always false (soft admits over-limit usage;
+	// unlimited has no cap).
+	Exhausted bool `json:"exhausted"`
+	// ResetsAt is the start of the next UTC monthly period (when counters and
+	// monthly grants roll over) for finite quotas; nil for unlimited quotas.
+	ResetsAt *time.Time `json:"resets_at,omitempty"`
+
 	Reservations []ReservationBrief `json:"reservations,omitempty"`
 	Period       string             `json:"period"`
 }
 
+// Exceeded keeps the legacy compatibility predicate: a finite limit whose
+// Used has reached Limit+Granted. It deliberately ignores Reserved, Mode and
+// the new projection fields; existing tests pin this exact behavior. Use
+// Exhausted (new work admission) or Available (remaining capacity) for the
+// richer projection.
 func (st Status) Exceeded() bool {
 	return st.Limit >= 0 && st.Used >= st.Limit+st.Granted
 }
 
+// Project fills the derived availability projection fields on st from the
+// plan limit mode and now. It is idempotent and safe to call on a Status that
+// only carries the base fields (Key/Limit/Used/Granted/Reserved/Period).
+func (st *Status) Project(mode string, now time.Time) {
+	if mode != LimitModeSoft {
+		mode = LimitModeHard
+	}
+	st.Mode = mode
+	st.Unlimited = st.Limit < 0
+	st.OverLimit = false
+	st.Exhausted = false
+	st.Available = 0
+	st.ResetsAt = nil
+
+	if st.Unlimited {
+		return
+	}
+	capacity := st.Limit + st.Granted
+	if mode == LimitModeSoft {
+		// Soft mode allows overrun; "over limit" means actual usage went past
+		// capacity (reaching capacity exactly is not overrun).
+		st.OverLimit = st.Used > capacity
+	} else {
+		// Hard mode rejects usage at capacity, so reaching capacity counts as
+		// over limit.
+		st.OverLimit = st.Used >= capacity
+		if st.Used+st.Reserved >= capacity {
+			st.Exhausted = true
+		}
+	}
+	if avail := capacity - st.Used - st.Reserved; avail > 0 {
+		st.Available = avail
+	}
+	st.ResetsAt = nextPeriodStart(now)
+}
+
+// nextPeriodStart returns the start of the next UTC monthly period for now.
+func nextPeriodStart(now time.Time) *time.Time {
+	if now.IsZero() {
+		return nil
+	}
+	u := now.UTC()
+	t := time.Date(u.Year(), u.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+	return &t
+}
+
 func (s *Service) Check(ctx context.Context, workspaceID, key string, now time.Time) (Status, error) {
-	limits, _, err := s.LimitsFor(ctx, workspaceID)
+	limits, _, mode, err := planLimitsFor(ctx, s.pool, workspaceID)
 	if err != nil {
 		return Status{}, err
 	}
@@ -146,7 +228,16 @@ func (s *Service) Check(ctx context.Context, workspaceID, key string, now time.T
 	if err != nil {
 		return Status{}, err
 	}
-	return Status{Key: key, Limit: limits[key], Used: used, Granted: granted, Reserved: reserved, Period: period}, nil
+	st := Status{Key: key, Limit: limits[key], Used: used, Granted: granted, Reserved: reserved, Period: period}
+	st.Project(mode, now)
+	return st, nil
+}
+
+// Remaining returns the current read-only quota projection for key (ADR 0021
+// §1; the ROADMAP QuotaPort trigger). It never reserves or consumes capacity
+// and is a convenience wrapper around Check.
+func (s *Service) Remaining(ctx context.Context, workspaceID, key string, now time.Time) (Status, error) {
+	return s.Check(ctx, workspaceID, key, now)
 }
 
 func (s *Service) Release(ctx context.Context, workspaceID, key string, n int64, now time.Time) error {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -153,12 +154,40 @@ func TestMigration056UpDown(t *testing.T) {
 		assert.Error(t, err, c.name)
 	}
 
-	// Down removes both tables; Up recreates them.
-	_, err = pgmigrate.New(pool, migrations.FS, ".").Down(ctx, 1)
+	// Down removes both tables; Up recreates them. Roll back every framework
+	// migration newer than 056 as well, so adding 057+ never makes this test
+	// silently roll back the wrong version.
+	m := pgmigrate.New(pool, migrations.FS, ".")
+	st, err := m.Status(ctx)
 	require.NoError(t, err)
+	newer := 0
+	for _, row := range st {
+		if !row.Applied || row.Orphan {
+			continue
+		}
+		if n := migrationVersionNum(row.Version); n >= 56 && n < 1000 {
+			newer++
+		}
+	}
+	require.GreaterOrEqual(t, newer, 1, "056 must be among the applied framework migrations")
+	rolled, err := m.Down(ctx, newer)
+	require.NoError(t, err)
+	require.Contains(t, rolled, "056_content")
 	assert.False(t, tableExists(t, pool, "content_entry"))
 	assert.False(t, tableExists(t, pool, "content_redirect"))
 	require.NoError(t, pgmigrate.Up(ctx, pool, migrations.FS, "."))
 	assert.True(t, tableExists(t, pool, "content_entry"))
 	assert.True(t, tableExists(t, pool, "content_redirect"))
+}
+
+func migrationVersionNum(version string) int {
+	i := 0
+	for i < len(version) && version[i] >= '0' && version[i] <= '9' {
+		i++
+	}
+	if i == 0 {
+		return 0
+	}
+	n, _ := strconv.Atoi(version[:i])
+	return n
 }

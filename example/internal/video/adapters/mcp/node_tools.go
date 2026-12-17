@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -59,10 +60,10 @@ func beatRefOf(in *embedBeatIn) (*videoapp.BeatRef, error) {
 	hasMoment := in.Moment != ""
 	hasBarBeat := in.Bar != nil || in.Beat != nil
 	if hasMoment == hasBarBeat {
-		return nil, errors.New("at_beat needs exactly one of moment or bar+beat")
+		return nil, webx.NewValidation("at_beat needs exactly one of moment or bar+beat")
 	}
 	if hasBarBeat && (in.Bar == nil || in.Beat == nil) {
-		return nil, errors.New("at_beat bar and beat must be provided together")
+		return nil, webx.NewValidation("at_beat bar and beat must be provided together")
 	}
 	return &videoapp.BeatRef{
 		Moment:       in.Moment,
@@ -70,6 +71,43 @@ func beatRefOf(in *embedBeatIn) (*videoapp.BeatRef, error) {
 		Beat:         in.Beat,
 		OffsetFrames: in.OffsetFrames,
 	}, nil
+}
+
+// wrapNodePackageErr preserves explicit validation messages from the node
+// package loader as E_VALIDATION while leaving storage/transport failures
+// untyped so the MCP layer sanitizes them to E_INTERNAL (never echoing storage
+// keys or backend error text). The loader wraps storage reads as
+// "open <key>: ...", "read <key>: ..." and binding reads as
+// `asset "<id>": ...` / `font "<family>": ...`.
+func wrapNodePackageErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return err
+	}
+	var we *webx.Error
+	if errors.As(err, &we) {
+		return err
+	}
+	msg := err.Error()
+	if isNodeStorageErr(msg) {
+		return err
+	}
+	return webx.NewValidation(msg)
+}
+
+func isNodeStorageErr(msg string) bool {
+	if strings.HasPrefix(msg, "open ") || strings.HasPrefix(msg, "read ") {
+		return true
+	}
+	if strings.HasPrefix(msg, "asset \"") && strings.Contains(msg, "\": ") {
+		return true
+	}
+	if strings.HasPrefix(msg, "font \"") && strings.Contains(msg, "\": ") {
+		return true
+	}
+	return false
 }
 
 // registerEmbedNodeTool is called from RegisterTools (same package mcpAdd).
@@ -90,10 +128,10 @@ func registerEmbedNodeTool(s *mcp.Server, deps Deps) {
 			loader := &videoapp.NodePackageLoader{Store: deps.Store, Workspace: p.WorkspaceID}
 			ref, err := loader.DescriptorFromManifest(ctx, in.ManifestKey)
 			if err != nil {
-				return nil, err
+				return nil, wrapNodePackageErr(err)
 			}
 			if in.BundleKey != "" && in.BundleKey != ref.BundleKey {
-				return nil, fmt.Errorf("bundle_key %q does not match the manifest bundleKey %q", in.BundleKey, ref.BundleKey)
+				return nil, webx.NewValidation(fmt.Sprintf("bundle_key %q does not match the manifest bundleKey %q", in.BundleKey, ref.BundleKey))
 			}
 			ref.AtFrame = in.AtFrame
 			beat, err := beatRefOf(in.AtBeat)
@@ -102,7 +140,7 @@ func registerEmbedNodeTool(s *mcp.Server, deps Deps) {
 			}
 			ref.AtBeat = beat
 			if (ref.AtFrame == nil) == (ref.AtBeat == nil) {
-				return nil, errors.New("video_embed_node needs exactly one of at_frame or at_beat")
+				return nil, webx.NewValidation("video_embed_node needs exactly one of at_frame or at_beat")
 			}
 			for _, binding := range in.AssetBindings {
 				ref.Assets = append(ref.Assets, videoapp.NodeAssetBinding{
@@ -117,7 +155,7 @@ func registerEmbedNodeTool(s *mcp.Server, deps Deps) {
 			}
 			pkg, err := loader.Load(ctx, ref)
 			if err != nil {
-				return nil, err
+				return nil, wrapNodePackageErr(err)
 			}
 			elementID, version, err := deps.Svc.EmbedNode(ctx, p, in.ProjectID, ref,
 				in.ElementID, in.X, in.Y,

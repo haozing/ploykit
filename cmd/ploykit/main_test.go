@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -87,9 +88,66 @@ func TestUsageErrors(t *testing.T) {
 
 func TestNewSiteAndUpgradeCLI(t *testing.T) {
 	root := repoRootFromTest(t)
+	// Default (non-local) new-site must pin published versions from
+	// versions.json and keep no workspace/local overrides.
+	nonLocalDir := filepath.Join(t.TempDir(), "cli-nonlocal")
+	code, out, errOut := runCLI(
+		"new-site",
+		nonLocalDir,
+		"--brief", filepath.Join(root, "tools", "fixtures", "site.yaml"),
+	)
+	if code != exitOK {
+		t.Fatalf("non-local new-site exit=%d stderr=%s", code, errOut)
+	}
+	if !strings.Contains(out, "Created site") {
+		t.Errorf("unexpected non-local new-site output:\n%s", out)
+	}
+	pkgData, err := os.ReadFile(filepath.Join(nonLocalDir, "web", "package.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pkg struct {
+		Dependencies map[string]string `json:"dependencies"`
+		Overrides    map[string]any    `json:"overrides"`
+		Workspaces   any               `json:"workspaces"`
+	}
+	if err := json.Unmarshal(pkgData, &pkg); err != nil {
+		t.Fatal(err)
+	}
+	for name, rng := range versions.MustLoad().NPM {
+		if got := pkg.Dependencies[name]; got != rng {
+			t.Errorf("non-local %s = %q, want %q", name, got, rng)
+		}
+	}
+	for dep, spec := range pkg.Dependencies {
+		low := strings.ToLower(spec)
+		for _, prefix := range []string{"file:", "link:", "portal:", "workspace:"} {
+			if strings.HasPrefix(low, prefix) {
+				t.Errorf("non-local %s uses local override %q", dep, spec)
+			}
+		}
+	}
+	if len(pkg.Overrides) > 0 || pkg.Workspaces != nil {
+		t.Errorf("non-local web/package.json must not carry overrides/workspaces: %s", pkgData)
+	}
+	goModData, err := os.ReadFile(filepath.Join(nonLocalDir, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	goMod := string(goModData)
+	if !strings.Contains(goMod, "github.com/haozing/ploykit "+versions.MustLoad().GoModule) {
+		t.Errorf("non-local go.mod missing pinned framework version:\n%s", goMod)
+	}
+	if strings.Contains(goMod, "replace ") {
+		t.Errorf("non-local go.mod must not contain replace directives:\n%s", goMod)
+	}
+	if _, err := os.Lstat(filepath.Join(nonLocalDir, "web", "node_modules")); !os.IsNotExist(err) {
+		t.Errorf("non-local site must not pre-populate web/node_modules: %v", err)
+	}
+
 	dir := filepath.Join(t.TempDir(), "cli-site")
 	// Flags may appear in any order, including before/after the positional dir.
-	code, out, errOut := runCLI(
+	code, out, errOut = runCLI(
 		"new-site",
 		"--local",
 		"--brief", filepath.Join(root, "templates", "site", "site.yaml"),

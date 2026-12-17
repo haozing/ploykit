@@ -7,9 +7,9 @@ import (
 	"github.com/haozing/ploykit/provisioning"
 )
 
-// installProvisioning attaches the personal-workspace provisioning factory
-// and the legal acceptance hooks onto the identity session service (one
-// chained hook value on the same slots).
+// installProvisioning attaches the personal-workspace provisioning factory,
+// the legal acceptance hooks and the first-touch attribution hooks onto the
+// identity session service (one chained hook value on the same slots).
 func (s *fullState) installProvisioning(_ context.Context) error {
 	s.sessionsSvc.WithHooks(identity.ChainHooks(
 		provisioning.PersonalWorkspace(provisioning.PersonalConfig{
@@ -20,6 +20,11 @@ func (s *fullState) installProvisioning(_ context.Context) error {
 			Log:        s.a.log,
 		}),
 		s.legalMod.Hooks(),
+		AttributionHooks(AttributionHooksOptions{
+			Store:         s.analyticsSvc,
+			Logger:        s.a.log,
+			UserCreatedAt: AttributionUserCreatedAt(s.idRepo),
+		}),
 	))
 	return nil
 }

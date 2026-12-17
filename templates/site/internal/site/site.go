@@ -15,7 +15,7 @@ import (
 // for content-template tooling (Phase 5); the runtime collection declaration
 // below is the authoritative route/loader input.
 var CollectionTemplates = map[string][]string{
-	"guides": {"article", "comparison"},
+	"guides": {"article", "comparison", "alternative"},
 }
 
 // Config returns the site declaration rendered from site.yaml.

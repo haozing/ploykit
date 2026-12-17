@@ -1,0 +1,22 @@
+# site.yaml — site factory contract (answers file; edit here and regenerate).
+# The generator renders internal/site/site.go, web/src/lib/site-config.ts and
+# the generated collection section of web/src/routes-table.tsx from this file.
+# The runtime never parses yaml (one source of truth).
+name: MySite
+description: MySite pairs a focused browser-based tool with practical guides, comparisons and clear answers.  # optional; used by /llms.txt
+domain: example.com          # -> PUBLIC_BASE_URL / APP_URL
+lang: en                     # -> SITE_LANG
+default_lang: en             # -> CONTENT_DEFAULT_LANG (defaults to lang)
+theme: default               # -> web/src/theme.css (site-owned, edit freely)
+collections:
+  - key: guides
+    base: /guides
+    pageSize: 12
+    tags: true
+    templates: [article, comparison, alternative]
+integrations:
+  ga4: ""                    # optional; also configurable in admin settings / GA4_MEASUREMENT_ID
+  indexnow: true             # generator contract flag; runtime push uses INDEXNOW_KEY
+  gsc_verification: ""       # optional token; runtime default for site_verification_meta (overridden by SITE_VERIFICATION_META/admin settings)
+  llms_txt: true             # generate web/public/llms.txt from this file (site name/description/pages/collections)
+pages: [home, tool, pricing, about, docs]   # generated sample page set

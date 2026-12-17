@@ -360,6 +360,91 @@ describe('ContentEntry', () => {
     view.unmount()
   })
 
+  it('emits one FAQPage JSON-LD node from data.faqs and lets data.schema override it', async () => {
+    const view = renderAt(
+      '/guides/hello',
+      <ContentEntry
+        collection="guides"
+        basePath="/guides"
+        lang="en"
+        defaultLang="en"
+        entry={{
+          ...ENTRY,
+          seo_title: '',
+          lang: 'en',
+          data: {
+            faqs: [
+              { question: 'Is it free?', answer: 'Yes.' },
+              { question: 'Is it fast?', answer: 'Yes, it runs locally.' },
+            ],
+          },
+        }}
+      />,
+    )
+    await screen.findByRole('heading', { name: 'Hello Entry' })
+    await waitFor(() =>
+      expect(document.head.querySelector('script[type="application/ld+json"]')).not.toBeNull(),
+    )
+    const scripts = document.head.querySelectorAll('script[type="application/ld+json"]')
+    expect(scripts).toHaveLength(1)
+    const jsonLd = JSON.parse(scripts[0].textContent ?? 'null') as Record<string, unknown>[]
+    const faqNodes = jsonLd.filter((n) => n['@type'] === 'FAQPage')
+    expect(faqNodes).toHaveLength(1)
+    expect(faqNodes[0].mainEntity).toEqual([
+      {
+        '@type': 'Question',
+        name: 'Is it free?',
+        acceptedAnswer: { '@type': 'Answer', text: 'Yes.' },
+      },
+      {
+        '@type': 'Question',
+        name: 'Is it fast?',
+        acceptedAnswer: { '@type': 'Answer', text: 'Yes, it runs locally.' },
+      },
+    ])
+    expect(scripts[0].textContent).not.toMatch(/aggregateRating|reviewCount|ratingValue/)
+    expect(view.container.querySelectorAll('main script[type="application/ld+json"]')).toHaveLength(0)
+    view.unmount()
+
+    // Explicit data.schema FAQPage replaces the automatic node (no duplicate).
+    renderAt(
+      '/guides/hello',
+      <ContentEntry
+        collection="guides"
+        basePath="/guides"
+        lang="en"
+        defaultLang="en"
+        entry={{
+          ...ENTRY,
+          seo_title: '',
+          lang: 'en',
+          data: {
+            faqs: [{ question: 'Auto', answer: 'Auto answer.' }],
+            schema: {
+              '@type': 'FAQPage',
+              mainEntity: [
+                {
+                  '@type': 'Question',
+                  name: 'Custom',
+                  acceptedAnswer: { '@type': 'Answer', text: 'Custom answer.' },
+                },
+              ],
+            },
+          },
+        }}
+      />,
+    )
+    await screen.findByRole('heading', { name: 'Hello Entry' })
+    await waitFor(() => {
+      const nodes = JSON.parse(
+        document.head.querySelector('script[type="application/ld+json"]')!.textContent ?? '[]',
+      ) as Record<string, unknown>[]
+      const faq = nodes.filter((n) => n['@type'] === 'FAQPage')
+      expect(faq).toHaveLength(1)
+      expect((faq[0].mainEntity as Array<Record<string, unknown>>)[0].name).toBe('Custom')
+    })
+  })
+
   it('exports distinct components for each route pageId', () => {
     expect(ContentEntryLang).not.toBe(ContentEntry)
   })

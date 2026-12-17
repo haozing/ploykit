@@ -8,11 +8,15 @@ import (
 func TestParseAnswersStrictAndDefaults(t *testing.T) {
 	valid := []byte(`
 name: MySite
+description: Practical guides.
 domain: example.com
 lang: en
 collections:
   - key: guides
     tags: true
+    templates: [article, comparison, alternative]
+integrations:
+  llms_txt: true
 `)
 	a, err := ParseAnswers(valid)
 	if err != nil {
@@ -20,6 +24,13 @@ collections:
 	}
 	if a.DefaultLang != "en" || a.Theme != "default" || a.Collections[0].Base != "/guides" || a.Collections[0].PageSize != 12 {
 		t.Fatalf("unexpected defaults: %+v", a)
+	}
+	if a.Description != "Practical guides." || !a.Integrations.LlmsTxt {
+		t.Fatalf("description/llms_txt not parsed: %+v", a)
+	}
+	disabled, err := ParseAnswers([]byte("name: X\ndomain: x.com\nlang: en\nintegrations:\n  llms_txt: false\ncollections:\n  - key: guides\n"))
+	if err != nil || disabled.Integrations.LlmsTxt {
+		t.Fatalf("llms_txt false should remain disabled: %+v err=%v", disabled, err)
 	}
 	if _, err := ParseAnswers([]byte("name: X\ndomain: x.com\nlang: en\nbogus: 1\ncollections:\n  - key: guides\n")); err == nil {
 		t.Fatal("expected unknown field error")

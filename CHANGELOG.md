@@ -9,6 +9,72 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [0.41.0] — 2026-12-17
+
+Go + npm release. GEO → agent discovery → API/MCP commerce loop, credit-based
+one-time purchases, agent-facing quota/error/observation contracts, first-touch
+attribution, and the delivery-audit hardening wave.
+
+### Added
+- **Public plan catalog and pricing source of truth** — `PublicPlanCatalog`
+  derives minor-unit prices, currency, limits, features, refund notes and
+  `sellable_intervals` from the `plan` table; example `/pricing` is SSR from
+  the same catalog with GA4 hydration retained, and admin plan edits trigger
+  post-commit render cache invalidation and IndexNow.
+- **Order purpose and credit wallet** — persisted `OrderPurpose`
+  (`subscription` / `credit_pack` / `metered_overage`, migration 057),
+  transactional `OnOrderPaidTx`/`OnOrderRefundedTx` with order CAS and
+  payment-event processed in one transaction, persistent credit wallet
+  (migration 059: `quota_credit_lot`/`quota_credit_entry`/`quota_credit_op`),
+  FEFO spend, retryable release, refund/clawback policy, ledger reconciliation
+  and combined monthly-plan + wallet admission. Example ships `pack_450`,
+  BillingPage one-time credit-pack purchase UI and visible wallet balance.
+- **Agent-facing contracts** — `quota.Status` projection
+  (`Available/Unlimited/Mode/OverLimit/Exhausted/ResetsAt` + `Remaining`,
+  legacy `Exceeded()` unchanged), `mcpx.Observer` port + bounded analytics
+  adapter, `mcpx.TaskView`, structured `mcpx.ToolError` mapping, and
+  `get_account` / `billing_plans` MCP tools.
+- **First-touch attribution** — `platform/attribution` signed versioned cookie
+  (HMAC-SHA256 derived server key, private cache policy, OAuth preservation),
+  `analytics.user_attribution` (migration 058), `AfterRegister`/`AfterLogin`
+  convergence and the read-only `GET /api/admin/acquisition?days=30` funnel.
+- **GEO observability and content** — bounded AI crawler counters, dynamic
+  build-time `renderx.PageChecks` visible-body fact audit, crawler probe
+  `tools/check-ai-crawl.mjs`, FAQ/key-facts/last-verified content rendering
+  with `FAQPage` JSON-LD, comparison/alternative starters and template
+  `/llms.txt` generation (template `0.1.4`).
+- **Example video admission** — DB concurrency leases and rolling 24h budgets
+  (product migration 1017/1018), request-fingerprint idempotency binding and
+  retryable release compensation.
+
+### Fixed (delivery-audit hardening)
+- **DB release gate** — `content.TestMigration056UpDown` rolls back every
+  framework migration newer than 056 instead of assuming 056 is latest.
+- **Funds and quota atomicity** — task create runs combined admission + task
+  insert in one transaction; video terminal release is claim/completed
+  retryable with reconciler recovery; lease renewals use persisted fixed TTL;
+  wallet idempotency records bind a request fingerprint (409 on mismatch);
+  expired unconsumed credits no longer become clawback debt; balance reads
+  push predicates into SQL and batch across quota keys.
+- **Catalog/checkout consistency** — credit-pack offers must match plan limits
+  at startup, checkout and admin updates; `CreateCheckout` enforces catalog
+  `sellable_intervals`; credit-pack seed is insert-only; sales can be disabled
+  via `BILLING_CREDIT_PACK_ENABLED` while refunds/subscription/overage remain
+  active.
+- **Security and observation** — attribution cookies are signed with
+  constant-time verification and reject forged/unsigned payloads; video/content/
+  devx MCP errors are sanitized to structured codes with no raw SQL/path leaks;
+  observer events survive canceled request contexts via bounded
+  `context.WithoutCancel`.
+- **Template release integrity** — `@ploykit/ui` 2.15.0 explicitly exports
+  `content-extras`, `@ploykit/client` 0.7.12 carries the new API types,
+  template 0.1.4 snapshots/lockfile align, and
+  `tools/check-template-release.mjs` adds offline + published-registry
+  non-local new-site gates.
+
+npm: `@ploykit/ui` 2.15.0, `@ploykit/client` 0.7.12 (others unchanged);
+Go module version `v0.41.0`; template version `0.1.4`.
+
 ## [0.40.0] — 2026-12-17
 
 Go + npm release. Site-factory polish focused on the template's visual design,

@@ -35,16 +35,22 @@ import (
 //     plan editor, so a typo fails at boot instead of poisoning the column.
 //   - SortNo: 0 leaves the stored sort untouched (0 is therefore not
 //     expressible as an explicit value; the seed baseline uses 1/2).
+//   - InsertOnly: when true the seed is an insert-only baseline: a missing
+//     plan row is created from the seed, while an existing row is left
+//     completely untouched so admin edits (price/name/limits) survive every
+//     restart. When false (the default) declared fields merge into an existing
+//     row as described above.
 //
 // Field semantics are per-field, not whole-row: a product that only declares
 // {Code: "free", Name: "Free"} gets an English name while the 007 limits and
 // the admin-edited currency stay as they are.
 type PlanSeed struct {
-	Code     string
-	Name     string
-	Currency string
-	Limits   map[string]int
-	SortNo   int
+	Code       string
+	Name       string
+	Currency   string
+	Limits     map[string]int
+	SortNo     int
+	InsertOnly bool
 }
 
 var (
@@ -108,6 +114,15 @@ func SeedPlans(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, seeds 
 	return nil
 }
 
+// isPlanPriceKey reports whether a plan.limits key carries a minor-unit price.
+func isPlanPriceKey(key string) bool {
+	switch key {
+	case "price_monthly_cents", "price_yearly_cents", "price_one_time_cents":
+		return true
+	}
+	return false
+}
+
 // normalizePlanSeed trims and validates one seed, returning the value the SQL
 // layer should use (upper-cased currency, trimmed name/code). Every check is
 // fail-fast at boot: a bad seed must not reach the JSONB/currency columns.
@@ -146,6 +161,9 @@ func normalizePlanSeed(s PlanSeed) (PlanSeed, error) {
 			if !planSeedLimitKeyRe.MatchString(k) {
 				return PlanSeed{}, fmt.Errorf("invalid limits key %q (want ^[a-z][a-z0-9_]{0,63}$)", k)
 			}
+			if isPlanPriceKey(k) && v < -1 {
+				return PlanSeed{}, fmt.Errorf("invalid price for %s: %d (want minor-unit integer >= -1)", k, v)
+			}
 			limits[k] = v
 		}
 		s.Limits = limits
@@ -173,6 +191,10 @@ func applyPlanSeed(ctx context.Context, pool *pgxpool.Pool, s PlanSeed) error {
 	var currencyArg any
 	if s.Currency != "" {
 		currencyArg = s.Currency
+	}
+
+	if s.InsertOnly {
+		return insertPlanSeedIfMissing(ctx, pool, s)
 	}
 
 	ct, err := pool.Exec(ctx, updatePlanSeedSQL, s.Code, s.Name, limitsArg, s.SortNo, currencyArg)
@@ -211,4 +233,41 @@ func applyPlanSeed(ctx context.Context, pool *pgxpool.Pool, s PlanSeed) error {
 		}
 	}
 	return fmt.Errorf("insert: %w", err)
+}
+
+// insertPlanSeedIfMissing creates an insert-only baseline row when the code is
+// absent and preserves every existing field when it is present. ON CONFLICT DO
+// NOTHING also makes concurrent boots safe.
+func insertPlanSeedIfMissing(ctx context.Context, pool *pgxpool.Pool, s PlanSeed) error {
+	var limitsArg any
+	if len(s.Limits) > 0 {
+		raw, err := json.Marshal(s.Limits)
+		if err != nil {
+			return fmt.Errorf("encode limits: %w", err)
+		}
+		limitsArg = string(raw)
+	}
+	if s.Currency == "" {
+		var exists bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plan WHERE code = $1)`, s.Code).Scan(&exists); err != nil {
+			return fmt.Errorf("check existing: %w", err)
+		}
+		if exists {
+			return nil
+		}
+		return fmt.Errorf("plan does not exist and the seed declares no currency (a new plan must state one)")
+	}
+	name := s.Name
+	if name == "" {
+		name = s.Code
+	}
+	_, err := pool.Exec(ctx, `
+		INSERT INTO plan (code, name, limits, sort_no, currency)
+		VALUES ($1, $2, COALESCE($3::jsonb, '{}'::jsonb), $4::int, $5)
+		ON CONFLICT (code) DO NOTHING`,
+		s.Code, name, limitsArg, s.SortNo, s.Currency)
+	if err != nil {
+		return fmt.Errorf("insert: %w", err)
+	}
+	return nil
 }

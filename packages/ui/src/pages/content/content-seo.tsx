@@ -6,6 +6,7 @@ import {
   absoluteURL,
   ogLocale,
   type ContentAlternate,
+  type ContentFaq,
 } from './content-props'
 
 export interface ContentHeadInput {
@@ -150,6 +151,21 @@ export function contentPostingJsonLd(props: {
     ...(props.siteName
       ? { publisher: { '@type': 'Organization', name: props.siteName } }
       : {}),
+  }
+}
+
+/** schema.org FAQPage node built from the entry's visible `data.faqs`. */
+export function contentFaqJsonLd(faqs: readonly ContentFaq[]): JsonLdObject {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs
+      .filter((faq) => faq.question.trim() !== '' && faq.answer.trim() !== '')
+      .map((faq) => ({
+        '@type': 'Question',
+        name: faq.question.trim(),
+        acceptedAnswer: { '@type': 'Answer', text: faq.answer.trim() },
+      })),
   }
 }
 

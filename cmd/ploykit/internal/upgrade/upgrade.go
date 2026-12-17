@@ -807,7 +807,11 @@ func runStep(opts *Options, st *diskState, m *sitegen.Manifest, res *Result, old
 	if err != nil {
 		return fmt.Errorf("upgrade %s -> %s: render generated files: %w", oldVer, newVer, err)
 	}
-	for _, req := range []string{sitegen.PathSiteGo, sitegen.PathSiteConfig, sitegen.PathRoutesTable, sitegen.PathWebIndex} {
+	requiredRendered := []string{sitegen.PathSiteGo, sitegen.PathSiteConfig, sitegen.PathRoutesTable, sitegen.PathWebIndex}
+	if answers.Integrations.LlmsTxt {
+		requiredRendered = append(requiredRendered, sitegen.PathLlmsTxt)
+	}
+	for _, req := range requiredRendered {
 		if _, ok := rendered[req]; !ok {
 			return fmt.Errorf("upgrade %s -> %s: renderer did not return %s", oldVer, newVer, req)
 		}
@@ -845,6 +849,30 @@ func runStep(opts *Options, st *diskState, m *sitegen.Manifest, res *Result, old
 			addAction(res, ActionGenerated, path, fmt.Sprintf("re-rendered from answers (template %s)", newVer))
 		}
 		m.Files[path] = sitegen.FileRecord{SHA256: sitegen.HashBytes(data), Owner: sitegen.OwnerAnswers}
+	}
+
+	// 4b. Optional generated llms.txt: remove the file when site.yaml disables
+	// integrations.llms_txt (and drop it from the manifest).
+	if _, want := rendered[sitegen.PathLlmsTxt]; !want {
+		if rec, recorded := oldRecorded[sitegen.PathLlmsTxt]; recorded && rec.Owner == sitegen.OwnerAnswers {
+			cur, exists, err := st.read(sitegen.PathLlmsTxt)
+			if err != nil {
+				return err
+			}
+			if exists {
+				if sitegen.HashBytes(cur) != rec.SHA256 {
+					if err := st.writeSidecar(sitegen.PathLlmsTxt, ".ploykit-local", cur); err != nil {
+						return err
+					}
+					addAction(res, ActionBackup, sitegen.PathLlmsTxt, fmt.Sprintf("local edits detected; backed up to %s.ploykit-local", sitegen.PathLlmsTxt))
+				}
+				if err := st.remove(sitegen.PathLlmsTxt); err != nil {
+					return err
+				}
+				addAction(res, ActionDelete, sitegen.PathLlmsTxt, "removed (llms.txt disabled in site.yaml)")
+			}
+			delete(m.Files, sitegen.PathLlmsTxt)
+		}
 	}
 
 	// 5. Site-owned files are never touched. Recompute their manifest hashes

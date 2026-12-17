@@ -117,3 +117,40 @@ func TestTemplateVersionMatchesHistoryDir(t *testing.T) {
 		t.Fatalf("history snapshot archive missing for template version %s: %s (%v)", m.Template, archive, err)
 	}
 }
+
+func TestTemplateSnapshotManifestsMatchManifest(t *testing.T) {
+	m, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifests := []string{
+		filepath.Join("templates", "site", "web", "package.json"),
+		filepath.Join("templates", "_embedded", "site", "web", "package.json"),
+		filepath.Join("cmd", "ploykit", "embedded", "history", m.Template, "web", "package.json"),
+	}
+	for _, rel := range manifests {
+		p := filepath.Join("..", rel)
+		data, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatalf("read %s: %v", rel, err)
+		}
+		var pkg struct {
+			Dependencies map[string]string `json:"dependencies"`
+		}
+		if err := json.Unmarshal(data, &pkg); err != nil {
+			t.Fatalf("parse %s: %v", rel, err)
+		}
+		for name, rng := range m.NPM {
+			if got := pkg.Dependencies[name]; got != rng {
+				t.Errorf("%s %s = %q, want manifest range %q", rel, name, got, rng)
+			}
+		}
+		for dep, spec := range pkg.Dependencies {
+			low := strings.ToLower(spec)
+			if strings.HasPrefix(low, "file:") || strings.HasPrefix(low, "link:") ||
+				strings.HasPrefix(low, "portal:") || strings.HasPrefix(low, "workspace:") {
+				t.Errorf("%s %s uses local override %q", rel, dep, spec)
+			}
+		}
+	}
+}

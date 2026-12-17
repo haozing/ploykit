@@ -65,6 +65,28 @@ Open `http://localhost:5173`. Static pages are client-rendered in dev; run
 4. Non-admin automation can ingest content through
    `POST /api/content/guides/ingest` (platform admin by default; PAT with
    `content:write` or user ids in `CONTENT_INGEST_USER_IDS`).
+5. `content-starters/` ships ready-to-edit Markdown examples for a comparison
+   page and an alternative-to page (`template: comparison` /`alternative`).
+   Ingest one with:
+   `curl -X POST -H 'Content-Type: text/markdown' --data-binary @content-starters/alternative-example.md https://example.com/api/content/guides/ingest`
+   (with your site origin and ingest credentials; or paste the front matter into
+   the admin editor). They are examples only and are not published automatically.
+
+### Entry.Data conventions
+
+Content entries store presentation data in the entry's JSON `data` object (no
+schema changes). All fields are optional:
+
+| Field | Shape | Rendering |
+|---|---|---|
+| `faqs` | `[{ question, answer }]` | Rendered visibly under "Frequently asked questions"; `ContentEntry` emits one `FAQPage` JSON-LD node automatically (override with a `data.schema` `FAQPage` node). |
+| `key_facts` | `[{ label, value }]` or plain strings | Rendered visibly in a "Key facts" block. |
+| `last_verified` | `"2026-12-01"` or ISO timestamp | Rendered next to the entry date as "Last verified: YYYY-MM-DD". |
+
+Both the built-in `article` template and the site-owned `comparison`,
+`alternative` and `item` templates render these sections through
+`@ploykit/ui/pages/content/content-extras`. Do not invent ratings, review
+counts or user numbers in facts/FAQs/structured data.
 
 ## site.yaml contract
 
@@ -73,13 +95,16 @@ parses yaml: the generator renders it into compiled/generated files.
 
 | Field | Maps to |
 |---|---|
-| `name`, `domain` | `internal/site/site.go` `SiteConfig.Name/Domain`; `web/src/lib/site-config.ts` constants; `domain` is the build-time fallback for prerendered canonical/og absolute URLs (`PUBLIC_BASE_URL`/`APP_URL` env stays authoritative at runtime). |
+| `name` | `SiteConfig.Name`; `SITE_NAME`; `web/index.html` title. |
+| `description` | Optional one-line site summary used by `/llms.txt` (falls back to a generated sentence when empty). |
+| `domain` | `SiteConfig.Domain`; `web/src/lib/site-config.ts` constants; `domain` is the build-time fallback for prerendered canonical/og absolute URLs (`PUBLIC_BASE_URL`/`APP_URL` env stays authoritative at runtime) and the origin for `/llms.txt` links. |
 | `lang`, `default_lang` | `SiteConfig.Lang/DefaultLang` (`SITE_LANG` / `CONTENT_DEFAULT_LANG` defaults); `SITE_LANG` / `SITE_DEFAULT_LANG` / `OG_LOCALE`. |
 | `collections[]` | `SiteConfig.Collections` (`content.Collection` key/base/pageSize/tags) + the generated route block in `web/src/routes-table.tsx` + `SITE_COLLECTIONS`. `templates` are carried into `CollectionTemplates`. |
 | `integrations.ga4` | Default for the `ga4_measurement_id` setting (still overridable in admin settings / `GA4_MEASUREMENT_ID`). |
 | `integrations.indexnow` | Generator contract flag; runtime push is driven by `INDEXNOW_KEY` env. |
 | `integrations.gsc_verification` | Default verification token for runtime `site_verification_meta`; overridden by `SITE_VERIFICATION_META` env / admin settings. |
-| `pages` | Sample page set shipped by the template (`home`, `tool`, `pricing`, `about`, `docs`). |
+| `integrations.llms_txt` | When `true`, the generator renders `web/public/llms.txt` (served at `/llms.txt`) from `name`, `description`, `domain`, `pages` and `collections` — static index content only, no dynamic/private data. Set `false` to omit it. |
+| `pages` | Sample page set shipped by the template (`home`, `tool`, `pricing`, `about`, `docs`); also listed in `llms.txt`. |
 | `theme` | `web/src/theme.css` starter. |
 
 The template defaults to `MultiLang: true`, so every collection registers both
@@ -204,10 +229,14 @@ required for the smoke path.
   audit keeps passing.
 - **Content templates**: `web/src/pages/ContentPages.tsx` wraps the
   `@ploykit/ui/pages/content/*` pages; `web/src/templates/index.tsx` registers
-  the site-owned `comparison` and `item` entry templates (via
+  the site-owned `comparison`, `alternative` and `item` entry templates (via
   `registerContentTemplate`) on top of the default `article` template.
   Collections declare available templates in `site.yaml`
-  (`collections[].templates`); entries carry `template` and `data`.
+  (`collections[].templates`); entries carry `template` and `data`. The
+  `data` shapes are documented at the top of `web/src/templates/index.tsx`:
+  `comparison` uses `columns` + `rows`; `alternative` adds `alternative_to`,
+  `summary`, `best_for` and `considerations` (with optional `columns`/`rows`);
+  all templates render the shared `faqs`/`key_facts`/`last_verified` fields.
 - **Site declaration**: edit `site.yaml` and regenerate; do not hand-edit
   `internal/site/site.go`, `web/src/lib/site-config.ts`, or the collection
   block in `routes-table.tsx` (see `AGENTS.md`).
@@ -231,7 +260,7 @@ Ownership rules during upgrade:
 
 | Owner | Paths | Upgrade behavior |
 |---|---|---|
-| `answers` | `site.yaml`, `internal/site/site.go`, `web/src/lib/site-config.ts`, `web/src/routes-table.tsx` | `site.yaml` is merged with new template defaults (user values kept, new fields added, removed fields reported/dropped); generated files are re-rendered. |
+| `answers` | `site.yaml`, `internal/site/site.go`, `web/src/lib/site-config.ts`, `web/src/routes-table.tsx`, `web/index.html`, `web/public/llms.txt` | `site.yaml` is merged with new template defaults (user values kept, new fields added, removed fields reported/dropped); generated files are re-rendered (including `llms.txt` when `integrations.llms_txt` is true). |
 | `site` | `web/src/theme.css`, `web/src/pages/**`, `web/src/templates/**` | Never touched by upgrade. Customize here. |
 | `template` | everything else | Updated when locally unmodified; if locally modified and changed in the new template, the local file is kept and the new copy is written to `<file>.ploykit-new`; files removed by the template are deleted only when unmodified. |
 

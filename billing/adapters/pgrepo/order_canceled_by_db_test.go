@@ -36,8 +36,8 @@ func insertPendingOrder(t *testing.T, pool *pgxpool.Pool, wsID, userID, channel 
 	t.Helper()
 	id := uuid.NewString()
 	_, err := pool.Exec(context.Background(), `
-		INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, amount_cents, currency, channel, status, expires_at)
-		VALUES ($1, $2, $3, 'pro', 'monthly', 9900, 'CNY', $4, 'pending', $5)`,
+		INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency, channel, status, expires_at)
+		VALUES ($1, $2, $3, 'pro', 'monthly', 'subscription', 9900, 'CNY', $4, 'pending', $5)`,
 		id, wsID, userID, channel, expires)
 	require.NoError(t, err)
 	return id

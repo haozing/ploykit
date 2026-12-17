@@ -3,13 +3,13 @@
 package versions
 
 const embeddedManifest = `{
-  "template": "0.1.3",
-  "goModule": "v0.40.0",
+  "template": "0.1.4",
+  "goModule": "v0.41.0",
   "npm": {
-    "@ploykit/client": "^0.7.11",
+    "@ploykit/client": "^0.7.12",
     "@ploykit/hooks": "^0.10.4",
     "@ploykit/runtime": "^0.11.2",
-    "@ploykit/ui": "^2.14.0",
+    "@ploykit/ui": "^2.15.0",
     "@ploykit/vite": "^0.1.0"
   }
 }

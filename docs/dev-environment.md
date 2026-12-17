@@ -486,6 +486,22 @@ CI gates (see `.github/workflows/verify.yml` and `release.yml`):
   WITHOUT `--local`, so every dependency resolves from the npm registry and
   `proxy.golang.org` at the released tag. It asserts `versions.json` matches
   the tag and waits for registry propagation before generating the site.
+- `template release gate` (`node tools/check-template-release.mjs`): pre-publish
+  offline gate run in `verify.yml` and the release `publish` job after
+  `npm run build`. It verifies `versions.json` ranges against workspace package
+  versions, all template/snapshot manifests and `package-lock.json`, checks
+  that `npm pack --dry-run --json` for `@ploykit/ui` includes the
+  `content-extras` files and every template `@ploykit/*` import resolves in the
+  packed exports, and runs a non-local (no `--local`) `ploykit new-site`
+  asserting the generated `web/package.json`/`go.mod` carry published pins
+  with no local overrides. `--registry` (run in the release `published-site`
+  job after registry propagation) additionally checks `npm view` for each
+  published version and the remote `@ploykit/ui` tarball, then installs and
+  builds the non-local generated site (`npm install && npm run build`, plus
+  `go mod tidy && go build ./...` when Go is available). Reproduce locally
+  with `node tools/check-template-release.mjs` (offline, after
+  `npm run build`) or `node tools/check-template-release.mjs --registry`
+  (after publishing).
 
 Local reproduction: `make fresh-site` (runs `tools/fresh-site.sh`). It needs
 Docker Engine with Compose v2, Go, Node 22, and free ports 80/443 (Caddy) and

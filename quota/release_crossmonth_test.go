@@ -163,14 +163,15 @@ func TestRelease_OldAPI_BindsCurrentMonthPeriod_FQTA01(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // 真库两行计数（10 月 used=3、11 月 used=0）：
-//   Phase 1（对照，用例 b 后果半边）：Release(now=11-01) → 10 月行纹丝不动
-//     （WHERE period='2026-11' 匹配不到 10 月行）——round4 P3 指认的
-//     "10 月支出永不退回"现状取证；
-//   Phase 2（修复证明，用例 a）：ReleaseTx(period="2026-10", n=5) → 10 月行
-//     3 → 0（GREATEST 钳 0，n>used 不越负）、11 月行不动；
-//   Phase 3：再 Release(now=11-01) → 两行皆不动（旧 API 结构上碰不到 10 月行）；
-//   Phase 4：ReleasePeriod（round3 后台补偿变体，render worker 的实际路径）
-//     同样按显式 period 退对行。
+//
+//	Phase 1（对照，用例 b 后果半边）：Release(now=11-01) → 10 月行纹丝不动
+//	  （WHERE period='2026-11' 匹配不到 10 月行）——round4 P3 指认的
+//	  "10 月支出永不退回"现状取证；
+//	Phase 2（修复证明，用例 a）：ReleaseTx(period="2026-10", n=5) → 10 月行
+//	  3 → 0（GREATEST 钳 0，n>used 不越负）、11 月行不动；
+//	Phase 3：再 Release(now=11-01) → 两行皆不动（旧 API 结构上碰不到 10 月行）；
+//	Phase 4：ReleasePeriod（round3 后台补偿变体，render worker 的实际路径）
+//	  同样按显式 period 退对行。
 func TestReleaseTx_CrossMonthRefund_DB_FQTA01(t *testing.T) {
 	pool := testPool(t)
 	ws := seedWS(t, pool)

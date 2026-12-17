@@ -223,11 +223,12 @@ type Render struct {
 	UpdatedAt  time.Time  `json:"updated_at"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 
-	// submissionKey/quotaPeriod serve idempotency and period-fixed release
-	// (migration 1009); not part of the API payload.
-	submissionKey string
-	quotaPeriod   string
-	releasedAt    *time.Time
+	// submissionKey/quotaPeriod/fingerprint serve idempotency and period-fixed
+	// release (migration 1009/1018); not part of the API payload.
+	submissionKey         string
+	submissionFingerprint string
+	quotaPeriod           string
+	releasedAt            *time.Time
 }
 
 // Asset is the REST-facing projection of one video_asset registry row
@@ -284,13 +285,19 @@ type ProjectService struct {
 	templateCatalog func() []TemplateCatalogEntry
 	themeCatalog    func() []ThemeCatalogEntry
 	effectsCatalog  func() []EffectCatalogEntry
+
+	// admission configures the example-first DB concurrency lease and rolling
+	// 24h budget (ADR 0021 §4). NewProjectService installs the defaults;
+	// SetAdmissionPolicy overrides them from env/tests.
+	admission AdmissionPolicy
 }
 
 func NewProjectService(pool *pgxpool.Pool, ports Ports, log *slog.Logger) *ProjectService {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &ProjectService{pool: pool, ports: ports, log: log, now: time.Now}
+	return &ProjectService{pool: pool, ports: ports, log: log, now: time.Now,
+		admission: DefaultAdmissionPolicy()}
 }
 
 // SetClock overrides the time source (tests).
@@ -1341,11 +1348,21 @@ func (s *ProjectService) SetAudio(ctx context.Context, p *webx.Principal, projec
 	return newVersion, nil
 }
 
-// SubmitRender is the render gate (§4.6 order, fixed): CapAvailable check →
-// quota ConsumeWith(idempotency=renderID) → INSERT video_render(queued,
-// ir_snapshot) → Enqueue → audit. Reversing any two steps breaks the
-// fail-closed property (a queued row with no quota, or spent quota with no
-// row).
+// SubmitRender is the render admittance gate (ADR 0021 §3, fixed order):
+//
+//	validate (membership/cap/params/project/version)
+//	  → replay fast path (existing row for the submission key wins)
+//	  → read-only precheck (quota.Available + wallet CreditBalance + 24h budget)
+//	  → ONE transaction:
+//	      combined plan+wallet admission (single idem key, plan_first)
+//	      → DB concurrency lease + rolling 24h budget deduction
+//	      → INSERT video_render(queued, ir_snapshot, admission_key)
+//	      → Enqueue (river InsertTx: visible only after commit) → audit
+//	  → commit
+//
+// Any failure rolls the whole transaction back (no spent quota/wallet, no
+// lease, no budget row, no render row). A retried submission with the same
+// key returns the row the first submission created without a new charge.
 func (s *ProjectService) SubmitRender(ctx context.Context, p *webx.Principal, projectID string, params RenderParams, expectedVersion *int, submissionKey string) (*Render, error) {
 	ok, aerr := s.canAccess(ctx, p.WorkspaceID, p.UserID, p.IsPlatformAdmin)
 	if aerr != nil {
@@ -1371,39 +1388,97 @@ func (s *ProjectService) SubmitRender(ctx context.Context, p *webx.Principal, pr
 	if expectedVersion != nil && *expectedVersion != pr.Version {
 		return nil, conflict(pr.Version)
 	}
+	// Bind the idempotency key to the REQUEST payload (project + params as
+	// supplied), before normalize fills defaults from the project snapshot.
+	requestFingerprint := renderSubmissionFingerprint(projectID, params)
 	params.normalize(pr.IR)
+	now := s.now().UTC()
+	normalizedFingerprint := renderSubmissionFingerprint(projectID, params)
 
-	// 2. ONE transaction for the whole submission (audit Â§4 P2): quota
-	// charge (idem-keyed) + render row + river job + audit commit or roll
-	// back together â no window where quota is spent without a row,
-	// or a row exists without a charge.
-	period := quota.Period(s.now())
+	// Duplicate submission fast path: return the existing render before any
+	// precheck so a retry still succeeds when quota was exhausted by the
+	// first submission. The key is bound to the project+params request: a
+	// replay with a different request is 409 E_CONFLICT.
+	if submissionKey != "" {
+		existing, ferr := s.replaySubmission(ctx, p.WorkspaceID, submissionKey, requestFingerprint, normalizedFingerprint)
+		if ferr != nil {
+			return nil, ferr
+		} else if existing != nil {
+			return existing, nil
+		}
+	}
+
+	planCode := s.admissionPlanCode(ctx, p.WorkspaceID)
+	limits := s.admission.limitsFor(s.admission.isPaidPlan(planCode))
+
+	// 2. cheap precheck (read-only): budget + quota Available + wallet balance.
+	if perr := s.precheckAdmission(ctx, p.WorkspaceID, now, limits); perr != nil {
+		// A concurrent duplicate may have committed between the fast path and
+		// the precheck: return that row instead of a false quota/budget error.
+		if submissionKey != "" {
+			existing, ferr := s.replaySubmission(ctx, p.WorkspaceID, submissionKey, requestFingerprint, normalizedFingerprint)
+			if ferr != nil {
+				return nil, ferr
+			} else if existing != nil {
+				return existing, nil
+			}
+		}
+		return nil, perr
+	}
+
+	// 3. ONE transaction for the whole submission: combined admission (plan +
+	// wallet), DB lease + 24h budget, render row, river job and audit commit
+	// or roll back together.
+	period := quota.Period(now)
 	renderID := ids.NewV7().String()
+	admissionKey := ""
+	if s.ports.Quota != nil {
+		admissionKey = submissionKey
+		if admissionKey == "" {
+			// Stable per-render idempotency key when the caller opted out of a
+			// submission key; failure compensation still has an original key.
+			admissionKey = renderID
+		}
+	}
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
 	if s.ports.Quota != nil {
-		if qerr := s.ports.Quota.ConsumeWithTx(ctx, tx, p.WorkspaceID, QuotaKey, 1, s.now(), submissionKey); qerr != nil {
+		res, qerr := s.ports.Quota.ConsumeWithWalletTx(ctx, tx, quota.CombinedConsumeRequest{
+			WorkspaceID: p.WorkspaceID,
+			Key:         QuotaKey,
+			Amount:      1,
+			Policy:      quota.WalletPolicyPlanFirst,
+			IdemKey:     admissionKey,
+			Now:         now,
+		})
+		if qerr != nil {
 			if errors.Is(qerr, quota.ErrIdemReplay) {
-				// Duplicate submission (network retry / agent double-call):
-				// return the row the first submission created instead of an
-				// error â the agent sees its render, no double charge.
 				tx.Rollback(ctx)
-				return s.renderBySubmissionKey(ctx, p.WorkspaceID, submissionKey)
+				return s.replayAfterAdmission(ctx, p.WorkspaceID, submissionKey, requestFingerprint, normalizedFingerprint)
 			}
 			return nil, qerr
 		}
+		if res.Replay {
+			// Another concurrent submission with the same key won the race:
+			// this transaction wrote nothing; return its committed row.
+			tx.Rollback(ctx)
+			return s.replayAfterAdmission(ctx, p.WorkspaceID, submissionKey, requestFingerprint, normalizedFingerprint)
+		}
+	}
+	if lerr := s.acquireRenderSlotTx(ctx, tx, p.WorkspaceID, renderID, now, limits); lerr != nil {
+		return nil, lerr
 	}
 	var r Render
 	err = tx.QueryRow(ctx, `
-		INSERT INTO video_render (id, project_id, workspace_id, status, params, ir_snapshot, frames_total, created_by, submission_key, quota_period)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+		INSERT INTO video_render (id, project_id, workspace_id, status, params, ir_snapshot, frames_total, created_by, submission_key, submission_fingerprint, quota_period, admission_key)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		RETURNING id, project_id, workspace_id, status, params, frames_done, frames_total, output_key, error,
 		          created_by, created_at, updated_at, finished_at`,
 		renderID, projectID, p.WorkspaceID, RenderQueued, mustJSON(params), irBytes(pr.IR),
-		DurationFrames(pr.IR, params.FPS), p.UserID, submissionKey, period).
+		DurationFrames(pr.IR, params.FPS), p.UserID, submissionKey, requestFingerprint, period, admissionKey).
 		Scan(&r.ID, &r.ProjectID, &r.Workspace, &r.Status, &paramsDest{&r.Params}, &r.FramesDone, &r.FramesTotal,
 			&r.OutputKey, &r.Error, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt, &r.FinishedAt)
 	if err != nil {
@@ -1412,7 +1487,7 @@ func (s *ProjectService) SubmitRender(ctx context.Context, p *webx.Principal, pr
 		// contract as the idem table.
 		if submissionKey != "" && pg.IsUniqueViolation(err, "uq_video_render_submission") {
 			tx.Rollback(ctx)
-			return s.renderBySubmissionKey(ctx, p.WorkspaceID, submissionKey)
+			return s.replayAfterAdmission(ctx, p.WorkspaceID, submissionKey, requestFingerprint, normalizedFingerprint)
 		}
 		return nil, err
 	}
@@ -1435,20 +1510,78 @@ func (s *ProjectService) SubmitRender(ctx context.Context, p *webx.Principal, pr
 	return &r, nil
 }
 
-// renderBySubmissionKey loads the render a previous submission with the
-// same idempotency key created (replay path).
-func (s *ProjectService) renderBySubmissionKey(ctx context.Context, wsID, key string) (*Render, error) {
-	var r Render
-	err := s.pool.QueryRow(ctx, `
-		SELECT id, project_id, workspace_id, status, params, frames_done, frames_total, output_key, error,
-		       created_by, created_at, updated_at, finished_at
-		FROM video_render WHERE workspace_id=$1 AND submission_key=$2`, wsID, key).
-		Scan(&r.ID, &r.ProjectID, &r.Workspace, &r.Status, &paramsDest{&r.Params}, &r.FramesDone, &r.FramesTotal,
-			&r.OutputKey, &r.Error, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt, &r.FinishedAt)
+// renderSubmissionFingerprint binds a client submission key to the project +
+// normalized render params request. The same key with a different request is
+// 409 E_CONFLICT instead of replaying the old render (P2-07).
+func renderSubmissionFingerprint(projectID string, params RenderParams) string {
+	payload, _ := json.Marshal(struct {
+		ProjectID string       `json:"project_id"`
+		Params    RenderParams `json:"params"`
+	}{ProjectID: projectID, Params: params})
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
+}
+
+// replayAfterAdmission returns the render committed by the winning submission
+// for submissionKey. A replay without a submission key cannot resolve a row
+// (per-render admission keys are unique); surface a conflict instead of a
+// double charge.
+func (s *ProjectService) replayAfterAdmission(ctx context.Context, wsID, submissionKey, requestFingerprint, normalizedFingerprint string) (*Render, error) {
+	if submissionKey != "" {
+		if r, err := s.replaySubmission(ctx, wsID, submissionKey, requestFingerprint, normalizedFingerprint); err != nil {
+			return nil, err
+		} else if r != nil {
+			return r, nil
+		}
+	}
+	return nil, webx.NewConflict("render submission was already admitted; retry with the same idempotency key")
+}
+
+// replaySubmission loads the render a previous submission with the same
+// idempotency key created and verifies it belongs to the same request. Returns
+// (nil, nil) when no row exists yet. A stored fingerprint mismatch — or, for
+// pre-1018 legacy rows with an empty fingerprint, a stored project/params
+// mismatch — surfaces 409 E_CONFLICT.
+func (s *ProjectService) replaySubmission(ctx context.Context, wsID, key, requestFingerprint, normalizedFingerprint string) (*Render, error) {
+	r, storedFP, err := s.loadRenderBySubmissionKey(ctx, wsID, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	return &r, nil
+	if storedFP == "" {
+		// Legacy row: derive the fingerprint from the persisted project+params
+		// (the row stores the normalized params that produced it) and compare
+		// against the normalized request fingerprint.
+		storedFP = renderSubmissionFingerprint(r.ProjectID, r.Params)
+		if storedFP != normalizedFingerprint {
+			return nil, webx.NewConflict("idempotency key was already used with a different render submission")
+		}
+		return r, nil
+	}
+	if storedFP != requestFingerprint {
+		return nil, webx.NewConflict("idempotency key was already used with a different render submission")
+	}
+	return r, nil
+}
+
+// loadRenderBySubmissionKey loads the render a previous submission with the
+// same idempotency key created (replay path), plus its stored fingerprint.
+func (s *ProjectService) loadRenderBySubmissionKey(ctx context.Context, wsID, key string) (*Render, string, error) {
+	var r Render
+	var fingerprint string
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, project_id, workspace_id, status, params, frames_done, frames_total, output_key, error,
+		       created_by, created_at, updated_at, finished_at, submission_fingerprint
+		FROM video_render WHERE workspace_id=$1 AND submission_key=$2`, wsID, key).
+		Scan(&r.ID, &r.ProjectID, &r.Workspace, &r.Status, &paramsDest{&r.Params}, &r.FramesDone, &r.FramesTotal,
+			&r.OutputKey, &r.Error, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt, &r.FinishedAt, &fingerprint)
+	if err != nil {
+		return nil, "", err
+	}
+	r.submissionFingerprint = fingerprint
+	return &r, fingerprint, nil
 }
 
 // DurationFrames is the SINGLE source of the frame-count formula (audit
@@ -1546,6 +1679,17 @@ func (s *ProjectService) GetRender(ctx context.Context, p *webx.Principal, rende
 	}
 	r.deriveURLs()
 	return &r, nil
+}
+
+// QuotaRemaining returns the workspace's read-only quota projection for key
+// (for example QuotaKey) at the service clock. video_validate calls this so an
+// agent can plan a submission against the real remaining allowance without
+// spending quota; it never reserves or consumes.
+func (s *ProjectService) QuotaRemaining(ctx context.Context, workspaceID, key string) (quota.Status, error) {
+	if s.ports.Quota == nil {
+		return quota.Status{}, webx.NewError(503, quota.CodeQuotaUnavailable, "video: quota port not wired")
+	}
+	return s.ports.Quota.Remaining(ctx, workspaceID, key, s.now())
 }
 
 // deriveURLs fills the REST convenience fields from OutputKey (openapi

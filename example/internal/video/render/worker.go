@@ -91,8 +91,12 @@ type WorkerDeps struct {
 type QuotaReleasePort interface {
 	Release(ctx context.Context, workspaceID, key string, n int64, now time.Time) error
 	// ReleasePeriod releases on the EXPLICIT consumption period (audit Â§4 P3):
-	// month-boundary safe â releasing "now" would decrement the wrong counter.
+	// month-boundary safe â€” releasing "now" would decrement the wrong counter.
 	ReleasePeriod(ctx context.Context, workspaceID, key string, n int64, period string) error
+	// ReleaseAdmission reverses a combined plan+wallet admission by its
+	// original idempotency key: plan share back to its original period,
+	// wallet share back to the original lots (ADR 0020 §4.3 / ADR 0021 §3).
+	ReleaseAdmission(ctx context.Context, workspaceID, key, admissionKey string, now time.Time) error
 }
 
 // Publisher mirrors videoapp.Publisher (same shape, local alias so fakes
@@ -153,6 +157,9 @@ type renderRow struct {
 	OutputKey   string
 	Error       string
 	CreatedBy   string
+	// AdmissionKey is the original combined-admission idempotency key
+	// (migration 1017); empty = legacy row released on its frozen period.
+	AdmissionKey string
 
 	// releaseClaim is set by transition: this attempt won the one-shot
 	// quota-release CAS (audit Â§4 P3) and may perform the compensation.
@@ -293,6 +300,11 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[videoapp.RenderArgs]) 
 	if err := w.transition(ctx, &row, videoapp.RenderSucceeded, succeededErr, total, outputKey); err != nil {
 		return err
 	}
+	// Success releases the concurrency lease (the slot is free) but keeps
+	// the rolling 24h budget row consumed (the render really happened).
+	if lerr := releaseRenderLease(ctx, w.deps.Pool, row.WorkspaceID, row.ID); lerr != nil {
+		w.deps.Log.Warn("video render lease release failed", "render_id", row.ID, "err", lerr)
+	}
 	// 8. audit + terminal WS frame
 	if w.deps.Audit != nil {
 		meta := map[string]any{"project_id": row.ProjectID, "output_key": outputKey, "frames_total": total}
@@ -370,35 +382,37 @@ func (w *Worker) SweepOrphans(ctx context.Context) {
 	cutoff := w.now().Add(-OrphanAfter)
 	rows, err := w.deps.Pool.Query(ctx, `
 		WITH stale AS (
-			SELECT id, workspace_id, project_id, created_by, quota_period,
-			       to_char(created_at, 'YYYY-MM') AS created_month,
-			       released_at IS NULL AS release_claim
+			SELECT id, workspace_id, project_id, created_by
 			FROM video_render
 			WHERE status='running' AND updated_at < $1
 			FOR UPDATE SKIP LOCKED
 		)
 		UPDATE video_render vr
-		SET status='failed', error='interrupted: process restarted', finished_at=now(),
-		  released_at = CASE WHEN vr.released_at IS NULL THEN now() ELSE vr.released_at END
+		SET status='failed', error='interrupted: process restarted', finished_at=now(), updated_at=now()
 		FROM stale s
 		WHERE vr.id = s.id AND vr.status='running'
-		RETURNING s.workspace_id, s.project_id, s.created_by, vr.id::text, s.quota_period, s.created_month, s.release_claim`, cutoff)
+		RETURNING s.workspace_id, s.project_id, s.created_by, vr.id::text`, cutoff)
 	if err != nil {
 		w.deps.Log.Warn("video render orphan sweep failed", "err", err)
 		return
 	}
 	defer rows.Close()
+	runner := releaseRunner{pool: w.deps.Pool, port: w.deps.QuotaRelease, log: w.deps.Log}
 	n := 0
 	for rows.Next() {
-		var wsID, projectID, createdBy, id, quotaPeriod, createdMonth string
-		var claim bool
-		if err := rows.Scan(&wsID, &projectID, &createdBy, &id, &quotaPeriod, &createdMonth, &claim); err != nil {
+		var wsID, projectID, createdBy, id string
+		if err := rows.Scan(&wsID, &projectID, &createdBy, &id); err != nil {
 			w.deps.Log.Warn("video render orphan sweep scan failed", "err", err)
 			return
 		}
 		n++
-		if claim {
-			releaseRenderQuota(ctx, w.deps.QuotaRelease, w.deps.Log, id, wsID, quotaPeriod, createdMonth)
+		// Same retryable compensation path as worker failure / cancel /
+		// reconciler: claim → quota release → lease → budget → completion.
+		// Rows already release-completed are skipped by the claim guard; a
+		// failed release stays pending for the reconciler retry scan.
+		if _, rerr := runner.attempt(ctx, id, w.now()); rerr != nil {
+			w.deps.Log.Warn("video render orphan quota release failed; left pending",
+				"render_id", id, "err", rerr)
 		}
 		if w.deps.Audit != nil {
 			w.deps.Audit.Record(ctx, &wsID, createdBy, videoapp.AuditRenderInterrupt, "video_render", id,
@@ -470,6 +484,11 @@ func (w *Worker) transition(ctx context.Context, row *renderRow, status, errMsg 
 		return err
 	}
 	row.releaseClaim = claim
+	if status == videoapp.RenderRunning && w.deps.Pool != nil {
+		// Heartbeat: every running transition (start + progress writes)
+		// extends the DB lease by its original TTL while work is alive.
+		renewRenderLease(ctx, w.deps.Pool, w.deps.Log, row.WorkspaceID, row.ID, w.now())
+	}
 	return nil
 }
 
@@ -487,6 +506,12 @@ func (w *Worker) releaseQuota(ctx context.Context, row *renderRow) {
 		return
 	}
 	if w.deps.QuotaRelease != nil {
+		if row.AdmissionKey != "" {
+			if err := w.deps.QuotaRelease.ReleaseAdmission(ctx, row.WorkspaceID, videoapp.QuotaKey, row.AdmissionKey, w.now()); err != nil {
+				w.deps.Log.Warn("video render quota release failed", "render_id", row.ID, "err", err)
+			}
+			return
+		}
 		if err := w.deps.QuotaRelease.Release(ctx, row.WorkspaceID, videoapp.QuotaKey, 1, w.now()); err != nil {
 			w.deps.Log.Warn("video render quota release failed", "render_id", row.ID, "err", err)
 		}

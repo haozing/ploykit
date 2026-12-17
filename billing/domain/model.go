@@ -38,6 +38,7 @@ type Order struct {
 	UserID      string          `json:"user_id"`
 	PlanCode    string          `json:"plan_code"`
 	Interval    BillingInterval `json:"interval"`
+	Purpose     OrderPurpose    `json:"purpose"`
 	AmountCents int             `json:"amount_cents"`
 	Currency    string          `json:"currency"`
 	Channel     string          `json:"channel"`

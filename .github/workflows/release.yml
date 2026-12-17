@@ -68,6 +68,13 @@ jobs:
       - name: Prerender smoke (production-fidelity sandbox gate)
         working-directory: example
         run: go test ./internal/fidelity/ -run TestPrerenderProductionFidelity -count=1 -v
+      # Template release contract gate before publishing (P1-08): versions.json,
+      # template manifests/history snapshots and lockfile must agree, every
+      # template @ploykit/* import must resolve in the packed workspace tarballs
+      # (including @ploykit/ui content-extras), and non-local new-site must not
+      # carry local overrides.
+      - name: Template release gate (offline artifacts + non-local new-site)
+        run: node tools/check-template-release.mjs --offline
       # Publish in dependency order (ui needs client + runtime + hooks).
       # Skip packages whose current version is already on the registry —
       # a tag only republishes what actually bumped.
@@ -159,6 +166,12 @@ jobs:
               sleep 10
             done
           done
+      # Same non-local gate against the published artifacts: npm view resolves
+      # every versions.json range, the published @ploykit/ui tarball contains
+      # content-extras and template imports, and the generated site installs +
+      # builds from the registry in an isolated temp directory.
+      - name: Template release gate (published registry artifacts + non-local build)
+        run: node tools/check-template-release.mjs --registry
       - name: Generate site from published versions (no --local)
         run: go run ./cmd/ploykit new-site /tmp/site --brief tools/fixtures/site.yaml
       - name: Build generated site on the host (web + Go from published artifacts)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -238,14 +239,23 @@ func TestBillingAdminRunOverageNow(t *testing.T) {
 
 func TestBillingAdminListPaymentEventsAndPlanCodes(t *testing.T) {
 	ctx := context.Background()
-	svc, ar := newAdminOpsForTest(newFakeRepo(), &metaAuditor{})
-	ar.codes = []string{"free", "pro"}
+	base := newFakeRepo()
+	base.plans["free"] = domain.Plan{Code: "free", Name: "Free", Currency: "USD", SortNo: 1}
+	base.plans["pro"] = domain.Plan{Code: "pro", Name: "Pro", Currency: "USD", SortNo: 2,
+		Limits: map[string]int{"price_monthly_cents": 9900}}
+	base.plans["pack_100"] = domain.Plan{Code: "pack_100", Name: "Pack", Currency: "USD", SortNo: 3,
+		Limits: map[string]int{"price_one_time_cents": 990}}
+	repo := &plansRepo{fakeRepo: base, plans: []domain.Plan{
+		base.plans["free"], base.plans["pro"], base.plans["pack_100"],
+	}}
+	svc, ar := newAdminOpsForTest(repo, &metaAuditor{})
+	ar.codes = []string{"free", "pro", "pack_100"}
 	ar.events = []PaymentEventView{{ID: "pe_1", Channel: "stripe", Processed: true}}
 	ar.eventsTotal = 1
 
 	codes, err := svc.ListPlanCodes(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"free", "pro"}, codes)
+	assert.Equal(t, []string{"free", "pro"}, codes, "one_time-only offer 不得进入订阅切换候选")
 
 	events, total, err := svc.ListPaymentEvents(ctx, PaymentEventFilter{WorkspaceID: "ws-3"}, 10, 20)
 	require.NoError(t, err)
@@ -288,6 +298,7 @@ func TestBillingAdminUpdatePlan(t *testing.T) {
 			{"limits 键数字开头", PlanUpdateInput{Name: "Pro", Currency: "USD", Limits: map[string]int{"9price": 1}}},
 			{"limits 键空", PlanUpdateInput{Name: "Pro", Currency: "USD", Limits: map[string]int{"": 1}}},
 			{"limits 键超 64 字符", PlanUpdateInput{Name: "Pro", Currency: "USD", Limits: map[string]int{badKey65: 1}}},
+			{"price 值小于 -1", PlanUpdateInput{Name: "Pro", Currency: "USD", Limits: map[string]int{"price_monthly_cents": -2}}},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
@@ -322,6 +333,8 @@ func TestBillingAdminUpdatePlan(t *testing.T) {
 		assert.Equal(t, PlanView{
 			Code: "pro", Name: strings.Repeat("价", 100), Currency: "USD",
 			SortNo: -7, Limits: map[string]int{},
+			Monthly: -1, Yearly: -1, OneTime: -1,
+			Features: []string{}, SellableIntervals: []string{},
 		}, view)
 	})
 
@@ -337,7 +350,9 @@ func TestBillingAdminUpdatePlan(t *testing.T) {
 		assert.JSONEq(t, `{"price_monthly_cents":990,"workspaces":-1,"trial_days":14}`, ar.gotUpdate.limitsJSON)
 		assert.Equal(t, PlanView{
 			Code: "pro", Name: "专业版", Currency: "USD", TrialDays: 14, SortNo: 2,
-			Limits: map[string]int{"price_monthly_cents": 990, "workspaces": -1, "trial_days": 14},
+			Limits:  map[string]int{"price_monthly_cents": 990, "workspaces": -1, "trial_days": 14},
+			Monthly: 990, Yearly: -1, OneTime: -1,
+			Features: []string{}, SellableIntervals: []string{"monthly"},
 		}, view, "TrialDays 从 limits 投影，与 service_planview.planView 同形")
 	})
 
@@ -401,5 +416,143 @@ func TestBillingAdminUpdatePlan(t *testing.T) {
 			_, err := svc.AdminUpdatePlan(ctx, adminP, "pro", PlanUpdateInput{Name: "x", Currency: "USD"})
 			require.NoError(t, err)
 		})
+	})
+}
+
+func TestBillingAdminUpdatePlanEnforcesCreditPackOfferConsistency(t *testing.T) {
+	ctx := context.Background()
+	adminP := &webx.Principal{UserID: "op-1", Email: "op@test.local", IsPlatformAdmin: true}
+	newSvc := func() (*BillingAdminService, *fakeAdminRepo, *metaAuditor) {
+		repo := newFakeRepo()
+		repo.plans["pack_450"] = domain.Plan{
+			Code: "pack_450", Name: "450 任务积分包", Currency: "USD", SortNo: 3,
+			Limits: map[string]int{"price_one_time_cents": 1900, "tasks_monthly": 450},
+		}
+		aud := &metaAuditor{}
+		core := NewBillingService(repo, NewChannelRegistry(), Config{Currency: "USD"}, BillingHooks{}, aud,
+			func() time.Time { return testNow }, nil).
+			WithPlanCatalog(CatalogOptions{Offers: map[string]OfferSpec{
+				"pack_450": {Purpose: OfferPurposeCreditPack, QuotaKey: "tasks_monthly", Amount: 450},
+			}})
+		ar := &fakeAdminRepo{updateFound: true}
+		return NewBillingAdminService(core, ar, func() time.Time { return testNow }, nil), ar, aud
+	}
+
+	t.Run("changing plan quantity away from offer amount rejects before write", func(t *testing.T) {
+		svc, ar, aud := newSvc()
+		_, err := svc.AdminUpdatePlan(ctx, adminP, "pack_450", PlanUpdateInput{
+			Name: "450 任务积分包", Currency: "USD", SortNo: 3,
+			Limits: map[string]int{"price_one_time_cents": 1900, "tasks_monthly": 900},
+		})
+		var we *webx.Error
+		require.ErrorAs(t, err, &we)
+		assert.Equal(t, http.StatusBadRequest, we.Status)
+		assert.Contains(t, we.Message, "does not match plan limit")
+		assert.Equal(t, updatePlanCall{}, ar.gotUpdate, "rejected edit must not hit repo")
+		assert.Empty(t, aud.calls, "rejected edit must not write audit")
+	})
+
+	t.Run("removing the quota key rejects before write", func(t *testing.T) {
+		svc, ar, aud := newSvc()
+		_, err := svc.AdminUpdatePlan(ctx, adminP, "pack_450", PlanUpdateInput{
+			Name: "450 任务积分包", Currency: "USD", SortNo: 3,
+			Limits: map[string]int{"price_one_time_cents": 1900},
+		})
+		var we *webx.Error
+		require.ErrorAs(t, err, &we)
+		assert.Equal(t, http.StatusBadRequest, we.Status)
+		assert.Contains(t, we.Message, "missing plan limit")
+		assert.Equal(t, updatePlanCall{}, ar.gotUpdate)
+		assert.Empty(t, aud.calls)
+	})
+
+	t.Run("price/name edits that keep quota mapping consistent are allowed", func(t *testing.T) {
+		svc, ar, aud := newSvc()
+		view, err := svc.AdminUpdatePlan(ctx, adminP, "pack_450", PlanUpdateInput{
+			Name: "超级积分包", Currency: "USD", SortNo: 4,
+			Limits: map[string]int{"price_one_time_cents": 2500, "tasks_monthly": 450, "bonus_tasks": 10},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "超级积分包", ar.gotUpdate.name)
+		assert.Contains(t, ar.gotUpdate.limitsJSON, `"price_one_time_cents":2500`)
+		assert.Equal(t, 2500, view.OneTime)
+		assert.Equal(t, 450, view.Limits["tasks_monthly"])
+		assert.Equal(t, []string{"one_time"}, view.SellableIntervals)
+		assert.Len(t, aud.calls, 1)
+	})
+}
+
+func TestBillingAdminUpdatePlanPostCommitHook(t *testing.T) {
+	ctx := context.Background()
+	adminP := &webx.Principal{UserID: "op-1", IsPlatformAdmin: true}
+	newSvc := func() (*BillingAdminService, *fakeAdminRepo) {
+		repo := newFakeRepo()
+		repo.plans["pro"] = domain.Plan{
+			Code: "pro", Name: "Pro", Currency: "USD", SortNo: 1,
+			Limits: map[string]int{"price_monthly_cents": 4900, "workspaces": 1},
+		}
+		svc, ar := newAdminOpsForTest(repo, &metaAuditor{})
+		ar.updateFound = true
+		return svc, ar
+	}
+
+	t.Run("success fires once with before/after after repo write", func(t *testing.T) {
+		svc, ar := newSvc()
+		var calls int
+		var gotCode string
+		var gotBefore, gotAfter domain.Plan
+		svc.WithPlanUpdated(func(ctx context.Context, code string, before, after domain.Plan) error {
+			calls++
+			gotCode = code
+			gotBefore, gotAfter = before, after
+			assert.Equal(t, "pro", ar.gotUpdate.code, "repo write must have happened before the hook")
+			return nil
+		})
+		view, err := svc.AdminUpdatePlan(ctx, adminP, "pro", PlanUpdateInput{
+			Name: "Pro+", Currency: "USD", SortNo: 3,
+			Limits: map[string]int{"price_monthly_cents": 12900, "workspaces": -1},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, 1, calls)
+		assert.Equal(t, "pro", gotCode)
+		assert.Equal(t, 4900, gotBefore.Limits["price_monthly_cents"])
+		assert.Equal(t, 12900, gotAfter.Limits["price_monthly_cents"])
+		assert.Equal(t, 12900, view.Monthly)
+	})
+
+	t.Run("repo error does not fire hook", func(t *testing.T) {
+		svc, ar := newSvc()
+		ar.updateErr = errors.New("db write failed")
+		calls := 0
+		svc.WithPlanUpdated(func(context.Context, string, domain.Plan, domain.Plan) error {
+			calls++
+			return nil
+		})
+		_, err := svc.AdminUpdatePlan(ctx, adminP, "pro", PlanUpdateInput{Name: "Pro", Currency: "USD"})
+		require.Error(t, err)
+		assert.Zero(t, calls, "failed transaction must not fire post-commit hook")
+	})
+
+	t.Run("validation error does not fire hook", func(t *testing.T) {
+		svc, _ := newSvc()
+		calls := 0
+		svc.WithPlanUpdated(func(context.Context, string, domain.Plan, domain.Plan) error {
+			calls++
+			return nil
+		})
+		_, err := svc.AdminUpdatePlan(ctx, adminP, "pro", PlanUpdateInput{Name: "", Currency: "USD"})
+		var we *webx.Error
+		require.ErrorAs(t, err, &we)
+		assert.Zero(t, calls)
+	})
+
+	t.Run("hook error is logged and swallowed", func(t *testing.T) {
+		svc, _ := newSvc()
+		svc.WithPlanUpdated(func(context.Context, string, domain.Plan, domain.Plan) error {
+			return errors.New("invalidation exploded")
+		})
+		view, err := svc.AdminUpdatePlan(ctx, adminP, "pro", PlanUpdateInput{Name: "Pro", Currency: "USD"})
+		require.NoError(t, err, "post-commit hook failure must not fail the admin update")
+		assert.Equal(t, "Pro", view.Name)
 	})
 }

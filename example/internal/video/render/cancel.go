@@ -1,12 +1,13 @@
 package render
 
 // CancelByUser stops a queued/running render on behalf of a workspace member
-// (freefilm P1-12). The row CASes queued|running -> interrupted with the
-// SAME one-shot quota-release claim the fail path uses (released_at), and a
+// (freefilm P1-12). The row CASes queued|running -> interrupted and a
 // registered in-flight context is canceled so the capture/encode pipeline
-// stops instead of finishing into a discarded render. Reports whether a live
-// render was actually stopped (false = already terminal, missing, or not in
-// the caller's workspace).
+// stops instead of finishing into a discarded render. Compensation then runs
+// through the shared retryable releaseRunner path (claim → quota → lease →
+// budget → completion); a failed release stays pending for the reconciler.
+// Reports whether a live render was actually stopped (false = already
+// terminal, missing, or not in the caller's workspace).
 //
 // The surface lives package-level (not on WorkerDeps) because the HTTP/MCP
 // adapters import this package, not the reverse — wire it with SetCancelEnv
@@ -15,6 +16,7 @@ package render
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -46,33 +48,38 @@ func CancelByUser(ctx context.Context, workspaceID, renderID, userID string) (st
 	}
 	rows, err := cancelEnv.pool.Query(ctx, `
 		WITH target AS (
-			SELECT id, workspace_id, project_id, created_by, quota_period,
-			       to_char(created_at, 'YYYY-MM') AS created_month,
-			       released_at IS NULL AS release_claim
+			SELECT id, workspace_id, project_id, created_by
 			FROM video_render
 			WHERE id=$1 AND workspace_id=$2 AND status IN ('queued','running')
 			FOR UPDATE
 		)
 		UPDATE video_render vr
-		SET status='interrupted', error='canceled by user', finished_at=now(),
-		  released_at = CASE WHEN vr.released_at IS NULL THEN now() ELSE vr.released_at END
+		SET status='interrupted', error='canceled by user', finished_at=now(), updated_at=now()
 		FROM target t
 		WHERE vr.id=t.id
-		RETURNING t.workspace_id, t.project_id, t.created_by, t.id::text, t.quota_period, t.created_month, t.release_claim`,
+		RETURNING t.workspace_id, t.project_id, t.created_by, t.id::text`,
 		renderID, workspaceID)
 	if err != nil {
 		return false, err
 	}
 	defer rows.Close()
+	now := time.Now().UTC()
+	runner := releaseRunner{pool: cancelEnv.pool, port: cancelEnv.qr, log: cancelEnv.log}
 	for rows.Next() {
-		var wsID, projectID, createdBy, id, quotaPeriod, createdMonth string
-		var claim bool
-		if err := rows.Scan(&wsID, &projectID, &createdBy, &id, &quotaPeriod, &createdMonth, &claim); err != nil {
+		var wsID, projectID, createdBy, id string
+		if err := rows.Scan(&wsID, &projectID, &createdBy, &id); err != nil {
 			return stopped, err
 		}
 		stopped = true
-		if claim {
-			releaseRenderQuota(ctx, cancelEnv.qr, cancelEnv.log, id, wsID, quotaPeriod, createdMonth)
+		// Cancelled work runs the same retryable compensation as the worker
+		// and reconciler: claim → quota refund → lease delete → budget refund
+		// → completion marker. A failure aborts the claim and leaves the row
+		// pending for the reconciler retry scan.
+		if _, rerr := runner.attempt(ctx, id, now); rerr != nil {
+			if cancelEnv.log != nil {
+				cancelEnv.log.Warn("video render cancel quota release failed; left pending",
+					"render_id", id, "err", rerr)
+			}
 		}
 		if cancelEnv.audit != nil {
 			cancelEnv.audit.Record(ctx, &wsID, createdBy, videoapp.AuditRenderInterrupt, "video_render", id,

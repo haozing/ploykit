@@ -65,7 +65,7 @@ func TestNewSiteDefaultMatchesTemplate(t *testing.T) {
 	}
 	siteFS := templates.SiteFS()
 	// Generated files and site.yaml must match the template byte-for-byte.
-	for _, p := range []string{PathSiteYAML, PathSiteGo, PathSiteConfig, PathRoutesTable, PathWebIndex} {
+	for _, p := range []string{PathSiteYAML, PathSiteGo, PathSiteConfig, PathRoutesTable, PathWebIndex, PathLlmsTxt} {
 		want, err := fs.ReadFile(siteFS, p)
 		if err != nil {
 			t.Fatal(err)
@@ -117,8 +117,12 @@ func TestNewSiteDefaultMatchesTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	var pkg struct {
-		Name         string            `json:"name"`
-		Dependencies map[string]string `json:"dependencies"`
+		Name            string            `json:"name"`
+		Dependencies    map[string]string `json:"dependencies"`
+		DevDependencies map[string]string `json:"devDependencies"`
+		Overrides       map[string]any    `json:"overrides"`
+		Resolutions     map[string]any    `json:"resolutions"`
+		Workspaces      any               `json:"workspaces"`
 	}
 	if err := json.Unmarshal(pkgJSON, &pkg); err != nil {
 		t.Fatal(err)
@@ -130,6 +134,30 @@ func TestNewSiteDefaultMatchesTemplate(t *testing.T) {
 		if pkg.Dependencies[name] != rng {
 			t.Errorf("dep %s = %q want %q", name, pkg.Dependencies[name], rng)
 		}
+	}
+	for _, deps := range []map[string]string{pkg.Dependencies, pkg.DevDependencies} {
+		for dep, spec := range deps {
+			low := strings.ToLower(spec)
+			for _, prefix := range []string{"file:", "link:", "portal:", "workspace:"} {
+				if strings.HasPrefix(low, prefix) {
+					t.Errorf("non-local %s uses local override %q", dep, spec)
+				}
+			}
+			if strings.HasPrefix(spec, ".") || strings.HasPrefix(spec, "/") || strings.HasPrefix(spec, `\`) || (len(spec) > 2 && spec[1] == ':' && (spec[0] >= 'A' && spec[0] <= 'Z' || spec[0] >= 'a' && spec[0] <= 'z')) {
+				t.Errorf("non-local %s uses local path %q", dep, spec)
+			}
+			if strings.HasPrefix(dep, "@ploykit/") {
+				if _, ok := versions.MustLoad().NPM[dep]; !ok {
+					t.Errorf("non-local generated package depends on %s missing from versions.json", dep)
+				}
+			}
+		}
+	}
+	if len(pkg.Overrides) > 0 || len(pkg.Resolutions) > 0 || pkg.Workspaces != nil {
+		t.Errorf("non-local package.json must not carry overrides/resolutions/workspaces: %s", pkgJSON)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "web", "node_modules")); !os.IsNotExist(err) {
+		t.Errorf("non-local generated site must not have web/node_modules: %v", err)
 	}
 	// Manifest hashes match the files on disk and cover every generated file.
 	man, err := ReadManifest(dir)
@@ -185,6 +213,7 @@ func TestNewSiteDefaultMatchesTemplate(t *testing.T) {
 		PathSiteConfig:                OwnerAnswers,
 		PathRoutesTable:               OwnerAnswers,
 		PathWebIndex:                  OwnerAnswers,
+		PathLlmsTxt:                   OwnerAnswers,
 		"web/src/theme.css":           OwnerSite,
 		"web/src/pages/Home.tsx":      OwnerSite,
 		"web/src/templates/index.tsx": OwnerSite,
@@ -277,6 +306,58 @@ pages: [home, about]
 	}
 	if man.Answers.Name != "Bead Size" || len(man.Answers.Collections) != 2 || man.Answers.Collections[0].PageSize != 10 {
 		t.Errorf("manifest answers: %+v", man.Answers)
+	}
+	// The brief omits integrations.llms_txt (default false): the template's
+	// default llms.txt must not leak into the generated site.
+	if _, err := os.Stat(filepath.Join(dir, "web", "public", "llms.txt")); !os.IsNotExist(err) {
+		t.Errorf("llms.txt generated without integrations.llms_txt: %v", err)
+	}
+	if _, ok := man.Files[PathLlmsTxt]; ok {
+		t.Errorf("manifest should not list disabled llms.txt")
+	}
+
+	// Enabling llms_txt generates the optional file from the brief answers.
+	llmsBrief := []byte(`name: Bead Size
+description: Bead sizing made simple.
+domain: beadsize.com
+lang: en
+collections:
+  - key: guides
+    base: /guides
+    pageSize: 10
+    tags: true
+    templates: [article, comparison, alternative]
+integrations:
+  llms_txt: true
+pages: [home, about]
+`)
+	dirLlms := filepath.Join(t.TempDir(), "bead-llms")
+	optsLlms := manifestOpts(t, dirLlms)
+	optsLlms.Brief = llmsBrief
+	if _, err := NewSite(optsLlms); err != nil {
+		t.Fatalf("NewSite llms: %v", err)
+	}
+	llmsData, err := os.ReadFile(filepath.Join(dirLlms, "web", "public", "llms.txt"))
+	if err != nil {
+		t.Fatalf("llms.txt not generated: %v", err)
+	}
+	llms := string(llmsData)
+	for _, want := range []string{
+		"# Bead Size",
+		"> Bead sizing made simple.",
+		"- [Home](https://beadsize.com/)",
+		"- [Guides](https://beadsize.com/guides): Guides collection (templates: article, comparison, alternative)",
+	} {
+		if !strings.Contains(llms, want) {
+			t.Errorf("generated llms.txt missing %q:\n%s", want, llms)
+		}
+	}
+	manLlms, err := ReadManifest(dirLlms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec, ok := manLlms.Files[PathLlmsTxt]; !ok || rec.Owner != OwnerAnswers || rec.SHA256 != HashBytes(llmsData) {
+		t.Errorf("manifest llms.txt record wrong: %+v ok=%v", rec, ok)
 	}
 
 	// Explicit --module with a path yields last-segment web package name.

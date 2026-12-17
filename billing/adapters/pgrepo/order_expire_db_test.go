@@ -24,8 +24,8 @@ func TestSetOrderChannelRefAndExpiry_DB(t *testing.T) {
 	require.NoError(t, err)
 	orderID := uuid.NewString()
 	_, err = pool.Exec(ctx, `
-		INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, amount_cents, currency, channel, status)
-		VALUES ($1, $2, $3, 'pro', 'monthly', 9900, 'CNY', 'stripe', 'pending')`,
+		INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency, channel, status)
+		VALUES ($1, $2, $3, 'pro', 'monthly', 'subscription', 9900, 'CNY', 'stripe', 'pending')`,
 		orderID, ws, uid)
 	require.NoError(t, err)
 
@@ -44,8 +44,8 @@ func TestSetOrderChannelRefAndExpiry_DB(t *testing.T) {
 	t.Run("零值到期 → NULL（未知到期不参与清扫）", func(t *testing.T) {
 		zeroOrder := uuid.NewString()
 		_, err := pool.Exec(ctx, `
-			INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, amount_cents, currency, channel, status)
-			VALUES ($1, $2, $3, 'pro', 'monthly', 9900, 'CNY', 'manual', 'pending')`,
+			INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency, channel, status)
+			VALUES ($1, $2, $3, 'pro', 'monthly', 'subscription', 9900, 'CNY', 'manual', 'pending')`,
 			zeroOrder, ws, uid)
 		require.NoError(t, err)
 		require.NoError(t, repo.SetOrderChannelRefAndExpiry(ctx, zeroOrder, "manual:"+zeroOrder, time.Time{}))
@@ -72,8 +72,8 @@ func TestExpireStaleOrders_DB(t *testing.T) {
 	insertOrder := func(status string, expires any) string {
 		id := uuid.NewString()
 		_, err := pool.Exec(ctx, `
-			INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, amount_cents, currency, channel, status, expires_at)
-			VALUES ($1, $2, $3, 'pro', 'monthly', 9900, 'CNY', 'waffo', $4, $5)`,
+			INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency, channel, status, expires_at)
+			VALUES ($1, $2, $3, 'pro', 'monthly', 'subscription', 9900, 'CNY', 'waffo', $4, $5)`,
 			id, ws, uid, status, expires)
 		require.NoError(t, err)
 		return id

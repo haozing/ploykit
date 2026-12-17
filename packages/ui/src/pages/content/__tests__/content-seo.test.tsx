@@ -5,6 +5,7 @@ import {
   ContentPaginationLinks,
   alternatesForLanguages,
   contentBreadcrumbJsonLd,
+  contentFaqJsonLd,
   contentJsonLdNodes,
   contentPostingJsonLd,
   useContentHead,
@@ -156,6 +157,25 @@ describe('JSON-LD helpers', () => {
         { '@type': 'ListItem', position: 2, name: 'Blog', item: 'https://example.com/blog' },
       ],
     })
+  })
+
+  it('builds a FAQPage node from visible FAQs without ratings or counts', () => {
+    const node = contentFaqJsonLd([
+      { question: ' Is it free? ', answer: ' Yes. ' },
+      { question: '', answer: 'dropped' },
+    ])
+    expect(node).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: [
+        {
+          '@type': 'Question',
+          name: 'Is it free?',
+          acceptedAnswer: { '@type': 'Answer', text: 'Yes.' },
+        },
+      ],
+    })
+    expect(JSON.stringify(node)).not.toMatch(/aggregateRating|reviewCount|ratingValue|userCount/i)
   })
 
   it('data.schema overrides matching @type nodes and appends the rest', () => {

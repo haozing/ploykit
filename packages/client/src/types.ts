@@ -865,7 +865,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 套餐目录（公开） */
+        /**
+         * 套餐目录（公开；与定价页/Checkout 同源的 PublicPlanCatalog 投影）
+         * @description 返回 plan 表派生出的公开套餐目录（按 sort_no）。除既有 code/name/currency/
+         *     trial_days/sort_no/limits 字段外，新增派生字段：
+         *     monthly/yearly/one_time（minor units，-1 = 该周期未定价/不支持）、
+         *     features/refund_note（产品侧注入的展示文案）、sellable_intervals
+         *     （monthly|yearly|one_time 子集，显式声明可结账周期：0/缺失价格不可售，
+         *     one_time 还需产品声明 credit_pack offer 映射；metered_overage 永不可售）。
+         *     订阅套餐切换与续费只看 monthly/yearly；一次性 offer 独立展示。
+         */
         get: operations["listPlans"];
         put?: never;
         post?: never;
@@ -1469,11 +1478,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 套餐目录（items 码表 + plans 视图——透出 trial_days/currency）
-         * @description items = 套餐码表（sort_no 序，既有契约不变）；plans = 套餐视图行
-         *     （trial_days 从 plan.limits["trial_days"] 投影为显式字段、currency 为
-         *     plan 单币种；limits 全量透传，单一事实源仍是 plan.limits——编辑回写走
-         *     plan.limits，管理台暂无套餐编辑面）。
+         * 套餐目录（items 订阅切换候选 + plans 视图——透出 trial_days/currency）
+         * @description items = 订阅切换候选码表（sort_no 序；排除仅一次性 offer 的 plan，
+         *     避免把 one_time 积分包放进切换套餐下拉）；plans = 全部套餐视图行
+         *     （含派生价格/币种/features/sellable_intervals，trial_days 从
+         *     plan.limits["trial_days"] 投影为显式字段；limits 全量透传，单一事实源仍是
+         *     plan.limits——编辑回写走 plan.limits）。
          */
         get: operations["adminListPlans"];
         put?: never;
@@ -1502,12 +1512,44 @@ export interface paths {
          * @description 全量替换语义（UI 整卡提交）：limits 中未出现的键即删除；-1 = 不限哨兵。
          *     校验：name 1..100 字符（rune 计）、currency `^[A-Z]{3}$`（与 040 迁移
          *     CHECK 对齐）、limits 键 `^[a-z][a-z0-9_]{0,63}$` 且值为 JSON 整数；
-         *     limits 为自由 KV，未知键服务端放行。落库即生效（checkout / 套餐目录
-         *     均为请求期直读，无缓存）；既有订单金额为创建时快照，不受影响。
+         *     price_*_cents 必须为 >= -1 的 minor-unit 整数；产品侧 features 引用的
+         *     limit key 必须存在于更新后的 limits。limits 为自由 KV，未知键服务端放行。
+         *     落库即生效（checkout / 套餐目录均为请求期直读，无缓存）；既有订单金额为
+         *     创建时快照，不受影响。
          *     成功写平台级审计 admin.plan_change（from/to 快照），可经
          *     GET /api/admin/audit?action=admin.plan_change 查询。
+         *     事务提交后（post-commit）由 app 组合层 best-effort 触发定价页缓存失效
+         *     （renderx.Invalidate("/pricing")）与 IndexNow 推送（renderx.IndexNow；
+         *     未配置 INDEXNOW_KEY 时静默降级）：回调失败只记日志/指标，不回滚改价、
+         *     不向管理员返回失败。缓存失效只覆盖当前进程/本地磁盘缓存；多实例部署在
+         *     renderx 缓存 TTL 窗口内收敛（默认 renderx.DefaultTTL = 1h，可由
+         *     renderx.CacheConfig.TTL 按部署配置），不依赖跨实例广播。
          */
         patch: operations["adminUpdatePlan"];
+        trace?: never;
+    };
+    "/api/admin/acquisition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 获取来源漏斗（platform admin；只读）
+         * @description 按 first-touch source/medium 聚合滚动 UTC 窗口内的注册、创建 PAT 用户、
+         *     MCP 活跃用户（analytics_event type=mcp_tool_called）、付费用户与收入
+         *     （status=paid 且 purpose in subscription/credit_pack，按币种汇总 minor
+         *     units；metered_overage 为后付消耗结算不计入获客收入）。仅读 user_attribution/
+         *     personal_access_token/analytics_event/order，不返回 MCP payload 或 PII。
+         */
+        get: operations["adminAcquisitionFunnel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/admin/orders": {
@@ -3359,10 +3401,10 @@ export interface components {
             code: string;
         };
         Plan: {
-            /** @description 套餐码（free / starter / pro / enterprise） */
+            /** @description 套餐码（free / starter / pro / enterprise / 一次性 offer code） */
             code: string;
             name: string;
-            /** @description 套餐单币种（ISO 4217；缺省 CNY） */
+            /** @description 套餐单币种（ISO 4217；空值回落到 billing 配置币种，缺省 CNY） */
             currency?: string;
             /** @description 试用天数（plan.limits["trial_days"] 的显式投影，0 = 无试用；单一事实源仍是 limits） */
             trial_days?: number;
@@ -3371,12 +3413,29 @@ export interface components {
                 [key: string]: number;
             };
             sort_no: number;
+            /** @description 月付价格（minor units；-1 = 该周期未定价/不支持；0 = 显式免费但不可售） */
+            monthly?: number;
+            /** @description 年付价格（minor units；-1 = 未定价/不支持） */
+            yearly?: number;
+            /** @description 一次性价格（minor units；-1 = 未定价/不支持） */
+            one_time?: number;
+            /** @description 产品注入的套餐特性文案（启动/first use 与 plan 表/limits 校验） */
+            features?: string[];
+            /** @description 产品注入的退款说明文案 */
+            refund_note?: string;
+            /** @description 可结账周期子集（>0 价格才可售；one_time 需产品声明 credit_pack offer；metered_overage 永不暴露） */
+            sellable_intervals?: ("monthly" | "yearly" | "one_time")[];
         };
         Order: {
             id: string;
             plan_code: string;
             /** @enum {string} */
             interval: "monthly" | "yearly" | "one_time";
+            /**
+             * @description 订单履约/退款用途（持久化分派键；subscription=订阅、credit_pack=一次性积分包、metered_overage=超额账单；不得用 interval 推断用途，metered_overage 的 interval 也是 one_time）
+             * @enum {string}
+             */
+            purpose?: "subscription" | "credit_pack" | "metered_overage";
             amount_cents: number;
             currency: string;
             /** @enum {string} */
@@ -3510,6 +3569,10 @@ export interface components {
             /** @description 计费周期键（如 2026-10） */
             period: string;
             items: components["schemas"]["UsageItem"][];
+            /** @description 持久 credit wallet 投影（ADR 0020 §4.2）；key 为 quota 维度，值为可用积分/来源/到期明细 */
+            wallet?: {
+                [key: string]: components["schemas"]["CreditBalance"];
+            };
         };
         UsageItem: {
             /** @description 配额维度键（如 tasks_monthly） */
@@ -3524,6 +3587,77 @@ export interface components {
             /** @description 预留明细（仅当前周期 reserved 状态的行；无预留时缺省） */
             reservations?: components["schemas"]["ReservationBrief"][];
             period: string;
+            remaining?: components["schemas"]["UsageRemaining"];
+        };
+        /** @description quota 可用额度投影（ADR 0021 §1）；与旧 flat 字段并存，嵌套返回以保持 legacy 断言兼容 */
+        UsageRemaining: {
+            /** @description 有限额度 max(0, limit+granted-used-reserved)；无限额度为 0 并由 unlimited 指示 */
+            available: number;
+            /** @description limit < 0（无上限） */
+            unlimited: boolean;
+            /**
+             * @description 套餐 limits.limit_mode，缺省 hard
+             * @enum {string}
+             */
+            mode: "hard" | "soft";
+            /** @description 实际 used 是否达到/越过容量（hard: used>=limit+granted；soft: used>limit+granted；unlimited=false） */
+            over_limit: boolean;
+            /** @description 当前是否无法受理新任务（hard: used+reserved>=limit+granted；soft/unlimited=false） */
+            exhausted: boolean;
+            /**
+             * Format: date-time
+             * @description 下一周期起点（UTC）；无限额度或 nil 时省略
+             */
+            resets_at?: string;
+        };
+        /** @description 持久 credit wallet 余额投影（ledger 为事实源，lot.remaining 为物化剩余） */
+        CreditBalance: {
+            workspace_id: string;
+            quota_key: string;
+            /**
+             * Format: int64
+             * @description 未过期 lot 的可用余额合计
+             */
+            available: number;
+            /**
+             * Format: date-time
+             * @description 最早到期的未过期 lot 时间；无过期 lot 时省略
+             */
+            earliest_expiry?: string;
+            /**
+             * Format: int64
+             * @description ClawbackConsumed 产生的负向调整债务（0 = 无债务）
+             */
+            debt: number;
+            lots: components["schemas"]["CreditBalanceLot"][];
+            sources: components["schemas"]["CreditSourceBalance"][];
+        };
+        CreditBalanceLot: {
+            lot_id: string;
+            /** Format: int64 */
+            amount: number;
+            /** Format: int64 */
+            remaining: number;
+            reason: string;
+            ref_id: string;
+            /**
+             * Format: date-time
+             * @description 到期时间；永久 lot 省略
+             */
+            expires_at?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CreditSourceBalance: {
+            reason: string;
+            /**
+             * Format: date-time
+             * @description 到期时间；永久来源省略
+             */
+            expires_at?: string;
+            /** Format: int64 */
+            remaining: number;
+            lot_count: number;
         };
         ReservationBrief: {
             /** Format: uuid */
@@ -3602,6 +3736,58 @@ export interface components {
             items: components["schemas"]["AuditEvent"][];
             /** @description 过滤命中总数（非当页条数） */
             total: number;
+        };
+        AcquisitionWindow: {
+            days: number;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+        };
+        AcquisitionRevenue: {
+            currency: string;
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: int64 */
+            paid_orders: number;
+        };
+        AcquisitionSourceRow: {
+            source: string;
+            medium: string;
+            /** Format: int64 */
+            registrations: number;
+            /** Format: int64 */
+            pat_users: number;
+            /** Format: int64 */
+            mcp_active_users: number;
+            /** Format: int64 */
+            paid_users: number;
+            revenue: components["schemas"]["AcquisitionRevenue"][];
+        };
+        AcquisitionPolicy: {
+            timezone: string;
+            cohort: string;
+            activity_window: string;
+            revenue_included_purposes: string[];
+            revenue_excluded_purposes: string[];
+            revenue_exclusion_reason: string;
+        };
+        AcquisitionTotals: {
+            /** Format: int64 */
+            registrations: number;
+            /** Format: int64 */
+            pat_users: number;
+            /** Format: int64 */
+            mcp_active_users: number;
+            /** Format: int64 */
+            paid_users: number;
+            revenue: components["schemas"]["AcquisitionRevenue"][];
+        };
+        AcquisitionReport: {
+            window: components["schemas"]["AcquisitionWindow"];
+            policy: components["schemas"]["AcquisitionPolicy"];
+            rows: components["schemas"]["AcquisitionSourceRow"][];
+            totals: components["schemas"]["AcquisitionTotals"];
         };
         AdminStats: {
             total_users: number;
@@ -5995,7 +6181,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 套餐列表（按 sort_no） */
+            /** @description 套餐列表（按 sort_no；订阅套餐与一次性 offer 均带 sellable_intervals 标识） */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7152,6 +7338,34 @@ export interface operations {
             };
             400: components["responses"]["DefaultError"];
             404: components["responses"]["DefaultError"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    adminAcquisitionFunnel: {
+        parameters: {
+            query?: {
+                /** @description 滚动 UTC 窗口天数（缺省 30；显式传入非法值返回 400，不静默钳制） */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按 first-touch source/medium 聚合的来源漏斗 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquisitionReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
             default: components["responses"]["DefaultError"];
         };
     };

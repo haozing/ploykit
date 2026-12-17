@@ -29,6 +29,31 @@ export interface ContentBreadcrumb {
   url: string
 }
 
+/**
+ * Entry.Data conventions for answer-style content (all optional; the data
+ * lives in the entry's JSON `data` object, no schema changes):
+ *
+ *   faqs: [{ question: "...", answer: "..." }]
+ *   key_facts: [{ label: "Starting price", value: "$9/month" }, "plain string"]
+ *   last_verified: "2026-12-01" (date or ISO timestamp)
+ */
+export interface ContentFaq {
+  question: string
+  answer: string
+}
+
+export interface ContentKeyFact {
+  /** Optional short label; empty for the plain-string shorthand. */
+  label: string
+  value: string
+}
+
+export interface ContentExtras {
+  faqs: ContentFaq[]
+  keyFacts: ContentKeyFact[]
+  lastVerified: string | null
+}
+
 export interface ContentDetail extends ContentCard {
   collection: string
   content_html: string
@@ -108,6 +133,64 @@ export function asData(v: unknown): Record<string, unknown> {
 
 export function asOgImage(v: unknown): string {
   return typeof v === 'string' ? v : ''
+}
+
+function asTextValue(v: unknown): string {
+  if (typeof v === 'string') return v.trim()
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v)
+  return ''
+}
+
+/** Normalizes `data.faqs`; drops entries missing question or answer. */
+export function asFaqs(v: unknown): ContentFaq[] {
+  if (!Array.isArray(v)) return []
+  const out: ContentFaq[] = []
+  for (const item of v) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const r = item as Record<string, unknown>
+    const question = asTextValue(r.question)
+    const answer = asTextValue(r.answer)
+    if (question && answer) out.push({ question, answer })
+  }
+  return out
+}
+
+/** Normalizes `data.key_facts`; accepts strings or `{ label, value }` objects. */
+export function asKeyFacts(v: unknown): ContentKeyFact[] {
+  if (!Array.isArray(v)) return []
+  const out: ContentKeyFact[] = []
+  for (const item of v) {
+    if (typeof item === 'string') {
+      const value = item.trim()
+      if (value) out.push({ label: '', value })
+      continue
+    }
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const r = item as Record<string, unknown>
+    const value = asTextValue(r.value ?? r.text)
+    if (!value) continue
+    const label = asTextValue(r.label ?? r.name)
+    out.push({ label, value })
+  }
+  return out
+}
+
+/** Normalizes `data.last_verified`; accepts a parseable date/ISO string. */
+export function asLastVerified(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  const raw = v.trim()
+  if (raw === '' || !Number.isFinite(Date.parse(raw))) return null
+  return raw
+}
+
+/** Reads the optional answer-style fields out of an entry's `data` object. */
+export function entryExtrasFromData(data: Record<string, unknown> | null | undefined): ContentExtras {
+  const d = data && typeof data === 'object' && !Array.isArray(data) ? data : {}
+  return {
+    faqs: asFaqs(d.faqs),
+    keyFacts: asKeyFacts(d.key_facts),
+    lastVerified: asLastVerified(d.last_verified),
+  }
 }
 
 /** Collection tag pages: true unless the loader explicitly says false. */

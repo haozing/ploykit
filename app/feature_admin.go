@@ -65,7 +65,8 @@ func (s *fullState) mountAdmin(mux *webx.Mux) {
 	billingAdminSvc := billingapp.NewBillingAdminService(s.billingSvc, billingpg.New(s.a.pool), s.now, log).
 		WithUsage(s.quotaSvc.Usage).
 		WithChannelSettings(s.a.settings).
-		WithChannelRefresher(s.channels)
+		WithChannelRefresher(s.channels).
+		WithPlanUpdated(s.planUpdateHook())
 	billingOpsSvc := adminapp.NewBillingOpsService(adminSvc).
 		WithBillingOps(&bridge.BillingOps{Svc: billingAdminSvc}).
 		WithWebhookOps(&bridge.WebhookOps{Svc: s.whkSvc})

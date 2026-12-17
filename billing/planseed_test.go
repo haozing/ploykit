@@ -191,6 +191,35 @@ func TestSeedPlans_NewCodeRequiresCurrency(t *testing.T) {
 	assert.Zero(t, countPlanRows(t, pool, "seed_no_currency"), "校验失败不得写出半行")
 }
 
+// InsertOnly seeds are baselines: a fresh database gets the row, while an
+// existing row is preserved verbatim across re-seeds (admin edits survive).
+func TestSeedPlans_InsertOnlyPreservesExistingRow(t *testing.T) {
+	pool := newPlanSeedTestPool(t)
+	ctx := context.Background()
+	seed := PlanSeed{
+		Code: "pack_450", Name: "450 任务积分包", Currency: "USD",
+		Limits:     map[string]int{"price_one_time_cents": 1900, "tasks_monthly": 450},
+		SortNo:     3,
+		InsertOnly: true,
+	}
+
+	require.NoError(t, SeedPlans(ctx, pool, nil, []PlanSeed{seed}))
+	fresh := readPlanRow(t, pool, "pack_450")
+	assert.Equal(t, planRow{
+		Name: "450 任务积分包", Currency: "USD", SortNo: 3,
+		Limits: map[string]int{"price_one_time_cents": 1900, "tasks_monthly": 450},
+	}, fresh, "fresh DB still seeds the insert-only baseline")
+
+	// Simulate admin edits: price/name/limits changed.
+	edited := `{"price_one_time_cents":2500,"tasks_monthly":450,"bonus_tasks":10}`
+	_, err := pool.Exec(ctx, `UPDATE plan SET name='超级积分包', limits=$1::jsonb, sort_no=4 WHERE code='pack_450'`, edited)
+	require.NoError(t, err)
+	before := readPlanRow(t, pool, "pack_450")
+
+	require.NoError(t, SeedPlans(ctx, pool, nil, []PlanSeed{seed}))
+	assert.Equal(t, before, readPlanRow(t, pool, "pack_450"), "insert-only re-seed must not overwrite admin edits")
+}
+
 // 无 DB 的校验面：空 seeds 是无操作（nil pool 也合法），坏种子在碰库之前就
 // 报错。
 func TestSeedPlans_ValidationNoDB(t *testing.T) {
@@ -203,6 +232,7 @@ func TestSeedPlans_ValidationNoDB(t *testing.T) {
 		"three decimal":  {Code: "x", Currency: "KWD"},
 		"bad limits key": {Code: "x", Limits: map[string]int{"Bad-Key": 1}},
 		"long code":      {Code: strings.Repeat("a", 65)},
+		"negative price": {Code: "x", Limits: map[string]int{"price_monthly_cents": -2}},
 	}
 	for name, seed := range cases {
 		t.Run(name, func(t *testing.T) {

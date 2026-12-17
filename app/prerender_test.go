@@ -191,6 +191,22 @@ func TestRouteAuditErrorPolicy(t *testing.T) {
 	}
 }
 
+func TestRouteAuditErrorExplicitPageCheckLevels(t *testing.T) {
+	rep := renderx.RouteAuditReport{Issues: []renderx.RouteAuditIssue{
+		{Path: "/pricing", Kind: renderx.AuditKindThinBody, Level: renderx.AuditLevelWarn},
+		{Path: "/pricing", Kind: renderx.AuditKindMissingRequiredText, Level: renderx.AuditLevelFail},
+	}}
+	err := routeAuditError(rep, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "missing_required_text=1")
+	assert.NotContains(t, err.Error(), "thin_body")
+
+	warnOnly := renderx.RouteAuditReport{Issues: []renderx.RouteAuditIssue{
+		{Path: "/pricing", Kind: renderx.AuditKindThinBody, Level: renderx.AuditLevelWarn},
+	}}
+	require.NoError(t, routeAuditError(warnOnly, true), "explicit warn must not fail even under strict SEO")
+}
+
 type auditPageRenderer struct {
 	routes []renderx.RouteSpec
 	head   []renderx.HeadEntry

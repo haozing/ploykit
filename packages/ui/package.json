@@ -1,6 +1,6 @@
 {
   "name": "@ploykit/ui",
-  "version": "2.14.0",
+  "version": "2.15.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -32,6 +32,11 @@
       "development": "./src/pages/content/content-props.ts",
       "types": "./dist/pages/content/content-props.d.ts",
       "default": "./dist/pages/content/content-props.js"
+    },
+    "./pages/content/content-extras": {
+      "development": "./src/pages/content/content-extras.tsx",
+      "types": "./dist/pages/content/content-extras.d.ts",
+      "default": "./dist/pages/content/content-extras.js"
     },
     "./pages/content/content-url": {
       "development": "./src/pages/content/content-url.ts",

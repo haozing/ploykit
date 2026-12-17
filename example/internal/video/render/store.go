@@ -17,10 +17,10 @@ func (s pgStore) fetch(ctx context.Context, id string) (renderRow, []byte, error
 	var row renderRow
 	var paramsRaw []byte
 	err := s.w.deps.Pool.QueryRow(ctx, `
-		SELECT id, project_id, workspace_id, status, params, ir_snapshot, frames_total, output_key, error, created_by
+		SELECT id, project_id, workspace_id, status, params, ir_snapshot, frames_total, output_key, error, created_by, admission_key
 		FROM video_render WHERE id=$1`, id).
 		Scan(&row.ID, &row.ProjectID, &row.WorkspaceID, &row.Status, &paramsRaw, &row.IRSnapshot,
-			&row.FramesTotal, &row.OutputKey, &row.Error, &row.CreatedBy)
+			&row.FramesTotal, &row.OutputKey, &row.Error, &row.CreatedBy, &row.AdmissionKey)
 	if err != nil {
 		return renderRow{}, nil, err
 	}
@@ -33,43 +33,35 @@ func (s pgStore) fetch(ctx context.Context, id string) (renderRow, []byte, error
 }
 
 // update transitions the row in one guarded statement. The bool result is
-// the one-shot release claim (audit §4 P3): it is true iff THIS statement is
-// the one that must perform the quota compensation.
-//
-// The claim is decided from the PRE-update row state inside the same
-// statement (CTE + FOR UPDATE). The previous version read the row back after
-// the UPDATE and asked `released_at IS NULL OR status <> 'interrupted'` —
-// but the interrupted transition has already stamped released_at and set
-// status='interrupted', so the expression was false for exactly the case that
-// needs compensation. Every drain/timeout therefore left the quota spent, and
-// the boot sweep/reconciler both trusted the (wrong) invariant that
-// "interrupted already released" (delivery audit P0).
+// whether THIS statement closed a non-success terminal state that still needs
+// compensation (release_completed_at and the legacy released_at are both
+// NULL). The terminal write itself no longer marks released_at — the shared
+// releaseRunner stamps completion only after quota/lease/budget compensation
+// actually succeeded, so a failed release stays eligible for retry.
 //
 // Rules encoded here:
-//   - charging states (queued/running) never own a claim — progress writes
-//     must not arm a future release;
-//   - the claim is granted when the row is NOT already released and the new
-//     state is a terminal non-success (failed/interrupted);
-//   - a row that already released (failed-after-interrupted) is recognised by
-//     released_at, so a retry can never double-release.
+//   - charging states (queued/running) never arm a release;
+//   - the claim is granted when the row is not yet release-completed and the
+//     new state is a terminal non-success (failed/interrupted);
+//   - a row already release-completed (release_completed_at or legacy
+//     released_at set) is never re-armed, so a retry can never double-release.
 func (s pgStore) update(ctx context.Context, id string, status, errMsg string, framesDone int, outputKey string) (bool, error) {
 	var claimed bool
 	err := s.w.deps.Pool.QueryRow(ctx, `
 		WITH prev AS (
-			SELECT id, released_at FROM video_render
+			SELECT id, release_completed_at, released_at FROM video_render
 			WHERE id=$1 AND status IN ('queued','running','interrupted')
 			FOR UPDATE
 		), upd AS (
 			UPDATE video_render vr SET status=$2, error=$3, frames_done=$4, output_key=$5,
 			  updated_at=now(),
-			  finished_at = CASE WHEN $2 IN ('succeeded','failed') THEN now() ELSE finished_at END,
-			  released_at = CASE WHEN $2 IN ('failed','interrupted') AND vr.released_at IS NULL THEN now() ELSE vr.released_at END
+			  finished_at = CASE WHEN $2 IN ('succeeded','failed') THEN now() ELSE finished_at END
 			FROM prev
 			WHERE vr.id = prev.id
-			RETURNING (prev.released_at IS NOT NULL) AS was_released
+			RETURNING (prev.release_completed_at IS NULL AND prev.released_at IS NULL) AS needs_release
 		)
 		SELECT CASE
-		  WHEN $2 IN ('failed','interrupted') AND NOT was_released THEN true
+		  WHEN $2 IN ('failed','interrupted') AND needs_release THEN true
 		  ELSE false
 		END
 		FROM upd`, id, status, errMsg, framesDone, outputKey).Scan(&claimed)
@@ -84,27 +76,15 @@ func (s pgStore) update(ctx context.Context, id string, status, errMsg string, f
 	return claimed, nil
 }
 
-// releaseQuota performs the period-fixed compensation (audit §4 P3): the
-// release targets the consumption-time quota_period — releasing with
-// today's period across a month boundary decrements the wrong counter or
-// matches zero rows silently.
+// releaseQuota performs the retryable compensation through the shared
+// releaseRunner: claim lease → quota release (combined or period-fixed) →
+// lease delete → budget refund → completion marker. A failure logs and
+// aborts the claim; the row stays pending and the reconciler retries it.
 func (s pgStore) releaseQuota(ctx context.Context, wsID, renderID string) {
-	var period *string
-	err := s.w.deps.Pool.QueryRow(ctx,
-		`SELECT quota_period FROM video_render WHERE id=$1`, renderID).
-		Scan(&period)
-	if err != nil {
-		s.w.deps.Log.Warn("video render release period read failed", "render_id", renderID, "err", err)
-		return
-	}
-	p := s.w.now().UTC().Format("2006-01")
-	if period != nil && *period != "" {
-		p = *period
-	}
-	if s.w.deps.QuotaRelease != nil {
-		if err := s.w.deps.QuotaRelease.ReleasePeriod(ctx, wsID, videoappQuotaKey, 1, p); err != nil {
-			s.w.deps.Log.Warn("video render quota release failed", "render_id", renderID, "err", err)
-		}
+	runner := releaseRunner{pool: s.w.deps.Pool, port: s.w.deps.QuotaRelease, log: s.w.deps.Log}
+	if _, err := runner.attempt(ctx, renderID, s.w.now()); err != nil {
+		s.w.deps.Log.Warn("video render quota release failed; left pending for retry",
+			"render_id", renderID, "err", err)
 	}
 }
 

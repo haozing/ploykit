@@ -3,11 +3,9 @@ import { useJsonLd, useSEO } from '@ploykit/hooks';
 /**
  * 静态营销/内容页：定价、文档、关于。
  *
- * 三页保持 `render: 'static'`（构建期预渲染，SEO 首字节不依赖浏览器），但
- * 2026-10-27 GA4 全站统计批撤掉了原先的 `hydrate: 'none'`——页面本身仍是
- * 纯声明式内容，唯一新增的客户端行为是 providers.tsx 的 GA4Boot 注入
- * gtag.js（管理台 ga4_measurement_id 配置后生效）。这是刻意取舍：全站
- * 统计的价值 > 三页各省一份共享入口 JS。
+ * `docs` / `about` 保持 `render: 'static'` 构建期预渲染；`/pricing` 是
+ * Loader-backed 运行期 SSR（数据来自 billing PublicPlanCatalog），原始 HTML
+ * 直接带套餐名/价格/币种/额度，并保持默认水合以保留 GA4 统计。
  *
  * 通用判据不变（与 docs/rendering.md §2.1 一致）：关掉 JavaScript 打开这
  * 一页，用户该做的事还能做完 ⇒ 就该是 `hydrate: 'none'`。本页组是判据的
@@ -53,8 +51,153 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-/** /pricing —— 定价页。纯静态，零 JS。 */
-export function Pricing() {
+export interface PricingLimitProp {
+  key: string;
+  value: number;
+  display: string;
+}
+
+export interface PricingPlanProp {
+  code: string;
+  name: string;
+  currency: string;
+  trial_days: number;
+  monthly: number;
+  yearly: number;
+  one_time: number;
+  monthly_display: string;
+  yearly_display: string;
+  one_time_display: string;
+  features: string[];
+  refund_note: string;
+  limits: PricingLimitProp[];
+  sellable_intervals: string[];
+}
+
+export interface PricingProps {
+  plans?: PricingPlanProp[];
+  offers?: PricingPlanProp[];
+}
+
+/** 购买流程所在路由（与 routes-table 的 `/settings/workspace/billing` 对齐）。 */
+const BILLING_ROUTE = '/settings/workspace/billing';
+
+/**
+ * 定价卡 CTA 指向真实购买流程，并带上 plan/interval 预选提示；未登录用户
+ * 访问该路由会由 SettingsLayout → Protected 自然跳转到 /login。
+ */
+function purchaseHref(plan: PricingPlanProp, kind: 'plan' | 'offer'): string {
+  const params = new URLSearchParams();
+  params.set('plan', plan.code);
+  if (kind === 'offer') {
+    params.set('interval', 'one_time');
+  } else {
+    const sellable = plan.sellable_intervals ?? [];
+    let interval = '';
+    if (sellable.includes('monthly')) interval = 'monthly';
+    else if (sellable.includes('yearly')) interval = 'yearly';
+    else if (plan.monthly > 0) interval = 'monthly';
+    else if (plan.yearly > 0) interval = 'yearly';
+    if (interval) params.set('interval', interval);
+  }
+  return `${BILLING_ROUTE}?${params.toString()}`;
+}
+
+function PlanCard({
+  plan,
+  highlight,
+  kind = 'plan',
+}: {
+  plan: PricingPlanProp;
+  highlight: boolean;
+  kind?: 'plan' | 'offer';
+}) {
+  const paid = plan.monthly > 0 || plan.yearly > 0 || plan.one_time > 0;
+  const priceRows: Array<{ key: string; label: string; text: string; interval: string }> = [];
+  if (plan.monthly_display) {
+    priceRows.push({ key: 'monthly', label: '月付', text: plan.monthly_display, interval: '/月' });
+  }
+  if (plan.yearly_display) {
+    priceRows.push({ key: 'yearly', label: '年付', text: plan.yearly_display, interval: '/年' });
+  }
+  if (plan.one_time_display) {
+    priceRows.push({ key: 'one_time', label: '一次性', text: plan.one_time_display, interval: '' });
+  }
+  return (
+    <article
+      data-plan-code={plan.code}
+      data-currency={plan.currency}
+      data-monthly={plan.monthly}
+      data-yearly={plan.yearly}
+      data-one-time={plan.one_time}
+      className={
+        'rounded-xl border p-6 ' +
+        (highlight ? 'border-primary' : 'border-border')
+      }
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-lg font-semibold text-foreground">{plan.name}</h2>
+        <span className="text-xs font-medium uppercase text-muted-foreground">
+          {plan.currency}
+        </span>
+      </div>
+      {priceRows.length > 0 ? (
+        <div className="mt-2 space-y-1">
+          {priceRows.map((row) => (
+            <p key={row.key} className="text-3xl font-bold text-foreground">
+              {row.text}
+              <span className="text-sm font-normal text-muted-foreground">
+                {' '}
+                {row.label}
+                {row.interval}
+              </span>
+            </p>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 text-3xl font-bold text-foreground">免费</p>
+      )}
+      {plan.trial_days > 0 && (
+        <p className="mt-2 text-sm text-muted-foreground">{plan.trial_days} 天试用</p>
+      )}
+      {plan.features.length > 0 && (
+        <ul className="mt-5 space-y-2 text-sm text-muted-foreground">
+          {plan.features.map((f) => (
+            <li key={f}>✓ {f}</li>
+          ))}
+        </ul>
+      )}
+      {plan.limits.length > 0 && (
+        <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-border pt-4 text-xs text-muted-foreground">
+          {plan.limits.map((l) => (
+            <div
+              key={l.key}
+              data-limit-key={l.key}
+              data-limit-value={l.value}
+              className="flex justify-between gap-2"
+            >
+              <dt className="font-mono">{l.key}</dt>
+              <dd className="tabular-nums">{l.display}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {plan.refund_note && (
+        <p className="mt-4 text-xs leading-5 text-muted-foreground">{plan.refund_note}</p>
+      )}
+      <a
+        href={paid ? purchaseHref(plan, kind) : '/register'}
+        data-cta={!paid ? 'register' : kind === 'offer' ? 'buy-offer' : 'upgrade'}
+        className="mt-6 block rounded-lg border border-input py-2.5 text-center font-medium text-foreground hover:bg-muted"
+      >
+        {!paid ? '免费开始' : kind === 'offer' ? '立即购买' : '升级套餐'}
+      </a>
+    </article>
+  );
+}
+
+/** /pricing —— Loader-backed 运行期 SSR 定价页（props 来自 PublicPlanCatalog）。 */
+export function Pricing(props: PricingProps) {
   useSEO({
     title: '定价 · MyProduct',
     description: 'MyProduct 的定价方案：免费版与专业版的功能对比与价格。',
@@ -82,58 +225,38 @@ export function Pricing() {
       acceptedAnswer: { '@type': 'Answer', text: item.answer },
     })),
   });
-  const plans = [
-    {
-      name: '免费版',
-      price: '¥0',
-      period: '/月',
-      features: ['1 个工作区', '最多 5 名成员', '每月 50 个任务', '社区支持'],
-      cta: '免费开始',
-      highlight: true,
-    },
-    {
-      name: '专业版',
-      price: '¥99',
-      period: '/月',
-      features: ['无限工作区', '无限成员', '无限任务', '优先支持'],
-      cta: '联系我们',
-      highlight: false,
-    },
-  ];
+  const plans = props?.plans ?? [];
+  const offers = props?.offers ?? [];
   return (
     <main className={SHELL}>
       <PageTitle>定价</PageTitle>
       <p className="mt-3 text-lg text-muted-foreground">
         从免费开始，随时升级。价格按工作区计算，不按人头。
       </p>
-      <div className="mt-10 grid gap-6 sm:grid-cols-2">
-        {plans.map((p) => (
-          <div
-            key={p.name}
-            className={
-              'rounded-xl border p-6 ' +
-              (p.highlight ? 'border-primary' : 'border-border')
-            }
-          >
-            <h2 className="text-lg font-semibold text-foreground">{p.name}</h2>
-            <p className="mt-2 text-3xl font-bold text-foreground">
-              {p.price}
-              <span className="text-sm font-normal text-muted-foreground">{p.period}</span>
-            </p>
-            <ul className="mt-5 space-y-2 text-sm text-muted-foreground">
-              {p.features.map((f) => (
-                <li key={f}>✓ {f}</li>
-              ))}
-            </ul>
-            <a
-              href={p.highlight ? '/register' : '/about'}
-              className="mt-6 block rounded-lg border border-input py-2.5 text-center font-medium text-foreground hover:bg-muted"
-            >
-              {p.cta}
-            </a>
+      {plans.length === 0 ? (
+        <p
+          role="status"
+          data-pricing-empty="true"
+          className="mt-10 rounded-xl border border-border p-6 text-muted-foreground"
+        >
+          定价信息暂时不可用，请稍后重试。
+        </p>
+      ) : (
+        <div className="mt-10 grid gap-6 sm:grid-cols-2">
+          {plans.map((p, i) => (
+            <PlanCard key={p.code} plan={p} highlight={i === 0} />
+          ))}
+        </div>
+      )}
+      {offers.length > 0 && (
+        <Section title="一次性购买">
+          <div className="mt-4 grid gap-6 sm:grid-cols-2">
+            {offers.map((p) => (
+              <PlanCard key={p.code} plan={p} highlight={false} kind="offer" />
+            ))}
           </div>
-        ))}
-      </div>
+        </Section>
+      )}
       <Section title="常见问题">
         {faq.map((item) => (
           <p key={item.question}>

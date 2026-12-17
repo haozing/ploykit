@@ -127,6 +127,13 @@ func (f *fakeQuotaRelease) ReleasePeriod(_ context.Context, wsID, key string, _ 
 	return nil
 }
 
+func (f *fakeQuotaRelease) ReleaseAdmission(_ context.Context, wsID, key, admissionKey string, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.released = append(f.released, wsID+":"+key+"#"+admissionKey)
+	return nil
+}
+
 // fakePipeline drives the happy path (counts frames, returns the output key).
 type fakePipeline struct {
 	frames  int

@@ -242,28 +242,9 @@ export function Product() {
           desc: '查看任务完成率、团队活跃度、使用量统计',
         },
       ]}
-      plans={[
-        {
-          name: '免费版',
-          price: '¥0',
-          period: '/月',
-          recommended: true,
-          cta: '免费开始',
-          features: [
-            '1 个工作区',
-            '最多 5 名成员',
-            '每月 50 个任务',
-            '社区支持',
-          ],
-        },
-        {
-          name: '专业版',
-          price: '¥99',
-          period: '/月',
-          cta: '联系我们',
-          features: ['无限工作区', '无限成员', '无限任务', '优先支持'],
-        },
-      ]}
+      // 价格/套餐卡片只在 /pricing（PublicPlanCatalog 同源）展示，落地页不再
+      // 硬编码第二份价格；传空数组时 LandingPage 隐藏套餐区块。
+      plans={[]}
       navLinks={[
         { to: '/pricing', label: '定价' },
         { to: '/docs', label: '文档' },
@@ -280,9 +261,9 @@ export function buildRouteTable(auth: AuthRouteSpecs) {
     // 放弃零 JS：信标是浏览器侧 JS，不水合就没有统计。判据取舍记档见
     // pages/StaticPages.tsx 顶部注释——统计诉求在此页组压过了零 JS 诉求。
     '/': { component: Product, render: 'static' },
-    // 内容面：纯声明式页面，原本零 JS（hydrate: 'none'）；GA4 全站统计批
-    // （2026-10-27）翻回默认水合——预渲染不变，只是不再跳过水合。
-    '/pricing': { component: Pricing, render: 'static' },
+    // 内容面：/pricing 是 Loader-backed 运行期 SSR（PublicPlanCatalog 同源，
+    // 原始 HTML 带价格/币种/额度）；显式 hydrate:'load' 保证水合后 GA4 仍采集。
+    '/pricing': { component: Pricing, render: 'static', hydrate: 'load' },
     '/docs': { component: Docs, render: 'static' },
     '/about': { component: About, render: 'static' },
     // 内容公开面（content 域 blog collection）：8 条 static 路由（默认语言

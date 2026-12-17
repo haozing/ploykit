@@ -12,18 +12,40 @@ Three different questions, three different homes:
 
 | Question | Capability | Where |
 |---|---|---|
-| "Did the crawler come, and what did it get?" | Anonymous traffic counts: `ploykit_traffic_requests{bot,tier,status}` | `platform/metrics` (`Mount.Traffic` + `ClassifyUA`), wired in `example/cmd/app/main.go` around the render handler |
+| "Did the crawler come, and what did it get?" | Anonymous traffic counts: `ploykit_traffic_requests{bot,tier,status}` + whitelist crawler breakdown `ploykit_traffic_crawlers{crawler,tier,status}` | `platform/metrics` (`Mount.Traffic`, `ClassifyUA`, `ClassifyCrawler`), wired in `example/cmd/app/main.go` around the render handler |
 | "Which layer answered this request?" | `X-Renderx-Tier` response header (embed / cache / render / stale / spa / asset / robots / sitemap / error) | `platform/renderx` (`HeaderTier`, `Tier*`) |
 | "Are my pages telling engines what they need?" | sitemap.xml + robots.txt + IndexNow + build-time head audit (title fails the build; description/canonical warn) | `platform/renderx` (seo.go) + `example/cmd/render` |
 
 What the traffic counters give you: Googlebot vs. bing vs. AI crawlers vs.
 humans, cache-hit vs. on-the-spot render, 2xx/4xx/5xx — from `/metrics`, with
-zero storage, zero cookies, zero PII. What they deliberately do NOT give you:
-per-page detail, unique visitors, sessions, referrers, trends. Those are the
-deferred item below.
+zero storage, zero cookies, zero PII. The legacy series stays compatible
+(`bot=ai` still counts AI crawlers); alongside it
+`ploykit_traffic_crawlers{crawler,tier,status}` breaks the traffic down by a
+closed crawler whitelist (`oai_search`, `chatgpt_user`, `gptbot`,
+`perplexity_search`, `perplexity_user`, `claude_search`, `claude_user`,
+`claudebot`, `bingbot`, `googlebot`, …) — anything unknown folds into
+`crawler=other`, so a raw UA/path/query never becomes a label. What they
+deliberately do NOT give you: per-page detail, unique visitors, sessions,
+referrers, trends. Those are the deferred item below.
 
 The counting middleware is a UA heuristic. It observes; it does not protect.
 Crawler classification for access control belongs to the product's edge.
+
+**Public crawler probe (`tools/check-ai-crawl.mjs`)**: `node
+tools/check-ai-crawl.mjs --json https://example.com/pricing` requests each URL
+with the configured bot UAs (defaults: `OAI-SearchBot`, `ChatGPT-User`,
+`PerplexityBot`, `bingbot`; `--ua Name=UA` / `--config file.json`
+overrides), follows redirects, and reports final status, raw HTML length,
+visible-text length and required text snippets (case-insensitive substring of
+the raw HTML); it fails on non-200, `empty_shell`, `missing_required_text`,
+timeouts and network errors. The exit code is 0 when all checks pass, 1 on a
+failed check, 2 on usage errors. **Cloudflare caveat**: a 200 from this probe
+only proves the request reached the site from this machine. Cloudflare Bot
+Fight Mode, WAF rules, Bot Preference Sync (per-zone AI crawler controls) and
+rate/geo/IP rules can still 403/429/challenge a verified bot even when
+robots.txt allows it; when the probe reports a block or a missing fact,
+Cloudflare Security Events (filtered by the sampled UA/time and `cf-ray` /
+`cf-mitigated` response headers) is the final authority.
 
 **Counting boundary — what the counters cannot see**: they count requests that
 reach this Go process. A CDN or reverse proxy in front caching the HTML
@@ -76,6 +98,52 @@ product. If the trigger fires (see ROADMAP: first product requiring
 server-side, third-party-rejecting visitor statistics), the pre-agreed approach
 is: renderx-adjacent middleware + daily-salted visitor hash + pgpart daily
 table + aggregation worker + a dashboard page, prototyped product-side first.
+
+## First-touch attribution (platform/attribution + analytics)
+
+The acquisition funnel `first touch → register → PAT → MCP tool call → paid`
+is server-side and separate from both page-view analytics and traffic counters.
+`platform/attribution` parses whitelisted `utm_*` fields, `gclid`, landing
+path and Referer hostname into a first-touch cookie (`HttpOnly`,
+`SameSite=Lax`, `Secure` follows `SecureCookie`/HTTPS, TTL configurable,
+`first_seen_at` preserved; only the first landing writes it, existing cookies
+are never overwritten). Document responses that emit `Set-Cookie` are marked
+`Cache-Control: private, no-store` and `Vary: Cookie` so shared caches cannot
+replay one visitor's cookie to another. `app` mounts the capture middleware on
+the document handler and request-context reader on `/auth/`; admin `/api/`
+routes stay untouched so admin-created accounts are not attributed to the
+admin's browser.
+
+Cookie values are signed and versioned
+(`v1.<base64url(version byte || canonical JSON payload)>.<base64url(HMAC-SHA256)>`).
+The signing key is derived from the server `AUTH_SECRET` by
+`attribution.DeriveKey` (domain-separated HMAC-SHA256, never the raw secret)
+and shared by capture and the `/auth/` request reader through
+`app.AttributionCookieConfig(authCfg, cfg.AuthSecret)`; a cookie written by
+document capture therefore verifies on the auth path, while unsigned/legacy
+Base64-JSON cookies, tampered payloads/versions, and cookies signed with
+another key are rejected (constant-time verification). An empty or blank
+`AUTH_SECRET` fails closed: capture writes no cookie and the request reader
+accepts none. `AUTH_SECRET` is resolved by the framework config (dev default
+outside production, non-default required by the production config gate).
+
+`analytics` persists one `user_attribution` row per user (`INSERT ... ON
+CONFLICT (user_id) DO NOTHING`) with source/medium/campaign/landing_path/
+referrer_host/first_seen_at. `app.AttributionHooks` is chained with the
+provisioning and legal `IdentityHooks` (never replacing them): `AfterRegister`
+is an idempotent attempt that logs and returns nil on failure (it must never
+pollute `ProvisioningPending` or fail registration); `AfterLogin` backfills
+only when attribution is still missing, the first-touch cookie is present, and
+its `first_seen_at` proves it predates the user's registration — covering a
+failed registration write on the next same-browser login without retroactively
+attributing existing users. Raw query strings, IPs and user agents are never
+stored. The example composition layer exposes the read-only admin funnel at
+`GET /api/admin/acquisition?days=30` (platform-admin guard): it cohorts users by
+first-touch `source`/`medium` and reports registrations, PAT creators, MCP
+active users (`mcp_tool_called` events), paid users and paid revenue minor
+units per currency; `metered_overage` is excluded from acquisition revenue and
+MCP payload/arguments are never selected. The query lives in the example
+composition layer and does not add imports between business domains.
 
 ## Recipe: integrating a self-hosted analytics tool (Umami / Plausible)
 

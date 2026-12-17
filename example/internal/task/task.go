@@ -2,6 +2,8 @@ package task
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -39,6 +41,43 @@ type QuotaPort interface {
 	Release(ctx context.Context, workspaceID, key string, n int64, now time.Time) error
 }
 
+const quotaKeyTasksMonthly = "tasks_monthly"
+
+func taskQuotaIdemKey(taskID string) string { return "task_create:" + taskID }
+
+type combinedQuotaReleaser interface {
+	ReleaseCombinedConsume(ctx context.Context, req quota.CombinedReleaseRequest) (quota.CombinedReleaseResult, error)
+}
+
+// releaseTaskQuota reverses the combined plan+wallet charge taken when taskID
+// was created. QuotaReleaser keeps its legacy compatibility seam: a legacy
+// fake that only implements QuotaPort still receives Release(1); the real
+// quota.Service implements ReleaseCombinedConsume and releases the plan share
+// plus wallet allocations back to their original lots.
+func (d Deps) releaseTaskQuota(ctx context.Context, workspaceID, taskID string, now time.Time) error {
+	if d.QuotaReleaser != nil {
+		if q, ok := d.QuotaReleaser.(combinedQuotaReleaser); ok {
+			return releaseCombinedTaskQuota(ctx, q, workspaceID, taskID, now)
+		}
+		return d.QuotaReleaser.Release(ctx, workspaceID, quotaKeyTasksMonthly, 1, now)
+	}
+	if d.Quota != nil {
+		return releaseCombinedTaskQuota(ctx, d.Quota, workspaceID, taskID, now)
+	}
+	return nil
+}
+
+func releaseCombinedTaskQuota(ctx context.Context, q combinedQuotaReleaser, workspaceID, taskID string, now time.Time) error {
+	_, err := q.ReleaseCombinedConsume(ctx, quota.CombinedReleaseRequest{
+		WorkspaceID:        workspaceID,
+		Key:                quotaKeyTasksMonthly,
+		IdemKey:            taskQuotaIdemKey(taskID),
+		FallbackPlanAmount: 1,
+		Now:                now,
+	})
+	return err
+}
+
 type EventPublisher func(event string, payload any)
 
 type Deps struct {
@@ -54,6 +93,11 @@ type Deps struct {
 	Publish EventPublisher
 
 	Emitter *events.Emitter
+
+	// afterCharge is a test seam invoked inside the create transaction right
+	// after combined plan+wallet admission and before the task INSERT. A
+	// non-nil error rolls the whole transaction back (crash/fault injection).
+	afterCharge func(ctx context.Context, tx pgx.Tx) error
 }
 
 func Mount(mux webx.Router, d Deps, wsMW func(http.Handler) http.Handler) {
@@ -90,8 +134,6 @@ const (
 )
 
 const idemIndexName = "task_ws_idem_key"
-
-const numberInsertAttempts = 3
 
 type taskEvent struct {
 	Type    string
@@ -181,59 +223,75 @@ func (d Deps) taskOwner(r *http.Request, p *webx.Principal) bool {
 	return err == nil && owner == p.UserID
 }
 
-func (d Deps) findByIdemKey(ctx context.Context, id pg.Identity, key string) (Task, bool, error) {
-	var t Task
-	err := pg.TenantScan(ctx, d.Pool, id, `
-		SELECT id, number, title, done, created_at, updated_at
-		FROM task WHERE workspace_id = $1 AND idempotency_key = $2 AND removed_at IS NULL`,
-		[]any{id.WorkspaceID, key},
-		&t.ID, &t.Number, &t.Title, &t.Done, &t.CreatedAt, &t.UpdatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Task{}, false, nil
-	}
-	if err != nil {
-		return Task{}, false, err
-	}
-	return t, true, nil
+func taskIdemFingerprint(workspaceID, userID, title string) string {
+	payload, _ := json.Marshal(struct {
+		WorkspaceID string `json:"workspace_id"`
+		UserID      string `json:"user_id"`
+		Title       string `json:"title"`
+	}{WorkspaceID: workspaceID, UserID: userID, Title: title})
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
 }
 
-func (d Deps) insertTask(ctx context.Context, workspaceID, title, userID, idemKey string, t *Task) error {
-	id, err := identityFor(workspaceID, userID)
-	if err != nil {
-		return err
-	}
-	return pg.WithTenant(ctx, d.Pool, id, func(ctx context.Context, tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx,
-			`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "task_number:"+workspaceID); err != nil {
-			return err
-		}
-		if err := tx.QueryRow(ctx, `
-			INSERT INTO task (workspace_id, number, title, created_by, idempotency_key)
-			VALUES ($1, (SELECT COALESCE(max(number),0)+1 FROM task WHERE workspace_id=$1), $2, $3, NULLIF($4,''))
-			RETURNING id, number, title, done, created_at, updated_at`,
-			workspaceID, title, userID, idemKey).
-			Scan(&t.ID, &t.Number, &t.Title, &t.Done, &t.CreatedAt, &t.UpdatedAt); err != nil {
-			return err
-		}
+type taskIdemRecord struct {
+	Task        Task
+	Fingerprint string
+	CreatedBy   string
+}
 
-		if d.Emitter != nil {
-			payload, merr := json.Marshal(map[string]any{
-				"workspace_id": workspaceID, "actor_id": userID, "task": t,
-			})
-			if merr != nil {
-				return merr
-			}
-			if eerr := d.Emitter.Emit(ctx, tx, events.Event{
-				Kind:           KindTaskCreated,
-				WorkspaceID:    id.WorkspaceID,
-				Payload:        payload,
-				IDempotencyKey: "task:" + t.ID,
-			}); eerr != nil {
-				return eerr
-			}
+// validateTaskIdemReplay binds a client Idempotency-Key to the original
+// create request. New rows carry the stored fingerprint; legacy rows (empty
+// fingerprint) fall back to comparing the persisted creator + title.
+func validateTaskIdemReplay(rec taskIdemRecord, workspaceID, userID, title string) error {
+	want := taskIdemFingerprint(workspaceID, userID, title)
+	if rec.Fingerprint != "" {
+		if rec.Fingerprint != want {
+			return webx.NewConflict("idempotency key was already used with a different request payload")
 		}
 		return nil
-	})
+	}
+	if rec.CreatedBy != userID || rec.Task.Title != title {
+		return webx.NewConflict("idempotency key was already used with a different request payload")
+	}
+	return nil
+}
+
+func scanTaskIdem(row pgx.Row) (taskIdemRecord, error) {
+	var rec taskIdemRecord
+	err := row.Scan(&rec.Task.ID, &rec.Task.Number, &rec.Task.Title, &rec.Task.Done,
+		&rec.Task.CreatedAt, &rec.Task.UpdatedAt, &rec.Fingerprint, &rec.CreatedBy)
+	return rec, err
+}
+
+func (d Deps) findByIdemKey(ctx context.Context, id pg.Identity, key string) (taskIdemRecord, bool, error) {
+	var rec taskIdemRecord
+	err := pg.TenantScan(ctx, d.Pool, id, `
+		SELECT id, number, title, done, created_at, updated_at, idempotency_fingerprint, COALESCE(created_by::text,'')
+		FROM task WHERE workspace_id = $1 AND idempotency_key = $2 AND removed_at IS NULL`,
+		[]any{id.WorkspaceID, key},
+		&rec.Task.ID, &rec.Task.Number, &rec.Task.Title, &rec.Task.Done,
+		&rec.Task.CreatedAt, &rec.Task.UpdatedAt, &rec.Fingerprint, &rec.CreatedBy)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return taskIdemRecord{}, false, nil
+	}
+	if err != nil {
+		return taskIdemRecord{}, false, err
+	}
+	return rec, true, nil
+}
+
+func findByIdemKeyTx(ctx context.Context, tx pgx.Tx, workspaceID, key string) (taskIdemRecord, bool, error) {
+	rec, err := scanTaskIdem(tx.QueryRow(ctx, `
+		SELECT id, number, title, done, created_at, updated_at, idempotency_fingerprint, COALESCE(created_by::text,'')
+		FROM task WHERE workspace_id = $1 AND idempotency_key = $2 AND removed_at IS NULL`,
+		workspaceID, key))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return taskIdemRecord{}, false, nil
+	}
+	if err != nil {
+		return taskIdemRecord{}, false, err
+	}
+	return rec, true, nil
 }
 
 func (d Deps) create(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
@@ -255,55 +313,129 @@ func (d Deps) create(w http.ResponseWriter, r *http.Request, p *webx.Principal) 
 		webx.ErrInternal(w)
 		return
 	}
+	fingerprint := taskIdemFingerprint(p.WorkspaceID, p.UserID, title)
 
+	// Fast replay path: same key + same request returns the existing task
+	// without touching the quota transaction; a different payload is 409.
 	if idemKey != "" {
-		if t, found, err := d.findByIdemKey(r.Context(), id, idemKey); err != nil {
+		rec, found, err := d.findByIdemKey(r.Context(), id, idemKey)
+		if err != nil {
 			webx.ErrInternal(w)
 			return
-		} else if found {
-			webx.WriteJSON(w, http.StatusOK, t)
+		}
+		if found {
+			if cerr := validateTaskIdemReplay(rec, p.WorkspaceID, p.UserID, title); cerr != nil {
+				webx.WriteErr(w, cerr)
+				return
+			}
+			webx.WriteJSON(w, http.StatusOK, rec.Task)
 			return
 		}
 	}
 
-	if err := d.Quota.Consume(r.Context(), p.WorkspaceID, "tasks_monthly", 1, time.Now()); err != nil {
-		webx.WriteErr(w, err)
+	if d.Quota == nil || d.Pool == nil {
+		webx.ErrInternal(w)
 		return
 	}
-	release := func() {
-		_ = d.Quota.Release(r.Context(), p.WorkspaceID, "tasks_monthly", 1, time.Now())
-	}
+	taskID := uuid.NewString()
+	now := time.Now().UTC()
 
 	var (
-		t        Task
-		inserted bool
+		t              Task
+		replayExisting bool
 	)
-	for range numberInsertAttempts {
-		err := d.insertTask(r.Context(), p.WorkspaceID, title, p.UserID, idemKey, &t)
-		if err == nil {
-			inserted = true
-			break
+	// ONE transaction: task-number serialization, idempotency resolution,
+	// combined plan+wallet admission, task INSERT and transactional event
+	// commit or roll back together. A crash or any error after the charge
+	// rolls the quota back with the transaction — there is no best-effort
+	// release on the create path.
+	err := pg.WithTenant(r.Context(), d.Pool, id, func(ctx context.Context, tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx,
+			`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "task_number:"+p.WorkspaceID); err != nil {
+			return err
 		}
-		if pg.IsUniqueViolation(err, "") {
-			if pg.IsUniqueViolation(err, idemIndexName) && idemKey != "" {
-
-				release()
-				if ex, found, qerr := d.findByIdemKey(r.Context(), id, idemKey); qerr == nil && found {
-					webx.WriteJSON(w, http.StatusOK, ex)
+		if idemKey != "" {
+			rec, found, err := findByIdemKeyTx(ctx, tx, p.WorkspaceID, idemKey)
+			if err != nil {
+				return err
+			}
+			if found {
+				if cerr := validateTaskIdemReplay(rec, p.WorkspaceID, p.UserID, title); cerr != nil {
+					return cerr
+				}
+				t = rec.Task
+				replayExisting = true
+				return nil
+			}
+		}
+		if _, err := d.Quota.ConsumeWithWalletTx(ctx, tx, quota.CombinedConsumeRequest{
+			WorkspaceID: p.WorkspaceID,
+			Key:         quotaKeyTasksMonthly,
+			Amount:      1,
+			Policy:      quota.WalletPolicyPlanFirst,
+			IdemKey:     taskQuotaIdemKey(taskID),
+			Now:         now,
+		}); err != nil {
+			return err
+		}
+		if d.afterCharge != nil {
+			if err := d.afterCharge(ctx, tx); err != nil {
+				return err
+			}
+		}
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO task (id, workspace_id, number, title, created_by, idempotency_key, idempotency_fingerprint)
+			VALUES ($1, $2, (SELECT COALESCE(max(number),0)+1 FROM task WHERE workspace_id=$2), $3, $4, NULLIF($5,''), NULLIF($6,''))
+			RETURNING id, number, title, done, created_at, updated_at`,
+			taskID, p.WorkspaceID, title, p.UserID, idemKey, fingerprint).
+			Scan(&t.ID, &t.Number, &t.Title, &t.Done, &t.CreatedAt, &t.UpdatedAt); err != nil {
+			return err
+		}
+		if d.Emitter != nil {
+			payload, merr := json.Marshal(map[string]any{
+				"workspace_id": p.WorkspaceID, "actor_id": p.UserID, "task": t,
+			})
+			if merr != nil {
+				return merr
+			}
+			if eerr := d.Emitter.Emit(ctx, tx, events.Event{
+				Kind:           KindTaskCreated,
+				WorkspaceID:    id.WorkspaceID,
+				Payload:        payload,
+				IDempotencyKey: "task:" + t.ID,
+			}); eerr != nil {
+				return eerr
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		// Defensive fallback for the unique index race (the advisory lock
+		// normally serializes same-workspace creates): the rolled-back charge
+		// left no quota/wallet change; resolve the winner's row.
+		if idemKey != "" && pg.IsUniqueViolation(err, idemIndexName) {
+			rec, found, qerr := d.findByIdemKey(context.WithoutCancel(r.Context()), id, idemKey)
+			if qerr == nil && found {
+				if cerr := validateTaskIdemReplay(rec, p.WorkspaceID, p.UserID, title); cerr != nil {
+					webx.WriteErr(w, cerr)
 					return
 				}
-				webx.ErrConflict(w, "concurrent duplicate idempotency key")
+				webx.WriteJSON(w, http.StatusOK, rec.Task)
 				return
 			}
-			continue
+			webx.ErrConflict(w, "concurrent duplicate idempotency key")
+			return
 		}
-		release()
+		var we *webx.Error
+		if errors.As(err, &we) {
+			webx.WriteErr(w, we)
+			return
+		}
 		webx.ErrInternal(w)
 		return
 	}
-	if !inserted {
-		release()
-		webx.ErrInternal(w)
+	if replayExisting {
+		webx.WriteJSON(w, http.StatusOK, t)
 		return
 	}
 
@@ -476,6 +608,10 @@ func (d Deps) delete(w http.ResponseWriter, r *http.Request, p *webx.Principal) 
 		[]any{p.WorkspaceID, r.PathValue("taskId")},
 		&t.ID, &t.Number, &t.Title, &t.Done, &t.CreatedAt, &t.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
+		// A repeat DELETE on an already soft-deleted task stays 404, but is a
+		// convenient retry hook when the original delete's refund failed: try
+		// once more if the row is still pending (idempotent combined release).
+		d.retryPendingDeletedTask(r.Context(), id, r.PathValue("taskId"))
 		webx.ErrNotFound(w, "task not found")
 		return
 	}
@@ -483,12 +619,123 @@ func (d Deps) delete(w http.ResponseWriter, r *http.Request, p *webx.Principal) 
 		webx.ErrInternal(w)
 		return
 	}
-	if d.QuotaReleaser != nil {
-		if err := d.QuotaReleaser.Release(r.Context(), p.WorkspaceID, "tasks_monthly", 1, time.Now()); err != nil {
-			slog.Warn("quota release after task delete failed",
-				"workspace_id", p.WorkspaceID, "task_id", t.ID, "err", err)
-		}
+	// The soft delete already committed; the quota refund is retryable. On
+	// failure quota_released_at stays NULL and RetryPendingQuotaReleases (the
+	// task feature's periodic worker, also callable directly) retries until it
+	// succeeds. Combined release is idempotent, so a crash between the refund
+	// and the marker update cannot double-release.
+	if err := d.releaseDeletedTaskQuota(r.Context(), id, t.ID, time.Now().UTC()); err != nil {
+		slog.Warn("quota release after task delete failed; left pending for retry",
+			"workspace_id", p.WorkspaceID, "task_id", t.ID, "err", err)
 	}
 	d.publishWs(wsEventDeleted, t, p.WorkspaceID)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// releaseDeletedTaskQuota reverses a deleted task's combined admission and
+// marks the row compensated. A failure before the marker is retried by
+// RetryPendingQuotaReleases; the release itself is idempotent.
+func (d Deps) releaseDeletedTaskQuota(ctx context.Context, id pg.Identity, taskID string, now time.Time) error {
+	if err := d.releaseTaskQuota(ctx, id.WorkspaceID.String(), taskID, now); err != nil {
+		return err
+	}
+	_, err := pg.TenantExec(ctx, d.Pool, id,
+		`UPDATE task SET quota_released_at = COALESCE(quota_released_at, now())
+		 WHERE workspace_id = $1 AND id = $2`,
+		id.WorkspaceID.String(), taskID)
+	return err
+}
+
+// retryPendingDeletedTask opportunistically retries a soft-deleted task whose
+// quota refund is still pending; called from the repeat-DELETE 404 path.
+func (d Deps) retryPendingDeletedTask(ctx context.Context, id pg.Identity, taskID string) {
+	if d.Pool == nil || taskID == "" {
+		return
+	}
+	var one int
+	err := pg.TenantScan(ctx, d.Pool, id, `
+		SELECT 1 FROM task
+		WHERE workspace_id = $1 AND id = $2 AND removed_at IS NOT NULL AND quota_released_at IS NULL`,
+		[]any{id.WorkspaceID.String(), taskID}, &one)
+	if err != nil {
+		return
+	}
+	if err := d.releaseDeletedTaskQuota(ctx, id, taskID, time.Now().UTC()); err != nil {
+		slog.Warn("pending quota release retry after repeat delete failed",
+			"workspace_id", id.WorkspaceID.String(), "task_id", taskID, "err", err)
+	}
+}
+
+// RetryPendingQuotaReleases reverses quota for soft-deleted tasks whose
+// release failed (or whose process died between delete and refund). Safe to
+// call repeatedly: successful rows are marked quota_released_at and skipped,
+// while a re-run of an already-released combined admission replays without a
+// second decrement.
+func (d Deps) RetryPendingQuotaReleases(ctx context.Context) (int, error) {
+	if d.Pool == nil {
+		return 0, nil
+	}
+	// task has FORCE RLS: a cross-tenant query without the tenant GUC sees
+	// zero rows on a non-bypass role. Enumerate workspaces and scan each
+	// through the tenant channel (service identity) instead.
+	wsRows, err := d.Pool.Query(ctx, `SELECT id::text FROM workspace ORDER BY id`)
+	if err != nil {
+		return 0, err
+	}
+	var wsIDs []string
+	for wsRows.Next() {
+		var wsID string
+		if err := wsRows.Scan(&wsID); err != nil {
+			wsRows.Close()
+			return 0, err
+		}
+		wsIDs = append(wsIDs, wsID)
+	}
+	if err := wsRows.Err(); err != nil {
+		wsRows.Close()
+		return 0, err
+	}
+	wsRows.Close()
+
+	released := 0
+	for _, wsID := range wsIDs {
+		wsUUID, perr := uuid.Parse(wsID)
+		if perr != nil {
+			slog.Warn("task quota release retry skipped: bad workspace id",
+				"workspace_id", wsID, "err", perr)
+			continue
+		}
+		id := pg.ServiceIdentity(wsUUID)
+		var taskIDs []string
+		if err := pg.WithTenant(ctx, d.Pool, id, func(ctx context.Context, tx pgx.Tx) error {
+			rows, err := tx.Query(ctx, `
+				SELECT id::text FROM task
+				WHERE workspace_id = $1 AND removed_at IS NOT NULL AND quota_released_at IS NULL
+				ORDER BY removed_at ASC LIMIT 100`, id.WorkspaceID)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var taskID string
+				if err := rows.Scan(&taskID); err != nil {
+					return err
+				}
+				taskIDs = append(taskIDs, taskID)
+			}
+			return rows.Err()
+		}); err != nil {
+			slog.Warn("task quota release pending scan failed", "workspace_id", wsID, "err", err)
+			continue
+		}
+		for _, taskID := range taskIDs {
+			if err := d.releaseDeletedTaskQuota(ctx, id, taskID, time.Now().UTC()); err != nil {
+				slog.Warn("task quota release retry failed",
+					"workspace_id", wsID, "task_id", taskID, "err", err)
+				continue
+			}
+			released++
+		}
+	}
+	return released, nil
 }

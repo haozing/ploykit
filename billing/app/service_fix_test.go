@@ -23,6 +23,7 @@ import (
 func seedCanceledOrder(repo *fakeRepo, id, canceledBy string) {
 	repo.orders[id] = &domain.Order{
 		ID: id, WorkspaceID: "ws_1", PlanCode: "pro", Interval: domain.IntervalMonthly,
+		Purpose:     domain.OrderPurposeSubscription,
 		AmountCents: 9900, Currency: "CNY", Channel: "stripe", Status: domain.OrderCanceled,
 	}
 	if canceledBy != "" {
@@ -106,7 +107,7 @@ func TestHandleRenewed_PaymentIntentAnchor_Fix3(t *testing.T) {
 	repo.bySub["sub_1"] = "ws_1"
 	repo.wsPlan["ws_1"] = "pro"
 	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro",
-		Interval: domain.IntervalMonthly, Status: domain.OrderPaid}
+		Interval: domain.IntervalMonthly, Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPaid}
 	repo.plans["pro"] = domain.Plan{Code: "pro", Limits: map[string]int{"price_monthly_cents": 9900}}
 	svc, reg := webhookSvc(repo, BillingHooks{})
 
@@ -125,7 +126,7 @@ func TestHandleRenewed_AmountMismatch_RefusesRenewal_Fix3(t *testing.T) {
 		repo.bySub["sub_1"] = "ws_1"
 		repo.wsPlan["ws_1"] = "pro"
 		repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro",
-			Interval: domain.IntervalMonthly, Status: domain.OrderPaid,
+			Interval: domain.IntervalMonthly, Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPaid,
 			AmountCents: 9900, Currency: "CNY"}
 		if priceCents > 0 {
 			repo.plans["pro"] = domain.Plan{Code: "pro", Limits: map[string]int{"price_monthly_cents": priceCents}}

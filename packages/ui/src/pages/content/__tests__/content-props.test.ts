@@ -5,8 +5,11 @@ import {
   asBasePath,
   asCount,
   asData,
+  asFaqs,
+  asKeyFacts,
   asLanguages,
   asLang,
+  asLastVerified,
   asPage,
   asTag,
   asTemplate,
@@ -16,6 +19,7 @@ import {
   collectionLabel,
   detailFromPayload,
   entriesFromPayload,
+  entryExtrasFromData,
   entryFromPayload,
   formatContentDate,
   neighborFromPayload,
@@ -190,6 +194,60 @@ describe('scalar prop normalizers', () => {
     expect(collectionLabel('blog')).toBe('Blog')
     expect(collectionLabel('product_guides')).toBe('Product Guides')
     expect(collectionLabel('')).toBe('Content')
+  })
+})
+
+describe('entry extras normalizers', () => {
+  it('normalizes faqs and drops incomplete entries', () => {
+    expect(
+      asFaqs([
+        { question: ' Why? ', answer: ' Because. ' },
+        { question: '', answer: 'orphan' },
+        { question: 'no answer' },
+        null,
+        'nope',
+      ]),
+    ).toEqual([{ question: 'Why?', answer: 'Because.' }])
+    expect(asFaqs(undefined)).toEqual([])
+  })
+
+  it('normalizes key facts from strings and objects', () => {
+    expect(
+      asKeyFacts([
+        'Works in the browser',
+        { label: ' Starting price ', value: ' $9/month ' },
+        { text: 'Plain value' },
+        { name: 'Named', value: 12 },
+        { label: 'missing value' },
+        null,
+        ['nested'],
+      ]),
+    ).toEqual([
+      { label: '', value: 'Works in the browser' },
+      { label: 'Starting price', value: '$9/month' },
+      { label: '', value: 'Plain value' },
+      { label: 'Named', value: '12' },
+    ])
+    expect(asKeyFacts('not-an-array')).toEqual([])
+  })
+
+  it('validates last_verified dates and reads data extras together', () => {
+    expect(asLastVerified('2026-12-01')).toBe('2026-12-01')
+    expect(asLastVerified(' 2026-12-01T08:30:00Z ')).toBe('2026-12-01T08:30:00Z')
+    expect(asLastVerified('not-a-date')).toBeNull()
+    expect(asLastVerified(20261201)).toBeNull()
+    expect(
+      entryExtrasFromData({
+        faqs: [{ question: 'Q', answer: 'A' }],
+        key_facts: ['Fact'],
+        last_verified: '2026-12-01',
+      }),
+    ).toEqual({
+      faqs: [{ question: 'Q', answer: 'A' }],
+      keyFacts: [{ label: '', value: 'Fact' }],
+      lastVerified: '2026-12-01',
+    })
+    expect(entryExtrasFromData(null)).toEqual({ faqs: [], keyFacts: [], lastVerified: null })
   })
 })
 

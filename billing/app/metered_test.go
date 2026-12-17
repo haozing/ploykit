@@ -117,6 +117,7 @@ func TestCreateOverageOrder_AmountAndSkip(t *testing.T) {
 			require.Len(t, repo.overageCalls, 1)
 			got := repo.overageCalls[0].order
 			assert.Equal(t, domain.IntervalOneTime, got.Interval)
+			assert.Equal(t, domain.OrderPurposeMeteredOverage, got.Purpose)
 			assert.Equal(t, domain.OrderPending, got.Status)
 			assert.Equal(t, "2026-09", got.Metadata["overage_period"])
 			meta := got.Metadata["items"].([]overageMetaItem)

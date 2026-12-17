@@ -2,7 +2,7 @@
 
 > The index only points the way; it does not duplicate signatures — signatures live in each domain's `hooks.go`, and semantics and applicable scenarios are carried in the table below.
 
-## Hook master table (28 existing, covering the seven hook-bearing domains; semantics quick reference at the end of the table)
+## Hook master table (30 existing, covering the seven hook-bearing domains; semantics quick reference at the end of the table)
 
 | Hook | Location | Semantics | What products use it for |
 |---|---|---|---|
@@ -31,6 +31,8 @@
 | OnPaymentFailed | billing/app/hooks.go | Observational | Send dunning notifications on payment failure |
 | OnSubscriptionRenewed | billing/app/hooks.go | Observational | Refresh quota cycles and send renewal confirmations after a successful subscription renewal |
 | OnMeteredOverage | billing/app/hooks.go | Observational | Send overage billing notifications / manual payment entry after the first overage order is billed |
+| OnOrderPaidTx | billing/app/hooks.go | Transactional | Fulfill paid orders by purpose inside the same transaction as the order paid CAS + payment_event processed mark (e.g. credit_pack grants wallet credits; error rolls back order/benefit/event marker; duplicate events never re-run; unregistered credit_pack hook is an explicit configuration error) |
+| OnOrderRefundedTx | billing/app/hooks.go | Transactional | Reverse/reclaim benefits inside the refund transaction (credit_pack revokes unspent wallet credits; consumed policy explicit; error rolls back; never downgrades subscription for non-subscription orders) |
 | OnDeliveryFailed | webhooks/hooks.go | Observational | Raise alerts and dead-letter notifications on terminal delivery failure (retries exhausted / straight to terminal state) |
 | OnSubscriptionDisabled | webhooks/hooks.go | Observational | Send a notification after a subscription is disabled |
 | OnChanged | content/hooks.go | Observational (post-commit) | Every content write (admin create/update/publish/unpublish/delete, ingest) emits one Change carrying old+new slug, tags, translation key and status; invalidate renderx caches via the dependency graph and optionally push IndexNow |
@@ -100,4 +102,5 @@ the first hook need appears, follow the existing domain `hooks.go` pattern).
 | HTTP endpoints | docs/openapi.yaml (drift guarded by tools/check_api.py) |
 | Frontend components / hooks | packages/ui/src/index.ts, packages/client/src/index.ts, packages/hooks/src/index.ts |
 | audit Recorder (Record fire-and-forget / **RecordTx in-transaction**; same SQL source) | audit/audit.go godoc |
+| quota credit wallet + combined plan/wallet admission | quota/credit_wallet.go, quota/credit_combined.go + ADR 0020 |
 | Platform packages | godoc of each platform/<pkg> package |

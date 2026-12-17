@@ -500,17 +500,18 @@ func (a *App) mountRender(ctx context.Context, trafficMW func(http.Handler) http
 		}
 		return err
 	}
+	capture := AttributionDocumentMiddleware(AttributionCookieConfig(a.authCfg, a.cfg.AuthSecret))
 	if renderOK {
 		a.engPool = eng
 		doc := spaCSP(webx.Gzip(renderH))
 		if a.renderHooks.WrapDocument != nil {
 			doc = a.renderHooks.WrapDocument(doc)
 		}
-		a.mux.Handle("/", trafficMW(doc))
+		a.mux.Handle("/", trafficMW(capture(doc)))
 		a.log.Info("renderx enabled", "cache_dir", a.cfg.CacheDir)
 	} else {
 		a.log.Warn("renderx 未启用：embed 缺 ssr-bundle.js（构建链：cd web && npx vite build && go run ./cmd/render prerender）")
-		a.mux.Handle("/", trafficMW(spaCSP(webx.Gzip(FrontendHandler(fe)))))
+		a.mux.Handle("/", trafficMW(capture(spaCSP(webx.Gzip(FrontendHandler(fe))))))
 	}
 	return nil
 }

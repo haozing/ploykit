@@ -535,7 +535,10 @@ func TestAddEffectParams_ObjectPassesSchemaGate(t *testing.T) {
 	require.NotNil(t, res)
 	text := resultText(t, res)
 	assert.True(t, res.IsError, "nil-pool service boundary error")
-	assert.Contains(t, text, "membership port not wired", "object params passed the schema gate and the handler ran to the service boundary")
+	te := decodeToolError(t, res)
+	assert.Equal(t, "E_INTERNAL", te.Code, "untyped service boundary error must be sanitized")
+	assert.Equal(t, "internal tool error", te.Message)
+	assert.NotContains(t, text, "membership port not wired", "raw service error text must not leak into the tool result")
 	assert.NotContains(t, text, "validating", "object params must not be rejected by the jsonschema gate")
 	assert.NotContains(t, text, "has type", "the old catch-22 schema error shape must be gone")
 }
@@ -580,12 +583,14 @@ func TestMoveAnimateElement_EmptyElementIDRejected(t *testing.T) {
 	require.NotNil(t, res)
 	assert.True(t, res.IsError)
 	assert.Contains(t, resultText(t, res), "element_id is required")
+	assert.Equal(t, webx.CodeValidation, decodeToolError(t, res).Code)
 
 	res = runToolViaTransport(t, deps, "video_animate_element",
 		map[string]any{"project_id": "p1", "element_id": "", "type": "fadeIn", "duration_frames": 30}, "video:write")
 	require.NotNil(t, res)
 	assert.True(t, res.IsError)
 	assert.Contains(t, resultText(t, res), "element_id is required")
+	assert.Equal(t, webx.CodeValidation, decodeToolError(t, res).Code)
 }
 
 // --- P2-4 generate_video stage 失败文本 ---
@@ -593,7 +598,7 @@ func TestMoveAnimateElement_EmptyElementIDRejected(t *testing.T) {
 // TestGenerateStageErr: stage、cause、project 去向（kept for retry）、清理
 // 路径全在文本里（handler 返回该 error → mcpAdd → SDK isError=true）。
 func TestGenerateStageErr(t *testing.T) {
-	err := generateStageErr("render_submit", "retry hint here", errors.New("quota out"), "proj-1")
+	err := generateStageErr("render_submit", "retry hint here", webx.NewQuotaExceeded("quota out"), "proj-1")
 	require.Error(t, err)
 	msg := err.Error()
 	assert.Contains(t, msg, "stage render_submit")
@@ -601,6 +606,19 @@ func TestGenerateStageErr(t *testing.T) {
 	assert.Contains(t, msg, "project_id proj-1 kept for retry")
 	assert.Contains(t, msg, "retry hint here")
 	assert.Contains(t, msg, "DELETE /api/video/projects/proj-1")
+	te := decodeToolError(t, videoToolErrorResult(err))
+	assert.Equal(t, webx.CodeQuotaExceeded, te.Code)
+	assert.False(t, te.Retryable)
+	assert.Equal(t, "buy_credit_pack_or_upgrade_plan", te.NextAction)
+
+	raw := generateStageErr("compose", "fix it", errors.New(`ERROR: relation "secret_table" does not exist`), "proj-2")
+	require.Error(t, raw)
+	assert.NotContains(t, raw.Error(), "secret_table", "untyped cause must be sanitized")
+	assert.Contains(t, raw.Error(), "internal tool error")
+	assert.Contains(t, raw.Error(), "project_id proj-2 kept for retry")
+	te = decodeToolError(t, videoToolErrorResult(raw))
+	assert.Equal(t, "E_INTERNAL", te.Code)
+	assert.False(t, te.Retryable)
 }
 
 // --- P2-5 set_script 空 script fail-closed ---
@@ -617,6 +635,9 @@ func TestSetScript_EmptyScriptRejected(t *testing.T) {
 		assert.True(t, res.IsError, "empty script %q must surface isError=true", script)
 		assert.Contains(t, resultText(t, res), "script is required")
 		assert.Contains(t, resultText(t, res), "word table")
+		te := decodeToolError(t, res)
+		assert.Equal(t, webx.CodeValidation, te.Code)
+		assert.Contains(t, te.Message, "script is required")
 	}
 }
 

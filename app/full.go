@@ -48,6 +48,17 @@ type BillingOptions struct {
 	SuccessURL    string
 	Locale        string
 	ManualInfoURL string
+
+	// PlanCatalog carries product-owned public plan copy and one-time offer
+	// mappings (billing/app.CatalogOptions). The billing catalog validates it
+	// against the plan table; empty means no product copy.
+	PlanCatalog billingapp.CatalogOptions
+
+	// CreditPackSalesEnabled gates new one-time credit_pack sales. nil or true
+	// = enabled (the default); false marks credit_pack offers unsellable in the
+	// catalog and makes Checkout reject new purchases while existing paid
+	// orders still fulfill and refund through the billing hooks.
+	CreditPackSalesEnabled *bool
 }
 
 // StrongAuthorizationFunc builds the strong-profile authorization middleware
@@ -152,12 +163,12 @@ type fullProfile struct {
 // legal, provisioning and authorization seams, followed by the supplied
 // product features. Install order is fixed:
 //
-//	1. settings keys -> authz -> notify/mailer -> analytics -> workspace ->
-//	   identity -> quota -> billing -> webhooks -> legal -> provisioning ->
-//	   schedule -> audit -> admin -> hub (construct + wire SaaSRuntime seams)
-//	2. framework HTTP domain mounts
-//	3. extra SaaSFeatures (e.g. task, video) -> FullOptions.AfterInstall
-//	4. hub capability snapshot + /ws mount
+//  1. settings keys -> authz -> notify/mailer -> analytics -> workspace ->
+//     identity -> quota -> billing -> webhooks -> legal -> provisioning ->
+//     schedule -> audit -> admin -> hub (construct + wire SaaSRuntime seams)
+//  2. framework HTTP domain mounts
+//  3. extra SaaSFeatures (e.g. task, video) -> FullOptions.AfterInstall
+//  4. hub capability snapshot + /ws mount
 //
 // The shell and render pipeline are then mounted by App.New.
 func Full(opts FullOptions, extra ...SaaSFeature) Profile {

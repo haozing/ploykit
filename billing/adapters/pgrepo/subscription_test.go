@@ -58,10 +58,14 @@ func seedWS(t *testing.T, repo *Repo, planCode string, subRef string, expiresAt 
 
 func seedPaidOrder(t *testing.T, repo *Repo, wsID, planCode, interval string, paidAt time.Time) {
 	t.Helper()
+	purpose := "subscription"
+	if interval == "one_time" {
+		purpose = "metered_overage"
+	}
 	_, err := repo.pool.Exec(context.Background(), `
-		INSERT INTO "order" (workspace_id, user_id, plan_code, interval, amount_cents, currency, channel, status, paid_at, created_at)
-		VALUES ($1, (SELECT created_by FROM workspace WHERE id = $1), $2, $3, 9900, 'USD', 'stripe', 'paid', $4, $4)`,
-		wsID, planCode, interval, paidAt)
+		INSERT INTO "order" (workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency, channel, status, paid_at, created_at)
+		VALUES ($1, (SELECT created_by FROM workspace WHERE id = $1), $2, $3, $4, 9900, 'USD', 'stripe', 'paid', $5, $5)`,
+		wsID, planCode, interval, purpose, paidAt)
 	require.NoError(t, err)
 }
 
@@ -139,8 +143,8 @@ func TestLatestPaidOrderInterval(t *testing.T) {
 
 	other := seedWS(t, repo, "pro", "", nil)
 	_, err = repo.pool.Exec(ctx, `
-		INSERT INTO "order" (workspace_id, user_id, plan_code, interval, amount_cents, currency, channel, status)
-		VALUES ($1, (SELECT created_by FROM workspace WHERE id = $1), 'pro', 'yearly', 9900, 'USD', 'stripe', 'pending')`, other)
+		INSERT INTO "order" (workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency, channel, status)
+		VALUES ($1, (SELECT created_by FROM workspace WHERE id = $1), 'pro', 'yearly', 'subscription', 9900, 'USD', 'stripe', 'pending')`, other)
 	require.NoError(t, err)
 	_, ok, err = repo.LatestPaidOrderInterval(ctx, other)
 	require.NoError(t, err)

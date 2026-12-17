@@ -22,6 +22,8 @@ import (
 	"github.com/haozing/ploykit/app"
 	"github.com/haozing/ploykit/authz"
 	"github.com/haozing/ploykit/billing"
+	billingpg "github.com/haozing/ploykit/billing/adapters/pgrepo"
+	billingapp "github.com/haozing/ploykit/billing/app"
 	"github.com/haozing/ploykit/content"
 	contentmcp "github.com/haozing/ploykit/content/adapters/mcp"
 	"github.com/haozing/ploykit/platform/events"
@@ -35,6 +37,7 @@ import (
 	"myproduct/internal/contentcfg"
 	"myproduct/internal/devtools"
 	"myproduct/internal/eventsdemo"
+	"myproduct/internal/pricing"
 	"myproduct/internal/task"
 	"myproduct/internal/video"
 )
@@ -57,6 +60,21 @@ func envInt(key string, def int) int {
 		slog.Warn("invalid int env, using default", "key", key, "value", v, "default", def)
 	}
 	return def
+}
+
+// exampleBillingCurrency is the single currency knob for the example product:
+// the billing service, plan seeds and pricing catalog all read it so a
+// BILLING_CURRENCY override never splits plan currency from checkout currency.
+func exampleBillingCurrency() string {
+	return strings.ToUpper(strings.TrimSpace(env("BILLING_CURRENCY", "USD")))
+}
+
+// exampleCreditPackSalesEnabled reports whether new one-time credit-pack sales
+// are enabled. BILLING_CREDIT_PACK_ENABLED defaults to enabled; setting it to
+// false/0/off stops new credit-pack Checkout/catalog sales while existing paid
+// orders still fulfill and refund through the billing hook wiring.
+func exampleCreditPackSalesEnabled() bool {
+	return pricing.CreditPackSalesEnabled()
 }
 
 func main() {
@@ -139,6 +157,7 @@ func loadConfig() app.Config {
 // provisioning credits, storage and the product wiring hook.
 func fullProfileOptions(cfg app.Config, videoStore storagex.Store) app.FullOptions {
 	production := cfg.Production
+	creditPackSalesEnabled := exampleCreditPackSalesEnabled()
 	return app.FullOptions{
 		SettingsKeys:         exampleSettingsKeys(),
 		AuthMaxFailuresPerIP: envInt("AUTH_MAX_FAILURES_PER_IP", 0),
@@ -151,10 +170,12 @@ func fullProfileOptions(cfg app.Config, videoStore storagex.Store) app.FullOptio
 		OAuthCallbackBaseURL: env("SITE_BASE_URL", env("APP_URL", "http://localhost:8030")),
 		MailTemplates:        exampleMailTemplates(),
 		Billing: app.BillingOptions{
-			Currency:      env("BILLING_CURRENCY", "CNY"),
-			SuccessURL:    env("BILLING_SUCCESS_URL", "http://localhost:5173/billing/success"),
-			Locale:        env("BILLING_LOCALE", ""),
-			ManualInfoURL: env("BILLING_MANUAL_INFO_URL", ""),
+			Currency:               exampleBillingCurrency(),
+			SuccessURL:             env("BILLING_SUCCESS_URL", "http://localhost:5173/billing/success"),
+			Locale:                 env("BILLING_LOCALE", ""),
+			ManualInfoURL:          env("BILLING_MANUAL_INFO_URL", ""),
+			PlanCatalog:            pricing.CatalogOptionsWithCreditPackSales(creditPackSalesEnabled),
+			CreditPackSalesEnabled: &creditPackSalesEnabled,
 		},
 		DevBillingSim: !production && env("PLOYKIT_DEV_ENABLED", "") == "1",
 		ConfigureAuthz: func(catalog *authz.Catalog, roles *authz.RoleSet) {
@@ -200,14 +221,31 @@ func installExampleProducts(ctx context.Context, a *app.App) error {
 		return fail(log, "content seed", err)
 	}
 	// 套餐种子：声明式覆盖框架 007 的中文名/CNY 基线（英文站给英文名 + USD）。
+	// 币种由 BILLING_CURRENCY 统一驱动（与 billing.Config/定价目录同源）。
 	// limits 故意不声明——保留 007 的 free=1/50、pro=无限 语义，后台管理员对
 	// limits 的编辑也不会被每次启动回滚（种子只改它声明过的字段）。
+	currency := exampleBillingCurrency()
 	if err := billing.SeedPlans(ctx, pool, log, []billing.PlanSeed{
-		{Code: "free", Name: "Free", Currency: "USD"},
-		{Code: "pro", Name: "Pro", Currency: "USD"},
+		{Code: "free", Name: "Free", Currency: currency},
+		{Code: "pro", Name: "Pro", Currency: currency},
 	}); err != nil {
 		return fail(log, "plan seed", err)
 	}
+	if err := seedCreditPackPlans(ctx, pool, log, currency); err != nil {
+		return fail(log, "credit pack seed", err)
+	}
+	// 产品侧套餐文案/一次性 offer 映射与 plan 表对账：坏 code 或缺 limit key
+	// 在启动期就失败，而不是留到定价页渲染时才发现。
+	planReader := billingpg.New(pool)
+	if err := pricing.Validate(ctx, planReader, currency); err != nil {
+		return fail(log, "pricing catalog", err)
+	}
+	// /pricing 运行期 SSR 的数据源（Loader）：props 来自 PublicPlanCatalog。
+	pricing.Register(a.Render(), func(context.Context) (billingapp.PlanReader, error) {
+		return billingpg.New(pool), nil
+	}, currency, log)
+	// Read-only acquisition funnel (Task 4.3): first-touch → PAT → MCP → paid.
+	mountAcquisitionAdmin(mux, pool, log)
 
 	uploadsStore, err := mountUploadsRoutes(mux)
 	if err != nil {
@@ -233,6 +271,8 @@ func installExampleProducts(ctx context.Context, a *app.App) error {
 			SiteURL:      contentRT.siteURL,
 			IndexNow:     contentRT.indexNow,
 		})
+		// Read-only account/quote tools (Task 3.4a): catalog + quota projection.
+		registerAccountMCPTools(s, a, currency)
 	})
 
 	schedule.RegisterKind("task.cleanup", func(ctx context.Context, plan schedule.SchedulePlan, scheduledFor time.Time) error {

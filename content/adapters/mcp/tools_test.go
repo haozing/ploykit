@@ -21,6 +21,7 @@ import (
 
 	"github.com/haozing/ploykit/content"
 	"github.com/haozing/ploykit/migrations"
+	"github.com/haozing/ploykit/platform/mcpx"
 	"github.com/haozing/ploykit/platform/pgmigrate"
 	"github.com/haozing/ploykit/platform/renderx"
 	"github.com/haozing/ploykit/platform/webx"
@@ -246,3 +247,36 @@ func TestContentMCPFlow(t *testing.T) {
 
 // keep the atomic import used in case the flow test is skipped
 var _ = atomic.Int64{}
+
+func TestContentToolErrorResultSanitizesUnknownErrors(t *testing.T) {
+	res := contentToolErrorResult(errors.New(`ERROR: relation "secret_table" does not exist (SQLSTATE 42P01)`))
+	require.NotNil(t, res)
+	require.True(t, res.IsError)
+	require.NotEmpty(t, res.Content)
+	txt, ok := res.Content[0].(*mcp.TextContent)
+	require.True(t, ok)
+	assert.NotContains(t, txt.Text, "secret_table")
+	assert.NotContains(t, txt.Text, "relation")
+	assert.NotContains(t, txt.Text, "SQLSTATE")
+	var te mcpx.ToolError
+	require.NoError(t, json.Unmarshal([]byte(txt.Text), &te))
+	assert.Equal(t, "E_INTERNAL", te.Code)
+	assert.Equal(t, "internal tool error", te.Message)
+	assert.False(t, te.Retryable)
+
+	scopeRes := contentToolErrorResult(fmt.Errorf("%w: no principal", ErrScopeDenied))
+	require.True(t, scopeRes.IsError)
+	scopeTxt := scopeRes.Content[0].(*mcp.TextContent).Text
+	assert.Contains(t, scopeTxt, "scope denied")
+	var scopeErr mcpx.ToolError
+	require.NoError(t, json.Unmarshal([]byte(scopeTxt), &scopeErr))
+	assert.Equal(t, webx.CodeForbidden, scopeErr.Code)
+
+	valRes := contentToolErrorResult(contentInputErr(errors.New("title is required")))
+	require.True(t, valRes.IsError)
+	valTxt := valRes.Content[0].(*mcp.TextContent).Text
+	var valErr mcpx.ToolError
+	require.NoError(t, json.Unmarshal([]byte(valTxt), &valErr))
+	assert.Equal(t, webx.CodeValidation, valErr.Code)
+	assert.Contains(t, valErr.Message, "title is required")
+}

@@ -46,9 +46,9 @@ func HashBytes(b []byte) string {
 // ClassifyOwner classifies a site-relative slash path into its upgrade owner:
 //
 //   - answers: site.yaml + the files rendered from it (site.go, site-config.ts,
-//     and the whole routes-table.tsx file — re-rendered from the new template
-//     base plus the generated collection block; local edits are backed up as
-//     .ploykit-local).
+//     index.html, optional llms.txt, and the whole routes-table.tsx file —
+//     re-rendered from the new template base plus the generated collection
+//     block; local edits are backed up as .ploykit-local).
 //   - site: theme.css, pages/** and templates/** — site-owned customization
 //     points; upgrades never touch them.
 //   - template: everything else — tracked against the template version and
@@ -56,7 +56,7 @@ func HashBytes(b []byte) string {
 func ClassifyOwner(rel string) string {
 	rel = path.Clean(strings.TrimPrefix(strings.ReplaceAll(rel, "\\", "/"), "./"))
 	switch rel {
-	case PathSiteYAML, PathSiteGo, PathSiteConfig, PathRoutesTable, PathWebIndex:
+	case PathSiteYAML, PathSiteGo, PathSiteConfig, PathRoutesTable, PathWebIndex, PathLlmsTxt:
 		return OwnerAnswers
 	case "web/src/theme.css":
 		return OwnerSite

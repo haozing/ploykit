@@ -77,6 +77,7 @@ type reconcilableRow struct {
 	CreatedBy    string
 	QuotaPeriod  string // consumption-time period fixed at submission ('' = legacy row)
 	CreatedMonth string // created_at month; legacy-row fallback period
+	AdmissionKey string // combined-admission idempotency key ('' = legacy row)
 	LastJobState string // river_job.state that triggered the reconcile
 }
 
@@ -151,7 +152,8 @@ func (r *Reconciler) Run(ctx context.Context) error {
 	}
 }
 
-// reconcileOnce performs one round and returns the number of rows reconciled.
+// reconcileOnce performs one round and returns the number of rows reconciled
+// (drifted rows closed + pending releases completed by the retry scan).
 func (r *Reconciler) reconcileOnce(ctx context.Context) (int, error) {
 	st := r.deps.store
 	if st == nil {
@@ -164,20 +166,107 @@ func (r *Reconciler) reconcileOnce(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	handled := make(map[string]bool, len(rows))
 	for _, row := range rows {
+		handled[row.ID] = true
 		r.reconcileRow(ctx, st, row)
 	}
-	if len(rows) > 0 {
-		r.deps.Log.Info("video render reconcile round", "reconciled", len(rows))
+	retried := 0
+	// Periodic reclaim of abandoned DB concurrency leases (lazy reclaim also
+	// happens on acquire; this bounds leftover rows from crashed workers).
+	// Budget rows older than the rolling window are pruned here too (the 24h
+	// sum never reads them; keep a 7-day safety margin for diagnostics).
+	if r.deps.Pool != nil {
+		// Retry terminal rows whose compensation was claimed but never
+		// completed (a failed release clears its claim; a crashed one waits
+		// for the claim lease to expire). Rows already attempted in this round
+		// are skipped so a single round does not spin on a persistently
+		// failing release.
+		n, perr := r.retryPendingReleases(ctx, handled)
+		if perr != nil {
+			r.deps.Log.Warn("video render pending release scan failed", "err", perr)
+		} else {
+			retried = n
+		}
+		now := r.now().UTC()
+		if _, cerr := r.deps.Pool.Exec(ctx,
+			`DELETE FROM video_render_lease WHERE expires_at <= $1`, now); cerr != nil {
+			r.deps.Log.Warn("video render lease cleanup failed", "err", cerr)
+		}
+		if _, cerr := r.deps.Pool.Exec(ctx,
+			`DELETE FROM video_budget_usage WHERE occurred_at < $1`, now.Add(-7*24*time.Hour)); cerr != nil {
+			r.deps.Log.Warn("video render budget cleanup failed", "err", cerr)
+		}
 	}
-	return len(rows), nil
+	total := len(rows) + retried
+	if total > 0 {
+		r.deps.Log.Info("video render reconcile round", "reconciled", len(rows), "pending_released", retried)
+	}
+	return total, nil
 }
 
-// reconcileRow closes one drifted row: guarded UPDATE to failed with the
-// released_at CAS (the pgStore.update pattern), then — only when this call
-// won the one-shot release claim — the period-fixed quota release, audit and
-// WS frame. The error detail distinguishes the two drift causes: a terminal
-// river job (discarded/cancelled) vs a stale running one (StaleAfter window).
+// pendingReleaseSQL finds terminal non-success rows whose compensation has
+// not completed and whose claim is absent or expired. It is the retry face
+// of the same releaseRunner path the worker/cancel/sweep use.
+const pendingReleaseSQL = `
+	SELECT id, project_id, workspace_id, status, frames_done, frames_total,
+	       created_by, COALESCE(quota_period,''), to_char(created_at, 'YYYY-MM'),
+	       COALESCE(admission_key,'')
+	FROM video_render
+	WHERE status IN ('failed','interrupted')
+	  AND release_completed_at IS NULL
+	  AND released_at IS NULL
+	  AND (release_claimed_at IS NULL OR release_claim_expires_at IS NULL OR release_claim_expires_at <= $1)
+	ORDER BY finished_at NULLS FIRST, created_at
+	LIMIT 500`
+
+func (r *Reconciler) retryPendingReleases(ctx context.Context, skip map[string]bool) (int, error) {
+	now := r.now().UTC()
+	rows, err := r.deps.Pool.Query(ctx, pendingReleaseSQL, now)
+	if err != nil {
+		return 0, err
+	}
+	var pending []reconcilableRow
+	for rows.Next() {
+		var row reconcilableRow
+		if err := rows.Scan(&row.ID, &row.ProjectID, &row.WorkspaceID, &row.Status,
+			&row.FramesDone, &row.FramesTotal, &row.CreatedBy, &row.QuotaPeriod,
+			&row.CreatedMonth, &row.AdmissionKey); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		pending = append(pending, row)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	rows.Close()
+
+	runner := releaseRunner{pool: r.deps.Pool, port: r.deps.QuotaRelease, log: r.deps.Log}
+	released := 0
+	for _, row := range pending {
+		if skip[row.ID] {
+			continue
+		}
+		ok, rerr := runner.attempt(ctx, row.ID, now)
+		if rerr != nil {
+			r.deps.Log.Warn("video render pending release retry failed",
+				"render_id", row.ID, "err", rerr)
+			continue
+		}
+		if ok {
+			released++
+		}
+	}
+	return released, nil
+}
+
+// reconcileRow closes one drifted row: guarded UPDATE to failed (leaving the
+// release marker pending), then — only when this call won the release claim —
+// the shared retryable compensation path, audit and WS frame. The error detail
+// distinguishes the two drift causes: a terminal river job
+// (discarded/cancelled) vs a stale running one (StaleAfter window).
 func (r *Reconciler) reconcileRow(ctx context.Context, st reconcileStore, row reconcilableRow) {
 	msg := errReconciled
 	if row.LastJobState == staleRunningLabel {
@@ -194,7 +283,17 @@ func (r *Reconciler) reconcileRow(ctx context.Context, st reconcileStore, row re
 		// compensation; releasing here would double-decrement the counter.
 		return
 	}
-	r.release(ctx, row)
+	if r.deps.Pool != nil {
+		runner := releaseRunner{pool: r.deps.Pool, port: r.deps.QuotaRelease, log: r.deps.Log}
+		if ok, rerr := runner.attempt(ctx, row.ID, r.now()); rerr != nil {
+			// Claim was aborted; the pending scan retries next round.
+			r.deps.Log.Warn("video render reconcile release failed; left pending", "render_id", row.ID, "err", rerr)
+		} else if !ok {
+			r.deps.Log.Warn("video render reconcile release skipped (claim unavailable)", "render_id", row.ID)
+		}
+	} else if rerr := r.release(ctx, row); rerr != nil {
+		r.deps.Log.Warn("video render reconcile release failed", "render_id", row.ID, "err", rerr)
+	}
 	if r.deps.Audit != nil {
 		r.deps.Audit.Record(ctx, &row.WorkspaceID, row.CreatedBy,
 			videoapp.AuditRenderFailed, "video_render", row.ID,
@@ -221,28 +320,50 @@ func (r *Reconciler) reconcileRow(ctx context.Context, st reconcileStore, row re
 // have by definition aged across at least one reconcile interval, frequently
 // across a month boundary; audit §4 P3 / F-QTA-01). Delegates to the shared
 // releaseRenderQuota helper (also used by the boot orphan sweep).
-func (r *Reconciler) release(ctx context.Context, row reconcilableRow) {
-	releaseRenderQuota(ctx, r.deps.QuotaRelease, r.deps.Log, row.ID,
-		row.WorkspaceID, row.QuotaPeriod, row.CreatedMonth)
+func (r *Reconciler) release(ctx context.Context, row reconcilableRow) error {
+	return releaseRenderQuota(ctx, r.deps.QuotaRelease, row.ID,
+		row.WorkspaceID, row.QuotaPeriod, row.CreatedMonth, row.AdmissionKey, r.now())
 }
 
-// releaseRenderQuota is the period-fixed compensation shared by the
-// reconciler and the boot orphan sweep (audit §4 P3 / F-QTA-01): release
-// against the quota_period frozen on the row at submission; legacy rows
-// (pre-1009, no quota_period) fall back to the creation month — never today.
+// idempotentPeriodReleaser is the optional legacy-row compensation surface:
+// an implementation that reverses one unit on an explicit period
+// idempotently (the quota adapter routes it through ReleaseCombinedConsume's
+// fallback branch keyed by idemKey). Fakes that do not implement it fall back
+// to ReleasePeriod.
+type idempotentPeriodReleaser interface {
+	ReleasePeriodIdempotent(ctx context.Context, workspaceID, key, idemKey, period string) error
+}
+
+// releaseRenderQuota is the compensation shared by the reconciler, cancel
+// surface, boot orphan sweep and worker failure/interrupt path (audit §4 P3 /
+// F-QTA-01):
+//   - combined-admission rows (AdmissionKey set) reverse plan+wallet via
+//     ReleaseAdmission: plan share to its original period, wallet share back
+//     to its original lots;
+//   - legacy rows release against the quota_period frozen on the row at
+//     submission; pre-1009 rows fall back to the creation month — never today.
+//     When the port supports idempotent period release (the production quota
+//     adapter does), retries are keyed by the render id so a failed release
+//     can be retried without double-decrement.
+//
 // port nil = compensation not wired (no-op).
-func releaseRenderQuota(ctx context.Context, port QuotaReleasePort, log *slog.Logger,
-	renderID, wsID, quotaPeriod, createdMonth string) {
+func releaseRenderQuota(ctx context.Context, port QuotaReleasePort,
+	renderID, wsID, quotaPeriod, createdMonth, admissionKey string, now time.Time) error {
 	if port == nil {
-		return
+		return nil
+	}
+	if admissionKey != "" {
+		return port.ReleaseAdmission(ctx, wsID, videoapp.QuotaKey, admissionKey, now)
 	}
 	period := quotaPeriod
 	if period == "" {
 		period = createdMonth
 	}
-	if err := port.ReleasePeriod(ctx, wsID, videoapp.QuotaKey, 1, period); err != nil {
-		log.Warn("video render quota release failed", "render_id", renderID, "err", err)
+	if ip, ok := port.(idempotentPeriodReleaser); ok {
+		return ip.ReleasePeriodIdempotent(ctx, wsID, videoapp.QuotaKey,
+			"video_render_legacy:"+renderID, period)
 	}
+	return port.ReleasePeriod(ctx, wsID, videoapp.QuotaKey, 1, period)
 }
 
 // reconcileStore abstracts the reconciler's SQL so tests run against fakes.
@@ -277,7 +398,7 @@ type pgReconcileStore struct {
 // the next tick re-drains the rest.
 const findDriftedSQL = `
 	SELECT vr.id, vr.project_id, vr.workspace_id, vr.status, vr.frames_done, vr.frames_total,
-	       vr.created_by, vr.quota_period, to_char(vr.created_at, 'YYYY-MM'),
+	       vr.created_by, vr.quota_period, to_char(vr.created_at, 'YYYY-MM'), vr.admission_key,
 	       CASE WHEN rj.state = 'running' THEN $2 ELSE rj.state::text END
 	FROM video_render vr
 	JOIN river_job rj
@@ -300,7 +421,7 @@ func (s pgReconcileStore) findDrifted(ctx context.Context) ([]reconcilableRow, e
 	for rows.Next() {
 		var r reconcilableRow
 		if err := rows.Scan(&r.ID, &r.ProjectID, &r.WorkspaceID, &r.Status, &r.FramesDone,
-			&r.FramesTotal, &r.CreatedBy, &r.QuotaPeriod, &r.CreatedMonth, &r.LastJobState); err != nil {
+			&r.FramesTotal, &r.CreatedBy, &r.QuotaPeriod, &r.CreatedMonth, &r.AdmissionKey, &r.LastJobState); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -310,28 +431,26 @@ func (s pgReconcileStore) findDrifted(ctx context.Context) ([]reconcilableRow, e
 
 // failWithReleaseClaim closes the row in ONE guarded statement (the same
 // CAS contract as pgStore.update): the WHERE clause rejects already-terminal
-// rows (a stale actor must not resurrect a finished render, audit §4 P5) and
-// released_at is stamped only when still NULL, and the claim is decided from
-// the PRE-update value in the same statement: a row that already released on
-// an earlier interrupted attempt and is now being closed must NOT release
-// again (the old RowsAffected-only claim double-decremented on exactly that
-// path — delivery audit P0/P1). A concurrent racer resolves to (false, nil).
+// rows (a stale actor must not resurrect a finished render, audit §4 P5). The
+// terminal write no longer stamps released_at; instead it returns whether
+// this close still needs compensation (release_completed_at/released_at both
+// NULL), and the caller runs the retryable releaseRunner path. A concurrent
+// racer resolves to (false, nil).
 func (s pgReconcileStore) failWithReleaseClaim(ctx context.Context, id, errMsg string) (bool, error) {
 	var claim bool
 	err := s.pool.QueryRow(ctx, `
 		WITH prev AS (
-			SELECT id, released_at FROM video_render
+			SELECT id, release_completed_at, released_at FROM video_render
 			WHERE id=$1 AND status IN ('queued','running','interrupted')
 			FOR UPDATE
 		), upd AS (
 			UPDATE video_render vr SET status='failed', error=$2,
-			  finished_at=now(), updated_at=now(),
-			  released_at = CASE WHEN vr.released_at IS NULL THEN now() ELSE vr.released_at END
+			  finished_at=now(), updated_at=now()
 			FROM prev
 			WHERE vr.id = prev.id
-			RETURNING (prev.released_at IS NOT NULL) AS was_released
+			RETURNING (prev.release_completed_at IS NULL AND prev.released_at IS NULL) AS needs_release
 		)
-		SELECT NOT was_released FROM upd`, id, errMsg).Scan(&claim)
+		SELECT needs_release FROM upd`, id, errMsg).Scan(&claim)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil // already terminal: someone else closed it
 	}

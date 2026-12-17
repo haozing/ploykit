@@ -346,5 +346,5 @@ func (a *App) buildHandler(ctx context.Context, mnt *metrics.Mount) (http.Handle
 		allowNets:               allowNets,
 		trustedProxies:          a.trustedProxies,
 		metrics:                 mnt,
-	}, a.mux), nil
+	}, AttributionRequestMiddleware(AttributionCookieConfig(a.authCfg, a.cfg.AuthSecret))(a.mux)), nil
 }

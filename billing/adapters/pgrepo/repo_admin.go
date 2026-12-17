@@ -13,7 +13,7 @@ func scanAdminOrder(row pgx.Row) (app.AdminOrderView, error) {
 	var v app.AdminOrderView
 	var channelRef *string
 	var metaRaw []byte
-	err := row.Scan(&v.ID, &v.WorkspaceID, &v.UserID, &v.PlanCode, &v.Interval,
+	err := row.Scan(&v.ID, &v.WorkspaceID, &v.UserID, &v.PlanCode, &v.Interval, &v.Purpose,
 		&v.AmountCents, &v.Currency, &v.Channel, &v.Status, &channelRef,
 		&v.PaidAt, &v.CanceledAt, &v.RefundedAt, &v.CreatedAt, &metaRaw, &v.WorkspaceName)
 	if channelRef != nil {
@@ -30,7 +30,7 @@ const adminOrderWhere = `WHERE (NULLIF($1, '')::uuid IS NULL OR o.workspace_id =
 
 func (r *Repo) ListAllOrders(ctx context.Context, f app.AdminOrderFilter, limit, offset int) ([]app.AdminOrderView, int, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT o.id, o.workspace_id, o.user_id, o.plan_code, o.interval, o.amount_cents, o.currency,
+		SELECT o.id, o.workspace_id, o.user_id, o.plan_code, o.interval, o.purpose, o.amount_cents, o.currency,
 		       o.channel, o.status, o.channel_ref, o.paid_at, o.canceled_at, o.refunded_at,
 		       o.created_at, o.metadata, w.name
 		FROM "order" o

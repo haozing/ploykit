@@ -15,10 +15,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/haozing/ploykit/app"
+	billingpg "github.com/haozing/ploykit/billing/adapters/pgrepo"
+	billingapp "github.com/haozing/ploykit/billing/app"
 	"github.com/haozing/ploykit/content"
 	"github.com/haozing/ploykit/platform/renderx"
 
 	"myproduct/internal/contentcfg"
+	"myproduct/internal/pricing"
 )
 
 func main() {
@@ -74,14 +77,33 @@ func main() {
 		Log:         log,
 		AuditRoutes: auditRoutes,
 		StrictSEO:   strictSEO,
+		PageChecks: []renderx.PageCheck{{
+			Pattern:       pricing.Path,
+			RequiredTexts: pricing.RequiredTexts,
+			Level:         renderx.AuditLevelFail,
+		}},
 		Register: func(reg *renderx.Registry, baseURL string) error {
-			return content.RegisterRoutes(reg, db, content.RouteOptions{
+			if err := content.RegisterRoutes(reg, db, content.RouteOptions{
 				DefaultLang: defaultLang,
 				SiteLang:    siteLanguage,
 				SiteURL:     baseURL,
 				MultiLang:   true,
 				Collections: contentcfg.Collections(),
-			})
+			}); err != nil {
+				return err
+			}
+			// /pricing is Loader-backed (runtime SSR). The DB is resolved lazily:
+			// a build without --warm=/pricing or DATABASE_URL never touches it;
+			// an explicit warm/audit render fails loudly when the DB is missing.
+			currency := strings.ToUpper(strings.TrimSpace(envOr("BILLING_CURRENCY", "USD")))
+			pricing.Register(reg, func(ctx context.Context) (billingapp.PlanReader, error) {
+				pool, err := db(ctx)
+				if err != nil {
+					return nil, err
+				}
+				return billingpg.New(pool), nil
+			}, currency, log)
+			return nil
 		},
 	})
 	if err != nil {

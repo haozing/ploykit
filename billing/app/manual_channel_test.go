@@ -55,7 +55,8 @@ func TestMarkOrderPaid_ManualPending(t *testing.T) {
 	repo := newFakeRepo()
 	repo.orders["ord_m"] = &domain.Order{
 		ID: "ord_m", WorkspaceID: uuid.NewString(), PlanCode: "pro",
-		Interval: domain.IntervalOneTime, AmountCents: 4200, Currency: "CNY",
+		Interval: domain.IntervalMonthly, Purpose: domain.OrderPurposeSubscription,
+		AmountCents: 4200, Currency: "CNY",
 		Channel: "manual", Status: domain.OrderPending,
 	}
 	aud := &fakeAuditor{}
@@ -79,8 +80,8 @@ func TestMarkOrderPaid_ManualPending(t *testing.T) {
 
 func TestMarkOrderPaid_Guards(t *testing.T) {
 	repo := newFakeRepo()
-	repo.orders["ord_stripe"] = &domain.Order{ID: "ord_stripe", WorkspaceID: "ws_1", Channel: "stripe", Status: domain.OrderPending}
-	repo.orders["ord_paid"] = &domain.Order{ID: "ord_paid", WorkspaceID: "ws_1", Channel: "manual", Status: domain.OrderPaid}
+	repo.orders["ord_stripe"] = &domain.Order{ID: "ord_stripe", WorkspaceID: "ws_1", Channel: "stripe", Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPending}
+	repo.orders["ord_paid"] = &domain.Order{ID: "ord_paid", WorkspaceID: "ws_1", Channel: "manual", Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPaid}
 	svc := NewBillingService(repo, NewChannelRegistry(), Config{}, BillingHooks{}, nil,
 		func() time.Time { return testNow }, nil)
 	p := principal()
@@ -92,8 +93,7 @@ func TestMarkOrderPaid_Guards(t *testing.T) {
 	assert.Equal(t, domain.OrderPending, repo.orders["ord_stripe"].Status)
 
 	err = svc.MarkOrderPaid(context.Background(), p, "ord_paid")
-	require.ErrorAs(t, err, &we)
-	assert.Equal(t, 409, we.Status, "非 pending 不可核销")
+	require.NoError(t, err, "already-paid manual order is an explicit idempotent success (no 409/duplicate)")
 
 	err = svc.MarkOrderPaid(context.Background(), p, "ord_none")
 	require.ErrorAs(t, err, &we)
@@ -102,7 +102,7 @@ func TestMarkOrderPaid_Guards(t *testing.T) {
 
 func TestMarkOrderPaid_ConcurrentConflict(t *testing.T) {
 	repo := newFakeRepo()
-	repo.orders["ord_m"] = &domain.Order{ID: "ord_m", WorkspaceID: "ws_1", Channel: "manual", Status: domain.OrderPending}
+	repo.orders["ord_m"] = &domain.Order{ID: "ord_m", WorkspaceID: "ws_1", Channel: "manual", Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPending}
 	svc := NewBillingService(repo, NewChannelRegistry(), Config{}, BillingHooks{}, nil,
 		func() time.Time { return testNow }, nil)
 	p := principal()
@@ -112,25 +112,22 @@ func TestMarkOrderPaid_ConcurrentConflict(t *testing.T) {
 	for i := 0; i < n; i++ {
 		go func() { errs <- svc.MarkOrderPaid(context.Background(), p, "ord_m") }()
 	}
-	var okCount, conflictCount int
+	var okCount, other int
 	for i := 0; i < n; i++ {
 		if err := <-errs; err == nil {
 			okCount++
 		} else {
-			var we *webx.Error
-			if require.ErrorAs(t, err, &we); we.Status == 409 {
-				conflictCount++
-			}
+			other++
 		}
 	}
-	assert.Equal(t, 1, okCount, "恰一次核销成功")
-	assert.Equal(t, 1, conflictCount, "另一次因状态迁移 409")
+	assert.Equal(t, n, okCount, "concurrent mark-paid calls all return nil (one applies, rest idempotent)")
+	assert.Zero(t, other, "no conflict/error for already-paid idempotent calls")
 	assert.Equal(t, domain.OrderPaid, repo.orders["ord_m"].Status)
 }
 
 func TestMarkOrderPaid_EmitErrorRollsBack(t *testing.T) {
 	repo := newFakeRepo()
-	repo.orders["ord_m"] = &domain.Order{ID: "ord_m", WorkspaceID: uuid.NewString(), Channel: "manual", Status: domain.OrderPending}
+	repo.orders["ord_m"] = &domain.Order{ID: "ord_m", WorkspaceID: uuid.NewString(), Channel: "manual", Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPending}
 	aud := &fakeAuditor{}
 	cap := &emitCapture{err: errors.New("river down")}
 	svc := NewBillingService(repo, NewChannelRegistry(), Config{}, BillingHooks{}, aud,

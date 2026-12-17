@@ -48,6 +48,7 @@ func TestHandlePaid_LatePaymentForCanceledOrder_Ignored_P3_13(t *testing.T) {
 	repo := newFakeRepo()
 	repo.orders["ord_c"] = &domain.Order{
 		ID: "ord_c", WorkspaceID: "ws_1", PlanCode: "pro", Interval: domain.IntervalMonthly,
+		Purpose:     domain.OrderPurposeSubscription,
 		AmountCents: 9900, Currency: "CNY", Channel: "stripe", Status: domain.OrderCanceled,
 	}
 	var hookFires [][3]string

@@ -24,6 +24,43 @@ type Deps struct {
 
 type AccountUsageFunc func(ctx context.Context, userID string) (int64, error)
 
+// usageItem keeps the legacy flat UsageItem fields at the top level while
+// carrying the availability projection in an additive nested "remaining"
+// object. The flat top-level shape is pinned by compatibility tests and
+// existing clients; the projection lives under remaining so adding it does
+// not change the decoded legacy quota.Status fields.
+type usageItem struct {
+	Key          string                   `json:"key"`
+	Limit        int64                    `json:"limit"`
+	Used         int64                    `json:"used"`
+	Granted      int64                    `json:"granted"`
+	Reserved     int64                    `json:"reserved"`
+	Remaining    usageRemaining           `json:"remaining"`
+	Reservations []quota.ReservationBrief `json:"reservations,omitempty"`
+	Period       string                   `json:"period"`
+}
+
+// usageRemaining is the read-only availability projection (ADR 0021 §1).
+type usageRemaining struct {
+	Available int64      `json:"available"`
+	Unlimited bool       `json:"unlimited"`
+	Mode      string     `json:"mode"`
+	OverLimit bool       `json:"over_limit"`
+	Exhausted bool       `json:"exhausted"`
+	ResetsAt  *time.Time `json:"resets_at,omitempty"`
+}
+
+func toUsageItem(st quota.Status) usageItem {
+	return usageItem{
+		Key: st.Key, Limit: st.Limit, Used: st.Used, Granted: st.Granted, Reserved: st.Reserved,
+		Remaining: usageRemaining{
+			Available: st.Available, Unlimited: st.Unlimited, Mode: st.Mode,
+			OverLimit: st.OverLimit, Exhausted: st.Exhausted, ResetsAt: st.ResetsAt,
+		},
+		Period: st.Period,
+	}
+}
+
 func Mount(mux webx.Router, d Deps) {
 	h := http.Handler(webx.P(d.usage))
 	if d.WsMW != nil {
@@ -43,7 +80,7 @@ func (d Deps) usage(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
 		webx.ErrForbidden(w, "usage:read permission required")
 		return
 	}
-	limits, planCode, err := d.Svc.LimitsFor(r.Context(), p.WorkspaceID)
+	limits, planCode, mode, err := d.Svc.LimitsAndModeFor(r.Context(), p.WorkspaceID)
 	if err != nil {
 		webx.WriteErr(w, err)
 		return
@@ -54,7 +91,7 @@ func (d Deps) usage(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	items := make([]quota.Status, 0, len(keys))
+	items := make([]usageItem, 0, len(keys))
 	for _, k := range keys {
 
 		if resolve, ok := d.AccountScopedDims[k]; ok {
@@ -63,9 +100,11 @@ func (d Deps) usage(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
 				webx.WriteErr(w, err)
 				return
 			}
-			items = append(items, quota.Status{
+			st := quota.Status{
 				Key: k, Limit: limits[k], Used: used, Period: quota.Period(now),
-			})
+			}
+			st.Project(mode, now)
+			items = append(items, toUsageItem(st))
 			continue
 		}
 		st, err := d.Svc.Check(r.Context(), p.WorkspaceID, k, now)
@@ -73,7 +112,7 @@ func (d Deps) usage(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
 			webx.WriteErr(w, err)
 			return
 		}
-		items = append(items, st)
+		items = append(items, toUsageItem(st))
 	}
 
 	if briefs, err := d.Svc.ActiveReservations(r.Context(), p.WorkspaceID, quota.Period(now)); err != nil {
@@ -85,10 +124,20 @@ func (d Deps) usage(w http.ResponseWriter, r *http.Request, p *webx.Principal) {
 			}
 		}
 	}
+	// Persistent credit wallet projection (ADR 0020 §4.2): additive top-level
+	// map keyed by quota key so /api/usage displays both monthly remaining and
+	// wallet credits. Missing/empty balances are reported as zero/empty. One
+	// batch call fetches every key with a fixed query count (no per-key N+1).
+	wallet, err := d.Svc.CreditBalances(r.Context(), p.WorkspaceID, keys, now)
+	if err != nil {
+		slog.Warn("quota usage credit wallet unavailable", "workspace", p.WorkspaceID, "err", err)
+		wallet = make(map[string]quota.CreditBalance, len(keys))
+	}
 	webx.WriteJSON(w, http.StatusOK, map[string]any{
 		"workspace_id": p.WorkspaceID,
 		"plan_code":    planCode,
 		"period":       quota.Period(now),
 		"items":        items,
+		"wallet":       wallet,
 	})
 }

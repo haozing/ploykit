@@ -78,28 +78,30 @@ export function LandingPage({ brand, tagline, description, features, plans, regi
         </div>
       </section>
 
-      <section className="py-16">
-        <div className="max-w-6xl mx-auto px-4">
-          <h2 className="text-3xl font-bold text-center text-foreground mb-12">{t('landing.pricingTitle')}</h2>
-          <div className="grid md:grid-cols-2 gap-8 max-w-3xl mx-auto">
-            {plans.map((p, i) => (
-              <div key={`${i}-${p.name}`} className={`p-8 bg-card rounded-xl ${p.recommended ? 'border-2 border-primary relative' : 'border border-border'}`}>
-                {p.recommended && (
-                  <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-primary text-primary-foreground text-xs font-medium rounded-full">{t('landing.recommended')}</span>
-                )}
-                <h3 className="text-lg font-semibold text-foreground">{p.name}</h3>
-                <p className="mt-1 text-3xl font-bold text-foreground">{p.price}<span className="text-sm text-muted-foreground">{p.period ?? t('landing.perMonth')}</span></p>
-                <ul className="mt-6 space-y-3 text-sm text-muted-foreground">
-                  {p.features.map((f, j) => <li key={`${j}-${f}`}>✓ {f}</li>)}
-                </ul>
-                <Link to={registerPath} className={`mt-6 block text-center py-2.5 rounded-lg font-medium ${p.recommended ? 'bg-primary text-primary-foreground hover:bg-primary/80' : 'border border-input text-foreground hover:bg-muted'}`}>
-                  {p.cta}
-                </Link>
-              </div>
-            ))}
+      {plans.length > 0 && (
+        <section className="py-16">
+          <div className="max-w-6xl mx-auto px-4">
+            <h2 className="text-3xl font-bold text-center text-foreground mb-12">{t('landing.pricingTitle')}</h2>
+            <div className="grid md:grid-cols-2 gap-8 max-w-3xl mx-auto">
+              {plans.map((p, i) => (
+                <div key={`${i}-${p.name}`} className={`p-8 bg-card rounded-xl ${p.recommended ? 'border-2 border-primary relative' : 'border border-border'}`}>
+                  {p.recommended && (
+                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-primary text-primary-foreground text-xs font-medium rounded-full">{t('landing.recommended')}</span>
+                  )}
+                  <h3 className="text-lg font-semibold text-foreground">{p.name}</h3>
+                  <p className="mt-1 text-3xl font-bold text-foreground">{p.price}<span className="text-sm text-muted-foreground">{p.period ?? t('landing.perMonth')}</span></p>
+                  <ul className="mt-6 space-y-3 text-sm text-muted-foreground">
+                    {p.features.map((f, j) => <li key={`${j}-${f}`}>✓ {f}</li>)}
+                  </ul>
+                  <Link to={registerPath} className={`mt-6 block text-center py-2.5 rounded-lg font-medium ${p.recommended ? 'bg-primary text-primary-foreground hover:bg-primary/80' : 'border border-input text-foreground hover:bg-muted'}`}>
+                    {p.cta}
+                  </Link>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       <footer className="border-t border-border py-8 text-center text-sm text-muted-foreground">
         {navLinks.length > 0 && (

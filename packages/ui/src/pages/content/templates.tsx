@@ -7,12 +7,18 @@ import {
 } from './contentArticleStyles'
 import {
   DEFAULT_CONTENT_TEMPLATE,
+  entryExtrasFromData,
   formatContentDate,
   type ContentAlternate,
   type ContentBreadcrumb,
   type ContentCard,
   type ContentDetail,
 } from './content-props'
+import {
+  ContentFaqSection,
+  ContentKeyFactsSection,
+  ContentLastVerified,
+} from './content-extras'
 import { detailPath, indexPath, tagPath } from './content-url'
 import { ContentAlternateLinks } from './content-seo'
 
@@ -50,6 +56,7 @@ export type ContentTemplateComponent = ComponentType<ContentEntryTemplateProps>
 export function ArticleTemplate(props: ContentEntryTemplateProps) {
   const {
     entry,
+    data,
     alternates,
     siteURL,
     defaultLang,
@@ -64,6 +71,7 @@ export function ArticleTemplate(props: ContentEntryTemplateProps) {
     tagsEnabled = true,
   } = props
   const dateText = formatContentDate(entry.published_at)
+  const { faqs, keyFacts, lastVerified } = entryExtrasFromData(data)
   const indexHref = indexPath(basePath, lang, defaultLang)
   const tagClass =
     'w-fit inline-flex items-center rounded-full border border-border/70 bg-muted/70 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground transition-colors'
@@ -128,9 +136,12 @@ export function ArticleTemplate(props: ContentEntryTemplateProps) {
         {entry.excerpt ? (
           <p className="mt-4 max-w-2xl text-lg leading-8 text-muted-foreground">{entry.excerpt}</p>
         ) : null}
-        {dateText ? (
-          <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-            <time dateTime={entry.published_at ?? undefined}>{dateText}</time>
+        {dateText || lastVerified ? (
+          <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            {dateText ? (
+              <time dateTime={entry.published_at ?? undefined}>{dateText}</time>
+            ) : null}
+            {lastVerified ? <ContentLastVerified value={lastVerified} /> : null}
           </p>
         ) : null}
         {alternates.length > 1 ? (
@@ -152,6 +163,8 @@ export function ArticleTemplate(props: ContentEntryTemplateProps) {
         ) : null}
       </header>
 
+      <ContentKeyFactsSection facts={keyFacts} className="mt-8" />
+
       {entry.cover_url ? (
         <img
           src={entry.cover_url}
@@ -165,6 +178,8 @@ export function ArticleTemplate(props: ContentEntryTemplateProps) {
         className={`${CONTENT_ARTICLE_CLASS} mt-8`}
         dangerouslySetInnerHTML={{ __html: entry.content_html }}
       />
+
+      <ContentFaqSection faqs={faqs} className="mt-12 border-t border-border/70 pt-10" />
 
       {related.length > 0 ? (
         <section aria-labelledby="content-related-heading" className="mt-14 border-t border-border/70 pt-10">

@@ -8,7 +8,7 @@ entry stays thin and the frontend shell is a small React app.
 
 | Path | Purpose |
 |---|---|
-| `site.yaml` | Site factory contract (name/domain/lang/collections/integrations/pages). Edit here and regenerate. |
+| `site.yaml` | Site factory contract (name/description/domain/lang/collections/integrations/pages). Edit here and regenerate. |
 | `.ploykit-template.json` | Managed by `ploykit`: template version, answers, per-file sha256 + owner (`template` / `site` / `answers`). Do not edit by hand. |
 | `internal/site/site.go` | Generated from `site.yaml`: `site.Config() app.SiteConfig`. Do not edit by hand. |
 | `cmd/app/main.go` | env -> `app.Config` -> `app.New(ctx, cfg, app.Site(...))` -> `Run`. |
@@ -20,7 +20,9 @@ entry stays thin and the frontend shell is a small React app.
 | `web/src/routes.tsx` / `routes.server.tsx` | Client/server entry route tables (admin login is lazy on client, sync static on server). |
 | `web/src/providers.tsx`, `web/src/shell.tsx` | Root providers (GA4) + public site chrome + admin console gate. |
 | `web/src/pages/` | Site-owned pages: `Home`, `Tool`, `StaticPages`, `NotFound`, `AdminLogin`, content wrappers. |
-| `web/src/templates/index.tsx` | Site-owned content entry templates registered with `registerContentTemplate` (`comparison`, `item`; `article` is the built-in fallback). Imported for its side effect by `routes-table.tsx` so client + SSR bundles both register before rendering. |
+| `web/src/templates/index.tsx` | Site-owned content entry templates registered with `registerContentTemplate` (`comparison`, `alternative`, `item`; `article` is the built-in fallback). Imported for its side effect by `routes-table.tsx` so client + SSR bundles both register before rendering. |
+| `content-starters/` | Ready-to-ingest Markdown starter content for comparison and alternative pages (`Entry.Data` conventions in front matter; not published automatically). |
+| `web/public/llms.txt` | Generated from `site.yaml` when `integrations.llms_txt: true` (site name/description + page and collection links; static only). |
 | `web/src/theme.css` | Site-owned theme (Tailwind + design tokens). Edit freely. |
 | `web/src/analytics.ts` | GA4 bootstrap reading `ga4_measurement_id` from public `/config`. |
 | `deploy/` | `Dockerfile` (multi-stage: node web -> prerender -> precompress -> embed -> Go), `Caddyfile` (production auto HTTPS/HTTP2), `Caddyfile.ci` (`tls internal`), `docker-compose.yml` (postgres + app + caddy). |
@@ -45,7 +47,8 @@ entry stays thin and the frontend shell is a small React app.
 ## No-touch / do-not-edit zones
 
 - **Generated files**: `internal/site/site.go`, `web/src/lib/site-config.ts`,
-  and the `BEGIN/END generated from site.yaml (collections)` block in
+  `web/index.html`, `web/public/llms.txt` and the
+  `BEGIN/END generated from site.yaml (collections)` block in
   `web/src/routes-table.tsx`. Change `site.yaml` and re-render; never edit
   these by hand. Local edits to generated files are detected by the upgrade
   hash check and backed up to `<file>.ploykit-local` before being overwritten.
@@ -80,13 +83,18 @@ pattern-for-pattern.
   `/admin/content/<collection>/new`, `/admin/content/<collection>/edit/:id`.
 - Public routes: `/guides`, `/guides/<slug>`, `/guides/tag/<tag>`, paged and
   `/guides/lang/<lang>/...`.
-- `collections[].templates` (e.g. `[article, comparison]`) is carried into
+- `collections[].templates` (e.g. `[article, comparison, alternative]`) is carried into
   `site.go` as `CollectionTemplates`; content entries store `template`/`data`
   and the UI pages accept template overrides via presentation props. The
-  site-owned templates (`comparison`, `item`) are registered in
+  site-owned templates (`comparison`, `alternative`, `item`) are registered in
   `web/src/templates/index.tsx` and active because `routes-table.tsx` imports
   that module; the admin sidebar passes an explicit core `navItems` list to
   `AdminShell` so it only links pages the Site profile actually mounts.
+  `Entry.Data` supports `faqs` (`[{question, answer}]`), `key_facts`
+  (`[{label, value}]` or strings) and `last_verified` (date/ISO): the built-in
+  article template and all site templates render them visibly, and
+  `ContentEntry` emits the FAQPage JSON-LD automatically (no invented ratings
+  or counts). `content-starters/*.md` shows complete front-matter examples.
 - Migrations: framework migrations (001–999, including content 056) are built
   into ploykit. Product migrations start at 1001; this template ships none.
   If you add them under `cmd/app/migrations/`, embed them and pass the FS in

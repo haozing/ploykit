@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useJsonLd } from '@ploykit/hooks'
+import { useJsonLd, type JsonLdObject } from '@ploykit/hooks'
 import { Link } from '../../router'
 import { CONTENT_FOCUS_RING } from './contentArticleStyles'
 import {
@@ -7,6 +7,7 @@ import {
   alternatesFromPayload,
   asBasePath,
   asData,
+  asFaqs,
   asImageDimension,
   asLang,
   asOgImage,
@@ -24,6 +25,7 @@ import {
 import { detailPath, indexPath } from './content-url'
 import {
   contentBreadcrumbJsonLd,
+  contentFaqJsonLd,
   contentJsonLdNodes,
   contentPostingJsonLd,
   useContentHead,
@@ -142,7 +144,12 @@ function ContentEntryView(props: ContentEntryProps) {
             { name: title, url: postURL },
           ]
     const breadcrumb = contentBreadcrumbJsonLd(breadcrumbItems)
-    return contentJsonLdNodes([posting, breadcrumb], data)
+    const nodes: JsonLdObject[] = [posting, breadcrumb]
+    const faqs = asFaqs(data.faqs)
+    if (faqs.length > 0) nodes.push(contentFaqJsonLd(faqs))
+    // data.schema may override the automatic FAQPage (same @type replaces in
+    // place), so an entry never emits duplicate FAQPage nodes.
+    return contentJsonLdNodes(nodes, data)
   }, [
     entry,
     siteURL,

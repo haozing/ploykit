@@ -90,8 +90,8 @@ func TestHandleWebhook_PaymentFailed_EmitsEventDB(t *testing.T) {
 	require.NoError(t, err)
 	orderID := uuid.NewString()
 	_, err = pool.Exec(ctx, `
-		INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, amount_cents, currency, channel, status)
-		VALUES ($1, $2, $3, 'free', 'monthly', 9900, 'CNY', 'stripe', 'pending')`,
+		INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency, channel, status)
+		VALUES ($1, $2, $3, 'free', 'monthly', 'subscription', 9900, 'CNY', 'stripe', 'pending')`,
 		orderID, ws, uid)
 	require.NoError(t, err)
 
@@ -138,8 +138,8 @@ func TestMarkOrderPaid_EmitsEventDB(t *testing.T) {
 	require.NoError(t, err)
 	orderID := uuid.NewString()
 	_, err = pool.Exec(ctx, `
-		INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, amount_cents, currency, channel, status)
-		VALUES ($1, $2, $3, 'pro', 'one_time', 4200, 'CNY', 'manual', 'pending')`,
+		INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency, channel, status)
+		VALUES ($1, $2, $3, 'pro', 'one_time', 'metered_overage', 4200, 'CNY', 'manual', 'pending')`,
 		orderID, ws, uid)
 	require.NoError(t, err)
 
@@ -166,8 +166,8 @@ func TestMarkOrderPaid_EmitsEventDB(t *testing.T) {
 
 	stripeOrder := uuid.NewString()
 	_, err = pool.Exec(ctx, `
-		INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, amount_cents, currency, channel, status)
-		VALUES ($1, $2, $3, 'pro', 'monthly', 9900, 'CNY', 'stripe', 'pending')`,
+		INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency, channel, status)
+		VALUES ($1, $2, $3, 'pro', 'monthly', 'subscription', 9900, 'CNY', 'stripe', 'pending')`,
 		stripeOrder, ws, uid)
 	require.NoError(t, err)
 	require.Error(t, svc.MarkOrderPaid(ctx, nil, stripeOrder))

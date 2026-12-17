@@ -16,8 +16,8 @@ func seedPendingOrder(t *testing.T, repo *Repo, wsID string) string {
 	t.Helper()
 	var orderID string
 	require.NoError(t, repo.pool.QueryRow(context.Background(), `
-		INSERT INTO "order" (workspace_id, user_id, plan_code, interval, amount_cents, currency, channel, status)
-		VALUES ($1, (SELECT created_by FROM workspace WHERE id = $1), 'pro', 'monthly', 9900, 'CNY', 'stripe', 'pending')
+		INSERT INTO "order" (workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency, channel, status)
+		VALUES ($1, (SELECT created_by FROM workspace WHERE id = $1), 'pro', 'monthly', 'subscription', 9900, 'CNY', 'stripe', 'pending')
 		RETURNING id`, wsID).Scan(&orderID))
 	return orderID
 }

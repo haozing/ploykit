@@ -129,6 +129,7 @@ func (a *App) mountDevx(mux *webx.Mux) error {
 			Enabled:       &enabled,
 			ServerName:    serverName,
 			ServerVersion: serverVersion,
+			Observer:      newMCPObserver(a.analyticsSvc, log),
 		}, func(s *mcp.Server) {
 			devx.RegisterTools(s, &devDeps)
 			a.mcp.run(s)

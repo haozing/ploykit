@@ -648,3 +648,155 @@ func TestUpgradeAnswersSchemaMigration(t *testing.T) {
 		t.Errorf("second run should be up to date: %+v err=%v", res2, err)
 	}
 }
+
+func TestUpgradeLlmsTxtGeneratedFromTemplateDefaultAndRemovedWhenDisabled(t *testing.T) {
+	const oldYAML = `name: LlmsSite
+domain: llms.example
+lang: en
+default_lang: en
+collections:
+  - key: guides
+    base: /guides
+    pageSize: 12
+    tags: true
+    templates: [article, comparison, alternative]
+integrations:
+  ga4: ""
+  indexnow: true
+  gsc_verification: ""
+pages: [home]
+`
+	const newYAML = `name: LlmsSite
+description: LlmsSite answers questions with dated guides.
+domain: llms.example
+lang: en
+default_lang: en
+collections:
+  - key: guides
+    base: /guides
+    pageSize: 12
+    tags: true
+    templates: [article, comparison, alternative]
+integrations:
+  ga4: ""
+  indexnow: true
+  gsc_verification: ""
+  llms_txt: true
+pages: [home, about]
+`
+	v1 := templateFiles(t)
+	v1[sitegen.PathSiteYAML] = []byte(oldYAML)
+	v2 := copyFiles(t, v1)
+	v2[sitegen.PathSiteYAML] = []byte(newYAML)
+	v3 := copyFiles(t, v2)
+
+	store := map[string]fs.FS{
+		"1.0.0": sitegen.NewMemFS(v1),
+		"2.0.0": sitegen.NewMemFS(v2),
+		"3.0.0": sitegen.NewMemFS(v3),
+	}
+	loader := func(v string) (fs.FS, bool) {
+		f, ok := store[v]
+		return f, ok
+	}
+	man := versions.MustLoad()
+	dir := filepath.Join(t.TempDir(), "llms-site")
+	if _, err := sitegen.NewSite(sitegen.NewSiteOptions{
+		Dir:             dir,
+		Template:        store["1.0.0"],
+		TemplateVersion: "1.0.0",
+		GoModuleVersion: man.GoModule,
+		NPMRanges:       man.NPM,
+		Local:           true,
+		RepoRoot:        repoRoot(t),
+		Module:          "mysite",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "web", "public", "llms.txt")); !os.IsNotExist(err) {
+		t.Fatalf("llms.txt present before enabling it: %v", err)
+	}
+
+	opts := upgrade.Options{
+		Dir:                  dir,
+		CurrentVersion:       "2.0.0",
+		LoadTemplate:         loader,
+		HistoryVersions:      []string{"1.0.0", "2.0.0", "3.0.0"},
+		CurrentSchemaVersion: sitegen.SchemaVersion,
+		GeneratedFrom:        "ploykit " + man.GoModule,
+	}
+	res, err := upgrade.Run(opts)
+	if err != nil {
+		t.Fatalf("upgrade 1 -> 2: %v", err)
+	}
+	foundGenerated := false
+	for _, a := range res.Actions {
+		if a.Kind == upgrade.ActionGenerated && a.Path == sitegen.PathLlmsTxt {
+			foundGenerated = true
+		}
+	}
+	if !foundGenerated {
+		t.Errorf("upgrade did not report generated llms.txt: %+v", res.Actions)
+	}
+	llmsData, err := os.ReadFile(filepath.Join(dir, "web", "public", "llms.txt"))
+	if err != nil {
+		t.Fatalf("llms.txt not generated on upgrade: %v", err)
+	}
+	for _, want := range []string{
+		"# LlmsSite",
+		"> LlmsSite answers questions with dated guides.",
+		"- [Home](https://llms.example/): Start page with site overview",
+		"- [Guides](https://llms.example/guides): Guides collection (templates: article, comparison, alternative)",
+	} {
+		if !strings.Contains(string(llmsData), want) {
+			t.Errorf("llms.txt missing %q:\n%s", want, llmsData)
+		}
+	}
+	m, err := sitegen.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec, ok := m.Files[sitegen.PathLlmsTxt]; !ok || rec.Owner != sitegen.OwnerAnswers || rec.SHA256 != sitegen.HashBytes(llmsData) {
+		t.Errorf("llms.txt manifest record wrong: %+v ok=%v", rec, ok)
+	}
+	if !m.Answers.Integrations.LlmsTxt || m.Answers.Description != "LlmsSite answers questions with dated guides." {
+		t.Errorf("merged answers missing new llms defaults: %+v", m.Answers)
+	}
+	siteYAML, _ := os.ReadFile(filepath.Join(dir, "site.yaml"))
+	if !strings.Contains(string(siteYAML), "llms_txt: true") || !strings.Contains(string(siteYAML), "description: LlmsSite answers") {
+		t.Errorf("site.yaml missing merged llms fields:\n%s", siteYAML)
+	}
+
+	// User disables llms.txt, then a later template upgrade drops the stale file.
+	disabledYAML := strings.Replace(string(siteYAML), "llms_txt: true", "llms_txt: false", 1)
+	if err := os.WriteFile(filepath.Join(dir, "site.yaml"), []byte(disabledYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts.CurrentVersion = "3.0.0"
+	res2, err := upgrade.Run(opts)
+	if err != nil {
+		t.Fatalf("upgrade 2 -> 3: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "web", "public", "llms.txt")); !os.IsNotExist(err) {
+		t.Errorf("stale llms.txt should be removed when disabled: %v", err)
+	}
+	m2, err := sitegen.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m2.Files[sitegen.PathLlmsTxt]; ok {
+		t.Errorf("manifest still lists removed llms.txt")
+	}
+	if m2.Answers.Integrations.LlmsTxt {
+		t.Errorf("manifest answers should keep user llms_txt=false: %+v", m2.Answers)
+	}
+	foundDeleted := false
+	for _, a := range res2.Actions {
+		if a.Kind == upgrade.ActionDelete && a.Path == sitegen.PathLlmsTxt {
+			foundDeleted = true
+		}
+	}
+	if !foundDeleted {
+		t.Errorf("upgrade did not report deleting disabled llms.txt: %+v", res2.Actions)
+	}
+}

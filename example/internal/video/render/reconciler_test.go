@@ -102,6 +102,13 @@ func (q *reconcileQuotaRelease) ReleasePeriod(_ context.Context, wsID, key strin
 	return nil
 }
 
+func (q *reconcileQuotaRelease) ReleaseAdmission(_ context.Context, wsID, key, admissionKey string, _ time.Time) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.calls = append(q.calls, wsID+":"+key+"#"+admissionKey)
+	return nil
+}
+
 func (q *reconcileQuotaRelease) recorded() []string {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -549,17 +556,32 @@ func TestStoreUpdate_ReleaseClaim_Sequence(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, claim, "charging states must never arm a release claim")
 
-	// 2. running -> interrupted (drain/timeout): THIS attempt owns the claim.
+	// 2. running -> interrupted (drain/timeout): THIS attempt needs release.
 	claim, err = store.update(ctx, renderID.String(), videoapp.RenderInterrupted, "interrupted: timeout", 30, "")
 	require.NoError(t, err)
-	assert.True(t, claim, "the interrupted transition must claim the release")
+	assert.True(t, claim, "the interrupted transition must request the release")
+
+	// The terminal write must NOT stamp released_at before the release runs.
+	var releasedAt, completedAt *time.Time
+	require.NoError(t, pool.QueryRow(ctx,
+		`SELECT released_at, release_completed_at FROM video_render WHERE id=$1`, renderID).
+		Scan(&releasedAt, &completedAt))
+	assert.Nil(t, releasedAt, "terminal transition must not pre-mark released_at")
+	assert.Nil(t, completedAt)
+
+	// Simulate the releaseRunner completing the compensation.
+	_, err = pool.Exec(ctx, `
+		UPDATE video_render
+		SET release_completed_at=now(), released_at=now(), release_claimed_at=now(), release_claim_expires_at=NULL
+		WHERE id=$1`, renderID)
+	require.NoError(t, err)
 
 	// 3. interrupted -> running (river retry): no claim.
 	claim, err = store.update(ctx, renderID.String(), videoapp.RenderRunning, "", 30, "")
 	require.NoError(t, err)
 	assert.False(t, claim, "a retry must not re-arm the claim")
 
-	// 4. running -> failed after an already-released interrupted attempt:
+	// 4. running -> failed after an already-completed interrupted release:
 	// the release already happened, so this must NOT claim again.
 	claim, err = store.update(ctx, renderID.String(), videoapp.RenderFailed, "boom", 40, "")
 	require.NoError(t, err)

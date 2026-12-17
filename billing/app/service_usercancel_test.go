@@ -396,7 +396,7 @@ func TestUserCancelSubscription_ResubscribeClearsMark(t *testing.T) {
 	repo.plans["pro"] = domain.Plan{Code: "pro", Limits: map[string]int{"price_monthly_cents": 9900}}
 	repo.orders["ord_1"] = &domain.Order{
 		ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro",
-		Interval: domain.IntervalMonthly, Status: domain.OrderPending,
+		Interval: domain.IntervalMonthly, Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPending,
 		AmountCents: 9900, Currency: "usd",
 	}
 	repo.wsCancelReq["ws_1"] = testNow.Add(-24 * time.Hour) // stale request

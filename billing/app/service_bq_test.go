@@ -21,7 +21,7 @@ func paidChannel(eventID, orderID string) *fakeChannel {
 
 func TestHandleWebhook_Paid_UpdateError_MarksEventError_BQ1(t *testing.T) {
 	repo := newFakeRepo()
-	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Status: domain.OrderPending}
+	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPending}
 	repo.updateStatusErr = errors.New("db connection reset")
 	reg := NewChannelRegistry()
 	svc := NewBillingService(repo, reg, Config{}, BillingHooks{}, &fakeAuditor{},
@@ -41,7 +41,7 @@ func TestHandleWebhook_Paid_UpdateError_MarksEventError_BQ1(t *testing.T) {
 
 func TestHandleWebhook_Paid_StatusConflict_Idempotent_BQ1(t *testing.T) {
 	repo := newFakeRepo()
-	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Status: domain.OrderPaid}
+	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPaid}
 	reg := NewChannelRegistry()
 	svc := NewBillingService(repo, reg, Config{}, BillingHooks{}, &fakeAuditor{},
 		func() time.Time { return testNow }, nil)
@@ -72,7 +72,7 @@ func TestHandleWebhook_Paid_ErrorEventReplayedAndRecovered_BQ1(t *testing.T) {
 	repo := newFakeRepo()
 	repo.plans["pro"] = domain.Plan{Code: "pro", Limits: map[string]int{"price_monthly_cents": 9900}}
 	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro",
-		Interval: domain.IntervalMonthly, Status: domain.OrderPending}
+		Interval: domain.IntervalMonthly, Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPending}
 	hooks := &hookTrace{}
 	reg := NewChannelRegistry()
 	svc := NewBillingService(repo, reg, Config{}, BillingHooks{
@@ -122,7 +122,7 @@ func TestHandleWebhook_Failed_UpdateError_MarksEventError_BQ1(t *testing.T) {
 
 func TestHandleWebhook_Refund_RecoversPlanAndSubscription_BQ3(t *testing.T) {
 	repo := newFakeRepo()
-	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Status: domain.OrderPaid}
+	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPaid}
 	repo.wsPlan["ws_1"] = "pro"
 	repo.wsSub["ws_1"] = subState{ref: "sub_1", expiresAt: testNow.AddDate(0, 1, 0)}
 	repo.bySub["sub_1"] = "ws_1"
@@ -161,7 +161,7 @@ func TestHandleWebhook_Refund_RecoversPlanAndSubscription_BQ3(t *testing.T) {
 
 func TestHandleWebhook_Refund_StatusConflict_NoDoubleDowngrade_BQ3(t *testing.T) {
 	repo := newFakeRepo()
-	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Status: domain.OrderRefunded}
+	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Purpose: domain.OrderPurposeSubscription, Status: domain.OrderRefunded}
 	reg := NewChannelRegistry()
 	svc := NewBillingService(repo, reg, Config{}, BillingHooks{}, &fakeAuditor{},
 		func() time.Time { return testNow }, nil)
@@ -177,7 +177,7 @@ func TestHandleWebhook_Refund_StatusConflict_NoDoubleDowngrade_BQ3(t *testing.T)
 
 func TestHandleWebhook_Refund_UpdateError_MarksEventError_BQ1(t *testing.T) {
 	repo := newFakeRepo()
-	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Status: domain.OrderPaid}
+	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPaid}
 	repo.updateStatusErr = errors.New("db down")
 	reg := NewChannelRegistry()
 	svc := NewBillingService(repo, reg, Config{}, BillingHooks{}, &fakeAuditor{},

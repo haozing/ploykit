@@ -1,6 +1,7 @@
 package renderx
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,9 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
+
+	xhtml "golang.org/x/net/html"
 )
 
 // Issue kinds reported by AuditRoutes. They are stable string identifiers so
@@ -27,7 +31,45 @@ const (
 	AuditKindDuplicateTitle       = "duplicate_title"
 	AuditKindDuplicateDescription = "duplicate_description"
 	AuditKindRenderError          = "render_error"
+	AuditKindThinBody             = "thin_body"
+	AuditKindMissingRequiredText  = "missing_required_text"
 )
+
+// Severity levels carried on RouteAuditIssue.Level for issues produced by
+// PageChecks. Existing SEO issue kinds leave Level empty; their failure policy
+// stays with the caller (app.Prerender's StrictSEO handling).
+const (
+	AuditLevelWarn = "warn"
+	AuditLevelFail = "fail"
+)
+
+// PageCheck declares a per-route content audit. Zero-valued MinBodyChars and
+// nil RequiredTexts disable the respective check; no global threshold is
+// applied to routes that are not matched by a PageCheck.
+type PageCheck struct {
+	// Pattern selects the routes covered by this check. It is matched against
+	// RouteSpec.Path exactly, and against each concrete page location via
+	// Match, so a parameterized pattern such as "/blog/:slug" covers every
+	// enumerated instance. Must start with "/".
+	Pattern string
+
+	// MinBodyChars, when > 0, reports thin_body when the rendered visible body
+	// text has fewer than this many characters (Unicode code points).
+	MinBodyChars int
+
+	// RequiredTexts derives the text snippets that must be visible in the
+	// rendered page body. props is the route's raw Loader props JSON ("{}"
+	// when the route has no Loader). It is called per page instance so
+	// Loader-backed facts (prices, plan names, catalog entries) stay in sync
+	// with the data source. Matching is case-insensitive after whitespace
+	// normalization. Blank snippets are ignored.
+	RequiredTexts func(props json.RawMessage) []string
+
+	// Level is "warn" (default when empty) or "fail". It is recorded on the
+	// RouteAuditIssue.Level of issues produced by this check so callers can
+	// apply their build failure policy.
+	Level string
+}
 
 // AuditRoutesDeps configures AuditRoutes. It mirrors the render-related subset
 // of PrerenderDeps so the same wiring values can be passed to both.
@@ -44,6 +86,11 @@ type AuditRoutesDeps struct {
 	Lang    string
 	LangFor func(path string) string
 
+	// PageChecks configures optional per-route content checks (visible body
+	// length and dynamic required texts). Invalid check configuration is a
+	// setup error.
+	PageChecks []PageCheck
+
 	// Warn receives per-page render failures (which are also reported as
 	// render_error issues). nil silences the log side.
 	Warn func(format string, args ...any)
@@ -57,6 +104,10 @@ type RouteAuditIssue struct {
 	Kind string
 	// Detail is a human-readable explanation (not part of the stable API).
 	Detail string
+	// Level is the configured severity for PageChecks issues ("warn" or
+	// "fail"); it is empty for the built-in SEO issue kinds whose policy is
+	// owned by the caller.
+	Level string
 }
 
 // RouteAuditReport is the deterministic result of AuditRoutes: Issues is
@@ -75,8 +126,9 @@ type RouteAuditReport struct {
 // covered) — and audits the produced documents with AuditSEO plus additional
 // content signals: JSON-LD validity/uniqueness, og:title/og:image presence,
 // robots noindex markers, missing title/description/canonical, duplicate
-// canonical links, site-wide duplicate titles/descriptions, and per-page
-// render failures.
+// canonical links, site-wide duplicate titles/descriptions, per-page render
+// failures, and configured PageChecks (visible body length / dynamic required
+// texts derived from Loader props).
 //
 // Unlike Prerender it never writes to disk or an embedded PrerenderFS, never
 // touches the LayeredCache, and never mutates Registry state. Rendering uses
@@ -84,14 +136,18 @@ type RouteAuditReport struct {
 // misses. Loader-backed parameterized routes are always included (there is no
 // --warm filter).
 //
-// Failure model: setup problems (nil Renderer, a static parameterized route
-// with no Paths enumerator, a Paths enumeration error, invalid enumerated
-// params, or an unexpandable path) return an error. A single page whose
-// Loader or render fails does not abort the audit: it is recorded as a
-// render_error issue and the remaining pages are audited.
+// Failure model: setup problems (nil Renderer, invalid PageChecks, a static
+// parameterized route with no Paths enumerator, a Paths enumeration error,
+// invalid enumerated params, or an unexpandable path) return an error. A
+// single page whose Loader or render fails does not abort the audit: it is
+// recorded as a render_error issue and the remaining pages are audited.
 func AuditRoutes(ctx context.Context, deps AuditRoutesDeps) (RouteAuditReport, error) {
 	if deps.Renderer == nil {
 		return RouteAuditReport{}, errors.New("renderx: AuditRoutes requires a Renderer")
+	}
+	checks, err := normalizePageChecks(deps.PageChecks)
+	if err != nil {
+		return RouteAuditReport{}, err
 	}
 	reg := deps.Registry
 	if reg == nil {
@@ -158,6 +214,9 @@ func AuditRoutes(ctx context.Context, deps AuditRoutesDeps) (RouteAuditReport, e
 		}
 		pageIssues, signals := auditPageDocument(location, ent.HTML)
 		issues = append(issues, pageIssues...)
+		if matched := matchedPageChecks(checks, t.route.Path, location); len(matched) > 0 {
+			issues = append(issues, auditPageChecks(location, ent.HTML, matched, props)...)
+		}
 		if signals.title != "" {
 			titles[signals.title] = append(titles[signals.title], location)
 		}
@@ -176,7 +235,10 @@ func AuditRoutes(ctx context.Context, deps AuditRoutesDeps) (RouteAuditReport, e
 		if issues[i].Kind != issues[j].Kind {
 			return issues[i].Kind < issues[j].Kind
 		}
-		return issues[i].Detail < issues[j].Detail
+		if issues[i].Detail != issues[j].Detail {
+			return issues[i].Detail < issues[j].Detail
+		}
+		return issues[i].Level < issues[j].Level
 	})
 	report.Issues = issues
 	return report, nil
@@ -185,6 +247,191 @@ func AuditRoutes(ctx context.Context, deps AuditRoutesDeps) (RouteAuditReport, e
 type auditPageSignals struct {
 	title       string
 	description string
+}
+
+// normalizePageChecks validates and normalizes PageChecks before rendering.
+// Empty Level defaults to warn; min body chars must be non-negative; Pattern
+// must be root-relative.
+func normalizePageChecks(in []PageCheck) ([]PageCheck, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	out := make([]PageCheck, len(in))
+	for i, pc := range in {
+		if pc.Pattern == "" || !strings.HasPrefix(pc.Pattern, "/") {
+			return nil, fmt.Errorf("renderx: PageChecks[%d] has invalid Pattern %q (must start with \"/\")", i, pc.Pattern)
+		}
+		if pc.MinBodyChars < 0 {
+			return nil, fmt.Errorf("renderx: PageChecks[%d] (%s) has negative MinBodyChars %d", i, pc.Pattern, pc.MinBodyChars)
+		}
+		level := strings.ToLower(strings.TrimSpace(pc.Level))
+		switch level {
+		case "":
+			level = AuditLevelWarn
+		case AuditLevelWarn, AuditLevelFail:
+		default:
+			return nil, fmt.Errorf("renderx: PageChecks[%d] (%s) has invalid Level %q (want %q or %q)", i, pc.Pattern, pc.Level, AuditLevelWarn, AuditLevelFail)
+		}
+		pc.Level = level
+		out[i] = pc
+	}
+	return out, nil
+}
+
+// matchedPageChecks returns the checks that apply to a rendered route
+// instance. A check matches when its Pattern equals the route's declared
+// pattern (covering parameterized routes) or matches the concrete location
+// through Match (covering literal and parameterized patterns).
+func matchedPageChecks(checks []PageCheck, routePath, location string) []PageCheck {
+	if len(checks) == 0 {
+		return nil
+	}
+	var out []PageCheck
+	for _, pc := range checks {
+		if pc.Pattern == routePath {
+			out = append(out, pc)
+			continue
+		}
+		if _, ok := Match(pc.Pattern, location); ok {
+			out = append(out, pc)
+		}
+	}
+	return out
+}
+
+// auditPageChecks runs the matched PageChecks against the rendered document.
+// Only visible body text is inspected (see visibleBodyText), so facts that
+// exist only in props, JSON-LD, head metadata or script/style/noscript blocks
+// do not satisfy RequiredTexts.
+func auditPageChecks(path string, doc []byte, checks []PageCheck, props json.RawMessage) []RouteAuditIssue {
+	var issues []RouteAuditIssue
+	var bodyNorm string
+	bodyChars := 0
+	bodyReady := false
+	ensureBody := func() {
+		if bodyReady {
+			return
+		}
+		body := visibleBodyText(doc)
+		bodyChars = utf8.RuneCountInString(body)
+		bodyNorm = normalizeAuditText(body)
+		bodyReady = true
+	}
+	for _, pc := range checks {
+		level := pc.Level
+		if level == "" {
+			level = AuditLevelWarn
+		}
+		if pc.MinBodyChars > 0 {
+			ensureBody()
+			if bodyChars < pc.MinBodyChars {
+				issues = append(issues, RouteAuditIssue{
+					Path:   path,
+					Kind:   AuditKindThinBody,
+					Detail: fmt.Sprintf("visible body text has %d chars, want at least %d", bodyChars, pc.MinBodyChars),
+					Level:  level,
+				})
+			}
+		}
+		if pc.RequiredTexts != nil {
+			required := pc.RequiredTexts(props)
+			if len(required) > 0 {
+				ensureBody()
+				for _, want := range required {
+					normWant := normalizeAuditText(want)
+					if normWant == "" {
+						continue
+					}
+					if !strings.Contains(bodyNorm, normWant) {
+						issues = append(issues, RouteAuditIssue{
+							Path:   path,
+							Kind:   AuditKindMissingRequiredText,
+							Detail: fmt.Sprintf("visible body is missing required text %q", strings.TrimSpace(want)),
+							Level:  level,
+						})
+					}
+				}
+			}
+		}
+	}
+	return issues
+}
+
+func normalizeAuditText(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+}
+
+// visibleBodyText extracts the rendered visible body text from a document.
+// It parses the document into a DOM and walks only <body>, skipping <head>,
+// <script> (JSON-LD and the __PLOYKIT_PROPS__ data block included), <style>,
+// <noscript>, <template>, <title>, elements with the hidden attribute, and
+// elements hidden via inline display:none / visibility:hidden. Tags are
+// stripped, entities decoded by the parser, and whitespace collapsed.
+func visibleBodyText(doc []byte) string {
+	root, err := xhtml.Parse(bytes.NewReader(doc))
+	if err != nil {
+		return ""
+	}
+	body := findAuditBody(root)
+	if body == nil {
+		return ""
+	}
+	var b strings.Builder
+	var walk func(*xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		switch n.Type {
+		case xhtml.TextNode:
+			if s := strings.TrimSpace(n.Data); s != "" {
+				b.WriteString(s)
+				b.WriteByte(' ')
+			}
+			return
+		case xhtml.ElementNode:
+			if auditInvisibleTags[strings.ToLower(n.Data)] || auditHiddenElement(n) {
+				return
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(body)
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
+var auditInvisibleTags = map[string]bool{
+	"head":     true,
+	"title":    true,
+	"script":   true,
+	"style":    true,
+	"noscript": true,
+	"template": true,
+}
+
+func findAuditBody(n *xhtml.Node) *xhtml.Node {
+	if n.Type == xhtml.ElementNode && strings.EqualFold(n.Data, "body") {
+		return n
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if body := findAuditBody(c); body != nil {
+			return body
+		}
+	}
+	return nil
+}
+
+func auditHiddenElement(n *xhtml.Node) bool {
+	style := ""
+	for _, a := range n.Attr {
+		switch strings.ToLower(a.Key) {
+		case "hidden":
+			return true
+		case "style":
+			style = strings.ToLower(a.Val)
+		}
+	}
+	style = strings.ReplaceAll(style, " ", "")
+	return strings.Contains(style, "display:none") || strings.Contains(style, "visibility:hidden")
 }
 
 func auditPageDocument(path string, doc []byte) ([]RouteAuditIssue, auditPageSignals) {

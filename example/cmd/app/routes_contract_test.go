@@ -60,7 +60,9 @@ import (
 // endpoints (2 ingest + 10 admin/config).
 // 191 = 190 + 1（Task 2.1：POST /api/admin/users——管理员无邮件创建用户，
 // admin/adapters/http/routes_userops.go；经 UserCreator 端口，不直接 import identity）。
-const expectedRouteCount = 191
+// 192 = 191 + 1（Task 4.3：GET /api/admin/acquisition——只读来源漏斗管理查询，
+// example/cmd/app/acquisition_wiring.go；platform admin guard）。
+const expectedRouteCount = 192
 
 // passthrough mirrors main.go's identity/schedule middleware shape for Mounts
 // that fail fast on nil guards.
@@ -164,6 +166,8 @@ func mountProductionRoutes(mux *webx.Mux) {
 	// routes; registration-safe with a nil service (handlers dereference per
 	// request; this test never sends one).
 	videohttp.Mount(mux, videohttp.Deps{Authz: authorizerForContract()}, passthrough)
+	// Acquisition funnel admin query (Task 4.3).
+	mountAcquisitionAdmin(mux, nil, nil)
 }
 
 // runtimeRoutes returns the production endpoint set as "METHOD /path" keys.

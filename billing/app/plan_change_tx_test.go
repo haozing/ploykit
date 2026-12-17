@@ -19,7 +19,7 @@ func TestOnPlanChangedTx_ErrorRollsBackPlanChange(t *testing.T) {
 	repo.wsPlan["ws_1"] = "pro"
 	repo.orders["ord_1"] = &domain.Order{
 		ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "team",
-		Interval: domain.IntervalMonthly, Status: domain.OrderPending,
+		Interval: domain.IntervalMonthly, Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPending,
 	}
 	notified := [][3]string{}
 	reg := NewChannelRegistry()
@@ -49,7 +49,7 @@ func TestOnPlanChangedTx_SuccessPassesFromTo(t *testing.T) {
 	repo.wsPlan["ws_1"] = "pro"
 	repo.orders["ord_1"] = &domain.Order{
 		ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "team",
-		Interval: domain.IntervalMonthly, Status: domain.OrderPending,
+		Interval: domain.IntervalMonthly, Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPending,
 	}
 	var txFrom, txTo string
 	notified := [][3]string{}

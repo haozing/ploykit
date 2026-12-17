@@ -3,6 +3,7 @@ package metrics
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -201,4 +202,105 @@ func TestTrafficWriterFlushesThrough(t *testing.T) {
 	}))
 	h.ServeHTTP(under, httptest.NewRequest(http.MethodGet, "/", nil))
 	assert.True(t, flushed)
+}
+
+func TestClassifyCrawler(t *testing.T) {
+	cases := []struct{ ua, want string }{
+		// Requested GEO whitelist, including the tricky Claude contact email
+		// that contains "claudebot@anthropic.com" in Claude-SearchBot/User.
+		{"Mozilla/5.0 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)", CrawlerOAISearch},
+		{"Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)", CrawlerChatGPTUser},
+		{"Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)", CrawlerGPTBot},
+		{"Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)", CrawlerPerplexitySearch},
+		{"Mozilla/5.0 (compatible; Perplexity-User/1.0)", CrawlerPerplexityUser},
+		{"Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +claudebot@anthropic.com)", CrawlerClaudeSearch},
+		{"Mozilla/5.0 (compatible; Claude-User/1.0; +claudebot@anthropic.com)", CrawlerClaudeUser},
+		{"Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)", CrawlerClaudeBot},
+		{"Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)", CrawlerBingbot},
+		{"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", CrawlerGooglebot},
+		{"Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)", CrawlerYandexbot},
+		{"Mozilla/5.0 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)", CrawlerBaiduspider},
+		{"DuckDuckBot/1.1; (+http://duckduckgo.com/duckduckbot.html)", CrawlerDuckDuckBot},
+		{"Mozilla/5.0 (compatible; Applebot/0.3; +http://www.apple.com/go/applebot)", CrawlerApplebot},
+		{"Mozilla/5.0 (compatible; Applebot-Extended/0.1)", CrawlerApplebotExtended},
+		{"CCBot/2.0 (https://commoncrawl.org/faq/)", CrawlerCCBot},
+		{"Mozilla/5.0 (compatible; Bytespider; spider-feedback@bytedance.com)", CrawlerBytespider},
+		{"Mozilla/5.0 (compatible; Amazonbot/0.1)", CrawlerAmazonbot},
+		{"meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)", CrawlerMetaExternal},
+		// Non-crawlers and unknowns fold into the bounded "other" bucket.
+		{"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36", CrawlerOther},
+		{"curl/8.4.0", CrawlerOther},
+		{"Mozilla/5.0 (compatible; SomeUnnamedBot/1.0)", CrawlerOther},
+		{"", CrawlerOther},
+		{"   ", CrawlerOther},
+		{"Mozilla/5.0 (compatible; Mystery/1.0; token/path?x=1)", CrawlerOther},
+	}
+	for _, c := range cases {
+		assert.Equal(t, c.want, ClassifyCrawler(c.ua), "ClassifyCrawler(%q)", c.ua)
+		// Every returned value must be a valid bounded label token.
+		assert.Regexp(t, labelTokenRE, ClassifyCrawler(c.ua))
+	}
+}
+
+func TestTrafficCrawlerBreakdownAndLegacySeries(t *testing.T) {
+	m := NewMount(Config{})
+	h := m.Traffic(TrafficConfig{})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Renderx-Tier", "render")
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/pricing?utm_source=chatgpt.com", nil)
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+
+	snap := m.Registry().Snapshot()
+	// Legacy bot=ai series stays intact for existing dashboards.
+	assert.Equal(t, int64(1), snap[`ploykit_traffic_requests{bot=ai,status=2xx,tier=render}`])
+	// New crawler breakdown is a separate counter series.
+	assert.Equal(t, int64(1), snap[`ploykit_traffic_crawlers{crawler=oai_search,status=2xx,tier=render}`])
+}
+
+func TestTrafficCrawlerUnknownUAFoldsToOtherAndStaysBounded(t *testing.T) {
+	m := NewMount(Config{})
+	h := m.Traffic(TrafficConfig{})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Renderx-Tier", "tier/dynamic")
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	unknownUAs := []string{
+		"Mozilla/5.0 (compatible; UnknownCrawler-A/1.0)",
+		"Mozilla/5.0 (compatible; UnknownCrawler-B/2.0; secret-token",
+		"Mozilla/5.0 (X11; Linux x86_64) CustomBrowser/99.0",
+		"weird ua with spaces and /slashes?",
+	}
+	for i, ua := range unknownUAs {
+		for n := 0; n < 2; n++ {
+			req := httptest.NewRequest(http.MethodGet, "/some/path/"+strconv.Itoa(i), nil)
+			req.Header.Set("User-Agent", ua)
+			h.ServeHTTP(httptest.NewRecorder(), req)
+		}
+	}
+
+	snap := m.Registry().Snapshot()
+	assert.Equal(t, int64(8), snap[`ploykit_traffic_crawlers{crawler=other,status=2xx,tier=other}`])
+	for key := range snap {
+		if strings.HasPrefix(key, "ploykit_traffic_crawlers{") {
+			assert.NotContains(t, key, "UnknownCrawler", "raw UA must never leak into labels")
+			assert.NotContains(t, key, "/some/path", "raw path must never leak into labels")
+		}
+	}
+}
+
+func TestTrafficCrawlerCountsPanicAs5xx(t *testing.T) {
+	m := NewMount(Config{})
+	h := m.Traffic(TrafficConfig{})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		panic("boom")
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; Claude-SearchBot/1.0)")
+
+	assert.Panics(t, func() { h.ServeHTTP(httptest.NewRecorder(), req) })
+	snap := m.Registry().Snapshot()
+	assert.Equal(t, int64(1), snap[`ploykit_traffic_crawlers{crawler=claude_search,status=5xx,tier=none}`])
+	assert.Equal(t, int64(1), snap[`ploykit_traffic_requests{bot=ai,status=5xx,tier=none}`])
 }

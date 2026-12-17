@@ -57,6 +57,20 @@ type fakeQuota struct {
 	released []string
 	failKey  string
 	replay   bool // when set, ConsumeWithTx reports ErrIdemReplay
+
+	remainingStatus quota.Status
+	remainingErr    error
+	remainingKeys   []string
+
+	// Combined admission / wallet precheck fakes (ADR 0021 §3).
+	combinedCalls    []quota.CombinedConsumeRequest
+	combinedReplay   bool
+	combinedErr      error
+	releasedCombined []quota.CombinedReleaseRequest
+	creditBalance    quota.CreditBalance
+	creditBalanceErr error
+	planCode         string
+	planCodeErr      error
 }
 
 func (f *fakeQuota) ConsumeWithTx(_ context.Context, _ pgx.Tx, _, key string, _ int64, _ time.Time, idemKey string) error {
@@ -78,6 +92,66 @@ func (f *fakeQuota) ReleaseTx(_ context.Context, _ pgx.Tx, _, key string, _ int6
 func (f *fakeQuota) Release(_ context.Context, _, key string, _ int64, _ time.Time) error {
 	f.released = append(f.released, key)
 	return nil
+}
+
+func (f *fakeQuota) Remaining(_ context.Context, _, key string, _ time.Time) (quota.Status, error) {
+	f.remainingKeys = append(f.remainingKeys, key)
+	if f.remainingErr != nil {
+		return quota.Status{}, f.remainingErr
+	}
+	st := f.remainingStatus
+	if st.Key == "" {
+		st.Key = key
+	}
+	return st, nil
+}
+
+func (f *fakeQuota) ConsumeWithWalletTx(_ context.Context, _ pgx.Tx, req quota.CombinedConsumeRequest) (quota.CombinedConsumeResult, error) {
+	f.combinedCalls = append(f.combinedCalls, req)
+	if f.combinedErr != nil {
+		return quota.CombinedConsumeResult{}, f.combinedErr
+	}
+	if req.Key == f.failKey {
+		return quota.CombinedConsumeResult{}, webx.NewQuotaExceeded("quota exhausted")
+	}
+	if f.combinedReplay || f.replay {
+		return quota.CombinedConsumeResult{Replay: true, WorkspaceID: req.WorkspaceID, Key: req.Key, Amount: req.Amount, Policy: req.Policy}, nil
+	}
+	f.consumed = append(f.consumed, req.Key+"/"+req.IdemKey)
+	return quota.CombinedConsumeResult{
+		WorkspaceID: req.WorkspaceID, Key: req.Key, Amount: req.Amount,
+		PlanAmount: req.Amount, Policy: req.Policy, WalletRemaining: f.creditBalance.Available,
+	}, nil
+}
+
+func (f *fakeQuota) ReleaseCombined(_ context.Context, req quota.CombinedReleaseRequest) (quota.CombinedReleaseResult, error) {
+	f.released = append(f.released, req.Key+"/"+req.IdemKey)
+	f.releasedCombined = append(f.releasedCombined, req)
+	return quota.CombinedReleaseResult{}, nil
+}
+
+func (f *fakeQuota) CreditBalance(_ context.Context, workspaceID, quotaKey string, _ time.Time) (quota.CreditBalance, error) {
+	if f.creditBalanceErr != nil {
+		return quota.CreditBalance{}, f.creditBalanceErr
+	}
+	bal := f.creditBalance
+	if bal.WorkspaceID == "" {
+		bal.WorkspaceID = workspaceID
+	}
+	if bal.QuotaKey == "" {
+		bal.QuotaKey = quotaKey
+	}
+	return bal, nil
+}
+
+func (f *fakeQuota) PlanCode(_ context.Context, _ string) (string, error) {
+	if f.planCodeErr != nil {
+		return "", f.planCodeErr
+	}
+	if f.planCode != "" {
+		return f.planCode, nil
+	}
+	return "free", nil
 }
 
 type fakeAudit struct{ txActions, actions []string }
@@ -280,6 +354,29 @@ func TestSubmitRender_GateOrder(t *testing.T) {
 	assert.Empty(t, quota.consumed)
 }
 
+func TestQuotaRemaining_ProjectsStatus(t *testing.T) {
+	reset := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	fq := &fakeQuota{remainingStatus: quota.Status{
+		Key: QuotaKey, Limit: 50, Used: 40, Available: 10, Mode: quota.LimitModeHard,
+		Period: "2026-12", ResetsAt: &reset,
+	}}
+	svc := NewProjectService(nil, Ports{Quota: fq}, testLogger())
+	svc.SetClock(func() time.Time { return time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC) })
+
+	st, err := svc.QuotaRemaining(context.Background(), "ws1", QuotaKey)
+	require.NoError(t, err)
+	assert.Equal(t, QuotaKey, st.Key)
+	assert.Equal(t, int64(10), st.Available)
+	assert.Equal(t, quota.LimitModeHard, st.Mode)
+	require.NotNil(t, st.ResetsAt)
+	assert.True(t, st.ResetsAt.Equal(reset))
+	assert.Equal(t, []string{QuotaKey}, fq.remainingKeys)
+
+	// Unwired quota port degrades with a structured error instead of panicking.
+	_, err = NewProjectService(nil, Ports{}, testLogger()).QuotaRemaining(context.Background(), "ws1", QuotaKey)
+	require.Error(t, err)
+}
+
 func TestUploadAsset_Validation(t *testing.T) {
 	// Type, size and magic gates run before any store call.
 	svc := NewProjectService(nil, Ports{Membership: fakeMembership{allow: true}}, testLogger())
@@ -437,8 +534,8 @@ func TestMagicMatches(t *testing.T) {
 		{"audio/wav", []byte("RIFFxxxxAVI "), false},
 		{"image/svg+xml", []byte("<svg viewBox=\"0 0 10 10\"></svg>"), true},
 		{"image/svg+xml", append([]byte{0xEF, 0xBB, 0xBF}, []byte("<svg></svg>")...), true}, // BOM
-		{"image/svg+xml", []byte("<?xml version=\"1.0\"?><svg></svg>"), true}, // xml decl
-		{"image/svg+xml", []byte("  \n\t<svg></svg>"), true},                 // leading whitespace
+		{"image/svg+xml", []byte("<?xml version=\"1.0\"?><svg></svg>"), true},               // xml decl
+		{"image/svg+xml", []byte("  \n\t<svg></svg>"), true},                                // leading whitespace
 		{"image/svg+xml", []byte("<svgz/>"), false},
 		{"image/svg+xml", []byte("<html><svg>"), false},
 		{"image/svg+xml", []byte("MZ"), false},

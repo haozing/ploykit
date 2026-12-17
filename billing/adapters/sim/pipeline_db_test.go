@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
@@ -459,6 +460,7 @@ func TestScenario10_ToxicCredentialRowIsolation(t *testing.T) {
 	require.NoError(t, err)
 	order, err := repo.CreateOrder(ctx, domain.Order{
 		WorkspaceID: ws, UserID: uid, PlanCode: "simpro10", Interval: domain.IntervalMonthly,
+		Purpose:     domain.OrderPurposeSubscription,
 		AmountCents: 1900, Currency: "USD", Channel: NameStripe, Status: domain.OrderPending,
 	})
 	require.NoError(t, err)
@@ -495,4 +497,82 @@ func ensureUserWorkspace(ctx context.Context, pool *pgxpool.Pool, label string) 
 		return "", "", err
 	}
 	return uid, ws, nil
+}
+
+// ---- 场景 11：一次性 credit_pack 订单（Stripe sim + manual）事务化履约钩子 ----
+
+func TestScenario11_CreditPackOneTimeHooks(t *testing.T) {
+	pool := newSimScratchPool(t)
+	ctx := context.Background()
+	var paidCalls, refundCalls int
+	h, err := Assemble(AssembleDeps{
+		Pool:   pool,
+		Config: app.Config{Currency: "USD"},
+		Hooks: app.BillingHooks{
+			OnOrderPaidTx: func(_ context.Context, _ pgx.Tx, o domain.Order) error {
+				require.Equal(t, domain.OrderPurposeCreditPack, o.Purpose)
+				paidCalls++
+				return nil
+			},
+			OnOrderRefundedTx: func(_ context.Context, _ pgx.Tx, o domain.Order) error {
+				require.Equal(t, domain.OrderPurposeCreditPack, o.Purpose)
+				refundCalls++
+				return nil
+			},
+		},
+	})
+	require.NoError(t, err)
+	t.Cleanup(h.Close)
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO plan (code, name, limits, sort_no, currency)
+		VALUES ('simpack11', 'Sim Pack 11', '{"price_one_time_cents":1900,"tasks_monthly":450}'::jsonb, 95, 'USD')`)
+	require.NoError(t, err)
+	// one_time checkout requires the product credit_pack offer mapping (same
+	// sellability rules as the public catalog); the mapping matches the plan row.
+	h.Svc.WithPlanCatalog(app.CatalogOptions{Offers: map[string]app.OfferSpec{
+		"simpack11": {Purpose: app.OfferPurposeCreditPack, QuotaKey: "tasks_monthly", Amount: 450},
+	}})
+	_, ws, err := h.EnsureWorkspace(ctx, "pack11")
+	require.NoError(t, err)
+
+	// Stripe sim checkout for a one_time offer -> purpose credit_pack.
+	res, err := h.Checkout(ctx, NameStripe, ws, "simpack11", domain.IntervalOneTime, CheckoutOpts{})
+	require.NoError(t, err)
+	assert.Equal(t, domain.OrderPurposeCreditPack, res.Order.Purpose)
+	assert.Equal(t, domain.IntervalOneTime, res.Order.Interval)
+	assert.Equal(t, 1900, res.Order.AmountCents)
+
+	deliverOK(t, h, NameStripe, EventSpec{
+		Type: "checkout.session.completed", OrderID: res.Order.ID, EventID: "evt_sim_pack_1",
+	})
+	status, _, _ := orderRow(t, h, res.Order.ID)
+	assert.Equal(t, "paid", status)
+	assert.Equal(t, 1, paidCalls)
+	plan, subRef, expires := wsRow(t, h, ws)
+	assert.Equal(t, "free", plan, "credit_pack must not change workspace plan")
+	assert.Nil(t, subRef, "credit_pack must not write subscription_ref")
+	assert.Nil(t, expires, "credit_pack must not write plan_expires_at")
+
+	// Same event id replayed + different event id duplicate: no second fulfillment.
+	deliverOK(t, h, NameStripe, EventSpec{
+		Type: "checkout.session.completed", OrderID: res.Order.ID, EventID: "evt_sim_pack_1",
+	})
+	deliverOK(t, h, NameStripe, EventSpec{
+		Type: "checkout.session.completed", OrderID: res.Order.ID, EventID: "evt_sim_pack_2",
+	})
+	assert.Equal(t, 1, paidCalls, "duplicate events must not re-run credit_pack fulfillment")
+
+	// Manual one_time order goes through MarkOrderPaid and the same hook.
+	manual, err := h.Checkout(ctx, app.ChannelManual, ws, "simpack11", domain.IntervalOneTime, CheckoutOpts{})
+	require.NoError(t, err)
+	require.NoError(t, h.Svc.MarkOrderPaid(ctx, nil, manual.Order.ID))
+	status, _, _ = orderRow(t, h, manual.Order.ID)
+	assert.Equal(t, "paid", status)
+	assert.Equal(t, 2, paidCalls)
+	assert.Zero(t, refundCalls)
+	plan, subRef, expires = wsRow(t, h, ws)
+	assert.Equal(t, "free", plan)
+	assert.Nil(t, subRef)
+	assert.Nil(t, expires)
 }

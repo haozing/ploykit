@@ -113,6 +113,69 @@ describe('content entry templates', () => {
     expect(view.container.querySelector('.content-article')).toBeNull()
   })
 
+  it('renders key facts, last verified and FAQs from Entry.Data', async () => {
+    const view = renderAt(
+      '/guides/answer',
+      <ContentEntry
+        collection="guides"
+        basePath="/guides"
+        lang="en"
+        defaultLang="en"
+        entry={{
+          ...ENTRY,
+          slug: 'answer',
+          title: 'Answer Entry',
+          lang: 'en',
+          data: {
+            last_verified: '2026-12-01',
+            key_facts: [
+              { label: 'Starting price', value: '$9/month' },
+              'Works in your browser',
+            ],
+            faqs: [
+              { question: 'Is there a free plan?', answer: 'Yes, the public tool is free.' },
+              { question: 'Can I cancel anytime?', answer: 'Yes, cancel from the admin console.' },
+            ],
+          },
+        }}
+      />,
+    )
+    await screen.findByRole('heading', { name: 'Answer Entry' })
+    expect(screen.getByText(/Last verified:/)).toBeInTheDocument()
+    expect(view.container.querySelector('[data-content-last-verified] time')).toHaveAttribute(
+      'dateTime',
+      '2026-12-01',
+    )
+    expect(screen.getByRole('region', { name: 'Key facts' })).toBeInTheDocument()
+    expect(screen.getByText('Starting price')).toBeInTheDocument()
+    expect(screen.getByText('$9/month')).toBeInTheDocument()
+    expect(screen.getByText('Works in your browser')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Frequently asked questions' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Is there a free plan?' })).toBeInTheDocument()
+    expect(screen.getByText('Yes, the public tool is free.')).toBeInTheDocument()
+    // The visible content_html stays intact alongside the extra sections.
+    expect(view.container.querySelector('.content-article')?.innerHTML).toContain(
+      '<h2>Body</h2><p>Rendered body</p>',
+    )
+  })
+
+  it('omits answer-style sections when Entry.Data carries no extras', async () => {
+    const view = renderAt(
+      '/guides/plain',
+      <ContentEntry
+        collection="guides"
+        basePath="/guides"
+        lang="en"
+        defaultLang="en"
+        entry={{ ...ENTRY, slug: 'plain', data: { unrelated: true } }}
+      />,
+    )
+    await screen.findByRole('heading', { name: 'Hello Entry' })
+    expect(view.container.querySelector('[data-content-last-verified]')).toBeNull()
+    expect(view.container.querySelector('[data-content-key-facts]')).toBeNull()
+    expect(view.container.querySelector('[data-content-faq]')).toBeNull()
+  })
+
   it('falls back to article for unknown templates and warns once per name', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {

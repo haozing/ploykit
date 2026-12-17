@@ -99,6 +99,11 @@ func (s *BillingService) CreateCheckout(ctx context.Context, p *webx.Principal, 
 		}
 	}
 
+	purpose, err := checkoutPurpose(interval)
+	if err != nil {
+		return nil, err
+	}
+
 	plan, ok, err := s.repo.GetPlan(ctx, planCode)
 	if err != nil {
 		return nil, err
@@ -118,6 +123,30 @@ func (s *BillingService) CreateCheckout(ctx context.Context, p *webx.Principal, 
 		return nil, webx.NewValidation("plan is not priced for this interval: " + planCode)
 	}
 
+	// Sellability is enforced from the same PublicPlanCatalog rules the HTTP
+	// API, /pricing SSR page and MCP quote tools project: requested interval
+	// must appear in sellable_intervals, one_time requires a validated
+	// credit_pack offer mapping (metered_overage is never checkout-able), and a
+	// plan declared as a one-time offer cannot be bought as a subscription.
+	cat := s.Catalog()
+	if err := validatePlan(plan, cat.opts); err != nil {
+		return nil, webx.NewValidation(err.Error())
+	}
+	pub, err := cat.publicPlan(plan)
+	if err != nil {
+		return nil, webx.NewValidation(err.Error())
+	}
+	if !slicesContains(pub.SellableIntervals, string(interval)) {
+		return nil, webx.NewValidation(fmt.Sprintf("plan %s is not sellable for interval %s", planCode, interval))
+	}
+	if interval == domain.IntervalOneTime {
+		offer, ok := cat.opts.Offers[planCode]
+		if !ok || offer.Purpose != OfferPurposeCreditPack {
+			return nil, webx.NewValidation(fmt.Sprintf("plan %s has no credit_pack offer mapping", planCode))
+		}
+		purpose = domain.OrderPurposeCreditPack
+	}
+
 	// BC-7: catalog-based channels need a channel-side product for the
 	// plan+interval before any session can be created; resolve it up front so
 	// an unmapped catalog fails BEFORE a pending order row exists.
@@ -131,6 +160,7 @@ func (s *BillingService) CreateCheckout(ctx context.Context, p *webx.Principal, 
 		UserID:      p.UserID,
 		PlanCode:    planCode,
 		Interval:    interval,
+		Purpose:     purpose,
 		AmountCents: amount,
 		Currency:    planCurrency(plan, s.cfg.Currency),
 		Channel:     channelName,
@@ -217,6 +247,21 @@ func (s *BillingService) handlePaid(ctx context.Context, event domain.PaymentEve
 		return s.repo.MarkEventProcessed(ctx, event.Channel, event.ChannelEventID)
 	}
 
+	if err := validateOrderPurpose(order); err != nil {
+		return s.failEvent(ctx, event, err)
+	}
+	// A credit_pack order requires a registered OnOrderPaidTx fulfillment
+	// hook. Fail before any mutation instead of marking it paid without the
+	// entitlement. An already-paid duplicate only marks the event processed
+	// and never re-runs fulfillment, so it needs no hook.
+	if order.Purpose == domain.OrderPurposeCreditPack && order.Status != domain.OrderPaid && s.hooks.OnOrderPaidTx == nil {
+		return s.failEvent(ctx, event, ErrCreditPackFulfillmentUnsupported)
+	}
+	if order.Purpose == domain.OrderPurposeSubscription && event.SubscriptionRef != "" && !isSubscriptionInterval(order.Interval) {
+		return s.failEvent(ctx, event, fmt.Errorf(
+			"billing: subscription order %s has non-subscription interval %q", order.ID, order.Interval))
+	}
+
 	if amountMismatch(order, event) {
 		s.log.Error("payment amount mismatch, refusing to credit order",
 			"order_id", order.ID, "order_amount_cents", order.AmountCents,
@@ -230,82 +275,108 @@ func (s *BillingService) handlePaid(ctx context.Context, event domain.PaymentEve
 		return s.repo.MarkEventProcessed(ctx, event.Channel, event.ChannelEventID)
 	}
 
-	if event.PaymentIntentRef != "" {
-		if err := s.repo.SetOrderPaymentIntentRef(ctx, order.ID, event.PaymentIntentRef); err != nil {
-			return s.failEvent(ctx, event, err)
-		}
-	}
-
 	now := s.now()
-	if err := s.repo.UpdateOrderStatus(ctx, order.ID, domain.OrderPending, domain.OrderPaid, now); err != nil {
-		if !errors.Is(err, domain.ErrStatusConflict) {
-			return s.failEvent(ctx, event, err)
-		}
-		cur, ok2, err2 := s.repo.GetOrder(ctx, order.ID)
-		if err2 != nil {
-			return s.failEvent(ctx, event, err2)
-		}
-		if !ok2 || cur.Status != domain.OrderPaid {
-			// P0 竞态修复（billing fix #1）：订单已被弃单清扫置 canceled，而钱
-			// 真的到账了。canceled_by='expiry' 的清扫是启发式记账，迟到支付赢：
-			// canceled→paid 复活后权益逻辑照常。canceled_by 为 user/admin（人
-			// 主动取消）或 NULL（051 前存量行，来源不明）→ 维持现状忽略——宁可
-			// 漏复活不可错发权益。
-			revived := false
-			if ok2 && cur.Status == domain.OrderCanceled {
-				var rerr error
-				revived, rerr = s.repo.ReviveOrderAfterExpiry(ctx, order.ID, now)
-				if rerr != nil {
-					return s.failEvent(ctx, event, rerr)
-				}
-				if revived {
-					s.log.Warn("late paid event revived expiry-canceled order; grace window missed the webhook",
-						"order_id", order.ID, "workspace_id", order.WorkspaceID,
-						"channel", event.Channel, "event_id", event.ChannelEventID)
-					s.audit(ctx, &order.WorkspaceID, nil, "billing.order_revived_after_expiry", order.ID, map[string]any{
-						"channel": event.Channel, "event_id": event.ChannelEventID,
-					})
-				}
-			}
-			if !revived {
-				s.log.Warn("paid event for non-pending order, ignored",
-					"order_id", order.ID, "status", cur.Status, "event_id", event.ChannelEventID)
-				return s.repo.MarkEventProcessed(ctx, event.Channel, event.ChannelEventID)
-			}
-		}
-	}
-
-	from, err := s.repo.GetWorkspacePlan(ctx, order.WorkspaceID)
+	var post []func()
+	res, err := s.repo.PayOrderTx(ctx, order.ID, now,
+		OrderTxOpts{Event: &event, PaymentIntentRef: event.PaymentIntentRef},
+		func(tx pgx.Tx, txr OrderTxRepo, paidOrder domain.Order) error {
+			return s.fulfillOrderPaidTx(ctx, tx, txr, event, paidOrder, now, &post)
+		})
 	if err != nil {
 		return s.failEvent(ctx, event, err)
 	}
-	if err := s.repo.ChangeWorkspacePlan(ctx, order.WorkspaceID, order.PlanCode, "webhook:"+event.Channel, "order:"+order.ID, now, s.planChangedTx(ctx, order.WorkspaceID, order.PlanCode)); err != nil {
-		return s.failEvent(ctx, event, err)
+	for _, fn := range post {
+		fn()
 	}
-
-	if event.SubscriptionRef != "" {
-		expiresAt := s.subscriptionExpiry(ctx, order, now)
-		if err := s.repo.SetWorkspaceSubscription(ctx, order.WorkspaceID, event.SubscriptionRef, expiresAt, now); err != nil {
-			return s.failEvent(ctx, event, err)
+	switch {
+	case res.Applied:
+		if res.Revived {
+			s.log.Warn("late paid event revived expiry-canceled order; grace window missed the webhook",
+				"order_id", order.ID, "workspace_id", order.WorkspaceID,
+				"channel", event.Channel, "event_id", event.ChannelEventID)
+			s.audit(ctx, &order.WorkspaceID, nil, "billing.order_revived_after_expiry", order.ID, map[string]any{
+				"channel": event.Channel, "event_id": event.ChannelEventID,
+			})
 		}
+	case res.AlreadyPaid:
+		s.log.Info("paid event for already-paid order, fulfillment skipped",
+			"order_id", order.ID, "channel", event.Channel, "event_id", event.ChannelEventID)
+	case res.Ignored:
+		s.log.Warn("paid event for non-pending order, ignored",
+			"order_id", order.ID, "status", res.Order.Status, "event_id", event.ChannelEventID)
 	}
+	return nil
+}
 
-	// LC-4: a completed (re)subscribe clears any stale cancel request — the
-	// user paid again, the old request must not linger in the operator queue.
-	// Blind idempotent UPDATE (no-op when nothing is pending).
-	if err := s.repo.ClearWorkspaceCancelRequested(ctx, order.WorkspaceID); err != nil {
-		return s.failEvent(ctx, event, err)
+// fulfillOrderPaidTx is the purpose dispatch executed inside the order
+// transaction. Returning an error rolls back the order CAS, any plan or
+// wallet side effects, and the payment_event processed marker together.
+func (s *BillingService) fulfillOrderPaidTx(ctx context.Context, tx pgx.Tx, txr OrderTxRepo, event domain.PaymentEvent, order domain.Order, now time.Time, post *[]func()) error {
+	if err := validateOrderPurpose(order); err != nil {
+		return err
 	}
-
-	if from != order.PlanCode {
-		if s.hooks.OnPlanChanged != nil {
-			if err := s.hooks.OnPlanChanged(ctx, order.WorkspaceID, from, order.PlanCode); err != nil {
-				s.log.Error("OnPlanChanged hook failed", "err", err)
+	switch order.Purpose {
+	case domain.OrderPurposeSubscription:
+		from, err := txr.GetWorkspacePlan(ctx, order.WorkspaceID)
+		if err != nil {
+			return err
+		}
+		if _, err := txr.ChangeWorkspacePlan(ctx, order.WorkspaceID, order.PlanCode,
+			"webhook:"+event.Channel, "order:"+order.ID, now); err != nil {
+			return err
+		}
+		if s.hooks.OnPlanChangedTx != nil {
+			if err := s.hooks.OnPlanChangedTx(ctx, tx, order.WorkspaceID, from, order.PlanCode); err != nil {
+				return err
 			}
 		}
-		s.audit(ctx, &order.WorkspaceID, nil, "billing.order_paid", order.ID, nil)
+		if event.SubscriptionRef != "" {
+			expiresAt := s.subscriptionExpiry(ctx, order, now)
+			if expiresAt.IsZero() {
+				return fmt.Errorf("billing: subscription order %s has no subscription expiry for interval %q", order.ID, order.Interval)
+			}
+			if err := txr.SetWorkspaceSubscription(ctx, order.WorkspaceID, event.SubscriptionRef, expiresAt, now); err != nil {
+				return err
+			}
+		}
+		// LC-4: a completed (re)subscribe clears any stale cancel request.
+		if err := txr.ClearWorkspaceCancelRequested(ctx, order.WorkspaceID); err != nil {
+			return err
+		}
+		wsID, planCode := order.WorkspaceID, order.PlanCode
+		if from != planCode {
+			*post = append(*post, func() {
+				if s.hooks.OnPlanChanged != nil {
+					if err := s.hooks.OnPlanChanged(ctx, wsID, from, planCode); err != nil {
+						s.log.Error("OnPlanChanged hook failed", "err", err)
+					}
+				}
+				s.audit(ctx, &wsID, nil, "billing.order_paid", order.ID, nil)
+			})
+		}
+		return nil
+	case domain.OrderPurposeCreditPack:
+		if s.hooks.OnOrderPaidTx == nil {
+			return ErrCreditPackFulfillmentUnsupported
+		}
+		if err := s.hooks.OnOrderPaidTx(ctx, tx, order); err != nil {
+			return err
+		}
+		wsID := order.WorkspaceID
+		*post = append(*post, func() {
+			s.audit(ctx, &wsID, nil, "billing.order_paid", order.ID, map[string]any{"purpose": string(order.Purpose)})
+		})
+		return nil
+	case domain.OrderPurposeMeteredOverage:
+		// Overage invoices only move order/event state; no plan, credit, or
+		// subscription mutation.
+		s.log.Info("metered overage order paid",
+			"order_id", order.ID, "workspace_id", order.WorkspaceID,
+			"channel", event.Channel, "event_id", event.ChannelEventID)
+		return nil
+	default:
+		return fmt.Errorf("%w: %q", domain.ErrInvalidOrderPurpose, order.Purpose)
 	}
-	return s.repo.MarkEventProcessed(ctx, event.Channel, event.ChannelEventID)
 }
 
 func amountMismatch(order domain.Order, event domain.PaymentEvent) bool {
@@ -365,36 +436,95 @@ func (s *BillingService) handleRefund(ctx context.Context, event domain.PaymentE
 	if !ok {
 		return s.repo.MarkEventProcessed(ctx, event.Channel, event.ChannelEventID)
 	}
+	if err := validateOrderPurpose(order); err != nil {
+		return s.failEvent(ctx, event, err)
+	}
+	// credit_pack refunds revoke wallet credits through OnOrderRefundedTx;
+	// without the hook the order must not be marked refunded silently. An
+	// already-refunded duplicate only marks the event processed.
+	if order.Purpose == domain.OrderPurposeCreditPack && order.Status == domain.OrderPaid && s.hooks.OnOrderRefundedTx == nil {
+		return s.failEvent(ctx, event, ErrCreditPackFulfillmentUnsupported)
+	}
 
 	now := s.now()
-
-	if err := s.repo.UpdateOrderStatus(ctx, order.ID, domain.OrderPaid, domain.OrderRefunded, now); err != nil {
-		if errors.Is(err, domain.ErrStatusConflict) {
-			return s.repo.MarkEventProcessed(ctx, event.Channel, event.ChannelEventID)
-		}
+	var post []func()
+	res, err := s.repo.RefundOrderTx(ctx, order.ID, now, OrderTxOpts{Event: &event},
+		func(tx pgx.Tx, txr OrderTxRepo, refundedOrder domain.Order) error {
+			return s.fulfillOrderRefundedTx(ctx, tx, txr, event, refundedOrder, now, &post)
+		})
+	if err != nil {
 		return s.failEvent(ctx, event, err)
 	}
+	for _, fn := range post {
+		fn()
+	}
+	switch {
+	case res.Applied:
+	case res.AlreadyRefunded:
+		s.log.Info("refund event for already-refunded order, fulfillment skipped",
+			"order_id", order.ID, "channel", event.Channel, "event_id", event.ChannelEventID)
+	case res.Ignored:
+		s.log.Info("refund event for non-paid order, ignored",
+			"order_id", order.ID, "status", res.Order.Status, "event_id", event.ChannelEventID)
+	}
+	return nil
+}
 
-	if err := s.repo.ChangeWorkspacePlan(ctx, order.WorkspaceID, "free", "webhook:"+event.Channel, "refund:"+order.ID, now, s.planChangedTx(ctx, order.WorkspaceID, "free")); err != nil {
-		return s.failEvent(ctx, event, err)
+// fulfillOrderRefundedTx is the purpose dispatch for a first paid -> refunded
+// transition, running inside the same transaction as the order CAS and event
+// processed marker.
+func (s *BillingService) fulfillOrderRefundedTx(ctx context.Context, tx pgx.Tx, txr OrderTxRepo, event domain.PaymentEvent, order domain.Order, now time.Time, post *[]func()) error {
+	if err := validateOrderPurpose(order); err != nil {
+		return err
 	}
-
-	if event.SubscriptionRef != "" {
-		if err := s.repo.SetWorkspaceSubscription(ctx, order.WorkspaceID, "", time.Time{}, now); err != nil {
-			return s.failEvent(ctx, event, err)
+	switch order.Purpose {
+	case domain.OrderPurposeSubscription:
+		subMatch, currentSub, err := s.subscriptionRefundMatches(ctx, txr, order, event)
+		if err != nil {
+			return err
 		}
-		// LC-4: the subscription is revoked — any recorded cancel request is
-		// resolved (out of the operator queue).
-		if err := s.repo.ClearWorkspaceCancelRequested(ctx, order.WorkspaceID); err != nil {
-			return s.failEvent(ctx, event, err)
+		if !subMatch {
+			return nil
 		}
+		if _, err := txr.ChangeWorkspacePlan(ctx, order.WorkspaceID, "free",
+			"webhook:"+event.Channel, "refund:"+order.ID, now); err != nil {
+			return err
+		}
+		if s.hooks.OnPlanChangedTx != nil {
+			if err := s.hooks.OnPlanChangedTx(ctx, tx, order.WorkspaceID, order.PlanCode, "free"); err != nil {
+				return err
+			}
+		}
+		if event.SubscriptionRef != "" || currentSub != "" {
+			if err := txr.SetWorkspaceSubscription(ctx, order.WorkspaceID, "", time.Time{}, now); err != nil {
+				return err
+			}
+			// LC-4: the subscription is revoked — any recorded cancel request
+			// is resolved (out of the operator queue).
+			if err := txr.ClearWorkspaceCancelRequested(ctx, order.WorkspaceID); err != nil {
+				return err
+			}
+		}
+		wsID, fromPlan := order.WorkspaceID, order.PlanCode
+		*post = append(*post, func() {
+			if s.hooks.OnPlanChanged != nil {
+				if err := s.hooks.OnPlanChanged(ctx, wsID, fromPlan, "free"); err != nil {
+					s.log.Error("OnPlanChanged hook failed", "err", err)
+				}
+			}
+		})
+		return nil
+	case domain.OrderPurposeCreditPack:
+		if s.hooks.OnOrderRefundedTx == nil {
+			return ErrCreditPackFulfillmentUnsupported
+		}
+		return s.hooks.OnOrderRefundedTx(ctx, tx, order)
+	case domain.OrderPurposeMeteredOverage:
+		// Overage refunds only move order/event state.
+		return nil
+	default:
+		return fmt.Errorf("%w: %q", domain.ErrInvalidOrderPurpose, order.Purpose)
 	}
-	if s.hooks.OnPlanChanged != nil {
-		if err := s.hooks.OnPlanChanged(ctx, order.WorkspaceID, order.PlanCode, "free"); err != nil {
-			s.log.Error("OnPlanChanged hook failed", "err", err)
-		}
-	}
-	return s.repo.MarkEventProcessed(ctx, event.Channel, event.ChannelEventID)
 }
 
 func (s *BillingService) resolveOrder(ctx context.Context, event domain.PaymentEvent) (domain.Order, bool, error) {
@@ -585,6 +715,12 @@ func (s *BillingService) handleCanceled(ctx context.Context, event domain.Paymen
 }
 
 func (s *BillingService) subscriptionExpiry(ctx context.Context, order domain.Order, now time.Time) time.Time {
+	if order.Purpose != domain.OrderPurposeSubscription {
+		return time.Time{}
+	}
+	if !isSubscriptionInterval(order.Interval) {
+		return time.Time{}
+	}
 	trialDays := 0
 	if plan, ok, err := s.repo.GetPlan(ctx, order.PlanCode); err == nil && ok {
 		trialDays = plan.Limits["trial_days"]
@@ -593,13 +729,22 @@ func (s *BillingService) subscriptionExpiry(ctx context.Context, order domain.Or
 }
 
 func addInterval(now time.Time, interval domain.BillingInterval, trialDays int) time.Time {
-	if trialDays > 0 {
-		return now.AddDate(0, 0, trialDays)
-	}
-	if interval == domain.IntervalYearly {
+	switch interval {
+	case domain.IntervalYearly:
+		if trialDays > 0 {
+			return now.AddDate(0, 0, trialDays)
+		}
 		return now.AddDate(1, 0, 0)
+	case domain.IntervalMonthly:
+		if trialDays > 0 {
+			return now.AddDate(0, 0, trialDays)
+		}
+		return now.AddDate(0, 1, 0)
+	default:
+		// one_time (credit packs / metered overage) is not a subscription
+		// period and must never be treated as one month.
+		return time.Time{}
 	}
-	return now.AddDate(0, 1, 0)
 }
 
 func (s *BillingService) auditWS(ctx context.Context, wsID, action string, meta map[string]any) {
@@ -752,6 +897,7 @@ func (s *BillingService) CreateOverageOrder(ctx context.Context, workspaceID, pe
 	order, created, err := s.repo.InsertOverageOrder(ctx, domain.Order{
 		WorkspaceID: workspaceID,
 		Interval:    domain.IntervalOneTime,
+		Purpose:     domain.OrderPurposeMeteredOverage,
 		AmountCents: int(amount),
 		Currency:    s.overageCurrency(ctx, workspaceID),
 		Channel:     "manual",
@@ -910,6 +1056,15 @@ func (s *BillingService) CancelPendingOrder(ctx context.Context, p *webx.Princip
 	}
 	s.audit(ctx, &order.WorkspaceID, p, "billing.order_canceled", orderID, nil)
 	return nil
+}
+
+func slicesContains(items []string, want string) bool {
+	for _, it := range items {
+		if it == want {
+			return true
+		}
+	}
+	return false
 }
 
 func planAmountCents(plan domain.Plan, interval domain.BillingInterval) int {

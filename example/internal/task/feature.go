@@ -65,5 +65,8 @@ func (*Feature) Install(ctx context.Context, rt app.SaaSRuntime) error {
 	}
 
 	Mount(rt.Mux(), deps, rt.WsMW())
+	if wk := rt.Workers(); wk != nil {
+		wk.Add(newQuotaReleaseWorker(deps))
+	}
 	return nil
 }

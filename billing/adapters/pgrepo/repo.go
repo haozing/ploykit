@@ -29,14 +29,14 @@ func mapErr(err error) error {
 
 func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 
-const orderCols = `id, workspace_id, user_id, plan_code, interval, amount_cents, currency,
+const orderCols = `id, workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency,
 	channel, status, channel_ref, paid_at, canceled_at, refunded_at, created_at, metadata`
 
 func scanOrder(row pgx.Row) (domain.Order, error) {
 	var o domain.Order
 	var channelRef *string
 	var metaRaw []byte
-	err := row.Scan(&o.ID, &o.WorkspaceID, &o.UserID, &o.PlanCode, &o.Interval,
+	err := row.Scan(&o.ID, &o.WorkspaceID, &o.UserID, &o.PlanCode, &o.Interval, &o.Purpose,
 		&o.AmountCents, &o.Currency, &o.Channel, &o.Status, &channelRef,
 		&o.PaidAt, &o.CanceledAt, &o.RefundedAt, &o.CreatedAt, &metaRaw)
 	if channelRef != nil {
@@ -48,12 +48,22 @@ func scanOrder(row pgx.Row) (domain.Order, error) {
 	return o, err
 }
 
+func requireOrderPurpose(p domain.OrderPurpose) error {
+	if !p.Valid() {
+		return fmt.Errorf("%w: %q", domain.ErrInvalidOrderPurpose, p)
+	}
+	return nil
+}
+
 func (r *Repo) CreateOrder(ctx context.Context, o domain.Order) (domain.Order, error) {
+	if err := requireOrderPurpose(o.Purpose); err != nil {
+		return domain.Order{}, err
+	}
 	created, err := scanOrder(r.pool.QueryRow(ctx, `
-		INSERT INTO "order" (workspace_id, user_id, plan_code, interval, amount_cents, currency, channel, status)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO "order" (workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency, channel, status)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING `+orderCols,
-		o.WorkspaceID, o.UserID, o.PlanCode, o.Interval, o.AmountCents, o.Currency, o.Channel, o.Status))
+		o.WorkspaceID, o.UserID, o.PlanCode, o.Interval, o.Purpose, o.AmountCents, o.Currency, o.Channel, o.Status))
 	return created, mapErr(err)
 }
 
@@ -597,21 +607,25 @@ func (r *Repo) ExpireStaleOrders(ctx context.Context, now time.Time, limit int) 
 }
 
 func (r *Repo) InsertOverageOrder(ctx context.Context, o domain.Order) (domain.Order, bool, error) {
+	if o.Purpose != domain.OrderPurposeMeteredOverage {
+		return domain.Order{}, false, fmt.Errorf("%w: overage order requires purpose %q, got %q",
+			domain.ErrInvalidOrderPurpose, domain.OrderPurposeMeteredOverage, o.Purpose)
+	}
 	meta := o.Metadata
 	if meta == nil {
 		meta = map[string]any{}
 	}
 	created, err := scanOrder(r.pool.QueryRow(ctx, `
-		INSERT INTO "order" (workspace_id, user_id, plan_code, interval, amount_cents, currency, channel, status, metadata)
+		INSERT INTO "order" (workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency, channel, status, metadata)
 		VALUES ($1,
 		        (SELECT created_by FROM workspace WHERE id = $1),
 		        (SELECT plan_code FROM workspace WHERE id = $1),
-		        $2, $3, $4, $5, $6, $7)
+		        $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (workspace_id, (metadata->>'overage_period'))
 		  WHERE metadata->>'overage_period' IS NOT NULL
 		DO NOTHING
 		RETURNING `+orderCols,
-		o.WorkspaceID, o.Interval, o.AmountCents, o.Currency, o.Channel, o.Status, meta))
+		o.WorkspaceID, o.Interval, o.Purpose, o.AmountCents, o.Currency, o.Channel, o.Status, meta))
 	if isNoRows(err) {
 		return domain.Order{}, false, nil
 	}

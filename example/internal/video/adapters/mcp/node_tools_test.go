@@ -26,11 +26,13 @@ func TestEmbedNodeTool_RegisteredAndGated(t *testing.T) {
 	denied := runToolViaTransport(t, deps, "video_embed_node", args, "video:read")
 	assert.True(t, denied.IsError)
 	assert.Contains(t, resultText(t, denied), "scope denied")
+	assert.Equal(t, "E_FORBIDDEN", decodeToolError(t, denied).Code)
 
 	allowed := runToolViaTransport(t, deps, "video_embed_node", args, ScopeWrite)
 	assert.True(t, allowed.IsError)
 	assert.Contains(t, resultText(t, allowed), "capability not configured",
 		"nil Store is a configuration error before any package read")
+	assert.Equal(t, "E_NOT_CONFIGURED", decodeToolError(t, allowed).Code)
 }
 
 func TestEmbedNodeInput_WireShape(t *testing.T) {

@@ -34,6 +34,9 @@ type Config struct {
 	// Defaults: "ploykit" and "0.0.0-dev".
 	ServerName    string
 	ServerVersion string
+	// Observer receives one bounded ToolCall per instrumented tool
+	// invocation (see observer.go). Nil disables observation.
+	Observer Observer
 }
 
 // Mount is the assembled MCP surface. Mount it on the shared mux with
@@ -74,6 +77,9 @@ func NewMount(cfg Config, register func(s *mcp.Server)) *Mount {
 		Name:    name,
 		Version: version,
 	}, nil)
+	if cfg.Observer != nil {
+		observers.Store(server, cfg.Observer)
+	}
 	if register != nil {
 		register(server)
 	}

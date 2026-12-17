@@ -36,12 +36,14 @@ func TestInsertOverageOrder_UniqueIndex(t *testing.T) {
 
 	order, created, err := repo.InsertOverageOrder(ctx, domain.Order{
 		WorkspaceID: ws, PlanCode: "meter_e2e", Interval: domain.IntervalOneTime,
+		Purpose:     domain.OrderPurposeMeteredOverage,
 		AmountCents: 200, Currency: "CNY", Channel: "manual", Status: domain.OrderPending,
 		Metadata: map[string]any{"overage_period": "2026-09", "dim": "tasks_monthly", "used": int64(120), "included": int64(100)},
 	})
 	require.NoError(t, err)
 	assert.True(t, created)
 	assert.NotEmpty(t, order.ID)
+	assert.Equal(t, domain.OrderPurposeMeteredOverage, order.Purpose)
 	assert.Equal(t, "meter_e2e", order.PlanCode, "回填套餐应为工作区当前档")
 
 	var interval, status, channel string
@@ -67,6 +69,7 @@ func TestInsertOverageOrder_UniqueIndex(t *testing.T) {
 
 	_, created, err = repo.InsertOverageOrder(ctx, domain.Order{
 		WorkspaceID: ws, Interval: domain.IntervalOneTime,
+		Purpose:     domain.OrderPurposeMeteredOverage,
 		AmountCents: 40, Currency: "CNY", Channel: "manual", Status: domain.OrderPending,
 		Metadata: map[string]any{"overage_period": "2026-09", "dim": "api_calls", "used": int64(1020), "included": int64(1000)},
 	})
@@ -75,6 +78,7 @@ func TestInsertOverageOrder_UniqueIndex(t *testing.T) {
 
 	_, created, err = repo.InsertOverageOrder(ctx, domain.Order{
 		WorkspaceID: ws, Interval: domain.IntervalOneTime,
+		Purpose:     domain.OrderPurposeMeteredOverage,
 		AmountCents: 60, Currency: "CNY", Channel: "manual", Status: domain.OrderPending,
 		Metadata: map[string]any{"overage_period": "2026-10", "dim": "tasks_monthly", "used": int64(106), "included": int64(100)},
 	})

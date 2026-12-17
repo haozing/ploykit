@@ -152,8 +152,8 @@ func TestOrderExpiryWorker_GraceAndChaseSweep_DB(t *testing.T) {
 	insertOrder := func(expires time.Time) string {
 		id := uuid.NewString()
 		_, err := pool.Exec(ctx, `
-			INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, amount_cents, currency, channel, status, expires_at)
-			VALUES ($1, $2, $3, 'pro', 'monthly', 9900, 'CNY', 'waffo', 'pending', $4)`,
+			INSERT INTO "order" (id, workspace_id, user_id, plan_code, interval, purpose, amount_cents, currency, channel, status, expires_at)
+			VALUES ($1, $2, $3, 'pro', 'monthly', 'subscription', 9900, 'CNY', 'waffo', 'pending', $4)`,
 			id, wsID, uid, expires)
 		require.NoError(t, err)
 		return id

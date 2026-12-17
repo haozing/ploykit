@@ -18,6 +18,7 @@ import (
 // Answers is the typed view of site.yaml (the site factory contract).
 type Answers struct {
 	Name         string       `yaml:"name" json:"name"`
+	Description  string       `yaml:"description" json:"description"`
 	Domain       string       `yaml:"domain" json:"domain"`
 	Lang         string       `yaml:"lang" json:"lang"`
 	DefaultLang  string       `yaml:"default_lang" json:"default_lang"`
@@ -41,6 +42,7 @@ type Integrations struct {
 	GA4             string `yaml:"ga4" json:"ga4"`
 	IndexNow        bool   `yaml:"indexnow" json:"indexnow"`
 	GSCVerification string `yaml:"gsc_verification" json:"gsc_verification"`
+	LlmsTxt         bool   `yaml:"llms_txt" json:"llms_txt"`
 }
 
 var (
@@ -79,6 +81,7 @@ func NormalizeAnswers(a Answers) (Answers, error) {
 	if a.Name == "" {
 		return Answers{}, fmt.Errorf("site.yaml: name is required")
 	}
+	a.Description = strings.TrimSpace(a.Description)
 	a.Domain = strings.TrimSpace(a.Domain)
 	if a.Domain == "" {
 		return Answers{}, fmt.Errorf("site.yaml: domain is required")

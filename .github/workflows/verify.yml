@@ -159,6 +159,7 @@ jobs:
       # Production-fidelity tarball lane (testing-strategy.md L2; lands with this batch): npm pack → scratch
       # install → integrity/import probe, exercising the dist of all four workspaces built by the step above.
       - run: node tools/tarball-smoke.mjs
+      - run: npm run test:tools
       - run: npm test --workspaces --if-present
       - run: npm run check:web
 
@@ -188,6 +189,10 @@ jobs:
       - run: go run ./cmd/ploykit new-site /tmp/site --local --brief tools/fixtures/site.yaml
       - run: npm ci
       - run: npm run build
+      # Published-dependency contract gate (P1-08): template @ploykit/* imports
+      # must resolve in the packed workspace artifacts, versions/manifests lock,
+      # and non-local new-site must pin those ranges without local overrides.
+      - run: node tools/check-template-release.mjs --offline
       # --local generated sites carry host-absolute file: @ploykit deps and a
       # go.mod replace; neither resolves inside a Docker build context. Vendor
       # the checkout into /tmp/site/local/framework and rewrite both files to

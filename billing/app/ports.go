@@ -202,6 +202,23 @@ type Repo interface {
 	FailOrder(ctx context.Context, o domain.Order, e domain.PaymentEvent, emit func(tx pgx.Tx) error, now time.Time) error
 
 	PayOrder(ctx context.Context, id string, emit func(tx pgx.Tx) error, now time.Time) error
+
+	// PayOrderTx is the transactional order-fulfillment path (ADR 0020 §3).
+	// Inside ONE transaction it locks the order row FOR UPDATE, performs the
+	// pending -> paid CAS (or canceled_by='expiry' revival), optionally records
+	// the payment intent ref, runs fulfill(tx, txr, paidOrder) only when the
+	// order actually transitioned, and marks opts.Event processed. Any failure
+	// rolls back order status, fulfillment, and the event marker together. An
+	// already-paid order only marks the event processed (AlreadyPaid=true; no
+	// fulfillment). Other non-pending statuses only mark the event processed
+	// (Ignored=true).
+	PayOrderTx(ctx context.Context, orderID string, now time.Time, opts OrderTxOpts, fulfill OrderFulfillFunc) (OrderTxResult, error)
+
+	// RefundOrderTx is the refund counterpart: paid -> refunded CAS + fulfill
+	// + event processed in ONE transaction. Duplicate refunds / non-paid
+	// orders only mark the event processed and never re-run fulfillment.
+	RefundOrderTx(ctx context.Context, orderID string, now time.Time, opts OrderTxOpts, fulfill OrderFulfillFunc) (OrderTxResult, error)
+
 	SetOrderChannelRefAndExpiry(ctx context.Context, id, channelRef string, expiresAt time.Time) error
 	FindOrderByChannelRef(ctx context.Context, channel, channelRef string) (domain.Order, bool, error)
 
@@ -278,6 +295,56 @@ type MeteredWorkspace struct {
 	Limits        map[string]int
 	PlanExpiresAt *time.Time
 }
+
+// OrderTxOpts carries optional payment-event / payment-intent state that must
+// commit or roll back with the order transition.
+type OrderTxOpts struct {
+	// Event, when non-nil, is the payment_event whose processed marker is set
+	// in the same transaction as the order CAS and fulfillment.
+	Event *domain.PaymentEvent
+	// PaymentIntentRef, when non-empty, is persisted into order metadata in
+	// the same transaction (applied orders only).
+	PaymentIntentRef string
+}
+
+// OrderTxResult describes the outcome of PayOrderTx / RefundOrderTx.
+type OrderTxResult struct {
+	// Order is the locked order row after the transition (or the unchanged
+	// row for already-paid/already-refunded/ignored outcomes).
+	Order domain.Order
+	// Applied reports that the status transition succeeded and fulfill ran
+	// inside the committed transaction.
+	Applied bool
+	// AlreadyPaid reports PayOrderTx found the order already paid; the
+	// payment event was marked processed and fulfill was NOT run.
+	AlreadyPaid bool
+	// AlreadyRefunded reports RefundOrderTx found the order already refunded;
+	// the payment event was marked processed and fulfill was NOT run.
+	AlreadyRefunded bool
+	// Revived reports Applied via canceled_by='expiry' -> paid revival.
+	Revived bool
+	// Ignored reports the order was in a terminal/non-actionable state (failed,
+	// canceled by user/admin, pending on refund, etc.); the payment event was
+	// marked processed and no fulfillment ran.
+	Ignored bool
+}
+
+// OrderTxRepo is the transaction-scoped repository surface handed to order
+// fulfillment callbacks. Every method executes on the same transaction as the
+// order CAS, so a callback error rolls back plan/subscription changes with it.
+type OrderTxRepo interface {
+	GetWorkspacePlan(ctx context.Context, workspaceID string) (string, error)
+	ChangeWorkspacePlan(ctx context.Context, workspaceID, toPlan, actor, reason string, now time.Time) (from string, err error)
+	GetWorkspaceSubscription(ctx context.Context, workspaceID string) (ref string, ok bool, err error)
+	SetWorkspaceSubscription(ctx context.Context, workspaceID, subscriptionRef string, expiresAt, now time.Time) error
+	ClearWorkspaceCancelRequested(ctx context.Context, workspaceID string) error
+	ListOrdersByWorkspace(ctx context.Context, workspaceID string, limit int) ([]domain.Order, error)
+}
+
+// OrderFulfillFunc runs inside the order-transition transaction. txr executes
+// on tx; tx is the same pgx.Tx handed to OnOrderPaidTx / OnOrderRefundedTx
+// (pgx.Tx is also passed as txr's backing store).
+type OrderFulfillFunc func(tx pgx.Tx, txr OrderTxRepo, order domain.Order) error
 
 type ExpiredWorkspace struct {
 	WorkspaceID string

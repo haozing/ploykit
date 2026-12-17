@@ -47,6 +47,20 @@ However much infrastructure the framework builds in, nothing beats doing these f
 | hook semantics tests | `quota/hooks_test.go`, `webhooks/app/hooks_test.go` | hooks carry behavior contracts, not just wiring |
 | architecture boundary tests | `internal/arch` (A1–A7 + allowlist + stale/validity dual detection + synthetic-graph canary self-check, three-part violation output) | the constraint layer's enforcement mechanism, run automatically by `go test ./...` (§4.2) |
 
+### Agent loop additions (2026-12-17)
+
+| Capability | Where | Contract |
+|---|---|---|
+| Pricing facts single source | `billing/app/catalog.go` + `example/internal/pricing`, ADR 0020 | `PublicPlanCatalog` derives minor-unit prices/currency/limits/sellable intervals from `plan`; HTML `/pricing`, HTTP `/api/billing/plans`, Checkout and MCP quotes consume the same projection |
+| Order purpose + fulfillment | `billing/domain`, `billing/app`, ADR 0020 | Persisted `OrderPurpose` (`subscription` / `credit_pack` / `metered_overage`) dispatches paid/refund/manual paths; one-time never mutates the workspace subscription |
+| Agent quota projection | `quota.Status` + `GET /api/usage`, ADR 0021 | `Available`/`Unlimited`/`Mode`/`OverLimit`/`Exhausted`/`ResetsAt` + `Remaining(ctx, ws, key, now)`; legacy `Exceeded()` semantics unchanged |
+| MCP observation + task protocol | `platform/mcpx` (`Observer`, `AddTool`, `TaskView`, `ToolError`), ADR 0021 | App-level `mcpObserver` writes bounded `mcp_tool_called` analytics events (no args/result bodies); errors expose retryable/retry_after/next_action; async tools poll with `stage/current/total/poll_after_seconds` |
+| First-touch attribution | `platform/attribution` + `analytics.user_attribution` + `app.AttributionHooks` | First cookie parsed server-side, persisted once per user; `AfterRegister`/`AfterLogin` failures never pollute provisioning or overwrite existing attribution |
+| GEO observation | `platform/metrics` crawler classes, `renderx.PageChecks`, `tools/check-ai-crawl.mjs` | Bounded crawler counters (unknown → `other`); dynamic visible-body fact checks from loader props; crawler probe distinguishes Cloudflare edges from app responses |
+| Credit wallet + order fulfillment | `quota/credit_wallet.go`, `quota/credit_combined.go`, migration 059, `billing/adapters/pgrepo/order_tx.go`, `app/wallet_wiring.go` | Ledger-backed FEFO lots; one transaction for order CAS + `OnOrderPaidTx`/`OnOrderRefundedTx` + event processed; combined plan+wallet admission with single idempotency key; task creation consumes plan-first then wallet with release on failure |
+| Acquisition funnel | `example/internal/acquisition`, `GET /api/admin/acquisition?days=30` | Platform-admin read-only cohort by first-touch source/medium: registrations, PAT users, MCP active users, paid users/revenue (`metered_overage` excluded, no MCP payload selected) |
+| Video admission (example-first) | `example/internal/video/app/admission.go`, product migration 1017 | Combined admission + DB concurrency lease + rolling 24h budget with UTC half-open window; compensation releases plan/wallet/lease/budget on failure/cancel/crash reconcile |
+
 ### Known open items
 
 | Item | Status |

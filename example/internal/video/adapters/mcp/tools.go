@@ -21,6 +21,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/haozing/ploykit/platform/mcpx"
 	"github.com/haozing/ploykit/platform/storagex"
 	"github.com/haozing/ploykit/platform/webx"
 
@@ -118,12 +119,12 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 
 	// ---- video_compose (video:write) ----
 	type composeIn struct {
-		ProjectID       string `json:"project_id" jsonschema:"project id"`
-		Script          string `json:"script" jsonschema:"narration script text (Chinese aware; blank lines split cards; 2-20 cards)"`
-		Template        string `json:"template" jsonschema:"template key from video_list_templates (cover|listicle|feature|chart|quote|endcard)"`
-		Theme           string `json:"theme" jsonschema:"theme key from video_list_templates (ink|midnight|vigoro|pastel)"`
-		ExpectedVersion *int   `json:"expected_version,omitempty" jsonschema:"optimistic-lock version; omit to skip the check"`
-		WorkspaceID     string `json:"workspace_id,omitempty" jsonschema:"target workspace — required only for multi-workspace PATs; single-workspace PATs resolve automatically"`
+		ProjectID       string           `json:"project_id" jsonschema:"project id"`
+		Script          string           `json:"script" jsonschema:"narration script text (Chinese aware; blank lines split cards; 2-20 cards)"`
+		Template        string           `json:"template" jsonschema:"template key from video_list_templates (cover|listicle|feature|chart|quote|endcard)"`
+		Theme           string           `json:"theme" jsonschema:"theme key from video_list_templates (ink|midnight|vigoro|pastel)"`
+		ExpectedVersion *int             `json:"expected_version,omitempty" jsonschema:"optimistic-lock version; omit to skip the check"`
+		WorkspaceID     string           `json:"workspace_id,omitempty" jsonschema:"target workspace — required only for multi-workspace PATs; single-workspace PATs resolve automatically"`
 		Motion          *videoapp.Motion `json:"motion,omitempty" jsonschema:"card motion {enter?, enterParam?, exit?, exitParam?} — effect names from video_list_effects; omit for a plain fade both ways"`
 	}
 	mcpAdd(s, "video_list_effects",
@@ -345,7 +346,7 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 				audio.BGM = &videoapp.AudioTrack{Key: strings.TrimSpace(*in.BGMKey), Volume: in.BGMVolume}
 			}
 			if audio.Voice == nil && audio.BGM == nil {
-				return nil, errors.New("at least one of voice_key or bgm_key is required (pass the track you want to set; omitting both clears nothing)")
+				return nil, webx.NewValidation("at least one of voice_key or bgm_key is required (pass the track you want to set; omitting both clears nothing)")
 			}
 			// 挂载前查登记行（fail-closed）：视频文件 handler 的第三道门
 			// （CanAccessKey——video_asset 行或 video_render 行）在写时预演，
@@ -437,7 +438,7 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 				return nil, err
 			}
 			if strings.TrimSpace(in.RenderID) == "" {
-				return nil, errors.New("render_id is required")
+				return nil, webx.NewValidation("render_id is required")
 			}
 			stopped, err := videorender.CancelByUser(ctx, p.WorkspaceID, in.RenderID, p.UserID)
 			if err != nil {
@@ -580,7 +581,7 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 				return nil, err
 			}
 			if len(in.Frames) < 2 || len(in.Frames) > 6 {
-				return nil, errors.New("frames must contain 2-6 frame numbers")
+				return nil, webx.NewValidation("frames must contain 2-6 frame numbers")
 			}
 			multi := videorender.MultiFor(snap)
 			if multi == nil {
@@ -602,7 +603,7 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			clampedSet := map[int]bool{}
 			for _, f := range in.Frames {
 				if f < 0 {
-					return nil, errors.New("frames must be >= 0 (0-based frame numbers)")
+					return nil, webx.NewValidation("frames must be >= 0 (0-based frame numbers)")
 				}
 				if f > total-1 {
 					clampedSet[total-1] = true
@@ -705,7 +706,7 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			// 字段上）时无任何反馈，锚点全灭。MCP 工具层 fail-closed；REST 面
 			// 的 service 语义本批不动。
 			if strings.TrimSpace(in.Script) == "" {
-				return nil, errors.New("script is required (empty script would clear the word table)")
+				return nil, webx.NewValidation("script is required (empty script would clear the word table)")
 			}
 			version, resolutions, source, err := deps.Svc.SetScript(ctx, p, in.ProjectID, in.Script, in.ExpectedVersion)
 			if err != nil {
@@ -783,10 +784,7 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			if err != nil {
 				return nil, err
 			}
-			out := map[string]any{
-				"status": r.Status, "frames_done": r.FramesDone, "frames_total": r.FramesTotal,
-				"error": r.Error,
-			}
+			out := renderTaskViewFields(r)
 			if r.OutputKey != "" {
 				out["output_url"] = "/api/video/files/" + r.OutputKey
 			}
@@ -803,7 +801,8 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 	mcpAdd(s, "video_validate",
 		"Read-only pre-render check (dry-run): what would happen if you submitted video_render right now. Returns the render capability status, the frame "+
 			"count the render would produce, an anchor-resolution summary (exact/nearest/missing counts + the missing list — missing anchors will NOT appear), "+
-			"an audio summary (voice/bgm keys and words_source), and a last-word-truncation warning (words ending past the timeline get silently cut). "+
+			"an audio summary (voice/bgm keys and words_source), a last-word-truncation warning (words ending past the timeline get silently cut), and the "+
+			"current render quota projection (available/unlimited/mode/exhausted/resets_at). "+
 			"Creates no render row, spends no quota, bumps no version. The IR itself needs no re-validation — every stored IR already passed the write-time gates.",
 		ScopeRead, func(ctx context.Context, _ *mcp.CallToolRequest, in inspectIn) (any, error) {
 			p, err := resolveWorkspacePrincipal(ctx, deps, webx.PrincipalFrom(ctx), in.WorkspaceID)
@@ -868,6 +867,13 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 				"resolutions":       map[string]any{"counts": counts, "missing": missingList},
 				"audio":             audio,
 				"warnings":          warnings,
+			}
+			// Real remaining allowance for the monthly render quota (ADR 0021
+			// §1 / ROADMAP quota QuotaPort trigger). Read-only: never reserves
+			// or consumes. When the projection cannot be read, omit the field
+			// rather than emitting a placeholder value.
+			if qs, qerr := deps.Svc.QuotaRemaining(ctx, p.WorkspaceID, videoapp.QuotaKey); qerr == nil {
+				out["quota"] = qs
 			}
 			if !capOnline {
 				out["hint"] = "render capability offline: video_render will fail with E_NOT_CONFIGURED (no quota spent)"
@@ -1052,10 +1058,10 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			"Requires status=succeeded and the output file present. Pure read (video:read): ffmpeg runs as a transient process piping to memory, nothing is written.",
 		ScopeRead, func(ctx context.Context, _ *mcp.CallToolRequest, in renderFramesIn) (any, error) {
 			if strings.TrimSpace(in.RenderID) == "" {
-				return nil, errors.New("render_id is required")
+				return nil, webx.NewValidation("render_id is required")
 			}
 			if len(in.Frames) < 2 || len(in.Frames) > 6 {
-				return nil, errors.New("frames must contain 2-6 time_sec values")
+				return nil, webx.NewValidation("frames must contain 2-6 time_sec values")
 			}
 			extract := videorender.FrameExtractorFor()
 			if deps.FrameExtract != nil {
@@ -1075,17 +1081,17 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 				return nil, err
 			}
 			if r.Status != videoapp.RenderSucceeded {
-				return nil, errors.New("render is not finished (status " + r.Status + "): poll video_get_render until succeeded before extracting frames")
+				return nil, webx.NewValidation("render is not finished (status " + r.Status + "): poll video_get_render until succeeded before extracting frames")
 			}
 			if r.OutputKey == "" {
-				return nil, errors.New("render carries no output file")
+				return nil, webx.NewValidation("render carries no output file")
 			}
 			// 去重升序 + 非负校验（逐帧独立 seek，顺序不影响结果）。
 			seen := map[float64]bool{}
 			times := make([]float64, 0, len(in.Frames))
 			for _, t := range in.Frames {
 				if t < 0 {
-					return nil, errors.New("frames must be >= 0 (seconds into the output)")
+					return nil, webx.NewValidation("frames must be >= 0 (seconds into the output)")
 				}
 				if !seen[t] {
 					seen[t] = true
@@ -1098,7 +1104,8 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			// 传（首调实拍 exit -2 的根因：相对路径在进程 CWD 下不存在）。
 			// 把产物物化到临时文件，逐帧抽完即删；Store 未接线时明确报错。
 			if deps.Store == nil {
-				return nil, errors.New("render frame extraction unavailable: storage not wired for materializing the output file")
+				return nil, webx.NewError(503, "E_NOT_CONFIGURED",
+					"render frame extraction unavailable: storage not wired for materializing the output file")
 			}
 			src, obj, err := deps.Store.Open(ctx, r.OutputKey)
 			if err != nil {
@@ -1167,34 +1174,15 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 			p := webx.PrincipalFrom(ctx)
 			script := strings.TrimSpace(in.Script)
 			if script == "" {
-				return nil, errors.New("script is required")
+				return nil, webx.NewValidation("script is required")
 			}
 			// /mcp 不挂 wsMW（WorkspaceHeaderCtx），PAT principal 的 WorkspaceID
 			// 为空。单工作区 PAT 从 scope 解析；多工作区必须显式传 workspace_id
 			// （并经 Scope.AllowsWorkspace 校验——scope 门语义不绕过）。
-			wsID := p.WorkspaceID
-			if wsID == "" {
-				wsID = strings.TrimSpace(in.WorkspaceID)
-				if wsID == "" {
-					var ids []string
-					if p.Scope != nil {
-						ids = p.Scope.WorkspaceIDs
-					}
-					switch len(ids) {
-					case 1:
-						wsID = ids[0]
-					case 0:
-						return nil, errors.New("workspace unresolved: unrestricted PAT needs workspace_id argument (or call through a workspace-scoped surface)")
-					default:
-						return nil, errors.New("workspace unresolved: this PAT spans multiple workspaces — pass workspace_id (one of: " + strings.Join(ids, ", ") + ")")
-					}
-				} else if !p.Scope.AllowsWorkspace(wsID) {
-					return nil, errors.New("workspace_id not in this PAT's credential scope")
-				}
+			p, err := resolveWorkspaceID(p, in.WorkspaceID)
+			if err != nil {
+				return nil, err
 			}
-			p2 := *p
-			p2.WorkspaceID = wsID
-			p = &p2
 			title := strings.TrimSpace(in.Title)
 			if title == "" {
 				// 首行截断做标题（与 Studio 创建流 deriveTitleFromScript 同思路）。
@@ -1261,9 +1249,9 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 				cur, err := deps.Svc.GetRender(ctx, p, r.ID)
 				if err != nil {
 					// 轮询失败同样是失败面（isError=true）：渲染行还在，agent
-					// 拿 render_id 去 video_get_render 查真值。
-					return nil, fmt.Errorf("video_generate_video failed at stage poll: %v — project_id %s, render_id %s; "+
-						"the render row survives — poll video_get_render with that render_id for ground truth", err, pr.ID, r.ID)
+					// 拿 render_id 去 video_get_render 查真值。错误文本经
+					// wrapStageErr 脱敏（未知底层错误不回显）。
+					return nil, generatePollErr(err, pr.ID, r.ID)
 				}
 				out["status"] = cur.Status
 				out["frames_done"] = cur.FramesDone
@@ -1275,14 +1263,9 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 					return out, nil
 				case "failed", "interrupted":
 					// 终态失败也 isError=true（与 stage 失败同理由：isError=false +
-					// "error" 字段会被编排 agent 当成功收尾）。项目保留。
-					detail := cur.Error
-					if strings.TrimSpace(detail) == "" {
-						detail = "(no error detail recorded)"
-					}
-					return nil, fmt.Errorf("render %s ended with status %s: %s — project_id %s kept for retry "+
-						"(inspect with video_inspect, resubmit video_render when fixed; delete the project via REST DELETE /api/video/projects/%s if unwanted)",
-						r.ID, cur.Status, detail, pr.ID, pr.ID)
+					// "error" 字段会被编排 agent 当成功收尾）。项目保留；错误
+					// 明细经白名单脱敏（原始管道错误不回显）。
+					return nil, renderTerminalErr(cur, pr.ID)
 				}
 				if time.Now().After(deadline) {
 					out["stage"] = "poll_timeout"
@@ -1329,14 +1312,15 @@ func projectHTML(ctx context.Context, deps Deps, ir *videoapp.IR) ([]byte, error
 	if deps.Store == nil && len(ir.Elements) > 0 {
 		for _, el := range ir.Elements {
 			if el.Type == videoapp.ElementImage && el.Src != "" {
-				return nil, errors.New("snapshot unavailable: storage not wired for asset inlining (element " + el.ID + " carries an image src)")
+				return nil, webx.NewError(503, "E_NOT_CONFIGURED",
+					"snapshot unavailable: storage not wired for asset inlining (element "+el.ID+" carries an image src)")
 			}
 		}
 	}
 	resolver := videoapp.DataURIResolver{
 		Loader: func(ctx context.Context, key string) (io.ReadCloser, storagex.Object, error) {
 			if deps.Store == nil {
-				return nil, storagex.Object{}, errors.New("storage not wired")
+				return nil, storagex.Object{}, webx.NewError(503, "E_NOT_CONFIGURED", "storage not wired")
 			}
 			return deps.Store.Open(ctx, key)
 		},
@@ -1412,6 +1396,7 @@ type setAudioIn struct {
 //   - capability offline (deps.Snapshot nil or the bridge unwired) → the
 //     E_NOT_CONFIGURED error that tells the agent to fall back to
 //     video_inspect
+//
 // snapshotGeom is the capture geometry derived from a snapshot request
 // (freefilm P0-6): the viewport is ALWAYS the authored canvas — the page
 // lays out exactly as projected — and a smaller request rides the device
@@ -1433,18 +1418,18 @@ func snapshotGeometry(canvasW, canvasH, reqW, reqH int) (snapshotGeom, error) {
 		return g, nil
 	}
 	if reqW == 0 || reqH == 0 {
-		return g, errors.New("width and height must be passed together (or both omitted for the canvas size)")
+		return g, webx.NewValidation("width and height must be passed together (or both omitted for the canvas size)")
 	}
 	if reqW%2 != 0 || reqH%2 != 0 {
-		return g, fmt.Errorf("width and height must be even (got %dx%d)", reqW, reqH)
+		return g, validationf("width and height must be even (got %dx%d)", reqW, reqH)
 	}
 	xs := float64(reqW) / float64(canvasW)
 	ys := float64(reqH) / float64(canvasH)
 	if d := (xs - ys) / xs; d < -0.005 || d > 0.005 {
-		return g, fmt.Errorf("requested %dx%d does not preserve the canvas aspect ratio %dx%d — capture stays at the canvas and scales uniformly", reqW, reqH, canvasW, canvasH)
+		return g, validationf("requested %dx%d does not preserve the canvas aspect ratio %dx%d — capture stays at the canvas and scales uniformly", reqW, reqH, canvasW, canvasH)
 	}
 	if xs < 0.1 || xs > 2 {
-		return g, fmt.Errorf("requested scale %.3f is outside 0.1–2.0 (canvas %dx%d)", xs, canvasW, canvasH)
+		return g, validationf("requested scale %.3f is outside 0.1–2.0 (canvas %dx%d)", xs, canvasW, canvasH)
 	}
 	g.Scale = xs
 	return g, nil
@@ -1452,7 +1437,7 @@ func snapshotGeometry(canvasW, canvasH, reqW, reqH int) (snapshotGeom, error) {
 
 func prepareSnapshot(ctx context.Context, deps Deps, p *webx.Principal, in snapshotIn) (*webx.Principal, videorender.Snapshotter, error) {
 	if strings.TrimSpace(in.ProjectID) == "" {
-		return nil, nil, errors.New("project_id is required")
+		return nil, nil, webx.NewValidation("project_id is required")
 	}
 	// /mcp 不挂 wsMW：PAT principal 的 WorkspaceID 可能为空，与
 	// video_generate_video 相同的 resolve 模式（单工作区 scope 解析 /
@@ -1462,16 +1447,16 @@ func prepareSnapshot(ctx context.Context, deps Deps, p *webx.Principal, in snaps
 		return nil, nil, err
 	}
 	if in.Frame < 0 {
-		return nil, nil, errors.New("frame must be >= 0 (0-based frame number)")
+		return nil, nil, webx.NewValidation("frame must be >= 0 (0-based frame number)")
 	}
 	// 尺寸：width/height 传一必须传二（都缺省用 IR meta）；奇数拒
 	// （capx FrameSpec.Validate 的 yuv420p 契约，提前拒绝省一次 Chrome 起页）。
 	w, h := in.Width, in.Height
 	if (w == 0) != (h == 0) {
-		return nil, nil, errors.New("width and height must be passed together (both default to the IR canvas when omitted)")
+		return nil, nil, webx.NewValidation("width and height must be passed together (both default to the IR canvas when omitted)")
 	}
 	if w%2 != 0 || h%2 != 0 {
-		return nil, nil, errors.New("width and height must be even (libx264 yuv420p contract)")
+		return nil, nil, webx.NewValidation("width and height must be even (libx264 yuv420p contract)")
 	}
 	snap := videorender.SnapshotterFor()
 	if deps.Snapshot != nil {
@@ -1527,12 +1512,12 @@ func resolveWorkspaceID(p *webx.Principal, workspaceID string) (*webx.Principal,
 		case 1:
 			wsID = ids[0]
 		case 0:
-			return nil, errors.New("workspace unresolved: unrestricted PAT needs workspace_id argument (or call through a workspace-scoped surface)")
+			return nil, webx.NewValidation("workspace unresolved: unrestricted PAT needs workspace_id argument (or call through a workspace-scoped surface)")
 		default:
-			return nil, errors.New("workspace unresolved: this PAT spans multiple workspaces — pass workspace_id (one of: " + strings.Join(ids, ", ") + ")")
+			return nil, webx.NewValidation("workspace unresolved: this PAT spans multiple workspaces — pass workspace_id (one of: " + strings.Join(ids, ", ") + ")")
 		}
 	} else if !p.Scope.AllowsWorkspace(wsID) {
-		return nil, errors.New("workspace_id not in this PAT's credential scope")
+		return nil, webx.NewForbidden("workspace_id not in this PAT's credential scope")
 	}
 	p2 := *p
 	p2.WorkspaceID = wsID
@@ -1563,7 +1548,7 @@ func requireElement(ir *videoapp.IR, elementID string) error {
 // worst case is a stale error text, never a wrong write.
 func requireElementArg(ctx context.Context, deps Deps, p *webx.Principal, projectID, elementID string) error {
 	if strings.TrimSpace(elementID) == "" {
-		return errors.New("element_id is required")
+		return webx.NewValidation("element_id is required")
 	}
 	pr, err := deps.Svc.Get(ctx, p, projectID)
 	if err != nil {
@@ -1578,8 +1563,43 @@ func requireElementArg(ctx context.Context, deps Deps, p *webx.Principal, projec
 // 统一为一行带 stage、cause、project 去向的文本；项目保留（agent 可能想
 // 重试），清理路径（REST DELETE）写进文本。
 func generateStageErr(stage, next string, cause error, projectID string) error {
-	return fmt.Errorf("video_generate_video failed at stage %s: %v — project_id %s kept for retry; %s "+
-		"(delete the project via REST DELETE /api/video/projects/%s if unwanted)", stage, cause, projectID, next, projectID)
+	prefix := fmt.Sprintf("video_generate_video failed at stage %s: ", stage)
+	suffix := fmt.Sprintf(" — project_id %s kept for retry; %s "+
+		"(delete the project via REST DELETE /api/video/projects/%s if unwanted)", projectID, next, projectID)
+	return wrapStageErr(prefix, cause, suffix)
+}
+
+// generatePollErr is the poll-stage failure surface; the cause is sanitized
+// through wrapStageErr (typed webx errors keep their code/message, unknown
+// errors collapse to E_INTERNAL without echoing raw storage/DB text).
+func generatePollErr(cause error, projectID, renderID string) error {
+	prefix := "video_generate_video failed at stage poll: "
+	suffix := fmt.Sprintf(" — project_id %s, render_id %s; "+
+		"the render row survives — poll video_get_render with that render_id for ground truth", projectID, renderID)
+	return wrapStageErr(prefix, cause, suffix)
+}
+
+// renderTerminalErr builds the terminal failed/interrupted tool error. The
+// render row's error column is produced by the render worker from arbitrary
+// pipeline causes (storage paths, ffmpeg output, encoder details), so only
+// known safe prefixes keep their detail; anything else is replaced with the
+// stable sanitized "internal tool error" text.
+func renderTerminalErr(r *videoapp.Render, projectID string) error {
+	detail := "internal tool error"
+	status, code := 500, "E_INTERNAL"
+	record := strings.TrimSpace(r.Error)
+	switch {
+	case strings.HasPrefix(record, "E_VIDEO_IR_INVALID:"):
+		detail, status, code = record, 400, "E_VIDEO_IR_INVALID"
+	case strings.HasPrefix(record, "render budget exceeded:"):
+		detail, status, code = record, 400, "E_VIDEO_RENDER_PARAMS_INVALID"
+	case strings.HasPrefix(record, "interrupted:"):
+		detail, status, code = record, 409, "E_VIDEO_RENDER_INTERRUPTED"
+	}
+	msg := fmt.Sprintf("render %s ended with status %s: %s — project_id %s kept for retry "+
+		"(inspect with video_inspect, resubmit video_render when fixed; delete the project via REST DELETE /api/video/projects/%s if unwanted)",
+		r.ID, r.Status, detail, projectID, projectID)
+	return webx.NewError(status, code, msg)
 }
 
 // effectParamsRaw converts the tool's params map into the RawMessage shape
@@ -1604,19 +1624,129 @@ type toolScopeKey struct{}
 // scope alone is necessary but not sufficient (delivery audit P1: REST
 // enforces authz.CanIn, so MCP must as well).
 func mcpAdd[In any](s *mcp.Server, name, description, scope string, fn func(context.Context, *mcp.CallToolRequest, In) (any, error)) {
-	mcp.AddTool(s, &mcp.Tool{Name: name, Description: description},
+	mcpx.AddTool(s, &mcp.Tool{Name: name, Description: description},
 		func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 			if err := requireToolScope(ctx, scope); err != nil {
-				return nil, nil, err
+				return videoToolErrorResult(err), nil, nil
 			}
 			ctx = context.WithValue(ctx, toolScopeKey{}, scope)
 			out, err := fn(ctx, req, in)
 			if err != nil {
-				return nil, nil, err
+				return videoToolErrorResult(err), nil, nil
 			}
 			b, _ := json.Marshal(out)
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}, nil, nil
 		})
+}
+
+// videoToolErrorResult turns EVERY non-nil tool error into the structured MCP
+// ToolError contract — no raw error string is left on the SDK error-text path.
+// Typed webx/context errors keep their mapping (429/503 retryable + retry
+// hint, quota 402 non-retryable + next_action, 4xx validation codes); the
+// scope sentinel maps to E_FORBIDDEN; adapter-originated validation errors are
+// explicit webx.NewValidation (E_VALIDATION) so human-actionable messages
+// survive; every unknown/untyped error is sanitized by mcpx to stable
+// E_INTERNAL / "internal tool error" (never SQL/relation/path/stack text).
+func videoToolErrorResult(err error) *mcp.CallToolResult {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, ErrScopeDenied) {
+		return mcpx.ToolErrorResult(webx.NewForbidden(err.Error()))
+	}
+	return mcpx.ToolErrorResult(err)
+}
+
+// validationf builds an explicit E_VALIDATION error for user/parameter
+// validation performed in the adapter layer (messages are agent-actionable).
+func validationf(format string, args ...any) error {
+	return webx.NewValidation(fmt.Sprintf(format, args...))
+}
+
+// wrapStageErr adds safe stage/project context around a pipeline cause. Typed
+// webx errors keep code/status/retry-after and their trusted message; scope
+// denial stays E_FORBIDDEN; context errors keep E_TIMEOUT/E_CANCELLED by
+// wrapping; unknown/untyped causes are NEVER echoed (sanitized to E_INTERNAL /
+// "internal tool error") so SQL, storage paths and stack text cannot leak.
+func wrapStageErr(prefix string, cause error, suffix string) error {
+	if cause == nil {
+		return nil
+	}
+	if errors.Is(cause, ErrScopeDenied) {
+		return webx.NewError(403, webx.CodeForbidden, prefix+cause.Error()+suffix)
+	}
+	var we *webx.Error
+	if errors.As(cause, &we) {
+		msg := we.Message
+		if msg == "" {
+			msg = "internal tool error"
+		}
+		return &webx.Error{Status: we.Status, Code: we.Code, Message: prefix + msg + suffix, RetryAfter: we.RetryAfter}
+	}
+	if errors.Is(cause, context.DeadlineExceeded) || errors.Is(cause, context.Canceled) {
+		return fmt.Errorf("%s%w%s", prefix, cause, suffix)
+	}
+	return webx.NewError(500, "E_INTERNAL", prefix+"internal tool error"+suffix)
+}
+
+// renderTaskViewFields projects a render row onto the uniform TaskView polling
+// contract while preserving the legacy status/frames_done/frames_total/error
+// fields.
+func renderTaskViewFields(r *videoapp.Render) map[string]any {
+	out := map[string]any{
+		"id":                 r.ID,
+		"status":             r.Status,
+		"frames_done":        r.FramesDone,
+		"frames_total":       r.FramesTotal,
+		"error":              r.Error,
+		"stage":              renderStage(r.Status),
+		"current":            r.FramesDone,
+		"total":              r.FramesTotal,
+		"updated_at":         r.UpdatedAt,
+		"poll_after_seconds": renderPollAfterSeconds(r.Status),
+		"retryable":          renderRetryable(r.Status),
+	}
+	if r.FramesTotal > 0 {
+		pct := r.FramesDone * 100 / r.FramesTotal
+		if pct > 100 {
+			pct = 100
+		}
+		out["progress_percent"] = pct
+	}
+	if r.Status == videoapp.RenderSucceeded {
+		out["result_reuse_hint"] = "same parameters/idempotency key can reuse this completed render"
+	}
+	return out
+}
+
+func renderStage(status string) string {
+	switch status {
+	case videoapp.RenderQueued:
+		return "queued"
+	case videoapp.RenderRunning:
+		return "rendering"
+	case videoapp.RenderSucceeded:
+		return "completed"
+	case videoapp.RenderFailed:
+		return "failed"
+	case videoapp.RenderInterrupted:
+		return "interrupted"
+	default:
+		return status
+	}
+}
+
+func renderPollAfterSeconds(status string) int {
+	switch status {
+	case videoapp.RenderQueued, videoapp.RenderRunning:
+		return 2
+	default:
+		return 0
+	}
+}
+
+func renderRetryable(status string) bool {
+	return status == videoapp.RenderFailed || status == videoapp.RenderInterrupted
 }
 
 // requireToolScope enforces the PAT-only contract for the video MCP surface

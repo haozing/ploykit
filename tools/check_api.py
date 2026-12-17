@@ -49,6 +49,7 @@ SCAN_FILES = [
     *sorted(ROOT.glob("platform/devx/*.go")),
     *sorted(ROOT.glob("app/*.go")),
     ROOT / "example" / "cmd" / "app" / "main.go",
+    ROOT / "example" / "cmd" / "app" / "acquisition_wiring.go",
     ROOT / "content" / "http.go",
     *sorted((ROOT / "example" / "internal").glob("task/*.go")),
     *sorted((ROOT / "example" / "internal" / "video" / "adapters" / "http").glob("*.go")),

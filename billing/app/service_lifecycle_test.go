@@ -48,7 +48,7 @@ func TestHandleWebhook_PaymentFailed_UTBA03(t *testing.T) {
 
 func TestHandleWebhook_Refund_UTBA04(t *testing.T) {
 	repo := newFakeRepo()
-	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Status: domain.OrderPaid}
+	repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPaid}
 	repo.byRef["stripe:ch_1"] = "ord_1"
 	reg := NewChannelRegistry()
 	svc := NewBillingService(repo, reg, Config{}, BillingHooks{

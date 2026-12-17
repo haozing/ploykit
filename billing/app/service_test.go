@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"sort"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,6 +37,7 @@ type subState struct {
 }
 
 type fakeRepo struct {
+	mu          sync.Mutex
 	plans       map[string]domain.Plan
 	orders      map[string]*domain.Order
 	byRef       map[string]string
@@ -102,12 +105,17 @@ func newFakeRepo() *fakeRepo {
 }
 
 func (f *fakeRepo) CreateOrder(_ context.Context, o domain.Order) (domain.Order, error) {
+	if !o.Purpose.Valid() {
+		return domain.Order{}, fmt.Errorf("%w: %q", domain.ErrInvalidOrderPurpose, o.Purpose)
+	}
 	o.ID = "ord_" + o.PlanCode
 	f.orders[o.ID] = &o
 	return o, nil
 }
 
 func (f *fakeRepo) GetOrder(_ context.Context, id string) (domain.Order, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.getOrderErr != nil {
 		return domain.Order{}, false, f.getOrderErr
 	}
@@ -118,8 +126,23 @@ func (f *fakeRepo) GetOrder(_ context.Context, id string) (domain.Order, bool, e
 	return *o, true, nil
 }
 
-func (f *fakeRepo) ListOrdersByWorkspace(_ context.Context, _ string, _ int) ([]domain.Order, error) {
-	return nil, nil
+func (f *fakeRepo) ListOrdersByWorkspace(_ context.Context, workspaceID string, limit int) ([]domain.Order, error) {
+	out := []domain.Order{}
+	for _, o := range f.orders {
+		if o.WorkspaceID == workspaceID {
+			out = append(out, *o)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.After(out[j].CreatedAt)
+		}
+		return out[i].ID > out[j].ID
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }
 
 func (f *fakeRepo) UpdateOrderStatus(_ context.Context, id string, from, to domain.OrderStatus, now time.Time) error {
@@ -248,6 +271,8 @@ func (f *fakeRepo) FindOrderByPaymentIntent(_ context.Context, pi string) (domai
 }
 
 func (f *fakeRepo) InsertPaymentEvent(_ context.Context, e domain.PaymentEvent) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	key := e.Channel + ":" + e.ChannelEventID
 	switch f.events[key] {
 	case "":
@@ -262,6 +287,8 @@ func (f *fakeRepo) InsertPaymentEvent(_ context.Context, e domain.PaymentEvent) 
 }
 
 func (f *fakeRepo) MarkEventProcessed(_ context.Context, channel, eventID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	key := channel + ":" + eventID
 	f.processed[key] = true
 	f.events[key] = "processed"
@@ -269,6 +296,8 @@ func (f *fakeRepo) MarkEventProcessed(_ context.Context, channel, eventID string
 }
 
 func (f *fakeRepo) MarkEventError(_ context.Context, channel, eventID, processErr string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	key := channel + ":" + eventID
 	f.eventErrors[key] = processErr
 	f.events[key] = "error"
@@ -324,11 +353,11 @@ func (f *fakeRepo) SetWorkspaceSubscription(_ context.Context, ws, ref string, e
 }
 
 func (f *fakeRepo) GetWorkspaceSubscription(_ context.Context, ws string) (string, bool, error) {
-	if !f.wsExists[ws] {
-		return "", false, nil
-	}
 	if st, ok := f.wsSub[ws]; ok {
 		return st.ref, true, nil
+	}
+	if !f.wsExists[ws] {
+		return "", false, nil
 	}
 	return "", true, nil
 }
@@ -358,6 +387,10 @@ func (f *fakeRepo) ExpireStaleOrders(_ context.Context, _ time.Time, _ int) ([]E
 }
 
 func (f *fakeRepo) InsertOverageOrder(_ context.Context, o domain.Order) (domain.Order, bool, error) {
+	if o.Purpose != domain.OrderPurposeMeteredOverage {
+		return domain.Order{}, false, fmt.Errorf("%w: overage order requires purpose %q, got %q",
+			domain.ErrInvalidOrderPurpose, domain.OrderPurposeMeteredOverage, o.Purpose)
+	}
 	key := o.WorkspaceID + "|" + o.Metadata["overage_period"].(string)
 	if f.overageIndex[key] {
 		f.overageCalls = append(f.overageCalls, overageCall{order: o, created: false})
@@ -626,13 +659,6 @@ func TestHandleWebhook_SubscriptionPaid(t *testing.T) {
 			wantSetSub: true,
 			wantExpiry: testNow.AddDate(0, 0, 14),
 		},
-		{
-			name:       "一次性支付（无订阅号）→ 不写订阅状态",
-			planLimits: map[string]int{"price_one_time_cents": 29900},
-			interval:   domain.IntervalOneTime,
-			subRef:     "",
-			wantSetSub: false,
-		},
 	}
 
 	for _, tt := range tests {
@@ -641,7 +667,8 @@ func TestHandleWebhook_SubscriptionPaid(t *testing.T) {
 			repo.plans["pro"] = domain.Plan{Code: "pro", Limits: tt.planLimits}
 			repo.orders["ord_1"] = &domain.Order{
 				ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro",
-				Interval: tt.interval, Status: domain.OrderPending, Currency: "usd",
+				Interval: tt.interval, Purpose: domain.OrderPurposeSubscription,
+				Status: domain.OrderPending, Currency: "usd",
 			}
 			auditor := &fakeAuditor{}
 			hooks := &hookTrace{}

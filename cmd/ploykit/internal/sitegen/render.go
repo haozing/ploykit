@@ -18,11 +18,13 @@ const (
 	PathSiteConfig  = "web/src/lib/site-config.ts"
 	PathRoutesTable = "web/src/routes-table.tsx"
 	PathWebIndex    = "web/index.html"
+	PathLlmsTxt     = "web/public/llms.txt"
 )
 
 // AnswersFiles lists the files owned by answers. site.yaml is the input; the
-// other files are rendered from it.
-var AnswersFiles = []string{PathSiteYAML, PathSiteGo, PathSiteConfig, PathRoutesTable, PathWebIndex}
+// other files are rendered from it. llms.txt is optional: it is rendered when
+// site.yaml enables integrations.llms_txt.
+var AnswersFiles = []string{PathSiteYAML, PathSiteGo, PathSiteConfig, PathRoutesTable, PathWebIndex, PathLlmsTxt}
 
 // RenderGenerated renders the answers-owned generated files from site.yaml
 // answers. templateFS supplies the routes-table.tsx base around the generated
@@ -52,12 +54,88 @@ func RenderGenerated(a Answers, templateFS fs.FS) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string][]byte{
+	out := map[string][]byte{
 		PathSiteGo:      siteGo,
 		PathSiteConfig:  RenderSiteConfig(norm),
 		PathRoutesTable: routes,
 		PathWebIndex:    index,
-	}, nil
+	}
+	if norm.Integrations.LlmsTxt {
+		out[PathLlmsTxt] = RenderLlmsTxt(norm)
+	}
+	return out, nil
+}
+
+// RenderLlmsTxt renders web/public/llms.txt from the site.yaml answers only:
+// site name/description plus the declared page and collection links. It is a
+// static, deterministic llmstxt.org-style index — no dynamic or private data.
+func RenderLlmsTxt(a Answers) []byte {
+	name := llmsSingleLine(a.Name)
+	desc := llmsSingleLine(a.Description)
+	if desc == "" {
+		desc = fmt.Sprintf("%s — practical guides, comparisons and tools at %s.", name, llmsSingleLine(a.Domain))
+	}
+	origin := "https://" + strings.TrimSpace(a.Domain)
+	var sb strings.Builder
+	sb.WriteString("# " + name + "\n\n")
+	sb.WriteString("> " + desc + "\n\n")
+	if len(a.Pages) > 0 {
+		sb.WriteString("## Pages\n\n")
+		for _, page := range a.Pages {
+			label, note := llmsPageMeta(page)
+			sb.WriteString("- [" + label + "](" + origin + PagePath(page) + ")")
+			if note != "" {
+				sb.WriteString(": " + note)
+			}
+			sb.WriteString("\n")
+		}
+		sb.WriteString("\n")
+	}
+	sb.WriteString("## Collections\n\n")
+	for _, c := range a.Collections {
+		label := CollectionLabel(c.Key)
+		sb.WriteString("- [" + label + "](" + origin + c.Base + "): " + label + " collection")
+		if len(c.Templates) > 0 {
+			sb.WriteString(" (templates: " + strings.Join(c.Templates, ", ") + ")")
+		}
+		sb.WriteString("\n")
+	}
+	return []byte(sb.String())
+}
+
+// PagePath maps a site.yaml `pages` entry to its public route path (home ->
+// root, other names -> /<name>).
+func PagePath(page string) string {
+	p := strings.TrimSpace(page)
+	if p == "" || strings.EqualFold(p, "home") || p == "/" {
+		return "/"
+	}
+	if strings.HasPrefix(p, "/") {
+		return p
+	}
+	return "/" + p
+}
+
+func llmsPageMeta(page string) (label, note string) {
+	p := strings.TrimSpace(page)
+	switch strings.ToLower(p) {
+	case "home":
+		return "Home", "Start page with site overview"
+	case "tool":
+		return "Tool", "Interactive browser-based tool"
+	case "pricing":
+		return "Pricing", "Plans and pricing"
+	case "about":
+		return "About", "About the site and contact details"
+	case "docs":
+		return "Docs", "Editor and developer quick start"
+	}
+	label = CollectionLabel(p)
+	return label, "Key page"
+}
+
+func llmsSingleLine(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }
 
 // RenderIndexHTML rewrites the template shell's placeholder title and language

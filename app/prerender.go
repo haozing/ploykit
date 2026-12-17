@@ -68,6 +68,10 @@ type PrerenderConfig struct {
 	// noindex is an intentional marker (e.g. thin tag archives) and never
 	// fails the build in either mode.
 	StrictSEO bool
+	// PageChecks configures per-route dynamic fact checks (visible body
+	// length + RequiredTexts derived from loader props). Explicit issue
+	// levels win over StrictSEO: warn never fails, fail always fails.
+	PageChecks []renderx.PageCheck
 }
 
 // PrerenderBaseURL validates PUBLIC_BASE_URL as the og:* absolutization base:
@@ -255,6 +259,14 @@ func routeAuditError(rep renderx.RouteAuditReport, strict bool) error {
 	counts := map[string]int{}
 	var failing []renderx.RouteAuditIssue
 	for _, issue := range rep.Issues {
+		switch issue.Level {
+		case renderx.AuditLevelWarn:
+			continue
+		case renderx.AuditLevelFail:
+			failing = append(failing, issue)
+			counts[issue.Kind]++
+			continue
+		}
 		if issue.Kind == renderx.AuditKindNoindex {
 			continue
 		}
@@ -297,14 +309,15 @@ func runRouteAudit(ctx context.Context, cfg PrerenderConfig, renderer renderx.Re
 		log = slog.Default()
 	}
 	rep, err := renderx.AuditRoutes(ctx, renderx.AuditRoutesDeps{
-		Renderer: renderer,
-		Routes:   routes,
-		Registry: reg,
-		BuildID:  buildID,
-		Assets:   assets,
-		Lang:     cfg.Lang,
-		LangFor:  cfg.LangFor,
-		Warn:     func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) },
+		Renderer:   renderer,
+		Routes:     routes,
+		Registry:   reg,
+		BuildID:    buildID,
+		Assets:     assets,
+		Lang:       cfg.Lang,
+		LangFor:    cfg.LangFor,
+		PageChecks: cfg.PageChecks,
+		Warn:       func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) },
 	})
 	if err != nil {
 		return fmt.Errorf("route audit: %w", err)

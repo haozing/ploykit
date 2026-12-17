@@ -17,9 +17,16 @@ import (
 const (
 	MetricTrafficRequests = "ploykit_traffic_requests"
 
-	labelBot    = "bot"
-	labelTier   = "tier"
-	labelStatus = "status"
+	// MetricTrafficCrawlers is the whitelist-only crawler breakdown: one
+	// increment per request with labels {crawler,tier,status}. crawler is one
+	// of the Crawler* constants or CrawlerOther — never a raw User-Agent,
+	// path, query or host — so the series cardinality stays bounded.
+	MetricTrafficCrawlers = "ploykit_traffic_crawlers"
+
+	labelBot     = "bot"
+	labelCrawler = "crawler"
+	labelTier    = "tier"
+	labelStatus  = "status"
 )
 
 // Bot classes returned by ClassifyUA.
@@ -44,6 +51,34 @@ const (
 	BotTool = "tool"
 )
 
+// Crawler IDs returned by ClassifyCrawler and used as the crawler label on
+// MetricTrafficCrawlers. The set is a closed whitelist: anything that is not
+// recognized folds into CrawlerOther, so no unbounded User-Agent value can
+// become a metric label. BotAI stays unchanged for backwards compatibility;
+// these constants add the finer-grained GEO breakdown on top of it.
+const (
+	CrawlerOther            = "other"
+	CrawlerOAISearch        = "oai_search"
+	CrawlerChatGPTUser      = "chatgpt_user"
+	CrawlerGPTBot           = "gptbot"
+	CrawlerPerplexitySearch = "perplexity_search"
+	CrawlerPerplexityUser   = "perplexity_user"
+	CrawlerClaudeSearch     = "claude_search"
+	CrawlerClaudeUser       = "claude_user"
+	CrawlerClaudeBot        = "claudebot"
+	CrawlerBingbot          = "bingbot"
+	CrawlerGooglebot        = "googlebot"
+	CrawlerYandexbot        = "yandexbot"
+	CrawlerBaiduspider      = "baiduspider"
+	CrawlerDuckDuckBot      = "duckduckbot"
+	CrawlerApplebot         = "applebot"
+	CrawlerApplebotExtended = "applebot_extended"
+	CrawlerCCBot            = "ccbot"
+	CrawlerBytespider       = "bytespider"
+	CrawlerAmazonbot        = "amazonbot"
+	CrawlerMetaExternal     = "meta_externalagent"
+)
+
 // TrafficConfig configures Mount.Traffic.
 type TrafficConfig struct {
 	// Header names the response header carrying the serving tier (see
@@ -61,10 +96,11 @@ const defaultTrafficHeader = "X-Renderx-Tier"
 
 // Traffic returns the counting middleware to wrap around the public render
 // handler (the renderx/SPA catch-all), after Mount.Middleware in the chain.
-// It records one ploykit_traffic_requests{bot,tier,status} increment per
-// request. On a disabled mount it is a pass-through, the same silent
-// degradation as Middleware. Bot classification is a UA heuristic — good
-// enough for observation, worthless as a security control (UA is spoofable).
+// It records one ploykit_traffic_requests{bot,tier,status} increment and one
+// ploykit_traffic_crawlers{crawler,tier,status} increment per request. On a
+// disabled mount it is a pass-through, the same silent degradation as
+// Middleware. Bot classification is a UA heuristic — good enough for
+// observation, worthless as a security control (UA is spoofable).
 func (m *Mount) Traffic(cfg TrafficConfig) func(http.Handler) http.Handler {
 	if m.reg == nil {
 		return func(next http.Handler) http.Handler { return next }
@@ -91,10 +127,21 @@ func (m *Mount) Traffic(cfg TrafficConfig) func(http.Handler) http.Handler {
 				if rec != nil && !tw.wrote {
 					status = http.StatusInternalServerError
 				}
+				ua := r.UserAgent()
+				tier := sanitizeLabel(tw.Header().Get(header))
+				statusLabel := statusClass(status)
+				// The legacy series is kept byte-for-byte compatible (the
+				// BotAI class still shows up as bot=ai); the crawler series
+				// adds the bounded whitelist breakdown next to it.
 				reg.IncrAttrs(MetricTrafficRequests, map[string]string{
-					labelBot:    sanitizeLabel(classify(r.UserAgent())),
-					labelTier:   sanitizeLabel(tw.Header().Get(header)),
-					labelStatus: statusClass(status),
+					labelBot:    sanitizeLabel(classify(ua)),
+					labelTier:   tier,
+					labelStatus: statusLabel,
+				})
+				reg.IncrAttrs(MetricTrafficCrawlers, map[string]string{
+					labelCrawler: sanitizeLabel(ClassifyCrawler(ua)),
+					labelTier:    tier,
+					labelStatus:  statusLabel,
 				})
 				if rec != nil {
 					panic(rec)
@@ -190,9 +237,9 @@ var botRules = []botRule{
 		"adsbot-google", "mediapartners-google", "feedfetcher-google", "apis-google",
 	}},
 	{BotAI, []string{
-		"gptbot", "chatgpt-user", "oai-searchbot", "claudebot", "claude-web",
-		"anthropic-ai", "perplexitybot", "perplexity-user", "duckassistbot",
-		"ccbot", "bytespider", "amazonbot", "applebot-extended",
+		"gptbot", "chatgpt-user", "oai-searchbot", "claudebot", "claude-searchbot",
+		"claude-user", "claude-web", "anthropic-ai", "perplexitybot", "perplexity-user",
+		"duckassistbot", "ccbot", "bytespider", "amazonbot", "applebot-extended",
 		"meta-externalagent", "meta-externalfetcher", "cohere-ai", "youbot",
 		"mistralai-user", "google-cloudvertexbot", "diffbot", "imagesiftbot",
 	}},
@@ -246,4 +293,50 @@ func ClassifyUA(ua string) string {
 		return BotTool
 	}
 	return BotHuman
+}
+
+// crawlerRules maps User-Agent tokens to the closed crawler whitelist.
+// Order matters: specific AI crawlers must precede broader families, and the
+// Claude search/user UAs carry a "claudebot@anthropic.com" contact address
+// that would otherwise match the claudebot token.
+var crawlerRules = []botRule{
+	{CrawlerOAISearch, []string{"oai-searchbot"}},
+	{CrawlerChatGPTUser, []string{"chatgpt-user"}},
+	{CrawlerGPTBot, []string{"gptbot"}},
+	{CrawlerPerplexitySearch, []string{"perplexitybot"}},
+	{CrawlerPerplexityUser, []string{"perplexity-user"}},
+	{CrawlerClaudeSearch, []string{"claude-searchbot"}},
+	{CrawlerClaudeUser, []string{"claude-user"}},
+	{CrawlerClaudeBot, []string{"claudebot"}},
+	{CrawlerBingbot, []string{"bingbot"}},
+	{CrawlerGooglebot, []string{"googlebot"}},
+	{CrawlerYandexbot, []string{"yandexbot"}},
+	{CrawlerBaiduspider, []string{"baiduspider"}},
+	{CrawlerDuckDuckBot, []string{"duckduckbot"}},
+	{CrawlerApplebotExtended, []string{"applebot-extended"}},
+	{CrawlerApplebot, []string{"applebot"}},
+	{CrawlerCCBot, []string{"ccbot"}},
+	{CrawlerBytespider, []string{"bytespider"}},
+	{CrawlerAmazonbot, []string{"amazonbot"}},
+	{CrawlerMetaExternal, []string{"meta-externalagent"}},
+}
+
+// ClassifyCrawler maps a User-Agent header to one of the whitelisted Crawler*
+// IDs, or CrawlerOther when the UA does not match a known crawler. It is the
+// bounded-label companion to ClassifyUA for the GEO crawler breakdown: unlike
+// ClassifyUA it never returns a generic bot class, and it never returns any
+// derived value of the raw UA that could escape the label whitelist.
+func ClassifyCrawler(ua string) string {
+	lower := strings.ToLower(strings.TrimSpace(ua))
+	if lower == "" {
+		return CrawlerOther
+	}
+	for _, rule := range crawlerRules {
+		for _, token := range rule.tokens {
+			if strings.Contains(lower, token) {
+				return rule.class
+			}
+		}
+	}
+	return CrawlerOther
 }

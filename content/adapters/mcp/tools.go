@@ -22,6 +22,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/haozing/ploykit/content"
+	"github.com/haozing/ploykit/platform/mcpx"
 	"github.com/haozing/ploykit/platform/renderx"
 	"github.com/haozing/ploykit/platform/webx"
 )
@@ -57,7 +58,7 @@ type Deps struct {
 
 func (d Deps) svc() (*content.Service, error) {
 	if d.Service == nil || d.Service.Pool == nil {
-		return nil, errors.New("contentmcp: content service is not configured")
+		return nil, webx.NewError(503, "E_NOT_CONFIGURED", "contentmcp: content service is not configured")
 	}
 	return d.Service, nil
 }
@@ -131,15 +132,68 @@ func RegisterTools(s *mcp.Server, deps Deps) {
 }
 
 func mcpAdd[In any](s *mcp.Server, name, description string, deps Deps, fn func(context.Context, Deps, *webx.Principal, In) (any, error)) {
-	mcp.AddTool(s, &mcp.Tool{Name: name, Description: description},
+	mcpx.AddTool(s, &mcp.Tool{Name: name, Description: description},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 			out, err := fn(ctx, deps, webx.PrincipalFrom(ctx), in)
 			if err != nil {
-				return nil, nil, err
+				return contentToolErrorResult(err), nil, nil
 			}
 			b, _ := json.Marshal(out)
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}, nil, nil
 		})
+}
+
+// contentToolErrorResult maps content domain errors to the structured MCP
+// ToolError contract. Known input/conflict/not-found sentinels stay
+// agent-actionable; unknown errors (DB/transport) are sanitized by mcpx to
+// E_INTERNAL / "internal tool error" so raw SQL/paths never reach the caller.
+func contentToolErrorResult(err error) *mcp.CallToolResult {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, ErrScopeDenied) {
+		return mcpx.ToolErrorResult(webx.NewForbidden(err.Error()))
+	}
+	var we *webx.Error
+	if errors.As(err, &we) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return mcpx.ToolErrorResult(err)
+	}
+	var ce *content.ConflictError
+	if errors.As(err, &ce) {
+		return mcpx.ToolErrorResult(webx.NewError(409, webx.CodeConflict, ce.Message))
+	}
+	switch {
+	case errors.Is(err, content.ErrNotFound):
+		return mcpx.ToolErrorResult(webx.NewError(404, webx.CodeNotFound, err.Error()))
+	case errors.Is(err, content.ErrAlreadyPublished), errors.Is(err, content.ErrRedirectConflict):
+		return mcpx.ToolErrorResult(webx.NewError(409, webx.CodeConflict, err.Error()))
+	case errors.Is(err, content.ErrUnknownCollection), errors.Is(err, content.ErrInvalidCollection):
+		return mcpx.ToolErrorResult(webx.NewValidation(err.Error()))
+	case errors.Is(err, content.ErrContentTooLarge):
+		return mcpx.ToolErrorResult(webx.NewError(413, "E_CONTENT_TOO_LARGE", err.Error()))
+	case errors.Is(err, content.ErrInvalidContent):
+		return mcpx.ToolErrorResult(webx.NewValidation(err.Error()))
+	}
+	return mcpx.ToolErrorResult(err)
+}
+
+// contentInputErr converts errors from pure input/parsing/validation helpers
+// (ResolveCollection, ParseIngest, ValidateFront, ValidateContent,
+// CheckRenderBudget, RenderHTML) into explicit E_VALIDATION errors so their
+// human-actionable detail survives sanitization.
+func contentInputErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	var we *webx.Error
+	if errors.As(err, &we) {
+		return err
+	}
+	if errors.Is(err, content.ErrContentTooLarge) || errors.Is(err, content.ErrInvalidContent) ||
+		errors.Is(err, content.ErrUnknownCollection) || errors.Is(err, content.ErrInvalidCollection) {
+		return err
+	}
+	return webx.NewValidation(err.Error())
 }
 
 // authorizeTool enforces the PAT-only + scope + platform-admin gate.
@@ -178,7 +232,7 @@ func toolContentIngest(ctx context.Context, deps Deps, p *webx.Principal, in Ing
 	}
 	col, err := content.ResolveCollection(deps.Collections, in.Collection)
 	if err != nil {
-		return nil, err
+		return nil, contentInputErr(err)
 	}
 	ct := strings.TrimSpace(in.ContentType)
 	if ct == "" {
@@ -186,16 +240,16 @@ func toolContentIngest(ctx context.Context, deps Deps, p *webx.Principal, in Ing
 	}
 	f, md, err := content.ParseIngest(ct, []byte(in.Body))
 	if err != nil {
-		return nil, err
+		return nil, contentInputErr(err)
 	}
 	if err := content.ValidateFront(&f, deps.DefaultLang); err != nil {
-		return nil, err
+		return nil, contentInputErr(err)
 	}
 	if err := content.ValidateContent(md, f.BodyFormat); err != nil {
-		return nil, err
+		return nil, contentInputErr(err)
 	}
 	if err := content.CheckRenderBudget(md, f.BodyFormat); err != nil {
-		return nil, err
+		return nil, contentInputErr(err)
 	}
 	svc, err := deps.svc()
 	if err != nil {
@@ -225,16 +279,16 @@ func toolContentList(ctx context.Context, deps Deps, p *webx.Principal, in ListI
 	}
 	status := strings.TrimSpace(in.Status)
 	if status != "" && status != content.StatusDraft && status != content.StatusPublished {
-		return nil, errors.New("status must be draft, published, or empty")
+		return nil, webx.NewValidation("status must be draft, published, or empty")
 	}
 	lang := content.NormalizeLang(in.Lang)
 	if lang != "" && !content.ValidateLang(lang) {
-		return nil, errors.New("lang is invalid")
+		return nil, webx.NewValidation("lang is invalid")
 	}
 	collection := strings.TrimSpace(in.Collection)
 	if collection != "" {
 		if _, err := content.ResolveCollection(deps.Collections, collection); err != nil {
-			return nil, err
+			return nil, contentInputErr(err)
 		}
 	}
 	svc, err := deps.svc()
@@ -266,11 +320,11 @@ func toolContentPreview(_ context.Context, deps Deps, p *webx.Principal, in Prev
 		return nil, err
 	}
 	if len(in.Content) > content.MaxContentBytes {
-		return nil, errors.New("content is too large")
+		return nil, webx.NewValidation("content is too large")
 	}
 	html, err := content.RenderHTML(in.Content, in.BodyFormat)
 	if err != nil {
-		return nil, err
+		return nil, contentInputErr(err)
 	}
 	return map[string]any{"html": html}, nil
 }
@@ -279,13 +333,13 @@ func resolveEntryID(ctx context.Context, svc *content.Service, col content.Colle
 	if id := strings.TrimSpace(in.ID); id != "" {
 		u, err := uuid.Parse(id)
 		if err != nil {
-			return uuid.Nil, fmt.Errorf("invalid id %q", id)
+			return uuid.Nil, webx.NewValidation(fmt.Sprintf("invalid id %q", id))
 		}
 		return u, nil
 	}
 	slug := strings.TrimSpace(in.Slug)
 	if slug == "" {
-		return uuid.Nil, errors.New("either id or slug is required")
+		return uuid.Nil, webx.NewValidation("either id or slug is required")
 	}
 	lang := content.NormalizeLang(in.Lang)
 	if lang == "" {
@@ -295,7 +349,7 @@ func resolveEntryID(ctx context.Context, svc *content.Service, col content.Colle
 		lang = content.DefaultLang
 	}
 	if !content.ValidateLang(lang) {
-		return uuid.Nil, errors.New("lang is invalid")
+		return uuid.Nil, webx.NewValidation("lang is invalid")
 	}
 	e, found, err := content.AdminGetBySlug(ctx, svc.Pool, col.Key, lang, slug)
 	if err != nil {
@@ -313,7 +367,7 @@ func toolContentPublish(ctx context.Context, deps Deps, p *webx.Principal, in En
 	}
 	col, err := content.ResolveCollection(deps.Collections, in.Collection)
 	if err != nil {
-		return nil, err
+		return nil, contentInputErr(err)
 	}
 	svc, err := deps.svc()
 	if err != nil {
@@ -340,7 +394,7 @@ func toolContentUnpublish(ctx context.Context, deps Deps, p *webx.Principal, in 
 	}
 	col, err := content.ResolveCollection(deps.Collections, in.Collection)
 	if err != nil {
-		return nil, err
+		return nil, contentInputErr(err)
 	}
 	svc, err := deps.svc()
 	if err != nil {
@@ -366,7 +420,7 @@ func toolContentDelete(ctx context.Context, deps Deps, p *webx.Principal, in Ent
 	}
 	col, err := content.ResolveCollection(deps.Collections, in.Collection)
 	if err != nil {
-		return nil, err
+		return nil, contentInputErr(err)
 	}
 	svc, err := deps.svc()
 	if err != nil {
@@ -402,7 +456,7 @@ func toolSiteIndexNowPush(ctx context.Context, deps Deps, p *webx.Principal, in 
 		}
 	}
 	if strings.TrimSpace(idx.Key) == "" || strings.TrimSpace(idx.Host) == "" {
-		return nil, errors.New("site_indexnow_push: IndexNow key/host is not configured")
+		return nil, webx.NewError(503, "E_NOT_CONFIGURED", "site_indexnow_push: IndexNow key/host is not configured")
 	}
 	out := make([]string, 0, len(in.URLs))
 	for _, raw := range in.URLs {
@@ -412,18 +466,18 @@ func toolSiteIndexNowPush(ctx context.Context, deps Deps, p *webx.Principal, in 
 		}
 		if strings.HasPrefix(raw, "/") {
 			if siteBase == "" {
-				return nil, errors.New("site_indexnow_push: site URL is required for relative paths")
+				return nil, webx.NewValidation("site_indexnow_push: site URL is required for relative paths")
 			}
 			raw = siteBase + raw
 		}
 		u, err := url.Parse(raw)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return nil, fmt.Errorf("site_indexnow_push: invalid URL %q", raw)
+			return nil, webx.NewValidation(fmt.Sprintf("site_indexnow_push: invalid URL %q", raw))
 		}
 		out = append(out, raw)
 	}
 	if len(out) == 0 {
-		return nil, errors.New("site_indexnow_push: at least one URL is required")
+		return nil, webx.NewValidation("site_indexnow_push: at least one URL is required")
 	}
 	if err := renderx.IndexNow(ctx, idx, out); err != nil {
 		return nil, err
@@ -436,7 +490,7 @@ func toolSiteDoctor(ctx context.Context, deps Deps, p *webx.Principal, _ struct{
 		return nil, err
 	}
 	if deps.Doctor == nil {
-		return nil, errors.New("site_doctor: doctor is not configured")
+		return nil, webx.NewError(503, "E_NOT_CONFIGURED", "site_doctor: doctor is not configured")
 	}
 	return deps.Doctor(ctx)
 }

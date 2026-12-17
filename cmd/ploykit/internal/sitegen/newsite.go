@@ -141,6 +141,11 @@ func NewSite(opts NewSiteOptions) (NewSiteResult, error) {
 	for p, data := range rendered {
 		files[p] = data
 	}
+	// The template ships a default llms.txt; when the brief disables it
+	// (integrations.llms_txt: false), it must not leak into the generated site.
+	if _, ok := rendered[PathLlmsTxt]; !ok {
+		delete(files, PathLlmsTxt)
+	}
 
 	generatedFrom := opts.GeneratedFrom
 	if generatedFrom == "" {

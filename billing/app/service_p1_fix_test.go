@@ -15,6 +15,7 @@ import (
 func seedPaidOrder(repo *fakeRepo, id, pi string) {
 	repo.orders[id] = &domain.Order{
 		ID: id, WorkspaceID: "ws_1", PlanCode: "pro", Interval: domain.IntervalMonthly,
+		Purpose:     domain.OrderPurposeSubscription,
 		AmountCents: 9900, Currency: "CNY", Channel: "stripe", Status: domain.OrderPaid,
 	}
 	if pi != "" {
@@ -42,6 +43,7 @@ func TestRefundEvent_ResolvesViaPaymentIntentAnchor_P1_3(t *testing.T) {
 		repo.wsPlan["ws_1"] = "pro"
 		repo.orders["ord_1"] = &domain.Order{
 			ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Interval: domain.IntervalMonthly,
+			Purpose:     domain.OrderPurposeSubscription,
 			AmountCents: 9900, Currency: "CNY", Channel: "stripe", Status: domain.OrderPending,
 		}
 		svc, reg := webhookSvc(repo, BillingHooks{})
@@ -68,6 +70,7 @@ func TestRefundEvent_ResolvesViaPaymentIntentAnchor_P1_3(t *testing.T) {
 
 		repo.orders["ord_2"] = &domain.Order{
 			ID: "ord_2", WorkspaceID: "ws_1", PlanCode: "pro", Interval: domain.IntervalMonthly,
+			Purpose:     domain.OrderPurposeSubscription,
 			AmountCents: 9900, Currency: "CNY", Channel: "stripe", Status: domain.OrderPending,
 		}
 		repo.byPI["pi_2"] = "ord_2"
@@ -99,6 +102,7 @@ func TestHandlePaid_SecondHalfFailure_FailsEventAndRecovers_P1_4(t *testing.T) {
 	repo := newFakeRepo()
 	repo.orders["ord_1"] = &domain.Order{
 		ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Interval: domain.IntervalMonthly,
+		Purpose:     domain.OrderPurposeSubscription,
 		AmountCents: 9900, Currency: "CNY", Channel: "stripe", Status: domain.OrderPending,
 	}
 	var hookFires [][3]string
@@ -117,7 +121,7 @@ func TestHandlePaid_SecondHalfFailure_FailsEventAndRecovers_P1_4(t *testing.T) {
 	err := fireWebhook(t, svc, reg, evt)
 	require.Error(t, err, "failEvent 原样上抛（HTTP 5xx 触发渠道重试）")
 	assert.Equal(t, "error", repo.events["stripe:evt_p1"], "P1-4：事件标 error 可重放（修复前裸 return 停留 received）")
-	assert.Equal(t, domain.OrderPaid, repo.orders["ord_1"].Status, "状态迁移已成功")
+	assert.Equal(t, domain.OrderPending, repo.orders["ord_1"].Status, "ADR 0020 §3：订单 CAS 与履约/事件 processed 同事务，履约失败整单回滚")
 	_, written := repo.wsPlan["ws_1"]
 	assert.False(t, written, "套餐尚未写入")
 
@@ -163,6 +167,7 @@ func TestHandlePaid_AmountMismatch_RefusesCredit_P2_1(t *testing.T) {
 		auditor := &fakeAuditor{}
 		repo.orders["ord_1"] = &domain.Order{
 			ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro", Interval: domain.IntervalMonthly,
+			Purpose:     domain.OrderPurposeSubscription,
 			AmountCents: 9900, Currency: "CNY", Channel: "stripe", Status: domain.OrderPending,
 		}
 		reg := NewChannelRegistry()
@@ -190,6 +195,7 @@ func TestHandlePaid_AmountMismatch_RefusesCredit_P2_1(t *testing.T) {
 		repo := newFakeRepo()
 		repo.orders["ord_2"] = &domain.Order{
 			ID: "ord_2", WorkspaceID: "ws_1", PlanCode: "pro", Interval: domain.IntervalMonthly,
+			Purpose:     domain.OrderPurposeSubscription,
 			AmountCents: 9900, Currency: "CNY", Channel: "stripe", Status: domain.OrderPending,
 		}
 		svc, reg := webhookSvc(repo, BillingHooks{})
@@ -205,6 +211,7 @@ func TestHandlePaid_AmountMismatch_RefusesCredit_P2_1(t *testing.T) {
 		repo := newFakeRepo()
 		repo.orders["ord_3"] = &domain.Order{
 			ID: "ord_3", WorkspaceID: "ws_1", PlanCode: "pro", Interval: domain.IntervalMonthly,
+			Purpose:     domain.OrderPurposeSubscription,
 			AmountCents: 9900, Currency: "CNY", Channel: "stripe", Status: domain.OrderPending,
 		}
 		svc, reg := webhookSvc(repo, BillingHooks{})
@@ -220,6 +227,7 @@ func TestHandlePaid_AmountMismatch_RefusesCredit_P2_1(t *testing.T) {
 		repo.plans["pro"] = domain.Plan{Code: "pro", Limits: map[string]int{"trial_days": 14}}
 		repo.orders["ord_4"] = &domain.Order{
 			ID: "ord_4", WorkspaceID: "ws_1", PlanCode: "pro", Interval: domain.IntervalMonthly,
+			Purpose:     domain.OrderPurposeSubscription,
 			AmountCents: 9900, Currency: "CNY", Channel: "stripe", Status: domain.OrderPending, TrialDays: 14,
 		}
 		svc, reg := webhookSvc(repo, BillingHooks{})
@@ -237,7 +245,7 @@ func TestHandleRenewed_LateRenewalAfterExpiry_SelfHeals_P2_3(t *testing.T) {
 		repo.bySub["sub_1"] = "ws_1"
 		repo.wsPlan["ws_1"] = "free"
 		repo.orders["ord_1"] = &domain.Order{ID: "ord_1", WorkspaceID: "ws_1", PlanCode: "pro",
-			Interval: domain.IntervalMonthly, Status: domain.OrderPaid}
+			Interval: domain.IntervalMonthly, Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPaid}
 		repo.paidIv["ws_1"] = domain.IntervalMonthly
 		var restored [][3]string
 		svc, reg := webhookSvc(repo, BillingHooks{
@@ -263,7 +271,8 @@ func TestHandleRenewed_LateRenewalAfterExpiry_SelfHeals_P2_3(t *testing.T) {
 		repo := newFakeRepo()
 		repo.bySub["sub_2"] = "ws_2"
 		repo.wsPlan["ws_2"] = "pro"
-		repo.orders["ord_2"] = &domain.Order{ID: "ord_2", WorkspaceID: "ws_2", PlanCode: "pro", Status: domain.OrderPaid}
+		repo.orders["ord_2"] = &domain.Order{ID: "ord_2", WorkspaceID: "ws_2", PlanCode: "pro",
+			Interval: domain.IntervalMonthly, Purpose: domain.OrderPurposeSubscription, Status: domain.OrderPaid}
 		svc, reg := webhookSvc(repo, BillingHooks{})
 
 		require.NoError(t, fireWebhook(t, svc, reg, domain.PaymentEvent{

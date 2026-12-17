@@ -1,0 +1,2 @@
+ALTER TABLE "order" DROP CONSTRAINT IF EXISTS order_purpose_check;
+ALTER TABLE "order" DROP COLUMN IF EXISTS purpose;

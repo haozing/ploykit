@@ -2,7 +2,13 @@ package app
 
 import (
 	"context"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	adminhttp "github.com/haozing/ploykit/admin/adapters/http"
 	billinghttp "github.com/haozing/ploykit/billing/adapters/http"
@@ -14,9 +20,11 @@ import (
 	waffo "github.com/haozing/ploykit/billing/adapters/waffo"
 	billingworkers "github.com/haozing/ploykit/billing/adapters/workers"
 	billingapp "github.com/haozing/ploykit/billing/app"
+	"github.com/haozing/ploykit/billing/domain"
+	"github.com/haozing/ploykit/platform/egressx"
 	"github.com/haozing/ploykit/platform/events"
+	"github.com/haozing/ploykit/platform/renderx"
 	"github.com/haozing/ploykit/platform/webx"
-	"github.com/jackc/pgx/v5"
 )
 
 // installBilling builds the hot-reloading channel registry, the billing
@@ -79,15 +87,11 @@ func (s *fullState) installBilling(ctx context.Context) error {
 			SuccessURL: s.opts.Billing.SuccessURL,
 			Locale:     s.opts.Billing.Locale,
 		},
-		billingapp.BillingHooks{
-			OnPaymentFailed: func(_ context.Context, workspaceID, orderID, reason string) error {
-				log.Info("billing payment failed", "workspace", workspaceID, "order", orderID, "reason", reason)
-				return nil
-			},
-		},
+		s.billingHooks(),
 		s.a.auditor, s.now, log,
 	).
 		WithMeterRegistry(billingRepo).
+		WithPlanCatalog(s.billingCatalogOptions()).
 		WithBuyerEmailResolver(func(ctx context.Context, userID string) (string, error) {
 			u, err := s.idRepo.GetUser(ctx, userID)
 			if err != nil {
@@ -103,6 +107,82 @@ func (s *fullState) installBilling(ctx context.Context) error {
 	wk.Add(&billingworkers.ExpiryWorker{Service: s.billingSvc})
 	wk.Add(&billingworkers.OrderExpiryWorker{Service: s.billingSvc})
 	wk.Add(&billingworkers.MeteredOverageWorker{Billing: s.billingSvc, Usage: s.quotaSvc.Usage, Every: time.Hour})
+	return nil
+}
+
+// billingCatalogOptions merges the product catalog copy with the explicit
+// BillingOptions.CreditPackSalesEnabled switch. An explicit BillingOptions
+// value wins; otherwise the gate declared on PlanCatalog (if any) is kept.
+func (s *fullState) billingCatalogOptions() billingapp.CatalogOptions {
+	opts := s.opts.Billing.PlanCatalog
+	if s.opts.Billing.CreditPackSalesEnabled != nil {
+		v := *s.opts.Billing.CreditPackSalesEnabled
+		opts.CreditPackSalesEnabled = &v
+	}
+	return opts
+}
+
+// planUpdateEffects is the post-commit effect set for an admin plan edit:
+// invalidate the rendered pricing page in-process and push its URL through
+// IndexNow. Both are best-effort: errors are logged and never returned to the
+// admin nor allowed to roll back the billing transaction.
+type planUpdateEffects struct {
+	render    RenderControl
+	baseURL   string
+	indexKey  string
+	idxClient *http.Client
+	log       *slog.Logger
+}
+
+func (s *fullState) planUpdateHook() billingapp.PlanUpdatedHook {
+	baseURL, warn := ValidatedBaseURL(s.cfg.BaseURL)
+	if warn != "" {
+		s.a.log.Warn(warn)
+	}
+	effects := planUpdateEffects{
+		render:   s.a.Render(),
+		baseURL:  baseURL,
+		indexKey: s.cfg.IndexNowKey,
+		log:      s.a.log,
+	}
+	if baseURL != "" && s.cfg.IndexNowKey != "" {
+		c, err := egressx.NewHTTPClient(egressx.Opts{Timeout: 30 * time.Second})
+		if err != nil {
+			s.a.log.Warn("billing plan update: IndexNow egress client", "err", err)
+		} else {
+			effects.idxClient = c
+		}
+	}
+	return effects.planUpdated
+}
+
+func (e planUpdateEffects) planUpdated(ctx context.Context, _ string, _ domain.Plan, _ domain.Plan) error {
+	// Invalidation must be synchronous so the next /pricing request on this
+	// instance already sees the new price. Multi-instance deployments converge
+	// within the renderx cache TTL (renderx.DefaultTTL = 1h unless configured).
+	if e.render != nil {
+		ictx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		err := e.render.Invalidate(ictx, "/pricing", nil)
+		cancel()
+		if err != nil {
+			e.log.Warn("billing plan update: pricing invalidation failed", "err", err)
+		}
+	}
+	// IndexNow silently degrades when the key or public origin is unset.
+	if e.indexKey == "" || e.baseURL == "" {
+		return nil
+	}
+	u, err := url.Parse(e.baseURL)
+	if err != nil || u.Host == "" {
+		e.log.Warn("billing plan update: IndexNow skipped (invalid PUBLIC_BASE_URL)", "base_url", e.baseURL)
+		return nil
+	}
+	deps := renderx.IndexNowDeps{Key: e.indexKey, Host: u.Host, Client: e.idxClient}
+	ictx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if err := e.render.IndexNow(ictx, deps, []string{strings.TrimRight(e.baseURL, "/") + "/pricing"}); err != nil {
+		e.log.Warn("billing plan update: IndexNow push failed", "err", err)
+	}
 	return nil
 }
 

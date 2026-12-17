@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -50,6 +51,10 @@ type Feature struct {
 	MaxWorkers int
 	JobTimeout time.Duration
 	StopWait   time.Duration
+	// Admission overrides the product-side DB lease + rolling 24h budget
+	// policy (VIDEO_MAX_CONCURRENT_FREE/PAID, VIDEO_BUDGET_24H_FREE/PAID,
+	// VIDEO_LEASE_TTL, VIDEO_PAID_PLAN_CODES). nil = env/defaults.
+	Admission *videoapp.AdmissionPolicy
 }
 
 // NewFeature returns the video Feature with env-resolved defaults.
@@ -76,10 +81,12 @@ type featureConfig struct {
 	maxWorkers int
 	jobTimeout time.Duration
 	stopWait   time.Duration
+	admission  videoapp.AdmissionPolicy
 }
 
 func (f *Feature) resolveConfig() featureConfig {
 	var cfg featureConfig
+	var admissionOverride *videoapp.AdmissionPolicy
 	if f != nil {
 		cfg = featureConfig{
 			tmpDir:     f.TmpDir,
@@ -89,6 +96,7 @@ func (f *Feature) resolveConfig() featureConfig {
 			jobTimeout: f.JobTimeout,
 			stopWait:   f.StopWait,
 		}
+		admissionOverride = f.Admission
 	}
 	dataDir := envOr("VIDEO_DATA_DIR", "data/video")
 	if cfg.tmpDir == "" {
@@ -109,7 +117,62 @@ func (f *Feature) resolveConfig() featureConfig {
 	if cfg.stopWait <= 0 {
 		cfg.stopWait = envDuration("CAPX_RENDER_JOB_TIMEOUT", 15*time.Minute) + time.Minute
 	}
+	cfg.admission = resolveAdmissionPolicy(admissionOverride)
 	return cfg
+}
+
+// resolveAdmissionPolicy builds the product-side free/paid lease + rolling
+// 24h budget policy. Explicit fixture overrides win; otherwise defaults come
+// from env (non-positive int values mean unlimited for that dimension).
+func resolveAdmissionPolicy(override *videoapp.AdmissionPolicy) videoapp.AdmissionPolicy {
+	if override != nil {
+		return *override
+	}
+	p := videoapp.DefaultAdmissionPolicy()
+	if n, ok := envInt64("VIDEO_MAX_CONCURRENT_FREE"); ok {
+		p.Free.MaxConcurrent = int(n)
+	}
+	if n, ok := envInt64("VIDEO_MAX_CONCURRENT_PAID"); ok {
+		p.Paid.MaxConcurrent = int(n)
+	}
+	if n, ok := envInt64("VIDEO_BUDGET_24H_FREE"); ok {
+		p.Free.Budget24h = n
+	}
+	if n, ok := envInt64("VIDEO_BUDGET_24H_PAID"); ok {
+		p.Paid.Budget24h = n
+	}
+	if v := os.Getenv("VIDEO_LEASE_TTL"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			p.LeaseTTL = d
+		} else {
+			slog.Warn("invalid duration env, using default", "key", "VIDEO_LEASE_TTL", "value", v)
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("VIDEO_PAID_PLAN_CODES")); v != "" {
+		codes := map[string]bool{}
+		for _, code := range strings.Split(v, ",") {
+			if code = strings.TrimSpace(code); code != "" {
+				codes[code] = true
+			}
+		}
+		if len(codes) > 0 {
+			p.PaidPlanCodes = codes
+		}
+	}
+	return p
+}
+
+func envInt64(key string) (int64, bool) {
+	v := os.Getenv(key)
+	if v == "" {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+	if err != nil {
+		slog.Warn("invalid int env, using default", "key", key, "value", v)
+		return 0, false
+	}
+	return n, true
 }
 
 // Install wires the video studio onto the runtime: WS scope + authorizer,
@@ -211,6 +274,7 @@ func (f *Feature) Install(ctx context.Context, rt app.SaaSRuntime) error {
 		// the REST face uses.
 		Authz: authorizeAdapter{a: authorizer},
 	}, log)
+	videoSvc.SetAdmissionPolicy(cfg.admission)
 
 	// 剧本→视频生成器（2026-11 批次）：scriptgen/template 注入（app 不能
 	// import scriptgen/template——包环，函数注入是官方对接点）。未注入时
@@ -436,10 +500,72 @@ func (a quotaAdapter) Release(ctx context.Context, workspaceID, key string, n in
 	return a.svc.Release(ctx, workspaceID, key, n, now)
 }
 
+// Remaining projects the current quota status for the video_validate
+// preflight; it reads only and never reserves or consumes.
+func (a quotaAdapter) Remaining(ctx context.Context, workspaceID, key string, now time.Time) (quota.Status, error) {
+	return a.svc.Remaining(ctx, workspaceID, key, now)
+}
+
+// ConsumeWithWalletTx performs combined plan+wallet admission inside the
+// caller's transaction (ADR 0020 §4.3 / ADR 0021 §3).
+func (a quotaAdapter) ConsumeWithWalletTx(ctx context.Context, tx pgx.Tx, req quota.CombinedConsumeRequest) (quota.CombinedConsumeResult, error) {
+	return a.svc.ConsumeWithWalletTx(ctx, tx, req)
+}
+
+// ReleaseCombined reverses a combined admission with its original
+// idempotency key (plan share to the original period, wallet to original lots).
+func (a quotaAdapter) ReleaseCombined(ctx context.Context, req quota.CombinedReleaseRequest) (quota.CombinedReleaseResult, error) {
+	return a.svc.ReleaseCombinedConsume(ctx, req)
+}
+
+// CreditBalance is the read-only wallet balance for the admission precheck.
+func (a quotaAdapter) CreditBalance(ctx context.Context, workspaceID, quotaKey string, now time.Time) (quota.CreditBalance, error) {
+	return a.svc.CreditBalance(ctx, workspaceID, quotaKey, now)
+}
+
+// PlanCode resolves the workspace plan code for free/paid admission limits.
+func (a quotaAdapter) PlanCode(ctx context.Context, workspaceID string) (string, error) {
+	_, code, _, err := a.svc.LimitsAndModeFor(ctx, workspaceID)
+	return code, err
+}
+
 // ReleasePeriod satisfies the render worker's QuotaReleasePort: releases on
 // the consumption-time period (period-fixed release).
 func (a quotaAdapter) ReleasePeriod(ctx context.Context, workspaceID, key string, n int64, period string) error {
 	return a.svc.ReleasePeriod(ctx, workspaceID, key, n, period)
+}
+
+// ReleasePeriodIdempotent reverses a legacy render's period-fixed charge
+// idempotently (migration 1018 retryable release): ReleaseCombinedConsume's
+// fallback branch records a credit op keyed by idemKey and targets the
+// period derived from the parsed month, so a retried release cannot
+// decrement the counter twice.
+func (a quotaAdapter) ReleasePeriodIdempotent(ctx context.Context, workspaceID, key, idemKey, period string) error {
+	t, err := time.Parse("2006-01", period)
+	if err != nil {
+		return fmt.Errorf("video release: invalid quota period %q: %w", period, err)
+	}
+	_, err = a.svc.ReleaseCombinedConsume(ctx, quota.CombinedReleaseRequest{
+		WorkspaceID:        workspaceID,
+		Key:                key,
+		IdemKey:            idemKey,
+		FallbackPlanAmount: 1,
+		Now:                t.UTC(),
+	})
+	return err
+}
+
+// ReleaseAdmission satisfies the render worker's combined-admission
+// compensation: reverses plan+wallet admission by the original idempotency
+// key (wallet returns to its original lots; plan to its original period).
+func (a quotaAdapter) ReleaseAdmission(ctx context.Context, workspaceID, key, admissionKey string, now time.Time) error {
+	_, err := a.svc.ReleaseCombinedConsume(ctx, quota.CombinedReleaseRequest{
+		WorkspaceID: workspaceID,
+		Key:         key,
+		IdemKey:     admissionKey,
+		Now:         now,
+	})
+	return err
 }
 
 type enqueuer struct{ client *river.Client[pgx.Tx] }
