@@ -9,6 +9,12 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [0.41.1] — 2026-12-17
+
+Go-only patch release. Normalizes line endings in the template `0.1.4`
+snapshot/archive so the embedded-history drift tests are deterministic on
+Linux and Windows; no runtime, npm package, or template version changes.
+
 ## [0.41.0] — 2026-12-17
 
 Go + npm release. GEO → agent discovery → API/MCP commerce loop, credit-based

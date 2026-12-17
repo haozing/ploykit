@@ -4,7 +4,7 @@ package versions
 
 const embeddedManifest = `{
   "template": "0.1.4",
-  "goModule": "v0.41.0",
+  "goModule": "v0.41.1",
   "npm": {
     "@ploykit/client": "^0.7.12",
     "@ploykit/hooks": "^0.10.4",
