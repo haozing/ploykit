@@ -47,8 +47,8 @@ beforeEach(() => {
 
 function setup(open: boolean, props: Partial<Parameters<typeof SignInModal>[0]> = {}) {
   const onOpenChange = vi.fn()
-  render(<SignInModal open={open} onOpenChange={onOpenChange} {...props} />)
-  return { onOpenChange }
+  const { container } = render(<SignInModal open={open} onOpenChange={onOpenChange} {...props} />)
+  return { onOpenChange, container }
 }
 
 describe('SignInModal 开合', () => {
@@ -69,6 +69,13 @@ describe('SignInModal 开合', () => {
     const contentEl = document.body.querySelector('[data-slot="dialog-content"]')
     expect(contentEl).not.toBeNull()
     expect(contentEl).toHaveAttribute('translate', 'no')
+  })
+
+  it('源码注释不泄漏为可见文本（JSXText 回归）', () => {
+    const { container } = setup(false)
+    // 注释写在 <Dialog> 子节点里会被 React 当成字符串渲染到宿主 DOM
+    expect(container.textContent).not.toContain('translate=')
+    expect(container.textContent).not.toContain('审计')
   })
 
   it('renderOAuth：非空时整块替换默认 OAuth 区（默认块与分隔行都不渲染）', async () => {

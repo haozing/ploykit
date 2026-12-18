@@ -9,6 +9,19 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [0.41.2] — 2026-12-18
+
+Go + npm patch release. Fixes a visible JSX comment leak in `@ploykit/ui`'s
+`SignInModal`: the `translate="no"` rationale comment was placed inside the
+`<Dialog>` JSX children, so React rendered it as a text node in the consumer's
+DOM on every page where the modal was mounted (shuijing homepage navbar
+regression). The comment now lives outside JSX; the `translate="no"` attribute
+stays on `DialogContent`. A regression test asserts the mounted modal does not
+leak source comments into `textContent`.
+
+npm: `@ploykit/ui` 2.15.1 (others unchanged); Go module version `v0.41.2`;
+template version `0.1.5` (dependency range bump only).
+
 ## [0.41.1] — 2026-12-17
 
 Go-only patch release. Normalizes line endings in the template `0.1.4`

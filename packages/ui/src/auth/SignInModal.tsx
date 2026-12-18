@@ -117,16 +117,18 @@ export function SignInModal({
   // 页面即将整体卸载。传入：成功语义完全归消费方，组件零导航。
   const handleSuccess = onSuccess ?? (() => { hardNavigate(from) })
 
+  // translate="no"（审计 §3.5② 防御）：浏览器翻译扩展会往弹层 DOM 注入
+  // 节点，曾致 Send code 阶段 removeChild 异常。挂 DialogContent 根 =
+  // 标题/表单/错误文案整棵子树对机器翻译声明豁免（HTML 标准属性，
+  // Chrome/Edge 内置及主流扩展均尊重并跳过注入）。
+  // ⚠️ 这段注释必须留在 JSX 之外：写进 <Dialog> 子节点会被当成 JSXText
+  // 原样渲染到页面（2026-12-18 首页导航栏泄漏回归）。
   return (
     <Dialog
       open={open}
       // 归一化为 (open: boolean) => void：base-ui 原语会附带 eventDetails 第二参
       onOpenChange={(o) => onOpenChange(o)}
     >
-      // translate="no"（审计 §3.5② 防御）：浏览器翻译扩展会往弹层 DOM 注入
-      // 节点，曾致 Send code 阶段 removeChild 异常。挂 DialogContent 根 =
-      // 标题/表单/错误文案整棵子树对机器翻译声明豁免（HTML 标准属性，
-      // Chrome/Edge 内置及主流扩展均尊重并跳过注入）。
       <DialogContent size={size} translate="no">
         <DialogHeader>
           <DialogTitle>{modalTitle}</DialogTitle>
