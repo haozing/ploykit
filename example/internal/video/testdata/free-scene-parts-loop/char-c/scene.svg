@@ -1,0 +1,49 @@
+<svg height="348" viewBox="853 174 296 348" width="296" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="leaf" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#8fe08a" />
+      <stop offset="1" stop-color="#3aa86a" />
+    </linearGradient>
+    <filter height="160%" id="glow-c" width="160%" x="-30%" y="-30%">
+      <feGaussianBlur in="SourceAlpha" result="blur" stdDeviation="7" />
+      <feFlood flood-color="#ffb36b" flood-opacity="0.85" result="tint" />
+      <feComposite in="tint" in2="blur" operator="in" result="halo" />
+      <feMerge>
+        <feMergeNode in="halo" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <linearGradient id="ink-c" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#ffd98a" />
+      <stop offset="0.6" stop-color="#f7b34e" />
+      <stop offset="1" stop-color="#e08a2b" />
+    </linearGradient>
+    <radialGradient cx="0.5" cy="0.5" id="cheek" r="0.5">
+      <stop stop-color="#ff7fa5" stop-opacity="0.85" />
+      <stop offset="1" stop-color="#ff7fa5" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <g id="char-c">
+    <g transform="translate(905 262) rotate(-6)">
+      <path d="M88 188 C 92 204 102 212 118 212" fill="none" stroke="#14181f" stroke-linecap="round" stroke-width="9" />
+      <ellipse cx="124" cy="214" fill="#14181f" rx="19" ry="9" />
+      <path d="M124 150 C 150 160 166 180 170 200" fill="none" stroke="#14181f" stroke-linecap="round" stroke-width="11" />
+      <circle cx="172" cy="206" fill="#14181f" r="13" />
+      <path d="M65 0 C 66 -14 72 -24 82 -30" fill="none" stroke="#1f6b4a" stroke-linecap="round" stroke-width="4" />
+      <path d="M82 -30 Q 96 -44 110 -34 Q 104 -18 82 -30 Z" fill="url(#leaf)" stroke="#1f6b4a" stroke-linejoin="round" stroke-width="3" />
+      <g filter="url(#glow-c)">
+        <path d="M58 0 L72 0 Q130 0 130 58 L130 132 Q130 190 72 190 L58 190 Q0 190 0 132 L0 58 Q0 0 58 0 Z" fill="url(#ink-c)" stroke="#14181f" stroke-linejoin="round" stroke-width="5" />
+        <path d="M18 52 Q22 24 46 16" fill="none" opacity="0.7" stroke="#fff3cf" stroke-linecap="round" stroke-width="7" />
+        <path d="M38 78 Q46 68 54 78" fill="none" stroke="#1b2430" stroke-linecap="round" stroke-width="3.6" />
+        <path d="M78 78 Q86 68 94 78" fill="none" stroke="#1b2430" stroke-linecap="round" stroke-width="3.6" />
+        <path d="M60 96 Q66 90 72 96 Q72 108 66 108 Q60 108 60 96 Z" fill="#1b2430" />
+        <ellipse cx="30" cy="98" fill="url(#cheek)" rx="13" ry="7" />
+        <ellipse cx="100" cy="98" fill="url(#cheek)" rx="13" ry="7" />
+      </g>
+      <path d="M44 188 C 40 204 30 212 14 212" fill="none" stroke="#14181f" stroke-linecap="round" stroke-width="9" />
+      <ellipse cx="8" cy="214" fill="#14181f" rx="19" ry="9" />
+      <path d="M8 120 C -18 110 -20 80 -6 62" fill="none" stroke="#14181f" stroke-linecap="round" stroke-width="11" />
+      <circle cx="-2" cy="58" fill="#14181f" r="13" />
+    </g>
+  </g>
+</svg>

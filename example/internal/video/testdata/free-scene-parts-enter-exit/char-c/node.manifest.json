@@ -1,0 +1,44 @@
+{
+  "manifestVersion": "1",
+  "consumerProfile": "reference-svg-v9@1",
+  "artifactProtocol": "9",
+  "manifestKey": "video/ws-demo/nodes/9a94bcb2e3327961b1fd4d5717e3390e8a6fee5fa8656bf50aeb571d455f1705.manifest.json",
+  "bundleKey": "video/ws-demo/nodes/9a94bcb2e3327961b1fd4d5717e3390e8a6fee5fa8656bf50aeb571d455f1705.bundle.json",
+  "bundleHash": "9a94bcb2e3327961b1fd4d5717e3390e8a6fee5fa8656bf50aeb571d455f1705",
+  "bundleBytesSha256": "5eebda24e5b66773653305052bff64f0db058cf7fef409548085a0d94246b00e",
+  "nodeId": "enter-exit-char-c",
+  "background": "transparent",
+  "viewport": {
+    "height": 348,
+    "width": 296
+  },
+  "frameRate": {
+    "numerator": 30,
+    "denominator": 1
+  },
+  "frameCount": 60,
+  "requirements": [
+    "image"
+  ],
+  "assets": [
+    {
+      "assetId": "scene-svg",
+      "mimeType": "image/svg+xml",
+      "hash": "sha256:e22ed3f90ba2c4aba145561339aaadaa549daa649adbaf6e0e12e4a96e28a180"
+    }
+  ],
+  "fontFamilies": [],
+  "anchors": [
+    "bottom",
+    "center",
+    "left",
+    "right",
+    "top"
+  ],
+  "events": {
+    "enter": {
+      "start": 0,
+      "end": 60
+    }
+  }
+}

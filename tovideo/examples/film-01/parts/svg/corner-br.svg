@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112" width="112" height="112">
+  <title>viewfinder corner br</title>
+  <defs>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6" result="b"/>
+      <feFlood flood-color="#ffd98a" flood-opacity="0.9"/>
+      <feComposite in2="b" operator="in" result="halo"/>
+      <feMerge><feMergeNode in="halo"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <path d="M16 96 L96 96 L96 16" fill="none" stroke="#ffe7b0" stroke-width="10" stroke-linecap="round" filter="url(#glow)"/>
+</svg>

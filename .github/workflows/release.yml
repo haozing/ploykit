@@ -1,0 +1,215 @@
+# Release — publish @ploykit/* to npm via OIDC trusted publishing.
+# Prerequisites (one-time, on npmjs.com):
+#   1. Create the "ploykit" organization (claims the @ploykit scope).
+#   2. Publish each package once locally (npm login + npm publish) so the
+#      package pages exist.
+#   3. On each package's Settings → Trusted Publisher, register:
+#      GitHub / haozing / ploykit / .github/workflows/release.yml
+# After that, `git tag v0.2.1 && git push --tags` publishes automatically —
+# no NPM_TOKEN secret, no long-lived tokens (npm automation tokens that bypass
+# 2FA are deprecated; see github.blog 2026-07-08 changelog).
+# Before tagging, make sure the number is fresh:
+#   git ls-remote --exit-code --tags origin "refs/tags/vX.Y.Z"   # must fail
+# Published tags are immutable — sumdb / npm registry records cannot be
+# rewritten, so a re-used tag number permanently poisons that version for
+# every `go get` / npm consumer. Bump the version instead.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write # OIDC trusted publishing
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      # Tag-number freshness is a pre-push check (see the header: git ls-remote
+      # must fail). An in-workflow proxy.golang.org check cannot serve as that
+      # oracle: the module proxy resolves a freshly pushed tag on demand and
+      # answers 200 for it, so it would reject every new release.
+      - uses: actions/checkout@v4
+      - name: Assert versions.json matches the release tag
+        run: |
+          node -e '
+          const fs = require("node:fs");
+          const tag = process.env.GITHUB_REF_NAME;
+          const man = JSON.parse(fs.readFileSync("versions.json", "utf8"));
+          if (man.goModule !== tag) {
+            console.error("::error::versions.json goModule " + man.goModule + " != release tag " + tag + "; bump versions.json before tagging");
+            process.exit(1);
+          }
+          console.log("versions.json goModule " + man.goModule + " matches release tag");
+          '
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+          cache: npm
+      # Trusted publishing (OIDC) requires npm >= 11.5.1; node 22 bundles 10.9.x.
+      # Pin the 11 line: npm@latest (12.x) hard-requires newer node minors.
+      - run: npm install -g npm@11
+      - run: npm ci
+      - name: Build packages (topological order — ui needs client + runtime dist)
+        run: npm run build
+      # Sandbox fidelity gate BEFORE publishing (field report #28): v0.10.0
+      # shipped a shim-unsafe call that killed every product's prerender inside
+      # the QuickJS sandbox while build/unit/CI stayed green; this step renders
+      # one real page through the real engine in seconds, so a release can
+      # never again publish an SSR-broken package. Needs no database — the
+      # home page is loader-free.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: example/go.mod
+          cache-dependency-path: example/go.sum
+      - name: Prerender smoke (production-fidelity sandbox gate)
+        working-directory: example
+        run: go test ./internal/fidelity/ -run TestPrerenderProductionFidelity -count=1 -v
+      # Template release contract gate before publishing (P1-08): versions.json,
+      # template manifests/history snapshots and lockfile must agree, every
+      # template @ploykit/* import must resolve in the packed workspace tarballs
+      # (including @ploykit/ui content-extras), and non-local new-site must not
+      # carry local overrides.
+      - name: Template release gate (offline artifacts + non-local new-site)
+        run: node tools/check-template-release.mjs --offline
+      # Publish in dependency order (ui needs client + runtime + hooks).
+      # Skip packages whose current version is already on the registry —
+      # a tag only republishes what actually bumped.
+      # vite joined after its first manual publish (@ploykit/vite 0.1.0) and
+      # trusted-publisher registration; its `npm view` check keeps the next
+      # few tags skipping it until its version actually bumps.
+      - run: |
+          set -o pipefail
+          for pkg in client runtime hooks ui vite; do
+            v=$(node -p "require('./packages/$pkg/package.json').version")
+            if [ "$(npm view @ploykit/$pkg version 2>/dev/null)" = "$v" ]; then
+              echo "@ploykit/$pkg@$v already published — skipping"
+            else
+              echo "publishing @ploykit/$pkg@$v"
+              if ! npm publish -w @ploykit/$pkg --access public --provenance > /tmp/pub-$pkg.log 2>&1; then
+                last=$(tr '\n' '|' < "/tmp/pub-$pkg.log" | tr -cd '\40-\176' | tail -c 1500)
+                echo "::error::PUBFAIL @ploykit/$pkg@$v :: $last"
+                exit 1
+              fi
+            fi
+          done
+
+  # Published-dependency release gate: after npm + the Go module are published,
+  # generate a site WITHOUT --local so every dependency resolves from
+  # proxy.golang.org / the npm registry at the released version, then build the
+  # real image, start the full stack (internal TLS CI profile), and run the same
+  # tools/site-smoke.sh. This is the proof that the capabilities a generated site
+  # references actually exist in the release artifacts — --local must never
+  # substitute here.
+  published-site:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # The generator resolves versions from versions.json. If the manifest was
+      # not bumped before tagging, new-site would silently test an older
+      # release — fail loudly instead. versions_test guarantees the npm ranges
+      # match the tagged workspace package versions.
+      - name: Assert versions.json matches the release tag
+        run: |
+          node -e '
+          const fs = require("node:fs");
+          const tag = process.env.GITHUB_REF_NAME;
+          const man = JSON.parse(fs.readFileSync("versions.json", "utf8"));
+          if (man.goModule !== tag) {
+            console.error("::error::versions.json goModule " + man.goModule + " != release tag " + tag + "; bump versions.json before tagging so this gate tests the released version");
+            process.exit(1);
+          }
+          console.log("versions.json goModule " + man.goModule + " matches release tag; npm ranges " + JSON.stringify(man.npm));
+          '
+      - name: Wait for proxy.golang.org and npm to serve the release
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          module_lower="github.com/${GITHUB_REPOSITORY,,}"
+          echo "waiting for proxy.golang.org to serve ${tag} ..."
+          for attempt in $(seq 1 60); do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "https://proxy.golang.org/${module_lower}/@v/${tag}.info" || true)
+            if [ "$code" = "200" ]; then
+              echo "Go proxy serves ${tag}"
+              break
+            fi
+            if [ "$attempt" -eq 60 ]; then
+              echo "::error::proxy.golang.org did not serve ${tag} within 10 minutes (last HTTP ${code})"
+              exit 1
+            fi
+            sleep 10
+          done
+          for pkg in client runtime hooks ui vite; do
+            v=$(node -p "require('./packages/${pkg}/package.json').version")
+            echo "waiting for @ploykit/${pkg}@${v} on npm ..."
+            for attempt in $(seq 1 60); do
+              if [ "$(npm view "@ploykit/${pkg}@${v}" version 2>/dev/null | tr -d '\r')" = "$v" ]; then
+                echo "npm serves @ploykit/${pkg}@${v}"
+                break
+              fi
+              if [ "$attempt" -eq 60 ]; then
+                echo "::error::npm did not serve @ploykit/${pkg}@${v} within 10 minutes"
+                exit 1
+              fi
+              sleep 10
+            done
+          done
+      # Same non-local gate against the published artifacts: npm view resolves
+      # every versions.json range, the published @ploykit/ui tarball contains
+      # content-extras and template imports, and the generated site installs +
+      # builds from the registry in an isolated temp directory.
+      - name: Template release gate (published registry artifacts + non-local build)
+        run: node tools/check-template-release.mjs --registry
+      - name: Generate site from published versions (no --local)
+        run: go run ./cmd/ploykit new-site /tmp/site --brief tools/fixtures/site.yaml
+      - name: Build generated site on the host (web + Go from published artifacts)
+        run: |
+          cd /tmp/site
+          for attempt in $(seq 1 30); do
+            if go mod tidy; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              echo "::error::go mod tidy did not resolve the released module within 5 minutes"
+              exit 1
+            fi
+            sleep 10
+          done
+          go build ./...
+          cd web
+          npm install
+          npm run build
+      - name: Start the stack (real image + Postgres + Caddy, internal TLS)
+        working-directory: /tmp/site
+        run: |
+          set -o pipefail
+          SITE_UP_CI=1 ./scripts/site-up.sh --email admin@example.com | tee /tmp/site-up.log
+          password=$(awk '/^[[:space:]]*Password:/ { print $2 }' /tmp/site-up.log | tail -n 1 | tr -d '\r')
+          if [ -z "$password" ]; then
+            echo "::error::site-up did not print an admin password (see log above)"
+            exit 1
+          fi
+          echo "::add-mask::$password"
+          echo "ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Smoke test through Caddy (HTTPS/HTTP2 + content + ETag)
+        run: |
+          BASE_URL=https://localhost ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+            bash tools/site-smoke.sh
+      - name: Tear down the stack
+        if: always()
+        run: |
+          if [ -f /tmp/site/deploy/docker-compose.yml ] && [ -f /tmp/site/.env ]; then
+            (cd /tmp/site && docker compose -f deploy/docker-compose.yml --env-file .env down -v) || true
+          fi

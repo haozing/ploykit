@@ -1,0 +1,48 @@
+{
+  "id": "knowledge-dashboard",
+  "frameCount": 120,
+  "mid": 60,
+  "assets": [],
+  "children": [
+    {
+      "id": "header",
+      "definition": "section-title",
+      "frame": {
+        "x": 36,
+        "y": 24,
+        "width": 888,
+        "height": 96
+      }
+    },
+    {
+      "id": "metric",
+      "definition": "metric-card",
+      "frame": {
+        "x": 36,
+        "y": 134,
+        "width": 356,
+        "height": 226
+      }
+    },
+    {
+      "id": "chart",
+      "definition": "line-chart",
+      "frame": {
+        "x": 414,
+        "y": 134,
+        "width": 510,
+        "height": 226
+      }
+    },
+    {
+      "id": "bottom",
+      "definition": "key-message",
+      "frame": {
+        "x": 36,
+        "y": 384,
+        "width": 888,
+        "height": 120
+      }
+    }
+  ]
+}

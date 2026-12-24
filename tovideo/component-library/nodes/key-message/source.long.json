@@ -1,0 +1,15 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "key-message@4",
+  "kind": "node",
+  "inputs": {
+    "message": "语义优先，像素随后：先把意图说清楚",
+    "detail": "组件化视频管线的关键承诺——作者只表达语义意图，布局、节奏与像素投影交给确定性的编译器与宿主，长文本压力样例用于检验这一承诺在排版上限处仍然成立。"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

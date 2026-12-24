@@ -1,0 +1,50 @@
+{
+  "specVersion": "5",
+  "nodeId": "hand-drawn-note",
+  "style": "hand-drawn",
+  "children": [
+    {
+      "id": "headline",
+      "type": "text",
+      "text": "手绘草图",
+      "textStyle": "title",
+      "role": "title"
+    },
+    {
+      "id": "underline",
+      "type": "path",
+      "points": [
+        { "x": 60, "y": 120 },
+        { "x": 420, "y": 116 }
+      ],
+      "stroke": "accent",
+      "strokeWidth": 4,
+      "role": "decoration"
+    },
+    {
+      "id": "note",
+      "type": "rect",
+      "fill": "surface",
+      "stroke": "stroke",
+      "strokeWidth": 2,
+      "radius": 18,
+      "size": { "height": 180 },
+      "role": "data"
+    }
+  ],
+  "relations": [
+    {
+      "id": "ink-link",
+      "type": "connect",
+      "from": { "ref": "headline" },
+      "to": { "ref": "note" },
+      "stroke": "stroke",
+      "strokeWidth": 2
+    }
+  ],
+  "motions": [
+    { "id": "note-in", "preset": "fade-in", "target": "note" },
+    { "id": "link-draw", "preset": "draw", "target": "ink-link", "with": ["headline.enter"] }
+  ],
+  "timeline": { "end": 60 }
+}

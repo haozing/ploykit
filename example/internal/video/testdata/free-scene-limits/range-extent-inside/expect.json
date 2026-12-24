@@ -1,0 +1,8 @@
+{
+  "name": "range-extent-inside",
+  "job": "render",
+  "note": "viewBox 640000 x 270000: large, inside the limit",
+  "assetHash": "9aae04ac562ddb4bd25cfd8d61659ae9ff8014b98412cf8b030317ae52f696ae",
+  "bundleHash": "e059fd904c4cc15d780ebb48c097f30789d40aa1b3bd828da488bdfc4c9604b1",
+  "frameCount": 2
+}

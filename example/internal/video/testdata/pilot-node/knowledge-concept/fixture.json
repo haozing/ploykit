@@ -1,0 +1,19 @@
+{
+  "id": "knowledge-concept",
+  "recipe": "knowledge",
+  "scene": "concept",
+  "main": "concept-card",
+  "overlay": null,
+  "bundleHash": "ab6f6bd959359b29a3c2a2882859dd57ad9c0d11e9c4844fd38aff53fee04b26",
+  "bundleBytesSha256": "63649458e6399b9e9d39250548a6d681d3ae2e546960ef78258a36654d45dddd",
+  "frameCount": 105,
+  "fontFamilies": [
+    "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive"
+  ],
+  "assets": [],
+  "refFrames": {
+    "first": 0,
+    "mid": 52,
+    "last": 104
+  }
+}

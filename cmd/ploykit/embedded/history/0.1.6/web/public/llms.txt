@@ -1,0 +1,15 @@
+# MySite
+
+> MySite pairs a focused browser-based tool with practical guides, comparisons and clear answers.
+
+## Pages
+
+- [Home](https://example.com/): Start page with site overview
+- [Tool](https://example.com/tool): Interactive browser-based tool
+- [Pricing](https://example.com/pricing): Plans and pricing
+- [About](https://example.com/about): About the site and contact details
+- [Docs](https://example.com/docs): Editor and developer quick start
+
+## Collections
+
+- [Guides](https://example.com/guides): Guides collection (templates: article, comparison, alternative)

@@ -1,0 +1,27 @@
+{
+  "name": "@semantic-node-compiler/backend-waapi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Second renderer backend for semantic-node-compiler: Node Artifact -> DOM/SVG in msedge -> paused Web Animations API seek -> PNG frames.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "render": "tsx render.ts",
+    "compare": "tsx compare.ts",
+    "selftest": "tsx render.ts --artifact ../examples/out/artifact.json --out out/selftest-artifact --frames 0,22,45,68,89 --repeat 2 && tsx compare.ts --waapi out/selftest-artifact --track-a ../renderer/out/artifact --artifact ../examples/out/artifact.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.65.1",
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/pngjs": "^6.0.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

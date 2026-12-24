@@ -1,0 +1,986 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "numbered-steps@2",
+  "kind": "node",
+  "source": "nodes/numbered-steps/source.json",
+  "example": "default",
+  "viewportRef": "portrait",
+  "styleRef": "midnight@2",
+  "viewport": {
+    "width": 1080,
+    "height": 1920
+  },
+  "fps": 30,
+  "consumerProfile": "reference-svg-v9@1",
+  "sourceHash": "c013578240621dd19b1ceecab1fb4e43369657a5f7359515e0ee2150c7477a42",
+  "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+  "variantHash": "080b1d25f12ac4c931162075ea8977398aff84ffde077a29c027b4588e388a1e",
+  "bundleHash": "c069dd62fa3dedbe1997677a35dda67abe095c0192f6d89502efd17e88aefcba",
+  "bundleBytesSha256": "a5157a6f11d9cd3da2d45c7170ff60e4de4f6d4020e5c811eb89a61a20cba9d9",
+  "events": {
+    "complete": {
+      "start": 0,
+      "end": 120
+    },
+    "enter": {
+      "start": 0,
+      "end": 120
+    },
+    "step.four": {
+      "start": 90,
+      "end": 120
+    },
+    "step.one": {
+      "start": 0,
+      "end": 30
+    },
+    "step.three": {
+      "start": 60,
+      "end": 90
+    },
+    "step.two": {
+      "start": 30,
+      "end": 60
+    }
+  },
+  "compileMs": 7466,
+  "manifest": {
+    "manifestVersion": "1",
+    "consumerProfile": "reference-svg-v9@1",
+    "artifactProtocol": "9",
+    "manifestKey": "video/library/nodes/c069dd62fa3dedbe1997677a35dda67abe095c0192f6d89502efd17e88aefcba.manifest.json",
+    "bundleKey": "video/library/nodes/c069dd62fa3dedbe1997677a35dda67abe095c0192f6d89502efd17e88aefcba.bundle.json",
+    "bundleHash": "c069dd62fa3dedbe1997677a35dda67abe095c0192f6d89502efd17e88aefcba",
+    "bundleBytesSha256": "a5157a6f11d9cd3da2d45c7170ff60e4de4f6d4020e5c811eb89a61a20cba9d9",
+    "nodeId": "numbered-steps-c0135782",
+    "background": "transparent",
+    "viewport": {
+      "height": 1920,
+      "width": 1080
+    },
+    "frameRate": {
+      "numerator": 30,
+      "denominator": 1
+    },
+    "frameCount": 120,
+    "requirements": [
+      "svg-path",
+      "text",
+      "text-metrics"
+    ],
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ],
+    "anchors": [
+      "bottom",
+      "center",
+      "left",
+      "right",
+      "top"
+    ],
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 120
+      },
+      "enter": {
+        "start": 0,
+        "end": 120
+      },
+      "step.four": {
+        "start": 90,
+        "end": 120
+      },
+      "step.one": {
+        "start": 0,
+        "end": 30
+      },
+      "step.three": {
+        "start": 60,
+        "end": 90
+      },
+      "step.two": {
+        "start": 30,
+        "end": 60
+      }
+    }
+  },
+  "bundle": {
+    "artifact": {
+      "assets": [],
+      "boundary": {
+        "anchors": {
+          "bottom": {
+            "x": 540,
+            "y": 1920
+          },
+          "center": {
+            "x": 540,
+            "y": 960
+          },
+          "left": {
+            "x": 0,
+            "y": 960
+          },
+          "right": {
+            "x": 1080,
+            "y": 960
+          },
+          "top": {
+            "x": 540,
+            "y": 0
+          }
+        },
+        "bounds": {
+          "height": 1920,
+          "width": 1080,
+          "x": 0,
+          "y": 0
+        },
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "svg-path",
+            "text",
+            "text-metrics"
+          ]
+        },
+        "events": {
+          "complete": {
+            "end": 120,
+            "start": 0
+          },
+          "enter": {
+            "end": 120,
+            "start": 0
+          },
+          "step.four": {
+            "end": 120,
+            "start": 90
+          },
+          "step.one": {
+            "end": 30,
+            "start": 0
+          },
+          "step.three": {
+            "end": 90,
+            "start": 60
+          },
+          "step.two": {
+            "end": 60,
+            "start": 30
+          }
+        },
+        "frameDomain": {
+          "frameCount": 120,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          }
+        }
+      },
+      "diagnostics": [],
+      "motion": {
+        "frameCount": 120,
+        "tracks": [
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 30,
+                "value": 1
+              }
+            ],
+            "target": "step-1-card.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 30,
+                "value": 1
+              }
+            ],
+            "target": "step-1-mark.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 30,
+                "value": 1
+              }
+            ],
+            "target": "step-1-label.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 30,
+                "value": 0
+              },
+              {
+                "frame": 60,
+                "value": 1
+              }
+            ],
+            "target": "step-2-card.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 30,
+                "value": 0
+              },
+              {
+                "frame": 60,
+                "value": 1
+              }
+            ],
+            "target": "step-2-mark.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 30,
+                "value": 0
+              },
+              {
+                "frame": 60,
+                "value": 1
+              }
+            ],
+            "target": "step-2-label.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 60,
+                "value": 0
+              },
+              {
+                "frame": 90,
+                "value": 1
+              }
+            ],
+            "target": "step-3-card.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 60,
+                "value": 0
+              },
+              {
+                "frame": 90,
+                "value": 1
+              }
+            ],
+            "target": "step-3-mark.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 60,
+                "value": 0
+              },
+              {
+                "frame": 90,
+                "value": 1
+              }
+            ],
+            "target": "step-3-label.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 90,
+                "value": 0
+              },
+              {
+                "frame": 119,
+                "value": 1
+              }
+            ],
+            "target": "step-4-card.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 90,
+                "value": 0
+              },
+              {
+                "frame": 119,
+                "value": 1
+              }
+            ],
+            "target": "step-4-mark.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 90,
+                "value": 0
+              },
+              {
+                "frame": 119,
+                "value": 1
+              }
+            ],
+            "target": "step-4-label.opacity"
+          }
+        ]
+      },
+      "nodeId": "numbered-steps-c0135782",
+      "protocolVersion": "9",
+      "provenance": {
+        "algorithmSetVersion": "studio-default@4",
+        "assetSnapshotHash": "sha256:917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+        "contextHash": "c123fd4ae535a5d66c47ca100cadfc7acffa2ca0a7f61179c0dbd2da3cae47b6",
+        "intentSpecVersion": "5",
+        "layoutVersion": "flow-overlay@v2",
+        "measurement": {
+          "fontFingerprint": "df770a1317d66893ffd9c21904b54c99ff2ec224095b87088546eed30ef61258",
+          "id": "resvg-measurement",
+          "version": "1"
+        },
+        "nodeDefinitionVersions": {
+          "numbered-steps": "2"
+        },
+        "shapeDefinitionVersions": {},
+        "styleVersion": "dark-studio@v1"
+      },
+      "requirements": [
+        "svg-path",
+        "text",
+        "text-metrics"
+      ],
+      "scene": {
+        "bounds": {
+          "height": 1790,
+          "width": 864,
+          "x": 108,
+          "y": 65
+        },
+        "elements": [
+          {
+            "content": {
+              "closed": true,
+              "length": 2147,
+              "points": [
+                {
+                  "x": 108,
+                  "y": 65
+                },
+                {
+                  "x": 972,
+                  "y": 65
+                },
+                {
+                  "x": 972,
+                  "y": 484
+                },
+                {
+                  "x": 108,
+                  "y": 484
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 419,
+              "width": 864,
+              "x": 108,
+              "y": 65
+            },
+            "id": "step-1-card",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 2
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 36,
+              "points": [
+                {
+                  "x": 122,
+                  "y": 79
+                },
+                {
+                  "x": 122,
+                  "y": 115
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 36,
+              "width": 1,
+              "x": 122,
+              "y": 79
+            },
+            "id": "step-1-mark",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 40,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "1  写剧本",
+                  "width": 148
+                }
+              ],
+              "text": "1  写剧本",
+              "type": "text"
+            },
+            "frame": {
+              "height": 395,
+              "width": 826,
+              "x": 134,
+              "y": 77
+            },
+            "id": "step-1-label",
+            "kind": "text",
+            "role": "data",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 40,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": true,
+              "length": 2147,
+              "points": [
+                {
+                  "x": 108,
+                  "y": 522
+                },
+                {
+                  "x": 972,
+                  "y": 522
+                },
+                {
+                  "x": 972,
+                  "y": 941
+                },
+                {
+                  "x": 108,
+                  "y": 941
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 419,
+              "width": 864,
+              "x": 108,
+              "y": 522
+            },
+            "id": "step-2-card",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 2
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 36,
+              "points": [
+                {
+                  "x": 122,
+                  "y": 536
+                },
+                {
+                  "x": 122,
+                  "y": 572
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 36,
+              "width": 1,
+              "x": 122,
+              "y": 536
+            },
+            "id": "step-2-mark",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 40,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "2  选组件",
+                  "width": 149
+                }
+              ],
+              "text": "2  选组件",
+              "type": "text"
+            },
+            "frame": {
+              "height": 395,
+              "width": 826,
+              "x": 134,
+              "y": 534
+            },
+            "id": "step-2-label",
+            "kind": "text",
+            "role": "data",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 40,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": true,
+              "length": 2147,
+              "points": [
+                {
+                  "x": 108,
+                  "y": 979
+                },
+                {
+                  "x": 972,
+                  "y": 979
+                },
+                {
+                  "x": 972,
+                  "y": 1398
+                },
+                {
+                  "x": 108,
+                  "y": 1398
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 419,
+              "width": 864,
+              "x": 108,
+              "y": 979
+            },
+            "id": "step-3-card",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 2
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 36,
+              "points": [
+                {
+                  "x": 122,
+                  "y": 993
+                },
+                {
+                  "x": 122,
+                  "y": 1029
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 36,
+              "width": 1,
+              "x": 122,
+              "y": 993
+            },
+            "id": "step-3-mark",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 40,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "3  编译",
+                  "width": 110
+                }
+              ],
+              "text": "3  编译",
+              "type": "text"
+            },
+            "frame": {
+              "height": 395,
+              "width": 826,
+              "x": 134,
+              "y": 991
+            },
+            "id": "step-3-label",
+            "kind": "text",
+            "role": "data",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 40,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": true,
+              "length": 2147,
+              "points": [
+                {
+                  "x": 108,
+                  "y": 1436
+                },
+                {
+                  "x": 972,
+                  "y": 1436
+                },
+                {
+                  "x": 972,
+                  "y": 1855
+                },
+                {
+                  "x": 108,
+                  "y": 1855
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 419,
+              "width": 864,
+              "x": 108,
+              "y": 1436
+            },
+            "id": "step-4-card",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 2
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 36,
+              "points": [
+                {
+                  "x": 122,
+                  "y": 1450
+                },
+                {
+                  "x": 122,
+                  "y": 1486
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 36,
+              "width": 1,
+              "x": 122,
+              "y": 1450
+            },
+            "id": "step-4-mark",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 40,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "4  出片",
+                  "width": 106
+                }
+              ],
+              "text": "4  出片",
+              "type": "text"
+            },
+            "frame": {
+              "height": 395,
+              "width": 826,
+              "x": 134,
+              "y": 1448
+            },
+            "id": "step-4-label",
+            "kind": "text",
+            "role": "data",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 40,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          }
+        ],
+        "instances": [],
+        "motionEnvelope": {
+          "height": 1790,
+          "width": 864,
+          "x": 108,
+          "y": 65
+        },
+        "obstacles": [],
+        "relations": [],
+        "style": {
+          "background": "#0f172a",
+          "motionTexture": "stable",
+          "seed": 42,
+          "stroke": "clean",
+          "texture": "none"
+        },
+        "viewport": {
+          "height": 1920,
+          "width": 1080
+        }
+      },
+      "temporal": {
+        "frameCount": 120,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        },
+        "instants": {},
+        "windows": {
+          "complete": {
+            "end": 120,
+            "start": 0
+          },
+          "step.four": {
+            "end": 120,
+            "start": 90
+          },
+          "step.one": {
+            "end": 30,
+            "start": 0
+          },
+          "step.three": {
+            "end": 90,
+            "start": 60
+          },
+          "step.two": {
+            "end": 60,
+            "start": 30
+          }
+        }
+      }
+    },
+    "children": []
+  },
+  "assets": {
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ]
+  },
+  "review": {
+    "reviewVersion": "1",
+    "status": "ok",
+    "artifactKind": "node-bundle",
+    "consumerProfile": "reference-svg-v9@1",
+    "sourceHash": "c013578240621dd19b1ceecab1fb4e43369657a5f7359515e0ee2150c7477a42",
+    "variantHash": "080b1d25f12ac4c931162075ea8977398aff84ffde077a29c027b4588e388a1e",
+    "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+    "definitionRef": "numbered-steps@2",
+    "nodeId": "numbered-steps-c0135782",
+    "viewport": {
+      "width": 1080,
+      "height": 1920
+    },
+    "fps": 30,
+    "degraded": [],
+    "frameCount": 120,
+    "bundleHash": "c069dd62fa3dedbe1997677a35dda67abe095c0192f6d89502efd17e88aefcba",
+    "bundleBytesSha256": "a5157a6f11d9cd3da2d45c7170ff60e4de4f6d4020e5c811eb89a61a20cba9d9",
+    "manifestKey": "video/library/nodes/c069dd62fa3dedbe1997677a35dda67abe095c0192f6d89502efd17e88aefcba.manifest.json",
+    "bundleKey": "video/library/nodes/c069dd62fa3dedbe1997677a35dda67abe095c0192f6d89502efd17e88aefcba.bundle.json",
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 120
+      },
+      "enter": {
+        "start": 0,
+        "end": 120
+      },
+      "step.four": {
+        "start": 90,
+        "end": 120
+      },
+      "step.one": {
+        "start": 0,
+        "end": 30
+      },
+      "step.three": {
+        "start": 60,
+        "end": 90
+      },
+      "step.two": {
+        "start": 30,
+        "end": 60
+      }
+    },
+    "background": "transparent"
+  },
+  "golden": {
+    "status": "rendered",
+    "frame": 60,
+    "framesRendered": 5,
+    "evidence": [
+      {
+        "name": "key-00",
+        "path": "reports/component-library/numbered-steps@2/portrait-midnight@2.key-00.png",
+        "sha256": "a767d6cc6c199232afb49164fd3f604c1c27e20f1cc5f02204c771abe0869e60",
+        "bytes": 12342,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/numbered-steps@2/portrait-midnight@2.key-01.png",
+        "sha256": "99a4ce1f65f2425443ec0ad69dd57fa777dbe5ea4511da51b022d536441edf4c",
+        "bytes": 22955,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/numbered-steps@2/portrait-midnight@2.key-02.png",
+        "sha256": "9f6e41540098cb298843f8ac9182f9ce8e387fe862e0978650089ce279c4ebb1",
+        "bytes": 32121,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/numbered-steps@2/portrait-midnight@2.motion-strip.png",
+        "sha256": "7eb724dd386cb06ae17d77bce29a653b28e8881b87d65dc13411eee3a0a70b58",
+        "bytes": 33016,
+        "width": 2416,
+        "height": 853
+      }
+    ],
+    "renderMs": 5683,
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": 0.7033,
+      "nearBlank": false,
+      "meanFrameDelta": 12.35,
+      "motionObserved": "animated"
+    }
+  }
+}

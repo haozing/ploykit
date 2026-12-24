@@ -1,0 +1,347 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "chart@1",
+  "kind": "native",
+  "lane": "native",
+  "source": "native/chart.long.json",
+  "example": "long-text",
+  "viewportRef": "portrait",
+  "styleRef": "ink@1",
+  "viewport": {
+    "ref": "portrait",
+    "width": 1080,
+    "height": 1920
+  },
+  "fps": 30,
+  "theme": "ink",
+  "sourceHash": "23518793e0d304423188492df69e252c9232df7c337ef8b1f0f4d29228483f0a",
+  "variantHash": "b3798c1ef6cf8e17def38823ccc3fedae3ad6b4d6266636126984bf607ff654e",
+  "bundleHash": "c32d71da86ce567c418c1971af2e37938afb76d3a598bae0e4a4aa7e3a3849f6",
+  "bundleBytesSha256": "c32d71da86ce567c418c1971af2e37938afb76d3a598bae0e4a4aa7e3a3849f6",
+  "compileMs": 2522,
+  "evidenceMs": 2504,
+  "review": {
+    "sourceHash": "23518793e0d304423188492df69e252c9232df7c337ef8b1f0f4d29228483f0a",
+    "variantHash": "b3798c1ef6cf8e17def38823ccc3fedae3ad6b4d6266636126984bf607ff654e",
+    "status": "pass",
+    "checks": [
+      {
+        "code": "AUTOMATED_PASS",
+        "status": "pass",
+        "message": "compile identity verified (Go double-hash cross-check) and automated checks found no capability or lineage issues"
+      }
+    ],
+    "images": {
+      "contact-sheet": "video/library/review/variants/b3798c1ef6cf8e17def38823ccc3fedae3ad6b4d6266636126984bf607ff654e/contact-sheet.png",
+      "key-00": "video/library/review/variants/b3798c1ef6cf8e17def38823ccc3fedae3ad6b4d6266636126984bf607ff654e/key-00.png",
+      "key-01": "video/library/review/variants/b3798c1ef6cf8e17def38823ccc3fedae3ad6b4d6266636126984bf607ff654e/key-01.png",
+      "key-02": "video/library/review/variants/b3798c1ef6cf8e17def38823ccc3fedae3ad6b4d6266636126984bf607ff654e/key-02.png",
+      "motion-strip": "video/library/review/variants/b3798c1ef6cf8e17def38823ccc3fedae3ad6b4d6266636126984bf607ff654e/motion-strip.png"
+    },
+    "imageHashes": {
+      "contact-sheet": "9dc2ce6e1a0bdea3b4c82b6d75fad6f694943f8d1231d9342b0eba00c1d9dd51",
+      "key-00": "cce65ddf7e667a4c1fef5ae31d2fdf5085a97132a2fe5d0ed8fbb5a7f3244c48",
+      "key-01": "cce65ddf7e667a4c1fef5ae31d2fdf5085a97132a2fe5d0ed8fbb5a7f3244c48",
+      "key-02": "cce65ddf7e667a4c1fef5ae31d2fdf5085a97132a2fe5d0ed8fbb5a7f3244c48",
+      "motion-strip": "91f8b817ad0f4809d8efd122537bf3705043f098d015fcba9bf27356dfdacce8"
+    },
+    "evidenceDigest": "45a529328d5af10432bdae925693f5ac5b8f2bbd585801a52f7bd18e5dd67d73",
+    "createdAt": "2026-12-05T23:29:40.7359509+08:00"
+  },
+  "snapshot": {
+    "effects": null,
+    "elements": [
+      {
+        "color": "#FAF6EF",
+        "endFrame": 89,
+        "h": 1920,
+        "id": "tpl_chart_01_bg",
+        "role": "background",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 1080,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      {
+        "color": "#6B6459",
+        "endFrame": 89,
+        "fontSize": 30,
+        "h": 36,
+        "id": "tpl_chart_01_idx",
+        "role": "label",
+        "startFrame": 0,
+        "text": "1/1",
+        "type": "text",
+        "w": 160,
+        "x": 824,
+        "y": 96,
+        "z": 10
+      },
+      {
+        "color": "#1F1B16",
+        "endFrame": 89,
+        "fontSize": 44,
+        "h": 116,
+        "id": "tpl_chart_01_title",
+        "role": "title",
+        "startFrame": 0,
+        "text": "长标题数据图表用于验证文本收缩与\n截断行为在极端长度下仍然收敛",
+        "type": "text",
+        "w": 888,
+        "x": 96,
+        "y": 150,
+        "z": 10
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "h": 138,
+        "id": "tpl_chart_01_bar_1",
+        "role": "data",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 192,
+        "x": 96,
+        "y": 1422,
+        "z": 20
+      },
+      {
+        "color": "#1F1B16",
+        "endFrame": 89,
+        "fontSize": 30,
+        "h": 40,
+        "id": "tpl_chart_01_label_1",
+        "role": "label",
+        "startFrame": 0,
+        "text": "类目名称特…",
+        "type": "text",
+        "w": 192,
+        "x": 96,
+        "y": 1584,
+        "z": 10
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "fontSize": 34,
+        "h": 46,
+        "id": "tpl_chart_01_value_1",
+        "role": "data",
+        "startFrame": 0,
+        "text": "1234.5",
+        "type": "text",
+        "w": 192,
+        "x": 96,
+        "y": 1362,
+        "z": 10
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "h": 1100,
+        "id": "tpl_chart_01_bar_2",
+        "role": "data",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 192,
+        "x": 328,
+        "y": 460,
+        "z": 20
+      },
+      {
+        "color": "#1F1B16",
+        "endFrame": 89,
+        "fontSize": 30,
+        "h": 40,
+        "id": "tpl_chart_01_label_2",
+        "role": "label",
+        "startFrame": 0,
+        "text": "第二项",
+        "type": "text",
+        "w": 232,
+        "x": 308,
+        "y": 1584,
+        "z": 10
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "fontSize": 34,
+        "h": 46,
+        "id": "tpl_chart_01_value_2",
+        "role": "data",
+        "startFrame": 0,
+        "text": "9876.5",
+        "type": "text",
+        "w": 232,
+        "x": 308,
+        "y": 400,
+        "z": 10
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "h": 8,
+        "id": "tpl_chart_01_bar_3",
+        "role": "data",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 192,
+        "x": 560,
+        "y": 1552,
+        "z": 20
+      },
+      {
+        "color": "#1F1B16",
+        "endFrame": 89,
+        "fontSize": 30,
+        "h": 40,
+        "id": "tpl_chart_01_label_3",
+        "role": "label",
+        "startFrame": 0,
+        "text": "第三项",
+        "type": "text",
+        "w": 232,
+        "x": 540,
+        "y": 1584,
+        "z": 10
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "fontSize": 34,
+        "h": 46,
+        "id": "tpl_chart_01_value_3",
+        "role": "data",
+        "startFrame": 0,
+        "text": "42",
+        "type": "text",
+        "w": 232,
+        "x": 540,
+        "y": 1492,
+        "z": 10
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "h": 88,
+        "id": "tpl_chart_01_bar_4",
+        "role": "data",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 192,
+        "x": 792,
+        "y": 1472,
+        "z": 20
+      },
+      {
+        "color": "#1F1B16",
+        "endFrame": 89,
+        "fontSize": 30,
+        "h": 40,
+        "id": "tpl_chart_01_label_4",
+        "role": "label",
+        "startFrame": 0,
+        "text": "第四项数据…",
+        "type": "text",
+        "w": 192,
+        "x": 792,
+        "y": 1584,
+        "z": 10
+      },
+      {
+        "color": "#C4402F",
+        "endFrame": 89,
+        "fontSize": 34,
+        "h": 46,
+        "id": "tpl_chart_01_value_4",
+        "role": "data",
+        "startFrame": 0,
+        "text": "777",
+        "type": "text",
+        "w": 192,
+        "x": 792,
+        "y": 1412,
+        "z": 10
+      }
+    ],
+    "meta": {
+      "durationSec": 3,
+      "fps": 30,
+      "height": 1920,
+      "width": 1080
+    },
+    "schemaVersion": 1,
+    "script": "",
+    "words": null
+  },
+  "sidecar": {
+    "manifestVersion": "1",
+    "artifactKind": "go-ir",
+    "sourceHash": "23518793e0d304423188492df69e252c9232df7c337ef8b1f0f4d29228483f0a",
+    "variantHash": "b3798c1ef6cf8e17def38823ccc3fedae3ad6b4d6266636126984bf607ff654e",
+    "bundleHash": "c32d71da86ce567c418c1971af2e37938afb76d3a598bae0e4a4aa7e3a3849f6",
+    "bundleBytesSha256": "c32d71da86ce567c418c1971af2e37938afb76d3a598bae0e4a4aa7e3a3849f6",
+    "viewport": {
+      "width": 1080,
+      "height": 1920
+    },
+    "fps": 30,
+    "theme": "ink"
+  },
+  "golden": {
+    "status": "rendered",
+    "evidence": [
+      {
+        "name": "contact-sheet",
+        "path": "reports/component-library/chart@1/portrait-ink@1.long.contact-sheet.png",
+        "sha256": "9dc2ce6e1a0bdea3b4c82b6d75fad6f694943f8d1231d9342b0eba00c1d9dd51",
+        "bytes": 192828,
+        "width": 3240,
+        "height": 1920
+      },
+      {
+        "name": "key-00",
+        "path": "reports/component-library/chart@1/portrait-ink@1.long.key-00.png",
+        "sha256": "cce65ddf7e667a4c1fef5ae31d2fdf5085a97132a2fe5d0ed8fbb5a7f3244c48",
+        "bytes": 68731,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/chart@1/portrait-ink@1.long.key-01.png",
+        "sha256": "cce65ddf7e667a4c1fef5ae31d2fdf5085a97132a2fe5d0ed8fbb5a7f3244c48",
+        "bytes": 68731,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/chart@1/portrait-ink@1.long.key-02.png",
+        "sha256": "cce65ddf7e667a4c1fef5ae31d2fdf5085a97132a2fe5d0ed8fbb5a7f3244c48",
+        "bytes": 68731,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/chart@1/portrait-ink@1.long.motion-strip.png",
+        "sha256": "91f8b817ad0f4809d8efd122537bf3705043f098d015fcba9bf27356dfdacce8",
+        "bytes": 33931,
+        "width": 2188,
+        "height": 480
+      }
+    ],
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": null,
+      "nearBlank": false,
+      "meanFrameDelta": 0,
+      "motionObserved": "static"
+    },
+    "policy": " the Go host's own review evidence (GoReviewer): contact sheet, motion strip and key frames, produced through the capture bridge"
+  }
+}

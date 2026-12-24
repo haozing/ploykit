@@ -1,0 +1,8 @@
+{
+  "name": "budget-max-path-commands",
+  "job": "render",
+  "note": "exactly 50000 path commands (the budget)",
+  "assetHash": "567e2d4fb0c54472f5a555046f7feecf667f2191d19b7b777d85e3dad5143a9b",
+  "bundleHash": "c20604965924166f489ef6b5d0e68f4a121ee143ac65367d9afb026823aef8f3",
+  "frameCount": 2
+}

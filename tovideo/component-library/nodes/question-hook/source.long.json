@@ -1,0 +1,16 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "question-hook@2",
+  "kind": "node",
+  "inputs": {
+    "question": "为什么一个只有三十个字的提问，也要用一整块卡片来承载它的上下文和语气？",
+    "kicker": "Q&A · 长文本压力样例",
+    "context": "提问式开场的关键不是字数，而是让画面在第一秒就给出一个必须回答的张力；本变体用更长的问句与补充上下文检验卡片的排版上限。"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

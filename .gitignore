@@ -1,0 +1,22 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+*.exe
+*.exe~
+.env
+.env.*
+!.env.example
+*.log
+example/cmd/app/frontend/*
+!example/cmd/app/frontend/.placeholder
+example/ck*.txt
+example/web/ck*.txt
+example/web/cookies.txt
+example/renderx-cache/
+example/.vite/
+.zcode/
+packages/ui/.vitest/
+# Video-domain assets/renders land on disk (VIDEO_DATA_DIR defaults to data/video):
+# user data must not be committed.
+example/data/video/

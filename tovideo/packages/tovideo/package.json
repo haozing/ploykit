@@ -1,0 +1,41 @@
+{
+  "name": "tovideo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The public package: the semantic node compiler, the pack SDK, free-scene, reference providers and the open pack vocabulary, under one name and one install.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./testing": { "types": "./dist/testing.d.ts", "import": "./dist/testing.js" },
+    "./pack-sdk": { "types": "./dist/pack-sdk.d.ts", "import": "./dist/pack-sdk.js" },
+    "./free-scene": { "types": "./dist/free-scene.d.ts", "import": "./dist/free-scene.js" },
+    "./providers": { "types": "./dist/providers.d.ts", "import": "./dist/providers.js" },
+    "./composer": { "types": "./dist/composer.d.ts", "import": "./dist/composer.js" },
+    "./packs/explainer": { "types": "./dist/packs/explainer.d.ts", "import": "./dist/packs/explainer.js" },
+    "./packs/editorial": { "types": "./dist/packs/editorial.d.ts", "import": "./dist/packs/editorial.js" }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build --if-present && node smoke.mjs"
+  },
+  "dependencies": {
+    "assets-local-svg": "file:../../assets-local-svg",
+    "editorial-diagram-pack": "file:../../editorial-diagram-pack",
+    "explainer-pack": "file:../../explainer-pack",
+    "free-scene": "file:../../free-scene",
+    "free-scene-sanitize": "file:../../free-scene-sanitize",
+    "measurement-resvg": "file:../../measurement-resvg",
+    "node-pack-sdk": "file:../../node-pack-sdk",
+    "semantic-node-compiler": "file:../../node-compiler",
+    "video-composer": "file:../../video-composer"
+  },
+  "devDependencies": {
+    "typescript": "5.7.2"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "generated-scene-bare",
+  "frameCount": 120,
+  "mid": 60,
+  "assets": [
+    "mv-hero.png"
+  ],
+  "children": [
+    {
+      "id": "hero",
+      "definition": "mv-hero",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 960,
+        "height": 540
+      }
+    }
+  ]
+}

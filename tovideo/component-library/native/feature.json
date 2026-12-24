@@ -1,0 +1,10 @@
+{
+  "kind": "native",
+  "templateKey": "feature",
+  "card": {
+    "role": "feature",
+    "title": "特性标题",
+    "body": "特性正文说明文字，讲清楚这个特性为什么重要。"
+  },
+  "fps": 30
+}

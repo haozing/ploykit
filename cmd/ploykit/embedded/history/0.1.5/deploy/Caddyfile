@@ -1,0 +1,27 @@
+# Production Caddyfile: automatic HTTPS (ACME) + HTTP/2 termination in front
+# of the ploykit app. The Go server itself is plain HTTP/1.1; Caddy is the
+# TLS/HTTP2 proxy the deployment architecture requires.
+#
+# SITE_DOMAIN comes from the site root .env through deploy/docker-compose.yml
+# (e.g. SITE_DOMAIN=beadsize.com). Point the domain's DNS at this host before
+# starting so the ACME challenge and certificate issuance succeed.
+#
+# Optional certificate-expiry notices: add a global block at the top:
+#   {
+#       email you@example.com
+#   }
+
+{$SITE_DOMAIN:localhost} {
+	# No `encode` directive on purpose: the app already serves Vite's
+	# build-time brotli sidecars (webx.Precompressed) and gzip-compresses
+	# documents + /api (webx.Gzip), always stamping Vary: Accept-Encoding.
+	# Caddy reverse_proxy passes upstream response headers — including Vary —
+	# through unchanged; on-the-fly encoding would only duplicate that work.
+	reverse_proxy app:8030 {
+		# The app trusts this proxy via TRUSTED_PROXIES (the compose subnet)
+		# and uses the scheme/host for CSRF origin checks and absolute URLs.
+		# X-Forwarded-For and X-Real-IP are set by Caddy automatically.
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+	}
+}

@@ -1,0 +1,2 @@
+file 'D:/code/ploykit/example/internal/video/testdata/music-visual-medley/a-120/seg-a-av.mp4'
+file 'D:/code/ploykit/example/internal/video/testdata/music-visual-medley/b-150/seg-b-av.mp4'

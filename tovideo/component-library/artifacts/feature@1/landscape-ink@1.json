@@ -1,0 +1,175 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "feature@1",
+  "kind": "native",
+  "lane": "native",
+  "source": "native/feature.json",
+  "example": "default",
+  "viewportRef": "landscape",
+  "styleRef": "ink@1",
+  "viewport": {
+    "ref": "landscape",
+    "width": 1920,
+    "height": 1080
+  },
+  "fps": 30,
+  "theme": "ink",
+  "sourceHash": "ed83f6736447d609ec91d1c1d5087ca51a99602c6d5ebea12106142848f4635e",
+  "variantHash": "967c4b4536e5e64d56204d075042b0c140d9a8a799f3ce9ee46b1d4a5841a4eb",
+  "bundleHash": "180cd2c0d3b2b13753235a1ac3b8fa38b87c68d86772d881e939323ed1d40b2b",
+  "bundleBytesSha256": "180cd2c0d3b2b13753235a1ac3b8fa38b87c68d86772d881e939323ed1d40b2b",
+  "compileMs": 2284,
+  "evidenceMs": 2264,
+  "review": {
+    "sourceHash": "ed83f6736447d609ec91d1c1d5087ca51a99602c6d5ebea12106142848f4635e",
+    "variantHash": "967c4b4536e5e64d56204d075042b0c140d9a8a799f3ce9ee46b1d4a5841a4eb",
+    "status": "pass",
+    "checks": [
+      {
+        "code": "AUTOMATED_PASS",
+        "status": "pass",
+        "message": "compile identity verified (Go double-hash cross-check) and automated checks found no capability or lineage issues"
+      }
+    ],
+    "images": {
+      "contact-sheet": "video/library/review/variants/967c4b4536e5e64d56204d075042b0c140d9a8a799f3ce9ee46b1d4a5841a4eb/contact-sheet.png",
+      "key-00": "video/library/review/variants/967c4b4536e5e64d56204d075042b0c140d9a8a799f3ce9ee46b1d4a5841a4eb/key-00.png",
+      "key-01": "video/library/review/variants/967c4b4536e5e64d56204d075042b0c140d9a8a799f3ce9ee46b1d4a5841a4eb/key-01.png",
+      "key-02": "video/library/review/variants/967c4b4536e5e64d56204d075042b0c140d9a8a799f3ce9ee46b1d4a5841a4eb/key-02.png",
+      "motion-strip": "video/library/review/variants/967c4b4536e5e64d56204d075042b0c140d9a8a799f3ce9ee46b1d4a5841a4eb/motion-strip.png"
+    },
+    "imageHashes": {
+      "contact-sheet": "4e690db71c7feb081d39e86e3542312cbb565a772c105b078178c23eb1477c5e",
+      "key-00": "028eda35bfa8565cadb584ee8bb21c34f3335d2c58d6c0ccb9aa2414ef2e1f97",
+      "key-01": "028eda35bfa8565cadb584ee8bb21c34f3335d2c58d6c0ccb9aa2414ef2e1f97",
+      "key-02": "028eda35bfa8565cadb584ee8bb21c34f3335d2c58d6c0ccb9aa2414ef2e1f97",
+      "motion-strip": "c3599ba80db6ebaee879b4f412bd4d888b8cd26ae6c727cafe582cdb0c1d9ae5"
+    },
+    "evidenceDigest": "33d67a79168f0578a32da3bcf35087d1c2949b956369885b49a258da201d34ea",
+    "createdAt": "2026-12-05T23:29:14.539835+08:00"
+  },
+  "snapshot": {
+    "effects": null,
+    "elements": [
+      {
+        "color": "#FAF6EF",
+        "endFrame": 89,
+        "h": 1080,
+        "id": "tpl_feature_01_bg",
+        "role": "background",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 1920,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      {
+        "color": "#1F1B16",
+        "endFrame": 89,
+        "fontSize": 64,
+        "h": 84,
+        "id": "tpl_feature_01_title",
+        "role": "title",
+        "startFrame": 0,
+        "text": "特性标题",
+        "type": "text",
+        "w": 1728,
+        "x": 96,
+        "y": 446,
+        "z": 10
+      },
+      {
+        "color": "#6B6459",
+        "endFrame": 89,
+        "fontSize": 40,
+        "h": 60,
+        "id": "tpl_feature_01_body",
+        "role": "body",
+        "startFrame": 0,
+        "text": "特性正文说明文字，讲清楚这个特性为什么重要。",
+        "type": "text",
+        "w": 1728,
+        "x": 96,
+        "y": 578,
+        "z": 10
+      }
+    ],
+    "meta": {
+      "durationSec": 3,
+      "fps": 30,
+      "height": 1080,
+      "width": 1920
+    },
+    "schemaVersion": 1,
+    "script": "",
+    "words": null
+  },
+  "sidecar": {
+    "manifestVersion": "1",
+    "artifactKind": "go-ir",
+    "sourceHash": "ed83f6736447d609ec91d1c1d5087ca51a99602c6d5ebea12106142848f4635e",
+    "variantHash": "967c4b4536e5e64d56204d075042b0c140d9a8a799f3ce9ee46b1d4a5841a4eb",
+    "bundleHash": "180cd2c0d3b2b13753235a1ac3b8fa38b87c68d86772d881e939323ed1d40b2b",
+    "bundleBytesSha256": "180cd2c0d3b2b13753235a1ac3b8fa38b87c68d86772d881e939323ed1d40b2b",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "fps": 30,
+    "theme": "ink"
+  },
+  "golden": {
+    "status": "rendered",
+    "evidence": [
+      {
+        "name": "contact-sheet",
+        "path": "reports/component-library/feature@1/landscape-ink@1.contact-sheet.png",
+        "sha256": "4e690db71c7feb081d39e86e3542312cbb565a772c105b078178c23eb1477c5e",
+        "bytes": 159336,
+        "width": 5760,
+        "height": 1080
+      },
+      {
+        "name": "key-00",
+        "path": "reports/component-library/feature@1/landscape-ink@1.key-00.png",
+        "sha256": "028eda35bfa8565cadb584ee8bb21c34f3335d2c58d6c0ccb9aa2414ef2e1f97",
+        "bytes": 34338,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/feature@1/landscape-ink@1.key-01.png",
+        "sha256": "028eda35bfa8565cadb584ee8bb21c34f3335d2c58d6c0ccb9aa2414ef2e1f97",
+        "bytes": 34338,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/feature@1/landscape-ink@1.key-02.png",
+        "sha256": "028eda35bfa8565cadb584ee8bb21c34f3335d2c58d6c0ccb9aa2414ef2e1f97",
+        "bytes": 34338,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/feature@1/landscape-ink@1.motion-strip.png",
+        "sha256": "c3599ba80db6ebaee879b4f412bd4d888b8cd26ae6c727cafe582cdb0c1d9ae5",
+        "bytes": 28528,
+        "width": 3868,
+        "height": 270
+      }
+    ],
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": null,
+      "nearBlank": false,
+      "meanFrameDelta": 0,
+      "motionObserved": "static"
+    },
+    "policy": " the Go host's own review evidence (GoReviewer): contact sheet, motion strip and key frames, produced through the capture bridge"
+  }
+}

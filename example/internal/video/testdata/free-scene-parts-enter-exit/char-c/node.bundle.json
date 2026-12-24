@@ -1,0 +1,202 @@
+{
+  "artifact": {
+    "assets": [
+      {
+        "assetId": "scene-svg",
+        "hash": "sha256:e22ed3f90ba2c4aba145561339aaadaa549daa649adbaf6e0e12e4a96e28a180",
+        "intrinsicSize": {
+          "height": 348,
+          "width": 296
+        },
+        "mimeType": "image/svg+xml"
+      }
+    ],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 148,
+          "y": 348
+        },
+        "center": {
+          "x": 148,
+          "y": 174
+        },
+        "left": {
+          "x": 0,
+          "y": 174
+        },
+        "right": {
+          "x": 296,
+          "y": 174
+        },
+        "top": {
+          "x": 148,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 348,
+        "width": 296,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "image"
+        ]
+      },
+      "events": {
+        "enter": {
+          "end": 60,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 60,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [],
+    "motion": {
+      "frameCount": 60,
+      "tracks": [
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 1
+            },
+            {
+              "frame": 8,
+              "value": 0.35
+            },
+            {
+              "frame": 15,
+              "value": 1
+            },
+            {
+              "frame": 23,
+              "value": 0.35
+            },
+            {
+              "frame": 30,
+              "value": 1
+            },
+            {
+              "frame": 38,
+              "value": 0.35
+            },
+            {
+              "frame": 45,
+              "value": 1
+            },
+            {
+              "frame": 53,
+              "value": 0.35
+            },
+            {
+              "frame": 59,
+              "value": 1
+            }
+          ],
+          "target": "scene.opacity"
+        }
+      ]
+    },
+    "nodeId": "enter-exit-char-c",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "studio-default@4+free-scene-beat@1",
+      "assetSnapshotHash": "dfc85b42548ec177bdb0306f13f82ece1a838d4794908ca405304fa4ba2d2250",
+      "contextHash": "3f5a2083fdaab2fdc745270f43e5a4580fcfd5dc50bf71505cbbc60d55b16f3c",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "fake-font-metrics-v1",
+        "id": "fake-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "free-scene-loop": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "default@1"
+    },
+    "requirements": [
+      "image"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 348,
+        "width": 296,
+        "x": 0,
+        "y": 0
+      },
+      "elements": [
+        {
+          "content": {
+            "assetId": "scene-svg",
+            "fit": "contain",
+            "intrinsic": {
+              "height": 348,
+              "width": 296
+            },
+            "type": "image"
+          },
+          "frame": {
+            "height": 348,
+            "width": 296,
+            "x": 0,
+            "y": 0
+          },
+          "id": "scene",
+          "kind": "image",
+          "role": "data",
+          "style": {}
+        }
+      ],
+      "instances": [],
+      "motionEnvelope": {
+        "height": 348,
+        "width": 296,
+        "x": 0,
+        "y": 0
+      },
+      "obstacles": [],
+      "relations": [],
+      "style": {
+        "background": "#ffffff",
+        "motionTexture": "stable",
+        "seed": 0,
+        "stroke": "clean",
+        "texture": "none"
+      },
+      "viewport": {
+        "height": 348,
+        "width": 296
+      }
+    },
+    "temporal": {
+      "frameCount": 60,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {},
+      "windows": {
+        "complete": {
+          "end": 60,
+          "start": 0
+        }
+      }
+    }
+  },
+  "children": []
+}

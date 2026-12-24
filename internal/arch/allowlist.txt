@@ -1,0 +1,8 @@
+admin/app -> audit # ADR 0002 admin console read-only dependency on the audit query surface
+admin/adapters/http -> audit # ADR 0002 admin console read-only dependency on the audit query surface
+admin/adapters/pgrepo -> audit # ADR 0002 admin console read-only dependency on the audit query surface
+admin/adapters/bridge -> identity/app # ADR 0004 composition bridge: app layer only
+admin/adapters/bridge -> workspace/app # ADR 0004 composition bridge: app layer only
+admin/adapters/bridge -> notify/app # ADR 0004 composition bridge: app layer only
+admin/adapters/bridge -> billing/app # ADR 0004 composition bridge: app layer only
+admin/adapters/bridge -> webhooks/app # ADR 0004 composition bridge: app layer only

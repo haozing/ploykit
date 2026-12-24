@@ -1,0 +1,41 @@
+{
+  "specVersion": "5",
+  "nodeId": "relation-label",
+  "layout": { "mode": "free" },
+  "children": [
+    {
+      "id": "panel-a",
+      "type": "rect",
+      "frame": { "x": 120, "y": 200, "width": 240, "height": 120 },
+      "fill": "accent",
+      "radius": 12,
+      "role": "data"
+    },
+    {
+      "id": "panel-b",
+      "type": "rect",
+      "frame": { "x": 600, "y": 200, "width": 240, "height": 120 },
+      "fill": "surface",
+      "stroke": "stroke",
+      "strokeWidth": 2,
+      "radius": 12,
+      "role": "data"
+    }
+  ],
+  "relations": [
+    {
+      "id": "improve",
+      "type": "connect",
+      "from": { "ref": "panel-a" },
+      "to": { "ref": "panel-b" },
+      "stroke": "stroke",
+      "strokeWidth": 2,
+      "label": { "text": "改进点" }
+    }
+  ],
+  "motions": [
+    { "id": "panels-in", "preset": "fade-in", "target": ["panel-a", "panel-b"] },
+    { "id": "improve-draw", "preset": "draw", "target": "improve", "after": ["panel-a.enter.end", "panel-b.enter.end"] }
+  ],
+  "timeline": { "end": 60 }
+}

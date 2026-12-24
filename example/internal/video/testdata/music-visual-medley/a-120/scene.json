@@ -1,0 +1,85 @@
+{
+  "width": 1280,
+  "height": 540,
+  "fps": 30,
+  "durationFrames": 120,
+  "beats": {
+    "bpm": 120,
+    "bars": 2,
+    "phaseFrame": 0
+  },
+  "elements": [
+    {
+      "id": "stage-rig",
+      "package": "stage-rig",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 540,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "beam-left",
+      "package": "light-beam-on",
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 460,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "beam-right",
+      "package": "light-beam-off",
+      "x": 1040,
+      "y": 40,
+      "w": 200,
+      "h": 460,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "char-strong-on",
+      "package": "char-strong-on",
+      "x": 220,
+      "y": 190,
+      "w": 240,
+      "h": 280,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "char-strong-off",
+      "package": "char-strong-off",
+      "x": 820,
+      "y": 190,
+      "w": 240,
+      "h": 280,
+      "atBeat": {
+        "bar": 0,
+        "beat": 0
+      }
+    },
+    {
+      "id": "title-part-one",
+      "package": "title-part-one",
+      "x": 380,
+      "y": 40,
+      "w": 520,
+      "h": 100,
+      "atBeat": {
+        "bar": 0,
+        "beat": 2
+      }
+    }
+  ]
+}

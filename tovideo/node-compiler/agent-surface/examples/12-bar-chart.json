@@ -1,0 +1,20 @@
+{
+  "specVersion": "5",
+  "nodeId": "usage-trend",
+  "layout": { "mode": "flow", "direction": "column", "padding": 24 },
+  "children": [
+    {
+      "id": "bars",
+      "type": "node-instance",
+      "definition": "bar-chart",
+      "inputs": {
+        "values": [12, 30, 18, 44],
+        "labels": ["Q1", "Q2", "Q3", "Q4"],
+        "accent": "accent"
+      },
+      "size": { "width": "fill", "height": 240 },
+      "role": "data"
+    }
+  ],
+  "timeline": { "end": 60 }
+}

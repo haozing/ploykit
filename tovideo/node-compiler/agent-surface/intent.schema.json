@@ -1,0 +1,1602 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://semantic-node-compiler.local/agent-surface/intent.schema.json",
+  "title": "Semantic Node Compiler v5/v6 NodeIntent",
+  "description": "Strict JSON Schema (draft 2020-12) for the NodeIntent language accepted by semantic-node-compiler (v5, plus additive v6 structured Props). Structural objects are closed with additionalProperties:false. The only open maps are `inputs` (root and node-instance), which mirror the JsonObject contract and are validated separately against the resolved Node Definition; structured object/array inputs require specVersion \"6\". Rules that JSON Schema cannot express (cross-field numeric comparison, reference existence, duplicate ids, motion window budget, group depth, id reservation) are enforced by the compiler and documented in diagnostics.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "specVersion",
+    "nodeId"
+  ],
+  "properties": {
+    "specVersion": {
+      "enum": [
+        "5",
+        "6"
+      ]
+    },
+    "nodeId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "definition": {
+      "type": "string",
+      "enum": [
+        "bar-chart",
+        "card",
+        "freeform",
+        "sparkline"
+      ]
+    },
+    "inputs": {
+      "$ref": "#/$defs/jsonObject"
+    },
+    "layout": {
+      "$ref": "#/$defs/layout"
+    },
+    "children": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/child"
+      }
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/relation"
+      }
+    },
+    "timeline": {
+      "$ref": "#/$defs/timeline"
+    },
+    "motions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/motion"
+      }
+    },
+    "style": {
+      "type": "string",
+      "enum": [
+        "brand",
+        "dark-studio",
+        "default",
+        "editorial-clean",
+        "hand-drawn",
+        "technical-blueprint",
+        "yellow-hand-drawn"
+      ]
+    },
+    "motionMood": {
+      "enum": [
+        "calm",
+        "normal",
+        "lively"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "#/$defs/layoutModeChildRules"
+    }
+  ],
+  "$defs": {
+    "spacingValue": {
+      "description": "Explicit design-unit number, or a semantic spacing scale resolved by the active style.",
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4096
+        },
+        {
+          "enum": [
+            "tight",
+            "normal",
+            "loose"
+          ]
+        }
+      ]
+    },
+    "radiusValue": {
+      "description": "Explicit design-unit number, or a semantic radius role resolved by the active style.",
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4096
+        },
+        {
+          "enum": [
+            "none",
+            "card",
+            "pill"
+          ]
+        }
+      ]
+    },
+    "strokeWidthValue": {
+      "description": "Explicit design-unit number, or a semantic stroke role resolved by the active style.",
+      "anyOf": [
+        {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 64
+        },
+        {
+          "enum": [
+            "hairline",
+            "regular",
+            "bold"
+          ]
+        }
+      ]
+    },
+    "jsonValue": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        {
+          "$ref": "#/$defs/jsonObject"
+        }
+      ]
+    },
+    "jsonObject": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/jsonValue"
+      }
+    },
+    "paint": {
+      "description": "Closed style token or strict #rrggbb literal. Arbitrary CSS, url(...), var(...) and expressions are rejected.",
+      "oneOf": [
+        {
+          "enum": [
+            "text",
+            "stroke",
+            "accent",
+            "surface",
+            "background",
+            "muted"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        }
+      ]
+    },
+    "sizeAxis": {
+      "oneOf": [
+        {
+          "enum": [
+            "auto",
+            "fill",
+            "large",
+            "medium",
+            "small"
+          ]
+        },
+        {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 16384
+        }
+      ]
+    },
+    "size": {
+      "description": "Bare keyword applies to both axes. An object overrides one axis at a time.",
+      "oneOf": [
+        {
+          "enum": [
+            "auto",
+            "fill",
+            "large",
+            "medium",
+            "small"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "width": {
+              "$ref": "#/$defs/sizeAxis"
+            },
+            "height": {
+              "$ref": "#/$defs/sizeAxis"
+            }
+          }
+        }
+      ]
+    },
+    "frame": {
+      "description": "Absolute node-local frame. Only legal in layout.mode:free and mandatory there for every non-path child.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 16384
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 16384
+        }
+      }
+    },
+    "place": {
+      "description": "Overlay placement relative to the root content box or an earlier sibling. Not legal in free layout.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "enum": [
+            "bottom",
+            "bottom-left",
+            "bottom-right",
+            "center",
+            "left",
+            "right",
+            "top",
+            "top-left",
+            "top-right"
+          ]
+        },
+        "within": {
+          "type": "string",
+          "minLength": 1
+        },
+        "between": {
+          "description": "Flow-only gap between two adjacent flow siblings.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "inset": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4096
+        },
+        "offset": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "flow",
+            "overlay",
+            "free"
+          ]
+        },
+        "direction": {
+          "enum": [
+            "row",
+            "column"
+          ]
+        },
+        "gap": {
+          "$ref": "#/$defs/spacingValue"
+        },
+        "padding": {
+          "$ref": "#/$defs/spacingValue"
+        },
+        "align": {
+          "enum": [
+            "start",
+            "center",
+            "end",
+            "stretch"
+          ]
+        },
+        "justify": {
+          "enum": [
+            "start",
+            "center",
+            "end",
+            "space-between"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "mode"
+            ],
+            "properties": {
+              "mode": {
+                "const": "flow"
+              }
+            },
+            "type": "object"
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "direction"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "direction": true
+                  }
+                },
+                {
+                  "required": [
+                    "align"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "align": true
+                  }
+                },
+                {
+                  "required": [
+                    "justify"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "justify": true
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref"
+      ],
+      "properties": {
+        "ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "anchor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*$"
+        }
+      }
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": [
+            "callout",
+            "compare-bracket",
+            "connect",
+            "highlight-region"
+          ]
+        },
+        "from": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "to": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "target": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "preferred": {
+          "enum": [
+            "above",
+            "below",
+            "left",
+            "right"
+          ]
+        },
+        "shape": {
+          "enum": [
+            "rect",
+            "ellipse"
+          ]
+        },
+        "algorithm": {
+          "type": "string",
+          "minLength": 1
+        },
+        "render": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "strokePattern": {
+              "enum": [
+                "solid",
+                "dashed"
+              ]
+            },
+            "markerEnd": {
+              "enum": [
+                "none",
+                "arrow"
+              ]
+            },
+            "crossing": {
+              "enum": [
+                "avoid",
+                "allow"
+              ]
+            }
+          }
+        },
+        "avoid": {
+          "enum": [
+            "important-content",
+            "none"
+          ]
+        },
+        "avoidFrames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/frame"
+          }
+        },
+        "stroke": {
+          "$ref": "#/$defs/paint"
+        },
+        "strokeWidth": {
+          "$ref": "#/$defs/strokeWidthValue"
+        },
+        "label": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            },
+            "textStyle": {
+              "enum": [
+                "display",
+                "title",
+                "body",
+                "label",
+                "caption"
+              ]
+            },
+            "align": {
+              "enum": [
+                "start",
+                "center",
+                "end"
+              ]
+            },
+            "side": {
+              "enum": [
+                "above",
+                "below",
+                "auto"
+              ]
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "connect",
+                  "compare-bracket"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "from",
+              "to"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "callout",
+                  "highlight-region"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "target"
+            ]
+          }
+        }
+      ]
+    },
+    "rectChild": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "rect"
+        },
+        "role": {
+          "enum": [
+            "title",
+            "label",
+            "data",
+            "decoration",
+            "background"
+          ]
+        },
+        "size": {
+          "$ref": "#/$defs/size"
+        },
+        "place": {
+          "$ref": "#/$defs/place"
+        },
+        "frame": {
+          "$ref": "#/$defs/frame"
+        },
+        "fill": {
+          "$ref": "#/$defs/paint"
+        },
+        "stroke": {
+          "$ref": "#/$defs/paint"
+        },
+        "strokeWidth": {
+          "$ref": "#/$defs/strokeWidthValue"
+        },
+        "radius": {
+          "$ref": "#/$defs/radiusValue"
+        }
+      }
+    },
+    "ellipseChild": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "ellipse"
+        },
+        "role": {
+          "enum": [
+            "title",
+            "label",
+            "data",
+            "decoration",
+            "background"
+          ]
+        },
+        "size": {
+          "$ref": "#/$defs/size"
+        },
+        "place": {
+          "$ref": "#/$defs/place"
+        },
+        "frame": {
+          "$ref": "#/$defs/frame"
+        },
+        "fill": {
+          "$ref": "#/$defs/paint"
+        },
+        "stroke": {
+          "$ref": "#/$defs/paint"
+        },
+        "strokeWidth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 64
+        }
+      }
+    },
+    "textChild": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "text"
+        },
+        "role": {
+          "enum": [
+            "title",
+            "label",
+            "data",
+            "decoration",
+            "background"
+          ]
+        },
+        "size": {
+          "$ref": "#/$defs/size"
+        },
+        "place": {
+          "$ref": "#/$defs/place"
+        },
+        "frame": {
+          "$ref": "#/$defs/frame"
+        },
+        "text": {
+          "type": "string"
+        },
+        "textStyle": {
+          "enum": [
+            "display",
+            "title",
+            "body",
+            "label",
+            "caption"
+          ]
+        },
+        "align": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "fill": {
+          "$ref": "#/$defs/paint"
+        }
+      }
+    },
+    "imageChild": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "asset"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "image"
+        },
+        "role": {
+          "enum": [
+            "title",
+            "label",
+            "data",
+            "decoration",
+            "background"
+          ]
+        },
+        "size": {
+          "$ref": "#/$defs/size"
+        },
+        "place": {
+          "$ref": "#/$defs/place"
+        },
+        "frame": {
+          "$ref": "#/$defs/frame"
+        },
+        "asset": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fit": {
+          "enum": [
+            "contain",
+            "cover",
+            "fill"
+          ]
+        }
+      }
+    },
+    "pathChild": {
+      "description": "Self-positioned geometry. size/place/frame are forbidden in every layout mode.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "points"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "path"
+        },
+        "role": {
+          "enum": [
+            "title",
+            "label",
+            "data",
+            "decoration",
+            "background"
+          ]
+        },
+        "points": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "x",
+              "y"
+            ],
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "closed": {
+          "type": "boolean"
+        },
+        "stroke": {
+          "$ref": "#/$defs/paint"
+        },
+        "strokeWidth": {
+          "$ref": "#/$defs/strokeWidthValue"
+        },
+        "fill": {
+          "$ref": "#/$defs/paint"
+        }
+      }
+    },
+    "instanceChild": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "definition"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "node-instance"
+        },
+        "role": {
+          "enum": [
+            "title",
+            "label",
+            "data",
+            "decoration",
+            "background"
+          ]
+        },
+        "size": {
+          "$ref": "#/$defs/size"
+        },
+        "place": {
+          "$ref": "#/$defs/place"
+        },
+        "frame": {
+          "$ref": "#/$defs/frame"
+        },
+        "definition": {
+          "type": "string",
+          "enum": [
+            "bar-chart",
+            "card",
+            "freeform",
+            "sparkline"
+          ]
+        },
+        "inputs": {
+          "$ref": "#/$defs/jsonObject"
+        },
+        "slots": {
+          "type": "object",
+          "maxProperties": 16,
+          "additionalProperties": {
+            "$ref": "#"
+          }
+        },
+        "windowOffset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "brand",
+            "dark-studio",
+            "default",
+            "editorial-clean",
+            "hand-drawn",
+            "technical-blueprint",
+            "yellow-hand-drawn"
+          ]
+        }
+      }
+    },
+    "groupChild": {
+      "description": "A flow-only layout container. Mode/placement rules are additionally enforced by the compiler.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "children"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "group"
+        },
+        "role": {
+          "enum": [
+            "title",
+            "label",
+            "data",
+            "decoration",
+            "background"
+          ]
+        },
+        "size": {
+          "$ref": "#/$defs/size"
+        },
+        "place": {
+          "$ref": "#/$defs/place"
+        },
+        "frame": {
+          "$ref": "#/$defs/frame"
+        },
+        "layout": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "flow"
+            },
+            "direction": {
+              "enum": [
+                "row",
+                "column"
+              ]
+            },
+            "gap": {
+              "$ref": "#/$defs/spacingValue"
+            },
+            "padding": {
+              "$ref": "#/$defs/spacingValue"
+            },
+            "align": {
+              "enum": [
+                "start",
+                "center",
+                "end",
+                "stretch"
+              ]
+            },
+            "justify": {
+              "enum": [
+                "start",
+                "center",
+                "end",
+                "space-between"
+              ]
+            }
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/child"
+          }
+        }
+      }
+    },
+    "child": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/rectChild"
+        },
+        {
+          "$ref": "#/$defs/ellipseChild"
+        },
+        {
+          "$ref": "#/$defs/textChild"
+        },
+        {
+          "$ref": "#/$defs/imageChild"
+        },
+        {
+          "$ref": "#/$defs/pathChild"
+        },
+        {
+          "$ref": "#/$defs/instanceChild"
+        },
+        {
+          "$ref": "#/$defs/groupChild"
+        }
+      ]
+    },
+    "duration": {
+      "description": "Exactly one duration source.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "frames"
+          ],
+          "properties": {
+            "frames": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "seconds"
+          ],
+          "properties": {
+            "seconds": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "numerator",
+                "denominator"
+              ],
+              "properties": {
+                "numerator": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "denominator": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "extent"
+          ],
+          "properties": {
+            "extent": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "motion"
+          ],
+          "properties": {
+            "motion": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "temporalRef": {
+      "description": "Restricted reference grammar. String refs must be 'start' or contain one or two dot-separated segments (for example 'intro.end' or 'card-a.enter.end'); bare window/instant ids are rejected by the implementation, so use numeric frames or X.start/X.end.",
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "const": "start"
+        },
+        {
+          "type": "string",
+          "pattern": "^[^.\\s]+(\\.[^.\\s]+){1,2}$"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "refs"
+          ],
+          "properties": {
+            "op": {
+              "enum": [
+                "latest",
+                "earliest"
+              ]
+            },
+            "refs": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/temporalRef"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "base"
+          ],
+          "properties": {
+            "base": {
+              "$ref": "#/$defs/temporalRef"
+            },
+            "offsetFrames": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          }
+        }
+      ]
+    },
+    "windowIntent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "$ref": "#/$defs/temporalRef"
+        },
+        "until": {
+          "$ref": "#/$defs/temporalRef"
+        },
+        "for": {
+          "$ref": "#/$defs/duration"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "from",
+            "until"
+          ],
+          "type": "object",
+          "properties": {
+            "from": true,
+            "until": true
+          }
+        },
+        {
+          "required": [
+            "from",
+            "for"
+          ],
+          "type": "object",
+          "properties": {
+            "from": true,
+            "for": true
+          }
+        },
+        {
+          "required": [
+            "until",
+            "for"
+          ],
+          "type": "object",
+          "properties": {
+            "until": true,
+            "for": true
+          }
+        }
+      ]
+    },
+    "instantIntent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "at"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "at": {
+          "$ref": "#/$defs/temporalRef"
+        }
+      }
+    },
+    "rational": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "numerator",
+        "denominator"
+      ],
+      "properties": {
+        "numerator": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "denominator": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "mediaExtentIntent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "frameRate",
+        "frameCount"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "frameRate": {
+          "$ref": "#/$defs/rational"
+        },
+        "frameCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "timelineEnd": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "refs"
+          ],
+          "properties": {
+            "op": {
+              "enum": [
+                "latest",
+                "earliest"
+              ]
+            },
+            "refs": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/temporalRef"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "timeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/windowIntent"
+          }
+        },
+        "instants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/instantIntent"
+          }
+        },
+        "extents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mediaExtentIntent"
+          }
+        },
+        "end": {
+          "$ref": "#/$defs/timelineEnd"
+        },
+        "quantize": {
+          "enum": [
+            "round",
+            "floor",
+            "ceil",
+            "error"
+          ]
+        }
+      }
+    },
+    "motion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "preset",
+        "target"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "preset": {
+          "enum": [
+            "draw",
+            "fade-in",
+            "fade-out",
+            "flash-in",
+            "move-to",
+            "pop-in",
+            "pop-out",
+            "pulse",
+            "slide-in",
+            "slide-out",
+            "stagger-in",
+            "typewriter",
+            "word-reveal",
+            "zoom-to"
+          ]
+        },
+        "target": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        },
+        "after": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "with": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "window": {
+          "type": "string",
+          "minLength": 1
+        },
+        "duration": {
+          "$ref": "#/$defs/duration"
+        },
+        "minFrames": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "maxFrames": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "after",
+              "with"
+            ],
+            "type": "object",
+            "properties": {
+              "after": true,
+              "with": true
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "window"
+            ],
+            "type": "object",
+            "properties": {
+              "window": true
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "after"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "after": true
+                  }
+                },
+                {
+                  "required": [
+                    "with"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "with": true
+                  }
+                },
+                {
+                  "required": [
+                    "duration"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "duration": true
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "layoutModeChildRules": {
+      "description": "Mirrors validate.ts: path is self-positioned in every mode; free requires frame and forbids size/place; flow/overlay forbid frame.",
+      "if": {
+        "required": [
+          "layout"
+        ],
+        "properties": {
+          "layout": {
+            "required": [
+              "mode"
+            ],
+            "properties": {
+              "mode": {
+                "const": "free"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "if": {
+                    "required": [
+                      "type"
+                    ],
+                    "properties": {
+                      "type": {
+                        "not": {
+                          "const": "path"
+                        }
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "then": {
+                    "required": [
+                      "frame"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "size"
+                          ],
+                          "type": "object",
+                          "properties": {
+                            "size": true
+                          }
+                        },
+                        {
+                          "required": [
+                            "place"
+                          ],
+                          "type": "object",
+                          "properties": {
+                            "place": true
+                          }
+                        }
+                      ]
+                    },
+                    "type": "object",
+                    "properties": {
+                      "frame": true
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "type": "object"
+      },
+      "else": {
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "if": {
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "not": {
+                      "const": "path"
+                    }
+                  }
+                },
+                "type": "object"
+              },
+              "then": {
+                "not": {
+                  "required": [
+                    "frame"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "frame": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  "$comment": "Semantic enums generated from the studio-default@4 capability catalog by generate-schema.mjs; do not edit by hand."
+}

@@ -1,0 +1,37 @@
+{
+  "specVersion": "5",
+  "nodeId": "explicit-timeline",
+  "children": [
+    {
+      "id": "a",
+      "type": "rect",
+      "fill": "accent",
+      "size": { "width": 200, "height": 120 },
+      "radius": 12,
+      "role": "data"
+    },
+    {
+      "id": "b",
+      "type": "ellipse",
+      "fill": "surface",
+      "stroke": "accent",
+      "strokeWidth": 2,
+      "size": { "width": 120, "height": 120 },
+      "role": "data"
+    }
+  ],
+  "timeline": {
+    "windows": [
+      { "id": "intro", "from": 0, "until": 18 },
+      { "id": "body", "from": "intro.end", "for": { "frames": 24 } }
+    ],
+    "instants": [
+      { "id": "mid", "at": { "base": "intro.start", "offsetFrames": 9 } }
+    ],
+    "end": { "op": "latest", "refs": ["body.end", "intro.end"] }
+  },
+  "motions": [
+    { "preset": "fade-in", "target": "a", "window": "intro" },
+    { "preset": "fade-in", "target": "b", "window": "body" }
+  ]
+}

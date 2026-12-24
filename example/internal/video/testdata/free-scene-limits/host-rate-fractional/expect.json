@@ -1,0 +1,8 @@
+{
+  "name": "host-rate-fractional",
+  "job": "host-rules",
+  "note": "breaks a host rule on purpose: node_package.go: the manifest rate must be a positive integer over 1",
+  "assetHash": "sha256:c074552ebe3e6a1856973fea94807e0c08270fbc3f544358da4e7d07433e1d3c",
+  "bundleHash": "10e3cc1d0ea8eed7e7986ba13ad6d74b24384d0e2551a6c94bb3e57f8b8ea4f6",
+  "refusedAtGate": 1
+}

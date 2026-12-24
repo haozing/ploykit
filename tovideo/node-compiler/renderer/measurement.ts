@@ -1,0 +1,383 @@
+/**
+ * Real MeasurementProvider backed by the same @resvg/resvg-js rasterizer that
+ * renders the artifact.
+ *
+ * Performance shape: rasterizing every candidate line would reload system fonts
+ * hundreds of times (and eventually exhaust memory), so measurement is
+ * two-phase:
+ *   1. rasterize every unique word / wide character once, in batched rows;
+ *   2. wrap greedily using those widths plus a derived space advance;
+ *   3. rasterize the final lines once more and publish their exact ink widths.
+ *
+ * Contract:
+ *   - line `width` is the rasterized ink extent of that line, in CSS pixels,
+ *     using the same font stack and size the backend will use;
+ *   - `height` is `lines.length * fontSize * lineHeight`, matching the baseline
+ *     math both reference backends use;
+ *   - spaces have no ink, so their advance is derived from `"x x" - "xx"`.
+ *
+ * Identity is not decorative: `fontFingerprint` hashes the OS font directory
+ * metadata plus the resvg version, so changing the font set changes provenance.
+ */
+
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { Resvg } from '@resvg/resvg-js';
+
+import type {
+  MeasurementProviderIdentity,
+  MeasurementRequest,
+  MeasurementSnapshot,
+  MeasuredText,
+  Outcome,
+} from '../dist/spi/index.js';
+import { measurementContextKey } from '../dist/spi/index.js';
+
+const RESVG_VERSION = (() => {
+  try {
+    const path = fileURLToPath(new URL('./node_modules/@resvg/resvg-js/package.json', import.meta.url));
+    return JSON.parse(readFileSync(path, 'utf8')).version as string;
+  } catch {
+    return 'unknown';
+  }
+})();
+
+const FONT_EXTENSIONS = /\.(?:ttf|otf|ttc|TTF|OTF|TTC)$/u;
+
+function fontDirectories(): string[] {
+  if (process.platform === 'win32') {
+    return [join(process.env.WINDIR ?? 'C:\\Windows', 'Fonts')];
+  }
+  if (process.platform === 'darwin') {
+    return ['/System/Library/Fonts', '/Library/Fonts', join(homedir(), 'Library/Fonts')];
+  }
+  return ['/usr/share/fonts', '/usr/local/share/fonts', join(homedir(), '.fonts'), join(homedir(), '.local/share/fonts')];
+}
+
+function walkFontFiles(directory: string, depth: number, output: string[]): void {
+  if (depth > 4) return;
+  let entries;
+  try {
+    entries = readdirSync(directory, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      walkFontFiles(path, depth + 1, output);
+    } else if (FONT_EXTENSIONS.test(entry.name)) {
+      try {
+        output.push(`${relative(directory, path)}:${statSync(path).size}`);
+      } catch {
+        // A race with a font update is not fatal: skip that file.
+      }
+    }
+  }
+}
+
+/**
+ * Metadata fingerprint: file names + sizes, not file contents. Hashing every
+ * font file would delay startup for seconds; production providers may hash
+ * contents if they need a stronger guarantee.
+ */
+function computeFontFingerprint(): string {
+  const files: string[] = [];
+  for (const directory of fontDirectories()) walkFontFiles(directory, 0, files);
+  files.sort();
+  return createHash('sha256')
+    .update(`${process.platform}/${process.arch}|resvg@${RESVG_VERSION}|${files.join('\n')}`, 'utf8')
+    .digest('hex');
+}
+
+let cachedIdentity: MeasurementProviderIdentity | undefined;
+
+function baseIdentity(): MeasurementProviderIdentity {
+  if (cachedIdentity === undefined) {
+    cachedIdentity = Object.freeze({
+      id: 'resvg-measurement',
+      version: '1',
+      fontFingerprint: computeFontFingerprint(),
+    });
+  }
+  return cachedIdentity;
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/gu, '&amp;')
+    .replace(/</gu, '&lt;')
+    .replace(/>/gu, '&gt;')
+    .replace(/"/gu, '&quot;')
+    .replace(/'/gu, '&apos;');
+}
+
+export interface TextStyleForMeasurement {
+  fontSize: number;
+  fontFamily: string;
+  lineHeight: number;
+}
+
+const widthCache = new Map<string, number>();
+
+function styleKey(style: TextStyleForMeasurement): string {
+  return `${style.fontFamily}\u0000${style.fontSize}`;
+}
+
+function measureCanvas(texts: readonly string[], style: TextStyleForMeasurement): Map<string, number> {
+  const result = new Map<string, number>();
+  if (texts.length === 0) return result;
+
+  const fontSize = style.fontSize;
+  const rowHeight = Math.max(4, fontSize * 2.5);
+  const padX = fontSize * 2;
+  const maxChars = Math.max(...texts.map((text) => text.length));
+  const canvasWidth = Math.max(64, Math.ceil(maxChars * fontSize * 2 + padX * 2));
+  const canvasHeight = Math.max(1, Math.ceil(texts.length * rowHeight));
+  const rows = texts.map((text, index) =>
+    `<text x="${padX.toFixed(3)}" y="${((index + 0.9) * rowHeight).toFixed(3)}" font-family="${escapeXml(style.fontFamily)}" font-size="${fontSize}" fill="#000000">${escapeXml(text)}</text>`,
+  ).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasWidth}" height="${canvasHeight}" viewBox="0 0 ${canvasWidth} ${canvasHeight}">${rows}</svg>`;
+  const image = new Resvg(svg, {
+    fitTo: { mode: 'original' },
+    font: { loadSystemFonts: true },
+    logLevel: 'error',
+  }).render();
+
+  // `image.pixels` is a getter; cache it once or every access copies the
+  // whole RGBA buffer.
+  const pixels = image.pixels;
+  for (let index = 0; index < texts.length; index += 1) {
+    const top = Math.floor(index * rowHeight);
+    const bottom = Math.min(image.height, Math.ceil((index + 1) * rowHeight));
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    for (let y = top; y < bottom; y += 1) {
+      const row = y * image.width * 4;
+      for (let x = 0; x < image.width; x += 1) {
+        if ((pixels[row + x * 4 + 3] as number) > 0) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+        }
+      }
+    }
+    result.set(texts[index] as string, maxX >= minX ? maxX - minX + 1 : 0);
+  }
+  return result;
+}
+
+/** Measured ink widths for arbitrary strings, cached and batched. */
+export function measureStrings(texts: readonly string[], style: TextStyleForMeasurement): Map<string, number> {
+  const keyPrefix = `${styleKey(style)}\u0000`;
+  const output = new Map<string, number>();
+  const missing: string[] = [];
+  for (const text of texts) {
+    if (text.length === 0) {
+      output.set(text, 0);
+      continue;
+    }
+    const cached = widthCache.get(`${keyPrefix}${text}`);
+    if (cached !== undefined) {
+      output.set(text, cached);
+    } else if (!missing.includes(text)) {
+      missing.push(text);
+    }
+  }
+
+  // Bound each raster by rows and by a rough pixel budget.
+  const chunkSize = 32;
+  for (let start = 0; start < missing.length; start += chunkSize) {
+    const chunk = missing.slice(start, start + chunkSize);
+    const measured = measureCanvas(chunk, style);
+    for (const [text, width] of measured) {
+      widthCache.set(`${keyPrefix}${text}`, width);
+      output.set(text, width);
+    }
+  }
+  return output;
+}
+
+function isBreakableChar(char: string): boolean {
+  const code = char.codePointAt(0) ?? 0;
+  return (code >= 0x2E80 && code <= 0x9FFF)
+    || (code >= 0xAC00 && code <= 0xD7AF)
+    || (code >= 0xF900 && code <= 0xFAFF)
+    || (code >= 0x1F000 && code <= 0x1FAFF)
+    || (code >= 0x3000 && code <= 0x303F);
+}
+
+/** Splits into break units: words, spaces, and single wide characters. */
+export function breakUnits(text: string): string[] {
+  const units: string[] = [];
+  let word = '';
+  for (const char of text) {
+    if (/\s/u.test(char)) {
+      if (word.length > 0) {
+        units.push(word);
+        word = '';
+      }
+      units.push(' ');
+    } else if (isBreakableChar(char)) {
+      if (word.length > 0) {
+        units.push(word);
+        word = '';
+      }
+      units.push(char);
+    } else {
+      word += char;
+    }
+  }
+  if (word.length > 0) units.push(word);
+  return units;
+}
+
+function sentinelWidths(units: readonly string[], style: TextStyleForMeasurement): number[] {
+  const prefixes = ['x'];
+  let buffer = '';
+  for (const unit of units) {
+    buffer += unit;
+    prefixes.push(`${buffer}x`);
+  }
+  const measured = measureStrings(prefixes, style);
+  return prefixes.map((prefix) => measured.get(prefix) ?? 0);
+}
+
+function splitLongUnit(
+  unit: string,
+  style: TextStyleForMeasurement,
+  maxWidth: number,
+): string[] {
+  const chars = [...unit];
+  const widths = sentinelWidths(chars, style);
+  const parts: string[] = [];
+  let start = 0;
+  while (start < chars.length) {
+    let end = start;
+    while (end < chars.length && widths[end + 1]! - widths[start]! <= maxWidth) end += 1;
+    if (end === start) end = start + 1;
+    parts.push(chars.slice(start, end).join(''));
+    start = end;
+  }
+  return parts;
+}
+
+/**
+ * Greedy line breaker over a prefix-sentinel width table.
+ *
+ * For units `u0..uN-1`, W[k] is the ink width of `u0..u(k-1)` followed by an
+ * ASCII sentinel. Then `W[e] - W[s]` is the advance of `u_s..u(e-1)` including
+ * spaces, without measuring every candidate substring. The returned line widths
+ * are re-measured exactly once.
+ */
+export function wrapText(text: string, style: TextStyleForMeasurement, maxWidth: number): string[] {
+  const trimmed = text.replace(/\s+$/u, '');
+  if (trimmed.length === 0) return [];
+
+  const units = breakUnits(trimmed);
+  const N = units.length;
+  const widths = sentinelWidths(units, style);
+  const budget = Math.max(1, maxWidth - 2);
+  const lines: string[] = [];
+
+  let start = 0;
+  while (start < N) {
+    while (start < N && units[start] === ' ') start += 1;
+    if (start >= N) break;
+
+    let end = start;
+    while (end < N && widths[end + 1]! - widths[start]! <= budget) end += 1;
+
+    if (end === start) {
+      // A single unit is wider than the line. Split it by character; if even a
+      // character does not fit, it stays as an unavoidable overflow.
+      const parts = splitLongUnit(units[start] as string, style, budget);
+      for (const part of parts) {
+        if (part.length > 0) lines.push(part);
+      }
+      start += 1;
+      continue;
+    }
+
+    // Do not end a line on spaces; the next line skips leading spaces.
+    let cut = end;
+    while (cut > start + 1 && units[cut - 1] === ' ') cut -= 1;
+    const line = units.slice(start, cut).join('').replace(/\s+$/u, '');
+    if (line.length > 0) lines.push(line);
+    start = cut;
+  }
+  return lines;
+}
+
+export interface ResvgMeasurementProviderOptions {
+  /** Override the identity for tests / alternate font sets. */
+  identity?: Partial<MeasurementProviderIdentity>;
+}
+
+export interface ResvgMeasurementProvider {
+  measure(request: MeasurementRequest): Promise<Outcome<MeasurementSnapshot>>;
+  identity(): MeasurementProviderIdentity;
+  readonly calls: number;
+}
+
+export function createResvgMeasurementProvider(
+  options: ResvgMeasurementProviderOptions = {},
+): ResvgMeasurementProvider {
+  const declaredIdentity: MeasurementProviderIdentity = Object.freeze({
+    ...baseIdentity(),
+    ...options.identity,
+  });
+  let calls = 0;
+  return {
+    get calls() {
+      return calls;
+    },
+    identity(): MeasurementProviderIdentity {
+      return declaredIdentity;
+    },
+    async measure(request: MeasurementRequest): Promise<Outcome<MeasurementSnapshot>> {
+      calls += 1;
+      const texts: Record<string, MeasuredText> = {};
+      for (const item of request.texts) {
+        const style: TextStyleForMeasurement = {
+          fontSize: item.fontSize,
+          fontFamily: item.fontFamily,
+          lineHeight: item.lineHeight,
+        };
+        const maxWidth = Number.isFinite(item.maxWidth) && item.maxWidth > 0
+          ? item.maxWidth
+          : Number.MAX_SAFE_INTEGER;
+        const lines = wrapText(item.text, style, maxWidth);
+        const exact = measureStrings(lines, style);
+        const measuredLines = lines.map((line) => ({ text: line, width: exact.get(line) ?? 0 }));
+        texts[item.elementId] = {
+          text: item.text,
+          width: measuredLines.length === 0 ? 0 : Math.max(...measuredLines.map((line) => line.width)),
+          height: measuredLines.length * item.fontSize * item.lineHeight,
+          lines: measuredLines,
+          fontSize: item.fontSize,
+          fontFamily: item.fontFamily,
+          lineHeight: item.lineHeight,
+        };
+      }
+      const contextHash = measurementContextKey(request);
+      const hash = createHash('sha256')
+        .update(`${contextHash}\n${declaredIdentity.fontFingerprint}\n${JSON.stringify(texts)}`, 'utf8')
+        .digest('hex');
+      return {
+        ok: true,
+        value: {
+          hash,
+          contextHash,
+          viewport: { ...request.viewport },
+          texts,
+          provider: declaredIdentity,
+        },
+        diagnostics: [],
+      };
+    },
+  };
+}

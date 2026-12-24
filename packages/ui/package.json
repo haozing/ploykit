@@ -1,0 +1,187 @@
+{
+  "name": "@ploykit/ui",
+  "version": "2.16.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./components/ui/*": {
+      "development": "./src/components/ui/*.tsx",
+      "types": "./dist/components/ui/*.d.ts",
+      "default": "./dist/components/ui/*.js"
+    },
+    "./components/*": {
+      "development": "./src/components/*.tsx",
+      "types": "./dist/components/*.d.ts",
+      "default": "./dist/components/*.js"
+    },
+    "./pages/admin/shared": {
+      "development": "./src/pages/admin/shared.ts",
+      "types": "./dist/pages/admin/shared.d.ts",
+      "default": "./dist/pages/admin/shared.js"
+    },
+    "./pages/content/content-props": {
+      "development": "./src/pages/content/content-props.ts",
+      "types": "./dist/pages/content/content-props.d.ts",
+      "default": "./dist/pages/content/content-props.js"
+    },
+    "./pages/content/content-extras": {
+      "development": "./src/pages/content/content-extras.tsx",
+      "types": "./dist/pages/content/content-extras.d.ts",
+      "default": "./dist/pages/content/content-extras.js"
+    },
+    "./pages/content/content-url": {
+      "development": "./src/pages/content/content-url.ts",
+      "types": "./dist/pages/content/content-url.d.ts",
+      "default": "./dist/pages/content/content-url.js"
+    },
+    "./pages/content/contentArticleStyles": {
+      "development": "./src/pages/content/contentArticleStyles.ts",
+      "types": "./dist/pages/content/contentArticleStyles.d.ts",
+      "default": "./dist/pages/content/contentArticleStyles.js"
+    },
+    "./pages/content/templates": {
+      "development": "./src/pages/content/templates.tsx",
+      "types": "./dist/pages/content/templates.d.ts",
+      "default": "./dist/pages/content/templates.js"
+    },
+    "./pages/*": {
+      "development": "./src/pages/*.tsx",
+      "types": "./dist/pages/*.d.ts",
+      "default": "./dist/pages/*.js"
+    },
+    "./layouts/*": {
+      "development": "./src/layouts/*.tsx",
+      "types": "./dist/layouts/*.d.ts",
+      "default": "./dist/layouts/*.js"
+    },
+    "./auth/SignInForm": {
+      "development": "./src/auth/SignInForm.tsx",
+      "types": "./dist/auth/SignInForm.d.ts",
+      "default": "./dist/auth/SignInForm.js"
+    },
+    "./auth/SignInFormTabs": {
+      "development": "./src/auth/SignInFormTabs.tsx",
+      "types": "./dist/auth/SignInFormTabs.d.ts",
+      "default": "./dist/auth/SignInFormTabs.js"
+    },
+    "./auth/SignInModal": {
+      "development": "./src/auth/SignInModal.tsx",
+      "types": "./dist/auth/SignInModal.d.ts",
+      "default": "./dist/auth/SignInModal.js"
+    },
+    "./auth/TurnstileWidget": {
+      "development": "./src/auth/TurnstileWidget.tsx",
+      "types": "./dist/auth/TurnstileWidget.d.ts",
+      "default": "./dist/auth/TurnstileWidget.js"
+    },
+    "./auth/sign-in-parts": {
+      "development": "./src/auth/sign-in-parts.tsx",
+      "types": "./dist/auth/sign-in-parts.d.ts",
+      "default": "./dist/auth/sign-in-parts.js"
+    },
+    "./auth/useSignInFlow": {
+      "development": "./src/auth/useSignInFlow.ts",
+      "types": "./dist/auth/useSignInFlow.d.ts",
+      "default": "./dist/auth/useSignInFlow.js"
+    },
+    "./auth/hard-navigate": {
+      "development": "./src/auth/hard-navigate.ts",
+      "types": "./dist/auth/hard-navigate.d.ts",
+      "default": "./dist/auth/hard-navigate.js"
+    },
+    "./labels/*": {
+      "development": "./src/labels/*.tsx",
+      "types": "./dist/labels/*.d.ts",
+      "default": "./dist/labels/*.js"
+    },
+    "./lib/*": {
+      "development": "./src/lib/*.ts",
+      "types": "./dist/lib/*.d.ts",
+      "default": "./dist/lib/*.js"
+    },
+    "./hooks/*": {
+      "development": "./src/hooks/*.ts",
+      "types": "./dist/hooks/*.d.ts",
+      "default": "./dist/hooks/*.js"
+    },
+    "./i18n": {
+      "development": "./src/i18n/index.ts",
+      "types": "./dist/i18n/index.d.ts",
+      "default": "./dist/i18n/index.js"
+    },
+    "./AppProviders": {
+      "development": "./src/AppProviders.tsx",
+      "types": "./dist/AppProviders.d.ts",
+      "default": "./dist/AppProviders.js"
+    },
+    "./router": {
+      "development": "./src/router/index.tsx",
+      "types": "./dist/router/index.d.ts",
+      "default": "./dist/router/index.js"
+    },
+    "./tailwind.css": {
+      "default": "./tailwind.css"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "tailwind.css"
+  ],
+  "peerDependencies": {
+    "@ploykit/hooks": "^0.11.0",
+    "@tanstack/react-query": "^5.0.0",
+    "@tanstack/react-router": "1.170.45",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.0.0"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.8.0",
+    "@ploykit/client": "^0.8.1",
+    "@ploykit/runtime": "^0.12.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cn": "^0.4.0",
+    "lucide-react": "^1.52.0",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.0",
+    "tw-animate-css": "^1.4.0",
+    "zod": "^4.0.0"
+  },
+  "description": "React 前端壳：登录/工作区/计费的 Headless Hook + 默认页面。产物为 ESM（相对导入无扩展名，消费方需经 vite/esbuild 等打包器解析）；exports 的 development 条件指向源码，供 monorepo 开发期直出消费。",
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json && node ../../tools/fix-esm-extensions.mjs dist",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@tanstack/react-router": "1.170.45",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "jsdom": "^29.1.1",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haozing/ploykit.git",
+    "directory": "packages/ui"
+  }
+}

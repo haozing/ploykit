@@ -1,0 +1,14 @@
+{
+ "name": "stamp-act2",
+ "motion": "none",
+ "viewport": {
+  "width": 1080,
+  "height": 1920
+ },
+ "frameCount": 240,
+ "assetHash": "5b97baf923a7f4a3a326df25ee77e8fde37d5ed4b7db67205e626a97e1e70cda",
+ "pad": 0,
+ "warnings": [
+  "FREE_SCENE_TEXT_WARN"
+ ]
+}

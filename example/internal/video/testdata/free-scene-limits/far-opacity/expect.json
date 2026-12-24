@@ -1,0 +1,8 @@
+{
+  "name": "far-opacity",
+  "job": "render",
+  "note": "an off-canvas element with opacity: resvg aborts the process on it, Chrome must draw the frame",
+  "assetHash": "69cd4f076b2c6466f05d7f5fcd41d2a2d3dc329ec458870773b17ed0a8f86a93",
+  "bundleHash": "146bc63ce509ecf388180157e3006dc217e4e6cdb758fb6cbc78823f48aa0ed7",
+  "frameCount": 2
+}

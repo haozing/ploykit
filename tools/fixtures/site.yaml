@@ -1,0 +1,23 @@
+# CI / fresh-site smoke brief for `ploykit new-site --brief`.
+#
+# Matches the template's guides collection so tools/site-smoke.sh can ingest,
+# publish, and fetch /guides/<slug> without special-casing. `domain: localhost`
+# matches the SITE_UP_CI=1 profile (scripts/site-up.sh writes
+# PUBLIC_BASE_URL=https://localhost into the generated .env), avoiding an
+# origin/domain mismatch between the brief and the running stack.
+name: SiteSmoke
+domain: localhost
+lang: en
+default_lang: en
+theme: default
+collections:
+  - key: guides
+    base: /guides
+    pageSize: 12
+    tags: true
+    templates: [article, comparison]
+integrations:
+  ga4: ""
+  indexnow: true
+  gsc_verification: ""
+pages: [home, tool, pricing, about, docs]

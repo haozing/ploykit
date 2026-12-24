@@ -1,0 +1,116 @@
+{
+  "layer": "L2-counter-target (T-10 P0: targetElementId element-level positioning, case library §5.10)",
+  "run_id": "20261126-123911-counter-l2-target",
+  "env": [
+    "os=windows/amd64",
+    "host=DESKTOP-IGMKJLG",
+    "chrome=C:/Program Files/Google/Chrome/Application/chrome.exe",
+    "ffmpeg=C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe",
+    "ffprobe=C:\\Program Files\\ffmpeg\\bin\\ffprobe.exe"
+  ],
+  "cases": [
+    {
+      "case_id": "VS-C10-COUNTER-TARGET",
+      "status": "pass",
+      "notes": [
+        "origin region clean: ink 0.033% (\u003c0.1%) — host relocated to target bbox, not duplicated",
+        "target region ink bbox(x0,y0,x1,y1)=[656 1465 1045 1554] within region (620,1410,+440,+260); meanRGB [45 35 27] vs params.color #2B2118"
+      ],
+      "ir_validate": "pass (counter carries targetElementId=el_price, resolves to existing element)",
+      "anchor_resolution": "anchor \"开抢\" → word 0 (开抢), reason exact",
+      "frames_rendered": 150,
+      "ink_samples": [
+        {
+          "at_sec": 1,
+          "file": "frame-t1.000.png",
+          "stats": {
+            "ink_px": 11809,
+            "total_px": 114400,
+            "ink_ratio": 0.10322552447552448,
+            "bbox": [
+              656,
+              1465,
+              1045,
+              1554
+            ],
+            "mean_rgb": [
+              45,
+              36,
+              27
+            ]
+          },
+          "pass": true,
+          "detail": "target region (620,1410,440,260): ink 11809/114400 px (10.32%), bbox [656 1465 1045 1554], meanRGB [45 36 27]"
+        },
+        {
+          "at_sec": 3,
+          "file": "frame-t3.000.png",
+          "stats": {
+            "ink_px": 12485,
+            "total_px": 114400,
+            "ink_ratio": 0.10913461538461539,
+            "bbox": [
+              656,
+              1465,
+              1045,
+              1554
+            ],
+            "mean_rgb": [
+              45,
+              35,
+              27
+            ]
+          },
+          "pass": true,
+          "detail": "target region (620,1410,440,260): ink 12485/114400 px (10.91%), bbox [656 1465 1045 1554], meanRGB [45 35 27]"
+        },
+        {
+          "at_sec": 4.8,
+          "file": "frame-t4.800.png",
+          "stats": {
+            "ink_px": 12485,
+            "total_px": 114400,
+            "ink_ratio": 0.10913461538461539,
+            "bbox": [
+              656,
+              1465,
+              1045,
+              1554
+            ],
+            "mean_rgb": [
+              45,
+              35,
+              27
+            ]
+          },
+          "pass": true,
+          "detail": "target region (620,1410,440,260): ink 12485/114400 px (10.91%), bbox [656 1465 1045 1554], meanRGB [45 35 27]"
+        }
+      ],
+      "roll_diff_px": 5301,
+      "settle_diff_px": 2,
+      "artifacts": [
+        "counter/VS-C10-COUNTER-TARGET/output.mp4",
+        "counter/VS-C10-COUNTER-TARGET/frame-t1.000.png",
+        "counter/VS-C10-COUNTER-TARGET/frame-t3.000.png",
+        "counter/VS-C10-COUNTER-TARGET/frame-t4.800.png",
+        "counter/VS-C10-COUNTER-TARGET/frame-t4.900.png"
+      ],
+      "duration_ms": 15793
+    }
+  ],
+  "totals": {
+    "pass": 1,
+    "fail": 0,
+    "skip": 0
+  },
+  "findings": [
+    "target-region roll quantified: 5301 px changed between t=1.0 and t=4.8 inside (620,1410,440,260) — the digit roll IS encoded at the target position"
+  ],
+  "evidence": [
+    "[代码] IR 扩展：example/internal/video/app/ir.go Effect.TargetElementID（json:targetElementId）+ Validate 写时校验（引用不存在的 element id → E_VIDEO_IR_INVALID details.field=targetElementId）",
+    "[代码] 定位实现：example/internal/video/app/timeline-builder.js counterHost — fx.targetElementId 命中画布节点时宿主 left/top 取目标 bbox（同一 stage 坐标系），z-index 9999 保留（D-01 第三层不回退）",
+    "[语义] 宿主只借目标几何，不随目标显隐/入场动画（目标 scaleIn 未入场时 counter 仍显示于目标位置）——降级链口径，见 builder 注释",
+    "[口径] 断言对象是 MP4 解码抽帧：右下目标区域墨迹\u003e0.5%、区域内滚动差\u003e300px、原点区域墨迹\u003c0.1%（宿主迁移而非复制）"
+  ]
+}

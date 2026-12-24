@@ -1,0 +1,20 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "numbered-steps@2",
+  "kind": "node",
+  "inputs": {
+    "steps": [
+      "登记源码与输入契约，注册 Definition",
+      "按声明的视口与风格展开编译矩阵",
+      "持久化每个变体的哈希与机器产物",
+      "生成关键帧视觉证据供人工复核",
+      "评审通过后条目才能进入发布目录"
+    ]
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "concept-card@2",
+  "kind": "node",
+  "inputs": {
+    "term": "组件化视频管线（语义优先）",
+    "definition": "把可复用的语义视觉单元注册成有版本、有输入契约、有公开事件的 Definition，由编译器把语义意图确定性地降为不可变 Artifact，宿主只消费 Artifact 而从不重排语义。",
+    "example": "hero-title + section-title + key-message 组合"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

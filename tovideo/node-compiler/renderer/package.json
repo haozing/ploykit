@@ -1,0 +1,25 @@
+{
+  "name": "@semantic-node-compiler/renderer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reference real backend for semantic-node-compiler: Artifact -> SVG -> PNG frames -> MP4.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "render": "tsx render.ts",
+    "video": "tsx render.ts --video",
+    "check": "tsx check.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "measure:check": "tsx measurement-check.ts"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

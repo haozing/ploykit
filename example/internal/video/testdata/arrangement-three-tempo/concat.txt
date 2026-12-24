@@ -1,0 +1,3 @@
+file 'D:/code/ploykit/example/internal/video/testdata/arrangement-three-tempo/a-100.mp4'
+file 'D:/code/ploykit/example/internal/video/testdata/arrangement-three-tempo/b-120.mp4'
+file 'D:/code/ploykit/example/internal/video/testdata/arrangement-three-tempo/c-150.mp4'

@@ -1,0 +1,264 @@
+{
+  "generatedBy": "node-compiler/agent-surface/generate-vectors.mjs",
+  "contract": "TypeScript implementation is the owner; other repositories assert against these values.",
+  "vectors": [
+    {
+      "name": "object-key-order",
+      "input": "{\"z\":1,\"a\":2,\"m\":3}",
+      "canonical": "{\"a\":2,\"m\":3,\"z\":1}",
+      "sha256": "ebba85cfdc0a724b6cc327ecc545faeb38b9fe02eca603b430eb872f5cf75370"
+    },
+    {
+      "name": "nested-key-order",
+      "input": "{\"b\":{\"y\":1,\"x\":2},\"a\":{\"d\":4,\"c\":3}}",
+      "canonical": "{\"a\":{\"c\":3,\"d\":4},\"b\":{\"x\":2,\"y\":1}}",
+      "sha256": "9323760702e469ddac0b3f1bc1fe12a0a92b24201793d671f48fe38f1f9644c5"
+    },
+    {
+      "name": "deep-nesting",
+      "input": "{\"a\":{\"b\":{\"c\":{\"d\":{\"e\":{\"f\":[1,{\"h\":2,\"g\":3}]}}}}}}",
+      "canonical": "{\"a\":{\"b\":{\"c\":{\"d\":{\"e\":{\"f\":[1,{\"g\":3,\"h\":2}]}}}}}}",
+      "sha256": "757b04e3d2d205aed29dcbebb0b8d5f23c40aef641f96293c46af71015c86ac0"
+    },
+    {
+      "name": "numeric-like-keys-sort-as-strings",
+      "input": "{\"10\":1,\"2\":2,\"1\":3}",
+      "canonical": "{\"1\":3,\"10\":1,\"2\":2}",
+      "sha256": "5e4291a72609c36fbe21976831a8fbd154d33f0dca203f915b6fa21e965acdc9"
+    },
+    {
+      "name": "array-order-preserved",
+      "input": "[3,1,2]",
+      "canonical": "[3,1,2]",
+      "sha256": "51bda7ab4e44726cde71fcb6e4b515357059bb6b6dd5146d1fc50f73f11678c6"
+    },
+    {
+      "name": "array-of-objects-key-order",
+      "input": "[{\"b\":1,\"a\":2},{\"d\":3,\"c\":4}]",
+      "canonical": "[{\"a\":2,\"b\":1},{\"c\":4,\"d\":3}]",
+      "sha256": "b7674d3bc235a66d417357c0c4e21e834e6d899b1535ccdd3c988e9ce73d2c3d"
+    },
+    {
+      "name": "nested-arrays",
+      "input": "[[1,2],[3,[4,[5]]]]",
+      "canonical": "[[1,2],[3,[4,[5]]]]",
+      "sha256": "15db90a6ff998cb90d1455d4bca54bd82212cc1a98f9a2b4cf5f293ab50da107"
+    },
+    {
+      "name": "empty-object",
+      "input": "{}",
+      "canonical": "{}",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "empty-array",
+      "input": "[]",
+      "canonical": "[]",
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "name": "empty-object-in-array",
+      "input": "[{},[]]",
+      "canonical": "[{},[]]",
+      "sha256": "7a38905296006c575d7d45d1d881690a3ee87361ed67ce64642e2504482da818"
+    },
+    {
+      "name": "object-with-empty-values",
+      "input": "{\"a\":{},\"b\":[],\"c\":null}",
+      "canonical": "{\"a\":{},\"b\":[],\"c\":null}",
+      "sha256": "64c63d6a1dea783babc36561117faebdeac323c44917d9017730b64ea0f96e5f"
+    },
+    {
+      "name": "null",
+      "input": "null",
+      "canonical": "null",
+      "sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "name": "true",
+      "input": "true",
+      "canonical": "true",
+      "sha256": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+    },
+    {
+      "name": "false",
+      "input": "false",
+      "canonical": "false",
+      "sha256": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+    },
+    {
+      "name": "number-zero",
+      "input": "0",
+      "canonical": "0",
+      "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+    },
+    {
+      "name": "negative-zero",
+      "input": "-0",
+      "canonical": "0",
+      "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+    },
+    {
+      "name": "integer",
+      "input": "42",
+      "canonical": "42",
+      "sha256": "73475cb40a568e8da8a045ced110137e159f890ac4da883b6b17dc651b3a8049"
+    },
+    {
+      "name": "negative-integer",
+      "input": "-42",
+      "canonical": "-42",
+      "sha256": "fec80006df0542549b4cbaafb8987eee00bb49bca396eefe9ac8be5b5928e8f6"
+    },
+    {
+      "name": "float-noise",
+      "input": "10.000000000001",
+      "canonical": "10.000000000001",
+      "sha256": "adc271b648f2c5307d437390f0ab9edf1e498c38ed43578059c69a43d55ebfa3"
+    },
+    {
+      "name": "float-precision",
+      "input": "0.30000000000000004",
+      "canonical": "0.30000000000000004",
+      "sha256": "06bad31060c1212ae832de4c031f7b31e3b48aed57858294478cb19450cf34ca"
+    },
+    {
+      "name": "float-trailing-zero-dropped",
+      "input": "1.500",
+      "canonical": "1.5",
+      "sha256": "9f29a130438b81170b92a42650f9a94291ecad60bd47af2a3886e75f7f728725"
+    },
+    {
+      "name": "small-float",
+      "input": "0.000001",
+      "canonical": "0.000001",
+      "sha256": "159fb29a827ad04b260aa6c8ab6d8637f8f2b38af5c4f3cb49d6a21205e040f8"
+    },
+    {
+      "name": "large-integer-safe",
+      "input": "9007199254740991",
+      "canonical": "9007199254740991",
+      "sha256": "f40b423c2dd95ff2b2f027e22208f438cf7242862e5e746860e697308c9add26"
+    },
+    {
+      "name": "large-integer-beyond-safe",
+      "input": "9007199254740993",
+      "canonical": "9007199254740992",
+      "sha256": "c681da39d7273a6a24c15c9cac3a75526ff2ecf8ba4ee60346a0c70c8163bdb2"
+    },
+    {
+      "name": "exponent-form",
+      "input": "1e21",
+      "canonical": "1e+21",
+      "sha256": "241c4643fa70b1dcde1205b71be4e3bebb17e9f880c8e1a33d0ead6c27271d3c"
+    },
+    {
+      "name": "negative-exponent-form",
+      "input": "1e-7",
+      "canonical": "1e-7",
+      "sha256": "5b33e02f2c5103a05d32f6ba9cb058294452bfbf393967f68bb30c1bdcbbab22"
+    },
+    {
+      "name": "string-empty",
+      "input": "\"\"",
+      "canonical": "\"\"",
+      "sha256": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126"
+    },
+    {
+      "name": "string-ascii",
+      "input": "\"hello world\"",
+      "canonical": "\"hello world\"",
+      "sha256": "9ddefe4435b21d901439e546d54a14a175a3493b9fd8fbf38d9ea6d3cbf70826"
+    },
+    {
+      "name": "string-quotes",
+      "input": "\"say \\\"hi\\\"\"",
+      "canonical": "\"say \\\"hi\\\"\"",
+      "sha256": "aef1996098a3f76eca737487cf23b5cb02d934c4f61bde4e185931eed7834050"
+    },
+    {
+      "name": "string-backslash",
+      "input": "\"a\\\\b\"",
+      "canonical": "\"a\\\\b\"",
+      "sha256": "d6b4439bd2d0fecbb8aeb27d4370b0354683ea72adc84cca99b5fe80aa0b62d0"
+    },
+    {
+      "name": "string-control-chars",
+      "input": "\"line1\\nline2\\ttab\"",
+      "canonical": "\"line1\\nline2\\ttab\"",
+      "sha256": "a3d260b7df4ab27fb58ac3cf2e0f55ca6ea5a4184e261ea71689be14f367ad21"
+    },
+    {
+      "name": "string-unicode-escape-in-source",
+      "input": "\"\\u4e2d\\u6587\"",
+      "canonical": "\"中文\"",
+      "sha256": "ae5501d6922ab917c22d22b489ec065bd1ac48244a124277f858fba6f722efd5"
+    },
+    {
+      "name": "string-cjk",
+      "input": "\"中文测试\"",
+      "canonical": "\"中文测试\"",
+      "sha256": "36c1b966996833fa0e2105555f6a911bfc1a8db29de65f624f8ba1fe1fb4456f"
+    },
+    {
+      "name": "string-emoji",
+      "input": "\"👍🏽 🇨🇳\"",
+      "canonical": "\"👍🏽 🇨🇳\"",
+      "sha256": "88075d25581e886fdd392060f6c766ab3fadf4e81dc763b82f1356daf88e3eeb"
+    },
+    {
+      "name": "string-combining-character",
+      "input": "\"e\\u0301\"",
+      "canonical": "\"é\"",
+      "sha256": "3d68ce21f2899a475713cdbe7562ba9bdb6b1dfde8af1f221bdff4a0935b53b2"
+    },
+    {
+      "name": "string-rtl",
+      "input": "\"مرحبا\"",
+      "canonical": "\"مرحبا\"",
+      "sha256": "1d69981de88a87f0b8029ac559854da54fcd18e1c82c54ce85a5ac40aa1ccee0"
+    },
+    {
+      "name": "string-surrogate-pair",
+      "input": "\"\\ud83d\\ude00\"",
+      "canonical": "\"😀\"",
+      "sha256": "7a0c50b92434b015545fe93ab723db2d4b2cdd14a441405624a9ce8be29f1d5a"
+    },
+    {
+      "name": "string-nul-escape",
+      "input": "\"a\\u0000b\"",
+      "canonical": "\"a\\u0000b\"",
+      "sha256": "9db18af7360cd5d03bddf6a34395bcbe2a9a0c79ef7c495e5bd149c3c490defe"
+    },
+    {
+      "name": "string-key-needs-escaping",
+      "input": "{\"a\\\"b\":1,\"c\\nd\":2}",
+      "canonical": "{\"a\\\"b\":1,\"c\\nd\":2}",
+      "sha256": "945c0406f56e9b17088da9e3c72729dc0076c38981442842def7831164b1b508"
+    },
+    {
+      "name": "string-key-unicode",
+      "input": "{\"中\":1,\"é\":2,\"👍\":3}",
+      "canonical": "{\"é\":2,\"中\":1,\"👍\":3}",
+      "sha256": "f45611fe5aff1e12d7502fea10a4da9f624477c843376c369ce1095937ca7c4e"
+    },
+    {
+      "name": "string-looks-like-number",
+      "input": "\"123\"",
+      "canonical": "\"123\"",
+      "sha256": "3140d59420ca920c79fdef003360543c12b14da984f00f8665756e9da9c4b743"
+    },
+    {
+      "name": "realistic-motion-track",
+      "input": "{\"target\":\"body.scaleX\",\"before\":\"hold\",\"keys\":[{\"value\":1,\"frame\":0},{\"value\":1.06,\"frame\":8},{\"value\":1,\"frame\":14}],\"easing\":\"linear\",\"after\":\"hold\"}",
+      "canonical": "{\"after\":\"hold\",\"before\":\"hold\",\"easing\":\"linear\",\"keys\":[{\"frame\":0,\"value\":1},{\"frame\":8,\"value\":1.06},{\"frame\":14,\"value\":1}],\"target\":\"body.scaleX\"}",
+      "sha256": "2534418e460f7e28dac8045c8b5ded69870ff1d5d2193fc2c04dba48922ffa4c"
+    },
+    {
+      "name": "realistic-frame",
+      "input": "{\"width\":240,\"y\":190,\"height\":280,\"x\":100}",
+      "canonical": "{\"height\":280,\"width\":240,\"x\":100,\"y\":190}",
+      "sha256": "a391ceb7bdecbf8743b467428b589e971b4461b565fb7a5b13cff62b0faef5f0"
+    }
+  ]
+}

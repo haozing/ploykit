@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://semantic-node-compiler.local/agent-surface/consumer-vector.schema.json",
+  "title": "Consumer vector set (reference-svg-v9@1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "consumerProfile",
+    "artifactProtocol",
+    "bundleHash",
+    "vectorSetHash",
+    "frameCount",
+    "frames",
+    "vectors"
+  ],
+  "properties": {
+    "consumerProfile": { "const": "reference-svg-v9@1" },
+    "artifactProtocol": { "const": "9" },
+    "bundleHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "vectorSetHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "frameCount": { "type": "integer", "minimum": 1 },
+    "frames": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "integer", "minimum": 0 }
+    },
+    "vectors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["frame", "nodeId", "elements", "instances", "relations", "tracks"],
+        "properties": {
+          "frame": { "type": "integer", "minimum": 0 },
+          "nodeId": { "type": "string", "minLength": 1 },
+          "elements": { "type": "array" },
+          "instances": { "type": "array" },
+          "relations": { "type": "array" },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["target", "property", "value"],
+              "properties": {
+                "target": { "type": "string", "minLength": 1 },
+                "property": {
+                  "enum": ["opacity", "progress", "translateX", "translateY", "scaleX", "scaleY", "rotation"]
+                },
+                "value": { "type": "number" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

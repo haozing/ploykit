@@ -1,0 +1,24 @@
+{
+ "name": "char-k",
+ "motion": "pulse",
+ "viewport": {
+  "width": 880,
+  "height": 634
+ },
+ "frameCount": 96,
+ "assetHash": "b588b3f827300bf11d169f32231157cf1ccdb10246c491ad86e42004cf21a67d",
+ "inkAtFullSize": {
+  "x": 484,
+  "y": 215,
+  "width": 372,
+  "height": 260
+ },
+ "reliable": true,
+ "pad": 26.4,
+ "crop": {
+  "x": 469.84,
+  "y": 200.84,
+  "w": 400.32,
+  "h": 288.32
+ }
+}

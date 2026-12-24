@@ -1,0 +1,234 @@
+{
+  "artifact": {
+    "assets": [
+      {
+        "assetId": "scene-svg",
+        "hash": "sha256:8d7feaf186557a86b97746e94d07e91a9237cef8a2e4c700b0ee32138439e234",
+        "intrinsicSize": {
+          "height": 284,
+          "width": 234
+        },
+        "mimeType": "image/svg+xml"
+      }
+    ],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 117,
+          "y": 284
+        },
+        "center": {
+          "x": 117,
+          "y": 142
+        },
+        "left": {
+          "x": 0,
+          "y": 142
+        },
+        "right": {
+          "x": 234,
+          "y": 142
+        },
+        "top": {
+          "x": 117,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 284,
+        "width": 234,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "image"
+        ]
+      },
+      "events": {
+        "enter": {
+          "end": 120,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 120,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [],
+    "motion": {
+      "frameCount": 120,
+      "tracks": [
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 1
+            },
+            {
+              "frame": 8,
+              "value": 0.35
+            },
+            {
+              "frame": 15,
+              "value": 1
+            },
+            {
+              "frame": 23,
+              "value": 0.35
+            },
+            {
+              "frame": 30,
+              "value": 1
+            },
+            {
+              "frame": 38,
+              "value": 0.35
+            },
+            {
+              "frame": 45,
+              "value": 1
+            },
+            {
+              "frame": 53,
+              "value": 0.35
+            },
+            {
+              "frame": 60,
+              "value": 1
+            },
+            {
+              "frame": 68,
+              "value": 0.35
+            },
+            {
+              "frame": 75,
+              "value": 1
+            },
+            {
+              "frame": 83,
+              "value": 0.35
+            },
+            {
+              "frame": 90,
+              "value": 1
+            },
+            {
+              "frame": 98,
+              "value": 0.35
+            },
+            {
+              "frame": 105,
+              "value": 1
+            },
+            {
+              "frame": 113,
+              "value": 0.35
+            },
+            {
+              "frame": 119,
+              "value": 1
+            }
+          ],
+          "target": "scene.opacity"
+        }
+      ]
+    },
+    "nodeId": "agent-char-c",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "studio-default@4+free-scene-beat@1",
+      "assetSnapshotHash": "00afac74ba2aa3eae0c0873eb403138dd44f2611d9d503c9a083387248f3cf2d",
+      "contextHash": "0ca47739e3ff36cb07783c6d90ddcac4763b7e0171a1331978bc1c97b4ea6300",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "fake-font-metrics-v1",
+        "id": "fake-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "free-scene-loop": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "default@1"
+    },
+    "requirements": [
+      "image"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 284,
+        "width": 234,
+        "x": 0,
+        "y": 0
+      },
+      "elements": [
+        {
+          "content": {
+            "assetId": "scene-svg",
+            "fit": "contain",
+            "intrinsic": {
+              "height": 284,
+              "width": 234
+            },
+            "type": "image"
+          },
+          "frame": {
+            "height": 284,
+            "width": 234,
+            "x": 0,
+            "y": 0
+          },
+          "id": "scene",
+          "kind": "image",
+          "role": "data",
+          "style": {}
+        }
+      ],
+      "instances": [],
+      "motionEnvelope": {
+        "height": 284,
+        "width": 234,
+        "x": 0,
+        "y": 0
+      },
+      "obstacles": [],
+      "relations": [],
+      "style": {
+        "background": "#ffffff",
+        "motionTexture": "stable",
+        "seed": 0,
+        "stroke": "clean",
+        "texture": "none"
+      },
+      "viewport": {
+        "height": 284,
+        "width": 234
+      }
+    },
+    "temporal": {
+      "frameCount": 120,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {},
+      "windows": {
+        "complete": {
+          "end": 120,
+          "start": 0
+        }
+      }
+    }
+  },
+  "children": []
+}

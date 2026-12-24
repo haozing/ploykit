@@ -1,0 +1,175 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "feature@1",
+  "kind": "native",
+  "lane": "native",
+  "source": "native/feature.long.json",
+  "example": "long-text",
+  "viewportRef": "portrait",
+  "styleRef": "midnight@1",
+  "viewport": {
+    "ref": "portrait",
+    "width": 1080,
+    "height": 1920
+  },
+  "fps": 30,
+  "theme": "midnight",
+  "sourceHash": "dbaceb0d97bf3da289b3026aefd90c7085e47e580bd34250c3af6151ad209878",
+  "variantHash": "352177f604ccd9d73c1f0dd52be7fd21bebaa6217fa5a3e4b43ee4e715ffb3a4",
+  "bundleHash": "2df8e265e131f65c14dd199df3c06d551cba6b6660ea94a38196cbb165baa1a8",
+  "bundleBytesSha256": "2df8e265e131f65c14dd199df3c06d551cba6b6660ea94a38196cbb165baa1a8",
+  "compileMs": 2402,
+  "evidenceMs": 2382,
+  "review": {
+    "sourceHash": "dbaceb0d97bf3da289b3026aefd90c7085e47e580bd34250c3af6151ad209878",
+    "variantHash": "352177f604ccd9d73c1f0dd52be7fd21bebaa6217fa5a3e4b43ee4e715ffb3a4",
+    "status": "pass",
+    "checks": [
+      {
+        "code": "AUTOMATED_PASS",
+        "status": "pass",
+        "message": "compile identity verified (Go double-hash cross-check) and automated checks found no capability or lineage issues"
+      }
+    ],
+    "images": {
+      "contact-sheet": "video/library/review/variants/352177f604ccd9d73c1f0dd52be7fd21bebaa6217fa5a3e4b43ee4e715ffb3a4/contact-sheet.png",
+      "key-00": "video/library/review/variants/352177f604ccd9d73c1f0dd52be7fd21bebaa6217fa5a3e4b43ee4e715ffb3a4/key-00.png",
+      "key-01": "video/library/review/variants/352177f604ccd9d73c1f0dd52be7fd21bebaa6217fa5a3e4b43ee4e715ffb3a4/key-01.png",
+      "key-02": "video/library/review/variants/352177f604ccd9d73c1f0dd52be7fd21bebaa6217fa5a3e4b43ee4e715ffb3a4/key-02.png",
+      "motion-strip": "video/library/review/variants/352177f604ccd9d73c1f0dd52be7fd21bebaa6217fa5a3e4b43ee4e715ffb3a4/motion-strip.png"
+    },
+    "imageHashes": {
+      "contact-sheet": "f5681fc1014ba8e7a63d4728b8c32750a5c8ad9cb9b69f93edc7567d944a696a",
+      "key-00": "912e49289332800b1a81250bd935c99967f8e6169b8914ba97c70ae86fda5d0d",
+      "key-01": "912e49289332800b1a81250bd935c99967f8e6169b8914ba97c70ae86fda5d0d",
+      "key-02": "912e49289332800b1a81250bd935c99967f8e6169b8914ba97c70ae86fda5d0d",
+      "motion-strip": "d50657e86a27536a757c022d9e2bf09acaa4c362e8279444e3ad98a918a5c7bd"
+    },
+    "evidenceDigest": "bb438e3d46e13424ffff3fdb7844222c6109a4e9abaa14a2441f05815f113ec5",
+    "createdAt": "2026-12-05T23:29:22.1673753+08:00"
+  },
+  "snapshot": {
+    "effects": null,
+    "elements": [
+      {
+        "color": "#0E1A2B",
+        "endFrame": 89,
+        "h": 1920,
+        "id": "tpl_feature_01_bg",
+        "role": "background",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 1080,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      {
+        "color": "#F5F8FC",
+        "endFrame": 89,
+        "fontSize": 64,
+        "h": 168,
+        "id": "tpl_feature_01_title",
+        "role": "title",
+        "startFrame": 0,
+        "text": "特性标题的长文本压力样例：\n验收矩阵与持久化产物",
+        "type": "text",
+        "w": 888,
+        "x": 96,
+        "y": 734,
+        "z": 10
+      },
+      {
+        "color": "#8FA3BC",
+        "endFrame": 89,
+        "fontSize": 40,
+        "h": 240,
+        "id": "tpl_feature_01_body",
+        "role": "body",
+        "startFrame": 0,
+        "text": "特性正文说明文字放大版——讲清楚这个特性为什\n么重要、它在什么边界内成立、以及宿主在缺省环\n境下应当如何优雅降级，检验模板车道的排版上\n限。",
+        "type": "text",
+        "w": 888,
+        "x": 96,
+        "y": 950,
+        "z": 10
+      }
+    ],
+    "meta": {
+      "durationSec": 3,
+      "fps": 30,
+      "height": 1920,
+      "width": 1080
+    },
+    "schemaVersion": 1,
+    "script": "",
+    "words": null
+  },
+  "sidecar": {
+    "manifestVersion": "1",
+    "artifactKind": "go-ir",
+    "sourceHash": "dbaceb0d97bf3da289b3026aefd90c7085e47e580bd34250c3af6151ad209878",
+    "variantHash": "352177f604ccd9d73c1f0dd52be7fd21bebaa6217fa5a3e4b43ee4e715ffb3a4",
+    "bundleHash": "2df8e265e131f65c14dd199df3c06d551cba6b6660ea94a38196cbb165baa1a8",
+    "bundleBytesSha256": "2df8e265e131f65c14dd199df3c06d551cba6b6660ea94a38196cbb165baa1a8",
+    "viewport": {
+      "width": 1080,
+      "height": 1920
+    },
+    "fps": 30,
+    "theme": "midnight"
+  },
+  "golden": {
+    "status": "rendered",
+    "evidence": [
+      {
+        "name": "contact-sheet",
+        "path": "reports/component-library/feature@1/portrait-midnight@1.long.contact-sheet.png",
+        "sha256": "f5681fc1014ba8e7a63d4728b8c32750a5c8ad9cb9b69f93edc7567d944a696a",
+        "bytes": 233317,
+        "width": 3240,
+        "height": 1920
+      },
+      {
+        "name": "key-00",
+        "path": "reports/component-library/feature@1/portrait-midnight@1.long.key-00.png",
+        "sha256": "912e49289332800b1a81250bd935c99967f8e6169b8914ba97c70ae86fda5d0d",
+        "bytes": 102891,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/feature@1/portrait-midnight@1.long.key-01.png",
+        "sha256": "912e49289332800b1a81250bd935c99967f8e6169b8914ba97c70ae86fda5d0d",
+        "bytes": 102891,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/feature@1/portrait-midnight@1.long.key-02.png",
+        "sha256": "912e49289332800b1a81250bd935c99967f8e6169b8914ba97c70ae86fda5d0d",
+        "bytes": 102891,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/feature@1/portrait-midnight@1.long.motion-strip.png",
+        "sha256": "d50657e86a27536a757c022d9e2bf09acaa4c362e8279444e3ad98a918a5c7bd",
+        "bytes": 44709,
+        "width": 2188,
+        "height": 480
+      }
+    ],
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": null,
+      "nearBlank": false,
+      "meanFrameDelta": 0,
+      "motionObserved": "static"
+    },
+    "policy": " the Go host's own review evidence (GoReviewer): contact sheet, motion strip and key frames, produced through the capture bridge"
+  }
+}

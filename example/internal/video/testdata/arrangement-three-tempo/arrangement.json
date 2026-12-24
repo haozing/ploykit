@@ -1,0 +1,319 @@
+{
+  "format": "arrangement@1",
+  "identity": "3a5778b4c7398ca6c6649f23b1fdc8a2a65ee294e41ec2b10c7f1448b81238bc",
+  "fps": 30,
+  "width": 1280,
+  "height": 540,
+  "segments": [
+    {
+      "index": 0,
+      "id": "a-100",
+      "bpm": 100,
+      "beats": 8,
+      "framesPerBeat": 18,
+      "frameCount": 144,
+      "bars": 2,
+      "hash": "9bbe2b23742fbf3d14ec0a1545142f662ee44ce520d9fc29834e8003f4f5caab",
+      "boundary": "restart",
+      "audio": {
+        "kind": "click",
+        "periodSec": 0.6
+      },
+      "dir": "a-100",
+      "ir": "a-100/ir.json",
+      "packages": [
+        {
+          "id": "stage-rig",
+          "definition": "stage-rig",
+          "dir": "a-100/stage-rig",
+          "bundleHash": "0d7cdca749a199abc01ec7b211060207e715b3960892998e1f94ed32ceede50e",
+          "bundleBytesSha256": "626ed983225dc57f06e98fa0febb3e20467081ae8f5e05ba59bf1188eb99a137",
+          "frameCount": 144,
+          "fps": 30,
+          "viewport": {
+            "width": 1280,
+            "height": 540
+          },
+          "background": "page"
+        },
+        {
+          "id": "star-field",
+          "definition": "star-field",
+          "dir": "a-100/star-field",
+          "bundleHash": "e210cc5c7537c344fb2fd778e08e53f4847efde164ce80c9dd04ca8716a7e437",
+          "bundleBytesSha256": "06793d7ce081341432c25be8d31e3a0f4e70310a06a56f3e1efe65a1f4f51518",
+          "frameCount": 144,
+          "fps": 30,
+          "viewport": {
+            "width": 960,
+            "height": 300
+          },
+          "background": "transparent"
+        },
+        {
+          "id": "char-soft-on",
+          "definition": "stage-character",
+          "dir": "a-100/char-soft-on",
+          "bundleHash": "71b30d827fcb4e738dd5d07666faf81fc9cdc5518ff2884195afad9444516009",
+          "bundleBytesSha256": "4d149e6832359aa0fbe77a63682fa703baad0729bf69f2875550916047256a92",
+          "frameCount": 144,
+          "fps": 30,
+          "viewport": {
+            "width": 240,
+            "height": 280
+          },
+          "background": "transparent"
+        },
+        {
+          "id": "char-soft-off",
+          "definition": "stage-character",
+          "dir": "a-100/char-soft-off",
+          "bundleHash": "ee34c3109b56a29b78349ed95ee268d83ff5f4ebcee14696b30c38269ad6acb4",
+          "bundleBytesSha256": "217e1819665c11b306063eb73b1b74d3ee834cf9ca80ef1004cefe97a71f2498",
+          "frameCount": 144,
+          "fps": 30,
+          "viewport": {
+            "width": 240,
+            "height": 280
+          },
+          "background": "transparent"
+        },
+        {
+          "id": "title",
+          "definition": "stage-title",
+          "dir": "a-100/title",
+          "bundleHash": "3974ca4476e10c7e98b1686c9d51fddb93823dc42195590478e3c02c3d67c024",
+          "bundleBytesSha256": "45d42d47d73cade427299e51ee022aa01c9a9b237ae0ec18630361fc82080b21",
+          "frameCount": 72,
+          "fps": 30,
+          "viewport": {
+            "width": 520,
+            "height": 100
+          },
+          "background": "transparent"
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "id": "b-120",
+      "bpm": 120,
+      "beats": 8,
+      "framesPerBeat": 15,
+      "frameCount": 120,
+      "bars": 2,
+      "hash": "d8c4cb7d2fd8cc1b588637ee42442d9b2a5b88f3d80db9aba423173b2d20abaa",
+      "boundary": "restart",
+      "audio": {
+        "kind": "click",
+        "periodSec": 0.5
+      },
+      "dir": "b-120",
+      "ir": "b-120/ir.json",
+      "packages": [
+        {
+          "id": "stage-rig",
+          "definition": "stage-rig",
+          "dir": "b-120/stage-rig",
+          "bundleHash": "991ccf0b6c0ddb80121e6deea1e5aed200f61a4f1986c204cd99158ce4226e39",
+          "bundleBytesSha256": "1dd9282591e3e49ac77e73e6fc8ebf9256860543e3199f30774fe1dc135f1fd6",
+          "frameCount": 120,
+          "fps": 30,
+          "viewport": {
+            "width": 1280,
+            "height": 540
+          },
+          "background": "page"
+        },
+        {
+          "id": "beam-left",
+          "definition": "light-beam",
+          "dir": "b-120/beam-left",
+          "bundleHash": "46361924eb49f659f990270b948df35529ef4688d473d6ae4a2b0dd8c6760b0d",
+          "bundleBytesSha256": "5f9de684c9774125a49ef4714341eea897865323546b00cceb884b6b2852563a",
+          "frameCount": 120,
+          "fps": 30,
+          "viewport": {
+            "width": 200,
+            "height": 460
+          },
+          "background": "transparent"
+        },
+        {
+          "id": "beam-right",
+          "definition": "light-beam",
+          "dir": "b-120/beam-right",
+          "bundleHash": "df83ed7505a2272f1bf4b21f37c75df40e166f80bf046fbdfdea53d613786a40",
+          "bundleBytesSha256": "fbb2e90b0b7b720d9a1dae04ff99b830697956498c638c71f6f19c04f08387d1",
+          "frameCount": 120,
+          "fps": 30,
+          "viewport": {
+            "width": 200,
+            "height": 460
+          },
+          "background": "transparent"
+        },
+        {
+          "id": "char-strong-on",
+          "definition": "stage-character",
+          "dir": "b-120/char-strong-on",
+          "bundleHash": "402b855dd52d5b6ac9ed675719072dbd6042c7c8acd7224666a6fe7715c1ca8c",
+          "bundleBytesSha256": "425ad44e23e8efa2109262cfb2316e8ca2f59c04d96b03c55eeb5cae1215bed5",
+          "frameCount": 120,
+          "fps": 30,
+          "viewport": {
+            "width": 240,
+            "height": 280
+          },
+          "background": "transparent"
+        },
+        {
+          "id": "char-strong-off",
+          "definition": "stage-character",
+          "dir": "b-120/char-strong-off",
+          "bundleHash": "dd5eefc0ce6a366c6d5714be2c3a2cae2379c1ebfeda5ec2f99a7f05c8563f64",
+          "bundleBytesSha256": "8a841905c3be982cf121c2dc44985a15da059cc3595f07e8718963a73e6aaf7b",
+          "frameCount": 120,
+          "fps": 30,
+          "viewport": {
+            "width": 240,
+            "height": 280
+          },
+          "background": "transparent"
+        },
+        {
+          "id": "title",
+          "definition": "stage-title",
+          "dir": "b-120/title",
+          "bundleHash": "65c5cdbba4d7545554115c3c36cf6247c0af1ab7fde8db3552ffe574a1c64e52",
+          "bundleBytesSha256": "5fe777efca08c6237af020c0c108ee5d9cf2201e1f063e770526a5cec523d3ab",
+          "frameCount": 60,
+          "fps": 30,
+          "viewport": {
+            "width": 520,
+            "height": 100
+          },
+          "background": "transparent"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "id": "c-150",
+      "bpm": 150,
+      "beats": 8,
+      "framesPerBeat": 12,
+      "frameCount": 96,
+      "bars": 2,
+      "hash": "37ea787b3c8c3e025b26648f6ab8eca972d473c948e2d90f84eccb4b8c9ddd95",
+      "boundary": "restart",
+      "audio": {
+        "kind": "click",
+        "periodSec": 0.4
+      },
+      "dir": "c-150",
+      "ir": "c-150/ir.json",
+      "packages": [
+        {
+          "id": "stage-rig",
+          "definition": "stage-rig",
+          "dir": "c-150/stage-rig",
+          "bundleHash": "ffc8f7542268acb047441e18d791965c5b167362882cdf114a950d8e4f9395f1",
+          "bundleBytesSha256": "51f64d19453d37c622816d7b8a0c39acc84ed6d55e3115b5e5e0eb8b0f35f588",
+          "frameCount": 96,
+          "fps": 30,
+          "viewport": {
+            "width": 1280,
+            "height": 540
+          },
+          "background": "page"
+        },
+        {
+          "id": "equalizer",
+          "definition": "equalizer",
+          "dir": "c-150/equalizer",
+          "bundleHash": "582d03059470124e78d14062d09ef843004060d98f260596d2517bef2157fef3",
+          "bundleBytesSha256": "e29c8dbb718553aab4af7c8dd62eff5a75600edc4d3e3ad94b5cfb44d568d882",
+          "frameCount": 96,
+          "fps": 30,
+          "viewport": {
+            "width": 320,
+            "height": 160
+          },
+          "background": "transparent"
+        },
+        {
+          "id": "live-badge",
+          "definition": "live-badge",
+          "dir": "c-150/live-badge",
+          "bundleHash": "065c96bc0fce274c42a1cbb61a41aa407f16297e229e69f3f7963d7fa8edd019",
+          "bundleBytesSha256": "6f2de0d6946ae9c7e1e0923628a55ff6f1f7891cf3cf71fa8c6502de584edfd6",
+          "frameCount": 96,
+          "fps": 30,
+          "viewport": {
+            "width": 180,
+            "height": 60
+          },
+          "background": "transparent"
+        },
+        {
+          "id": "char-strong-on",
+          "definition": "stage-character",
+          "dir": "c-150/char-strong-on",
+          "bundleHash": "977258ac06012e0e96a2d0f12457345d2ec1dd362b3a61b8e59894d6b445afcd",
+          "bundleBytesSha256": "983da5e3cbbe278248705cba87ec1cf7eec26353deb07a487acf72e66f15ef98",
+          "frameCount": 96,
+          "fps": 30,
+          "viewport": {
+            "width": 240,
+            "height": 280
+          },
+          "background": "transparent"
+        },
+        {
+          "id": "char-strong-off",
+          "definition": "stage-character",
+          "dir": "c-150/char-strong-off",
+          "bundleHash": "d0259ebb3911adce75c23d6a69bbe184f7793bd296aa3c7cf74634e349a3b225",
+          "bundleBytesSha256": "8097bd325b3de9e17eeb8078aa643e4000fcb3cbb6fa6988dff5a83582e1bbfd",
+          "frameCount": 96,
+          "fps": 30,
+          "viewport": {
+            "width": 240,
+            "height": 280
+          },
+          "background": "transparent"
+        },
+        {
+          "id": "title",
+          "definition": "stage-title",
+          "dir": "c-150/title",
+          "bundleHash": "198e6dd47a741ab592bd68c0942cc70e543d3007413fa2d32ed0bcecaeb68b1c",
+          "bundleBytesSha256": "e38c40646eccfbb93ac5422c141a81e48a84c5c9efe1a18b3ed58d26a676b7a1",
+          "frameCount": 48,
+          "fps": 30,
+          "viewport": {
+            "width": 520,
+            "height": 100
+          },
+          "background": "transparent"
+        }
+      ]
+    }
+  ],
+  "concat": {
+    "order": [
+      "a-100",
+      "b-120",
+      "c-150"
+    ],
+    "totalFrames": 360,
+    "startFrame": [
+      0,
+      144,
+      264
+    ],
+    "boundary": "restart"
+  },
+  "irSchemaVersion": 1
+}

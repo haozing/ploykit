@@ -1,0 +1,814 @@
+{
+  "artifact": {
+    "assets": [],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 480,
+          "y": 540
+        },
+        "center": {
+          "x": 480,
+          "y": 270
+        },
+        "left": {
+          "x": 0,
+          "y": 270
+        },
+        "right": {
+          "x": 960,
+          "y": 270
+        },
+        "top": {
+          "x": 480,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 540,
+        "width": 960,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "svg-path",
+          "stroke-draw",
+          "rect",
+          "text",
+          "text-metrics"
+        ]
+      },
+      "events": {
+        "enter": {
+          "end": 24,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 120,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [
+      {
+        "code": "MOTION_ENVELOPE_CLIPPED",
+        "degraded": true,
+        "message": "Motion overshoot extends past the viewport and was clipped.",
+        "path": "$.children[0].scene.motionEnvelope",
+        "phase": "spatial",
+        "severity": "warning"
+      },
+      {
+        "code": "MOTION_ENVELOPE_CLIPPED",
+        "degraded": true,
+        "message": "Motion overshoot extends past the viewport and was clipped.",
+        "path": "$.children[1].scene.motionEnvelope",
+        "phase": "spatial",
+        "severity": "warning"
+      }
+    ],
+    "motion": {
+      "frameCount": 120,
+      "tracks": [
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 24,
+              "value": 0
+            },
+            {
+              "frame": 35,
+              "value": 1
+            }
+          ],
+          "target": "flow.progress"
+        }
+      ]
+    },
+    "nodeId": "comparison",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "studio-default@4",
+      "assetSnapshotHash": "917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+      "contextHash": "38b7c385942468885c3aa34c83c3cbc461ff78d053021b14d236a22855a76f8b",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "fake-font-metrics-v1",
+        "id": "fake-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "freeform": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "default@1"
+    },
+    "requirements": [
+      "svg-path",
+      "stroke-draw",
+      "rect",
+      "text",
+      "text-metrics"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 220,
+        "width": 800,
+        "x": 80,
+        "y": 150
+      },
+      "elements": [],
+      "instances": [
+        {
+          "boundary": {
+            "anchors": {
+              "bottom": {
+                "x": 250,
+                "y": 370
+              },
+              "center": {
+                "x": 250,
+                "y": 260
+              },
+              "left": {
+                "x": 80,
+                "y": 260
+              },
+              "right": {
+                "x": 420,
+                "y": 260
+              },
+              "top": {
+                "x": 250,
+                "y": 150
+              }
+            },
+            "bounds": {
+              "height": 220,
+              "width": 340,
+              "x": 80,
+              "y": 150
+            },
+            "capabilities": {
+              "optional": [],
+              "required": [
+                "rect",
+                "text",
+                "text-metrics"
+              ]
+            },
+            "events": {
+              "enter": {
+                "end": 12,
+                "start": 0
+              }
+            },
+            "frameDomain": {
+              "frameCount": 24,
+              "frameRate": {
+                "denominator": 1,
+                "numerator": 30
+              }
+            }
+          },
+          "boundaryHash": "f640e7e0460473afdb61ef29f3f938b10c38f90448c954e5ec8030620be912b7",
+          "definition": {
+            "name": "card",
+            "version": "1"
+          },
+          "frame": {
+            "height": 220,
+            "width": 340,
+            "x": 80,
+            "y": 150
+          },
+          "frameOffset": 0,
+          "id": "card-a"
+        },
+        {
+          "boundary": {
+            "anchors": {
+              "bottom": {
+                "x": 710,
+                "y": 370
+              },
+              "center": {
+                "x": 710,
+                "y": 260
+              },
+              "left": {
+                "x": 540,
+                "y": 260
+              },
+              "right": {
+                "x": 880,
+                "y": 260
+              },
+              "top": {
+                "x": 710,
+                "y": 150
+              }
+            },
+            "bounds": {
+              "height": 220,
+              "width": 340,
+              "x": 540,
+              "y": 150
+            },
+            "capabilities": {
+              "optional": [],
+              "required": [
+                "rect",
+                "text",
+                "text-metrics"
+              ]
+            },
+            "events": {
+              "enter": {
+                "end": 24,
+                "start": 12
+              }
+            },
+            "frameDomain": {
+              "frameCount": 36,
+              "frameRate": {
+                "denominator": 1,
+                "numerator": 30
+              }
+            }
+          },
+          "boundaryHash": "a9e04bc918b2531629656b32eebec2082da3cd524520dbe5446c0f3b94ae94e6",
+          "definition": {
+            "name": "card",
+            "version": "1"
+          },
+          "frame": {
+            "height": 220,
+            "width": 340,
+            "x": 540,
+            "y": 150
+          },
+          "frameOffset": 12,
+          "id": "card-b"
+        }
+      ],
+      "motionEnvelope": {
+        "height": 228,
+        "width": 808,
+        "x": 76,
+        "y": 146
+      },
+      "obstacles": [],
+      "relations": [
+        {
+          "bbox": {
+            "height": 0,
+            "width": 120,
+            "x": 420,
+            "y": 260
+          },
+          "crossing": "avoid",
+          "from": {
+            "anchor": "right",
+            "ref": "card-a"
+          },
+          "id": "flow",
+          "kind": "connector",
+          "length": 120,
+          "markerEnd": "none",
+          "parts": [
+            {
+              "id": "flow.path",
+              "path": {
+                "points": [
+                  {
+                    "x": 420,
+                    "y": 260
+                  },
+                  {
+                    "x": 540,
+                    "y": 260
+                  }
+                ]
+              },
+              "role": "connector",
+              "type": "path"
+            }
+          ],
+          "path": {
+            "points": [
+              {
+                "x": 420,
+                "y": 260
+              },
+              {
+                "x": 540,
+                "y": 260
+              }
+            ]
+          },
+          "strokePattern": "solid",
+          "style": {
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          },
+          "to": {
+            "anchor": "left",
+            "ref": "card-b"
+          }
+        }
+      ],
+      "style": {
+        "background": "#ffffff",
+        "motionTexture": "stable",
+        "seed": 7,
+        "stroke": "clean",
+        "texture": "none"
+      },
+      "viewport": {
+        "height": 540,
+        "width": 960
+      }
+    },
+    "temporal": {
+      "frameCount": 120,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {
+        "instance.card-a.enter.end": 12,
+        "instance.card-a.enter.start": 0,
+        "instance.card-b.enter.end": 24,
+        "instance.card-b.enter.start": 12
+      },
+      "windows": {
+        "motion.draw": {
+          "end": 35,
+          "start": 24
+        }
+      }
+    }
+  },
+  "children": [
+    {
+      "artifact": {
+        "assets": [],
+        "boundary": {
+          "anchors": {
+            "bottom": {
+              "x": 170,
+              "y": 220
+            },
+            "center": {
+              "x": 170,
+              "y": 110
+            },
+            "left": {
+              "x": 0,
+              "y": 110
+            },
+            "right": {
+              "x": 340,
+              "y": 110
+            },
+            "top": {
+              "x": 170,
+              "y": 0
+            }
+          },
+          "bounds": {
+            "height": 220,
+            "width": 340,
+            "x": 0,
+            "y": 0
+          },
+          "capabilities": {
+            "optional": [],
+            "required": [
+              "rect",
+              "text",
+              "text-metrics"
+            ]
+          },
+          "events": {
+            "enter": {
+              "end": 12,
+              "start": 0
+            }
+          },
+          "frameDomain": {
+            "frameCount": 24,
+            "frameRate": {
+              "denominator": 1,
+              "numerator": 30
+            }
+          }
+        },
+        "diagnostics": [
+          {
+            "code": "MOTION_ENVELOPE_CLIPPED",
+            "degraded": true,
+            "message": "Motion overshoot extends past the viewport and was clipped.",
+            "path": "$.scene.motionEnvelope",
+            "phase": "spatial",
+            "severity": "warning"
+          }
+        ],
+        "motion": {
+          "frameCount": 24,
+          "tracks": [
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "panel.opacity"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "title.opacity"
+            }
+          ]
+        },
+        "nodeId": "card-a",
+        "protocolVersion": "9",
+        "provenance": {
+          "algorithmSetVersion": "studio-default@4",
+          "assetSnapshotHash": "917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+          "contextHash": "1a76d0e4cab7fa312062e3a987d7ee778f6bc069bf5c4a97702f6b51dd96d2ee",
+          "intentSpecVersion": "5",
+          "layoutVersion": "flow-overlay@v2",
+          "measurement": {
+            "fontFingerprint": "fake-font-metrics-v1",
+            "id": "fake-measurement",
+            "version": "1"
+          },
+          "nodeDefinitionVersions": {
+            "card": "1"
+          },
+          "shapeDefinitionVersions": {},
+          "styleVersion": "default@1"
+        },
+        "requirements": [
+          "rect",
+          "text",
+          "text-metrics"
+        ],
+        "scene": {
+          "bounds": {
+            "height": 220,
+            "width": 340,
+            "x": 0,
+            "y": 0
+          },
+          "elements": [
+            {
+              "frame": {
+                "height": 220,
+                "width": 340,
+                "x": 0,
+                "y": 0
+              },
+              "id": "panel",
+              "kind": "rect",
+              "role": "decoration",
+              "style": {
+                "fill": "#ffffff",
+                "radius": 12,
+                "stroke": "#3e7bfa",
+                "strokeWidth": 2
+              }
+            },
+            {
+              "content": {
+                "align": "left",
+                "fontFamily": "Inter, system-ui, sans-serif",
+                "fontSize": 32,
+                "lineHeight": 1.3,
+                "lines": [
+                  {
+                    "text": "方案 A：本地确定性求",
+                    "width": 304
+                  },
+                  {
+                    "text": "解",
+                    "width": 32
+                  }
+                ],
+                "text": "方案 A：本地确定性求解",
+                "type": "text"
+              },
+              "frame": {
+                "height": 188,
+                "width": 308,
+                "x": 16,
+                "y": 16
+              },
+              "id": "title",
+              "kind": "text",
+              "role": "title",
+              "style": {
+                "align": "left",
+                "fill": "#1f2933",
+                "fontFamily": "Inter, system-ui, sans-serif",
+                "fontSize": 32,
+                "lineHeight": 1.3,
+                "stroke": "#52606d",
+                "strokeWidth": 1
+              }
+            }
+          ],
+          "instances": [],
+          "motionEnvelope": {
+            "height": 220,
+            "width": 340,
+            "x": 0,
+            "y": 0
+          },
+          "obstacles": [],
+          "relations": [],
+          "style": {
+            "background": "#ffffff",
+            "motionTexture": "stable",
+            "seed": 3634851378,
+            "stroke": "clean",
+            "texture": "none"
+          },
+          "viewport": {
+            "height": 220,
+            "width": 340
+          }
+        },
+        "temporal": {
+          "frameCount": 24,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          },
+          "instants": {},
+          "windows": {
+            "motion.in": {
+              "end": 12,
+              "start": 0
+            }
+          }
+        }
+      },
+      "children": []
+    },
+    {
+      "artifact": {
+        "assets": [],
+        "boundary": {
+          "anchors": {
+            "bottom": {
+              "x": 170,
+              "y": 220
+            },
+            "center": {
+              "x": 170,
+              "y": 110
+            },
+            "left": {
+              "x": 0,
+              "y": 110
+            },
+            "right": {
+              "x": 340,
+              "y": 110
+            },
+            "top": {
+              "x": 170,
+              "y": 0
+            }
+          },
+          "bounds": {
+            "height": 220,
+            "width": 340,
+            "x": 0,
+            "y": 0
+          },
+          "capabilities": {
+            "optional": [],
+            "required": [
+              "rect",
+              "text",
+              "text-metrics"
+            ]
+          },
+          "events": {
+            "enter": {
+              "end": 12,
+              "start": 0
+            }
+          },
+          "frameDomain": {
+            "frameCount": 24,
+            "frameRate": {
+              "denominator": 1,
+              "numerator": 30
+            }
+          }
+        },
+        "diagnostics": [
+          {
+            "code": "MOTION_ENVELOPE_CLIPPED",
+            "degraded": true,
+            "message": "Motion overshoot extends past the viewport and was clipped.",
+            "path": "$.scene.motionEnvelope",
+            "phase": "spatial",
+            "severity": "warning"
+          }
+        ],
+        "motion": {
+          "frameCount": 24,
+          "tracks": [
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "panel.opacity"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "title.opacity"
+            }
+          ]
+        },
+        "nodeId": "card-b",
+        "protocolVersion": "9",
+        "provenance": {
+          "algorithmSetVersion": "studio-default@4",
+          "assetSnapshotHash": "917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+          "contextHash": "27c482199447de39a23434ad222156089e69ab6e5105af1f763da09f6c94b211",
+          "intentSpecVersion": "5",
+          "layoutVersion": "flow-overlay@v2",
+          "measurement": {
+            "fontFingerprint": "fake-font-metrics-v1",
+            "id": "fake-measurement",
+            "version": "1"
+          },
+          "nodeDefinitionVersions": {
+            "card": "1"
+          },
+          "shapeDefinitionVersions": {},
+          "styleVersion": "default@1"
+        },
+        "requirements": [
+          "rect",
+          "text",
+          "text-metrics"
+        ],
+        "scene": {
+          "bounds": {
+            "height": 220,
+            "width": 340,
+            "x": 0,
+            "y": 0
+          },
+          "elements": [
+            {
+              "frame": {
+                "height": 220,
+                "width": 340,
+                "x": 0,
+                "y": 0
+              },
+              "id": "panel",
+              "kind": "rect",
+              "role": "decoration",
+              "style": {
+                "fill": "#ffffff",
+                "radius": 12,
+                "stroke": "#2f9e44",
+                "strokeWidth": 2
+              }
+            },
+            {
+              "content": {
+                "align": "left",
+                "fontFamily": "Inter, system-ui, sans-serif",
+                "fontSize": 32,
+                "lineHeight": 1.3,
+                "lines": [
+                  {
+                    "text": "方案 B：外部后端适配",
+                    "width": 304
+                  }
+                ],
+                "text": "方案 B：外部后端适配",
+                "type": "text"
+              },
+              "frame": {
+                "height": 188,
+                "width": 308,
+                "x": 16,
+                "y": 16
+              },
+              "id": "title",
+              "kind": "text",
+              "role": "title",
+              "style": {
+                "align": "left",
+                "fill": "#1f2933",
+                "fontFamily": "Inter, system-ui, sans-serif",
+                "fontSize": 32,
+                "lineHeight": 1.3,
+                "stroke": "#52606d",
+                "strokeWidth": 1
+              }
+            }
+          ],
+          "instances": [],
+          "motionEnvelope": {
+            "height": 220,
+            "width": 340,
+            "x": 0,
+            "y": 0
+          },
+          "obstacles": [],
+          "relations": [],
+          "style": {
+            "background": "#ffffff",
+            "motionTexture": "stable",
+            "seed": 3584518523,
+            "stroke": "clean",
+            "texture": "none"
+          },
+          "viewport": {
+            "height": 220,
+            "width": 340
+          }
+        },
+        "temporal": {
+          "frameCount": 24,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          },
+          "instants": {},
+          "windows": {
+            "motion.in": {
+              "end": 12,
+              "start": 0
+            }
+          }
+        }
+      },
+      "children": []
+    }
+  ]
+}

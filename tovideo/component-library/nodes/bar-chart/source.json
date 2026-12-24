@@ -1,0 +1,16 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "bar-chart@2",
+  "kind": "node",
+  "inputs": {
+    "values": [12, 24, 18, 30],
+    "labels": ["Q1", "Q2", "Q3", "Q4"],
+    "showValues": true
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

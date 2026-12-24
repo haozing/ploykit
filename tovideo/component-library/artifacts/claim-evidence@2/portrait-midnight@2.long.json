@@ -1,0 +1,1112 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "claim-evidence@2",
+  "kind": "node",
+  "source": "nodes/claim-evidence/source.json",
+  "example": "long-text",
+  "viewportRef": "portrait",
+  "styleRef": "midnight@2",
+  "viewport": {
+    "width": 1080,
+    "height": 1920
+  },
+  "fps": 30,
+  "consumerProfile": "reference-svg-v9@1",
+  "sourceHash": "97d9c106373bd63cbd94b134bff5b4cd107e51ca4f9b1dace03145af1e8381f8",
+  "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+  "variantHash": "ecd82c02e6725faccfb3458f8e05f705c76d537bc00c1e7a43793aac00be1677",
+  "bundleHash": "34e2a7ace5dec869e81ecf845b39d0fdf4c2920922aeeb3ed71086ec17339df3",
+  "bundleBytesSha256": "cca780fc24cf927ae6c165f673677deacdf56022aa52884392d858b1bdd5be62",
+  "events": {
+    "complete": {
+      "start": 0,
+      "end": 120
+    },
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  },
+  "compileMs": 41105,
+  "manifest": {
+    "manifestVersion": "1",
+    "consumerProfile": "reference-svg-v9@1",
+    "artifactProtocol": "9",
+    "manifestKey": "video/library/nodes/34e2a7ace5dec869e81ecf845b39d0fdf4c2920922aeeb3ed71086ec17339df3.manifest.json",
+    "bundleKey": "video/library/nodes/34e2a7ace5dec869e81ecf845b39d0fdf4c2920922aeeb3ed71086ec17339df3.bundle.json",
+    "bundleHash": "34e2a7ace5dec869e81ecf845b39d0fdf4c2920922aeeb3ed71086ec17339df3",
+    "bundleBytesSha256": "cca780fc24cf927ae6c165f673677deacdf56022aa52884392d858b1bdd5be62",
+    "nodeId": "claim-evidence-97d9c106",
+    "background": "transparent",
+    "viewport": {
+      "height": 1920,
+      "width": 1080
+    },
+    "frameRate": {
+      "numerator": 30,
+      "denominator": 1
+    },
+    "frameCount": 120,
+    "requirements": [
+      "svg-path",
+      "text",
+      "text-metrics",
+      "affine-transform"
+    ],
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ],
+    "anchors": [
+      "bottom",
+      "center",
+      "left",
+      "right",
+      "top"
+    ],
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 120
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    }
+  },
+  "bundle": {
+    "artifact": {
+      "assets": [],
+      "boundary": {
+        "anchors": {
+          "bottom": {
+            "x": 540,
+            "y": 1920
+          },
+          "center": {
+            "x": 540,
+            "y": 960
+          },
+          "left": {
+            "x": 0,
+            "y": 960
+          },
+          "right": {
+            "x": 1080,
+            "y": 960
+          },
+          "top": {
+            "x": 540,
+            "y": 0
+          }
+        },
+        "bounds": {
+          "height": 1920,
+          "width": 1080,
+          "x": 0,
+          "y": 0
+        },
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "svg-path",
+            "text",
+            "text-metrics",
+            "affine-transform"
+          ]
+        },
+        "events": {
+          "complete": {
+            "end": 120,
+            "start": 0
+          },
+          "enter": {
+            "end": 12,
+            "start": 0
+          }
+        },
+        "frameDomain": {
+          "frameCount": 120,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          }
+        }
+      },
+      "diagnostics": [],
+      "motion": {
+        "frameCount": 120,
+        "tracks": [
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "plate.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "panel.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "panel.scaleX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "panel.scaleY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "claim.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": -48
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "claim.translateX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "claim-underline.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": -48
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "claim-underline.translateX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "check-1.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 12
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "check-1.translateY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "evidence-1.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 12
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "evidence-1.translateY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "check-2.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 12
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "check-2.translateY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "evidence-2.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 12
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "evidence-2.translateY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "check-3.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 12
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "check-3.translateY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "evidence-3.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 12
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "evidence-3.translateY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "source.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "source-rule.opacity"
+          }
+        ]
+      },
+      "nodeId": "claim-evidence-97d9c106",
+      "protocolVersion": "9",
+      "provenance": {
+        "algorithmSetVersion": "studio-default@4",
+        "assetSnapshotHash": "sha256:917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+        "contextHash": "c123fd4ae535a5d66c47ca100cadfc7acffa2ca0a7f61179c0dbd2da3cae47b6",
+        "intentSpecVersion": "5",
+        "layoutVersion": "flow-overlay@v2",
+        "measurement": {
+          "fontFingerprint": "df770a1317d66893ffd9c21904b54c99ff2ec224095b87088546eed30ef61258",
+          "id": "resvg-measurement",
+          "version": "1"
+        },
+        "nodeDefinitionVersions": {
+          "claim-evidence": "2"
+        },
+        "shapeDefinitionVersions": {},
+        "styleVersion": "dark-studio@v1"
+      },
+      "requirements": [
+        "svg-path",
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "scene": {
+        "bounds": {
+          "height": 1567,
+          "width": 938,
+          "x": 71,
+          "y": 177
+        },
+        "elements": [
+          {
+            "content": {
+              "closed": true,
+              "length": 3350,
+              "points": [
+                {
+                  "x": 102,
+                  "y": 208
+                },
+                {
+                  "x": 1009,
+                  "y": 208
+                },
+                {
+                  "x": 1009,
+                  "y": 1744
+                },
+                {
+                  "x": 102,
+                  "y": 1744
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 1536,
+              "width": 907,
+              "x": 102,
+              "y": 208
+            },
+            "id": "plate",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#f8fafc",
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": true,
+              "length": 3350,
+              "points": [
+                {
+                  "x": 71,
+                  "y": 177
+                },
+                {
+                  "x": 978,
+                  "y": 177
+                },
+                {
+                  "x": 978,
+                  "y": 1713
+                },
+                {
+                  "x": 71,
+                  "y": 1713
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 1536,
+              "width": 907,
+              "x": 71,
+              "y": 177
+            },
+            "id": "panel",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#f8fafc",
+              "strokeWidth": 2
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 64,
+              "lineHeight": 1.3,
+              "lines": [
+                {
+                  "text": "组件库让同题材解说视频的",
+                  "width": 759
+                },
+                {
+                  "text": "出片速度提升一个数量级",
+                  "width": 693
+                }
+              ],
+              "text": "组件库让同题材解说视频的出片速度提升一个数量级",
+              "type": "text"
+            },
+            "frame": {
+              "height": 276,
+              "width": 789,
+              "x": 130,
+              "y": 236
+            },
+            "id": "claim",
+            "kind": "text",
+            "role": "title",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 64,
+              "lineHeight": 1.3,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 272.02941017470886,
+              "points": [
+                {
+                  "x": 130,
+                  "y": 516
+                },
+                {
+                  "x": 402,
+                  "y": 512
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 4,
+              "width": 272,
+              "x": 130,
+              "y": 512
+            },
+            "id": "claim-underline",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 191.37857130941967,
+              "points": [
+                {
+                  "x": 130,
+                  "y": 618
+                },
+                {
+                  "x": 148,
+                  "y": 669
+                },
+                {
+                  "x": 173,
+                  "y": 534
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 135,
+              "width": 43,
+              "x": 130,
+              "y": 534
+            },
+            "id": "check-1",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "二十个组件各自携带双比例、双风",
+                  "width": 716
+                },
+                {
+                  "text": "格、默认与长文本四类已编译变体",
+                  "width": 718
+                }
+              ],
+              "text": "二十个组件各自携带双比例、双风格、默认与长文本四类已编译变体",
+              "type": "text"
+            },
+            "frame": {
+              "height": 232,
+              "width": 732,
+              "x": 187,
+              "y": 534
+            },
+            "id": "evidence-1",
+            "kind": "text",
+            "role": "data",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 191.37857130941967,
+              "points": [
+                {
+                  "x": 130,
+                  "y": 940
+                },
+                {
+                  "x": 148,
+                  "y": 991
+                },
+                {
+                  "x": 173,
+                  "y": 856
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 135,
+              "width": 43,
+              "x": 130,
+              "y": 856
+            },
+            "id": "check-2",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "每个变体的哈希清单与机器评审记",
+                  "width": 716
+                },
+                {
+                  "text": "录随库交付、可离线复算",
+                  "width": 523
+                }
+              ],
+              "text": "每个变体的哈希清单与机器评审记录随库交付、可离线复算",
+              "type": "text"
+            },
+            "frame": {
+              "height": 232,
+              "width": 732,
+              "x": 187,
+              "y": 856
+            },
+            "id": "evidence-2",
+            "kind": "text",
+            "role": "data",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 191.37857130941967,
+              "points": [
+                {
+                  "x": 130,
+                  "y": 1262
+                },
+                {
+                  "x": 148,
+                  "y": 1313
+                },
+                {
+                  "x": 173,
+                  "y": 1178
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 135,
+              "width": 43,
+              "x": 130,
+              "y": 1178
+            },
+            "id": "check-3",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "原生模板与编译器车道共享同一套",
+                  "width": 716
+                },
+                {
+                  "text": "变体身份与评审门语义",
+                  "width": 474
+                }
+              ],
+              "text": "原生模板与编译器车道共享同一套变体身份与评审门语义",
+              "type": "text"
+            },
+            "frame": {
+              "height": 232,
+              "width": 732,
+              "x": 187,
+              "y": 1178
+            },
+            "id": "evidence-3",
+            "kind": "text",
+            "role": "data",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 163.012269476871,
+              "points": [
+                {
+                  "x": 130,
+                  "y": 1490
+                },
+                {
+                  "x": 293,
+                  "y": 1488
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 2,
+              "width": 163,
+              "x": 130,
+              "y": 1488
+            },
+            "id": "source-rule",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 32,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "交付审计 2026-12-04 · P1-11 修复记录",
+                  "width": 546
+                }
+              ],
+              "text": "交付审计 2026-12-04 · P1-11 修复记录",
+              "type": "text"
+            },
+            "frame": {
+              "height": 154,
+              "width": 789,
+              "x": 130,
+              "y": 1500
+            },
+            "id": "source",
+            "kind": "text",
+            "role": "label",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 32,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          }
+        ],
+        "instances": [],
+        "motionEnvelope": {
+          "height": 1658.88,
+          "width": 979.56,
+          "x": 34.71999999999997,
+          "y": 115.55999999999995
+        },
+        "obstacles": [],
+        "relations": [],
+        "style": {
+          "background": "#0f172a",
+          "motionTexture": "stable",
+          "seed": 42,
+          "stroke": "clean",
+          "texture": "none"
+        },
+        "viewport": {
+          "height": 1920,
+          "width": 1080
+        }
+      },
+      "temporal": {
+        "frameCount": 120,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        },
+        "instants": {},
+        "windows": {
+          "complete": {
+            "end": 120,
+            "start": 0
+          },
+          "motion.claim-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.panel-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.plate-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.rows-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.source-in": {
+            "end": 12,
+            "start": 0
+          }
+        }
+      }
+    },
+    "children": []
+  },
+  "assets": {
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ]
+  },
+  "review": {
+    "reviewVersion": "1",
+    "status": "ok",
+    "artifactKind": "node-bundle",
+    "consumerProfile": "reference-svg-v9@1",
+    "sourceHash": "97d9c106373bd63cbd94b134bff5b4cd107e51ca4f9b1dace03145af1e8381f8",
+    "variantHash": "ecd82c02e6725faccfb3458f8e05f705c76d537bc00c1e7a43793aac00be1677",
+    "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+    "definitionRef": "claim-evidence@2",
+    "nodeId": "claim-evidence-97d9c106",
+    "viewport": {
+      "width": 1080,
+      "height": 1920
+    },
+    "fps": 30,
+    "degraded": [],
+    "frameCount": 120,
+    "bundleHash": "34e2a7ace5dec869e81ecf845b39d0fdf4c2920922aeeb3ed71086ec17339df3",
+    "bundleBytesSha256": "cca780fc24cf927ae6c165f673677deacdf56022aa52884392d858b1bdd5be62",
+    "manifestKey": "video/library/nodes/34e2a7ace5dec869e81ecf845b39d0fdf4c2920922aeeb3ed71086ec17339df3.manifest.json",
+    "bundleKey": "video/library/nodes/34e2a7ace5dec869e81ecf845b39d0fdf4c2920922aeeb3ed71086ec17339df3.bundle.json",
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 120
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    },
+    "background": "transparent"
+  },
+  "golden": {
+    "status": "rendered",
+    "frame": 60,
+    "framesRendered": 5,
+    "evidence": [
+      {
+        "name": "key-00",
+        "path": "reports/component-library/claim-evidence@2/portrait-midnight@2.long.key-00.png",
+        "sha256": "a767d6cc6c199232afb49164fd3f604c1c27e20f1cc5f02204c771abe0869e60",
+        "bytes": 12342,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/claim-evidence@2/portrait-midnight@2.long.key-01.png",
+        "sha256": "3d22f9d7e423860a4753e9b7c6af5134a3167859611fd2993cbe8293260de69f",
+        "bytes": 139034,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/claim-evidence@2/portrait-midnight@2.long.key-02.png",
+        "sha256": "3d22f9d7e423860a4753e9b7c6af5134a3167859611fd2993cbe8293260de69f",
+        "bytes": 139034,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/claim-evidence@2/portrait-midnight@2.long.motion-strip.png",
+        "sha256": "114e305215cddfe88ce2249d4a86050c69a0e561f7f3f0a737826abf1c7a34ee",
+        "bytes": 98945,
+        "width": 2416,
+        "height": 853
+      }
+    ],
+    "renderMs": 11650,
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": 0.7103,
+      "nearBlank": false,
+      "meanFrameDelta": 25.57,
+      "motionObserved": "animated"
+    }
+  }
+}

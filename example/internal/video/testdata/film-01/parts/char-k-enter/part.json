@@ -1,0 +1,24 @@
+{
+ "name": "char-k-enter",
+ "motion": "fade-in",
+ "viewport": {
+  "width": 519.529,
+  "height": 368
+ },
+ "frameCount": 96,
+ "assetHash": "4db441f46ddc3310e57d523fecb0bbda0519920caba7bfb5d1ef888d1359a4c9",
+ "inkAtFullSize": {
+  "x": 484,
+  "y": 215,
+  "width": 372,
+  "height": 260
+ },
+ "reliable": true,
+ "pad": 0,
+ "crop": {
+  "x": 478,
+  "y": 209,
+  "w": 384,
+  "h": 272
+ }
+}

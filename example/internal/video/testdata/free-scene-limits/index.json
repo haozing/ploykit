@@ -1,0 +1,253 @@
+{
+  "scenes": [
+    {
+      "name": "budget-max-depth",
+      "kind": "package",
+      "job": "render",
+      "hostOnly": false,
+      "note": "exactly 64 levels deep (the budget)",
+      "assetHash": "24a7a55ce68d432ae836aeadcc3842556cf24de6886e57252c9a7afe5ec3bf22",
+      "bundleHash": "a7c5316b0eb5e97973b2f2c7a9aef023b245af8ad7c242b5770aa92e84053353",
+      "frameCount": 2
+    },
+    {
+      "name": "budget-max-elements",
+      "kind": "package",
+      "job": "render",
+      "hostOnly": false,
+      "note": "exactly 2000 elements (the budget): a frozen package Chrome must draw",
+      "assetHash": "0dab50d8bf07bddaa77699b507d84aefdeae48934afa0b5c3da244ad71f7894e",
+      "bundleHash": "d0d4b8a182a4be40f137efb3d73766bc8d125d97252f4caa194dfe8fe4e2d64e",
+      "frameCount": 2
+    },
+    {
+      "name": "budget-max-path-commands",
+      "kind": "package",
+      "job": "render",
+      "hostOnly": false,
+      "note": "exactly 50000 path commands (the budget)",
+      "assetHash": "567e2d4fb0c54472f5a555046f7feecf667f2191d19b7b777d85e3dad5143a9b",
+      "bundleHash": "c20604965924166f489ef6b5d0e68f4a121ee143ac65367d9afb026823aef8f3",
+      "frameCount": 2
+    },
+    {
+      "name": "budget-max-text-length",
+      "kind": "package",
+      "job": "render",
+      "hostOnly": false,
+      "note": "exactly 20000 characters of text (the budget)",
+      "assetHash": "2bab2551b42dc48ea952ffb27d139cbd2b8da89e9def5a17d3d0f840f9f3946a",
+      "bundleHash": "3298a26d7e288a03d95e47ecd7c16aabef36eb4a36f70c64db2ae09e943860ad",
+      "frameCount": 2
+    },
+    {
+      "name": "far-opacity",
+      "kind": "package",
+      "job": "render",
+      "hostOnly": false,
+      "note": "an off-canvas element with opacity: resvg aborts the process on it, Chrome must draw the frame",
+      "assetHash": "69cd4f076b2c6466f05d7f5fcd41d2a2d3dc329ec458870773b17ed0a8f86a93",
+      "bundleHash": "146bc63ce509ecf388180157e3006dc217e4e6cdb758fb6cbc78823f48aa0ed7",
+      "frameCount": 2
+    },
+    {
+      "name": "frames-10001",
+      "kind": "package",
+      "job": "host-rules",
+      "hostOnly": true,
+      "note": "10001 frames (333 s at 30 fps): the host takes it",
+      "assetHash": "c074552ebe3e6a1856973fea94807e0c08270fbc3f544358da4e7d07433e1d3c",
+      "bundleHash": "fd6d6e3d8eb8abf7505244d5163e5c0d00e0e36053c7c411955ae5ac222514be",
+      "frameCount": 10001,
+      "refusedAtGate": 0
+    },
+    {
+      "name": "frames-18000",
+      "kind": "package",
+      "job": "host-rules",
+      "hostOnly": true,
+      "note": "exactly 18000 frames = 600 s at 30 fps: the duration limit itself, accepted",
+      "assetHash": "c074552ebe3e6a1856973fea94807e0c08270fbc3f544358da4e7d07433e1d3c",
+      "bundleHash": "dc7a19cce9b048160d8f89198ed42bca32bd9792c08eb368ab4815a88d5ea57b",
+      "frameCount": 18000,
+      "refusedAtGate": 0
+    },
+    {
+      "name": "host-frames-over-limit",
+      "kind": "package",
+      "job": "host-rules",
+      "hostOnly": true,
+      "note": "breaks a host rule on purpose: ir.go: a scene is at most 600 seconds",
+      "assetHash": "sha256:c074552ebe3e6a1856973fea94807e0c08270fbc3f544358da4e7d07433e1d3c",
+      "bundleHash": "3256c6479920cec7b57d3df7e225870e5995c3b776315c09d8297d42f11cc5ef",
+      "refusedAtGate": 3
+    },
+    {
+      "name": "host-rate-fractional",
+      "kind": "package",
+      "job": "host-rules",
+      "hostOnly": true,
+      "note": "breaks a host rule on purpose: node_package.go: the manifest rate must be a positive integer over 1",
+      "assetHash": "sha256:c074552ebe3e6a1856973fea94807e0c08270fbc3f544358da4e7d07433e1d3c",
+      "bundleHash": "10e3cc1d0ea8eed7e7986ba13ad6d74b24384d0e2551a6c94bb3e57f8b8ea4f6",
+      "refusedAtGate": 1
+    },
+    {
+      "name": "host-rate-not-in-set",
+      "kind": "package",
+      "job": "host-rules",
+      "hostOnly": true,
+      "note": "breaks a host rule on purpose: ir.go validFPS; node_ir.go: a node's fps must equal the scene's",
+      "assetHash": "sha256:c074552ebe3e6a1856973fea94807e0c08270fbc3f544358da4e7d07433e1d3c",
+      "bundleHash": "24493803db4b47483f7a84ec6a45e1b016fe7a3b1ed75af5e0b257b4dfabe9db",
+      "refusedAtGate": 3
+    },
+    {
+      "name": "range-extent-at-limit",
+      "kind": "package",
+      "job": "render",
+      "hostOnly": false,
+      "note": "viewBox exactly 1000000 x 421875: the extent limit itself",
+      "assetHash": "e6b0eb5ab559ce4fffdf177e4bf24d921dec8848e3b2b01876fdf61148079789",
+      "bundleHash": "6efc3018e3ddc5adee13397aa14136c5fc094cb78954a6c92f95bcacb0847ce2",
+      "frameCount": 2
+    },
+    {
+      "name": "range-extent-inside",
+      "kind": "package",
+      "job": "render",
+      "hostOnly": false,
+      "note": "viewBox 640000 x 270000: large, inside the limit",
+      "assetHash": "9aae04ac562ddb4bd25cfd8d61659ae9ff8014b98412cf8b030317ae52f696ae",
+      "bundleHash": "e059fd904c4cc15d780ebb48c097f30789d40aa1b3bd828da488bdfc4c9604b1",
+      "frameCount": 2
+    },
+    {
+      "name": "range-origin-at-limit",
+      "kind": "package",
+      "job": "render",
+      "hostOnly": false,
+      "note": "origin exactly at 1000000, 562500: the origin limit itself",
+      "assetHash": "6eeb63d83a3171f19fb0be3532e18ae9894ee237c6d5a2b19fa3237043c9982b",
+      "bundleHash": "3ce9a83b9c8e185c9aaf6b62b7eb5b07b81825dfae2d35a88e6f241ccae3210f",
+      "frameCount": 2
+    },
+    {
+      "name": "rx-healthy",
+      "kind": "package",
+      "job": "render",
+      "hostOnly": false,
+      "note": "control: a healthy radius draws the ellipse",
+      "assetHash": "76ef5178924fa09a538f8227a0e4e7b957ed74189225e5f333d37d2eb02f2994",
+      "bundleHash": "85c0b0c3a5e4789bd65b073cb8f6b6c473eb6d1853c62e19a21195f26e6282d1",
+      "frameCount": 2
+    },
+    {
+      "name": "rx-negative-zero",
+      "kind": "package",
+      "job": "render",
+      "hostOnly": false,
+      "note": "a radius of -0: folds to 0, which draws nothing — resvg draws a circle here (its deviation)",
+      "assetHash": "3df64c486ac24333c50044ac9ed0fb17ce52911d0ea418c08f46c09bf7e7c201",
+      "bundleHash": "446bc8cd3f01981842c5ca48aed080bc7f411bc14f7baf0dcbf608bd8d57909a",
+      "frameCount": 2
+    },
+    {
+      "name": "rx-tiny",
+      "kind": "package",
+      "job": "render",
+      "hostOnly": false,
+      "note": "a radius of 1e-7 is NOT 0: rounding it to 0 removed a hairline (found by the value scan)",
+      "assetHash": "1b8da03e4ef3e77e1e2a07e30382bdc1a9393de82ef426c463f848af0584ded4",
+      "bundleHash": "9f68e77fdae8d9cb7c6803eff4d3f321b611ad17135aba83e2354a993ad80afc",
+      "frameCount": 2
+    },
+    {
+      "name": "rx-zero",
+      "kind": "package",
+      "job": "render",
+      "hostOnly": false,
+      "note": "a radius of exactly 0 is not rendered (SVG: a radius <= 0 draws nothing)",
+      "assetHash": "3df64c486ac24333c50044ac9ed0fb17ce52911d0ea418c08f46c09bf7e7c201",
+      "bundleHash": "4115e624a76d7af244b6b1afb1d606de5356c9cc04e35255390934d858d121f9",
+      "frameCount": 2
+    },
+    {
+      "name": "scale-1e03",
+      "kind": "bare",
+      "job": "scale",
+      "hostOnly": true,
+      "note": "the frame in units of 1e3: how much of the circle Chrome still draws"
+    },
+    {
+      "name": "scale-1e04",
+      "kind": "bare",
+      "job": "scale",
+      "hostOnly": true,
+      "note": "the frame in units of 1e4: how much of the circle Chrome still draws"
+    },
+    {
+      "name": "scale-1e05",
+      "kind": "bare",
+      "job": "scale",
+      "hostOnly": true,
+      "note": "the frame in units of 1e5: how much of the circle Chrome still draws"
+    },
+    {
+      "name": "scale-1e06",
+      "kind": "bare",
+      "job": "scale",
+      "hostOnly": true,
+      "note": "the frame in units of 1e6: how much of the circle Chrome still draws"
+    },
+    {
+      "name": "scale-1e07",
+      "kind": "bare",
+      "job": "scale",
+      "hostOnly": true,
+      "note": "the frame in units of 1e7: how much of the circle Chrome still draws"
+    },
+    {
+      "name": "scale-1e08",
+      "kind": "bare",
+      "job": "scale",
+      "hostOnly": true,
+      "note": "the frame in units of 1e8: how much of the circle Chrome still draws"
+    },
+    {
+      "name": "scale-1e09",
+      "kind": "bare",
+      "job": "scale",
+      "hostOnly": true,
+      "note": "the frame in units of 1e9: how much of the circle Chrome still draws"
+    },
+    {
+      "name": "scale-1e10",
+      "kind": "bare",
+      "job": "scale",
+      "hostOnly": true,
+      "note": "the frame in units of 1e10: how much of the circle Chrome still draws"
+    },
+    {
+      "name": "scale-origin-1e07",
+      "kind": "bare",
+      "job": "scale",
+      "hostOnly": true,
+      "note": "a normal-size frame with its origin at 1e7"
+    },
+    {
+      "name": "scale-origin-1e08",
+      "kind": "bare",
+      "job": "scale",
+      "hostOnly": true,
+      "note": "a normal-size frame with its origin at 1e8"
+    },
+    {
+      "name": "scale-origin-1e09",
+      "kind": "bare",
+      "job": "scale",
+      "hostOnly": true,
+      "note": "a normal-size frame with its origin at 1e9"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "flow-diagram@3",
+  "kind": "node",
+  "inputs": {
+    "steps": [
+      "写剧本并拆出每一幕的语义意图",
+      "从组件库挑选条目并填写输入契约",
+      "编译器展开双比例双风格变体矩阵",
+      "宿主消费不可变 Artifact 完成出片"
+    ]
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

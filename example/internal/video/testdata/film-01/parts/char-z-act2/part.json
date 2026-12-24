@@ -1,0 +1,24 @@
+{
+ "name": "char-z-act2",
+ "motion": "none",
+ "viewport": {
+  "width": 779.122,
+  "height": 880
+ },
+ "frameCount": 384,
+ "assetHash": "49dd308e9bd75de3a5118b52be6c192b220714ac7dbcfbe7a56683b5099f0854",
+ "inkAtFullSize": {
+  "x": 189,
+  "y": 91,
+  "width": 351,
+  "height": 398
+ },
+ "reliable": true,
+ "pad": 0,
+ "crop": {
+  "x": 183,
+  "y": 85,
+  "w": 363,
+  "h": 410
+ }
+}

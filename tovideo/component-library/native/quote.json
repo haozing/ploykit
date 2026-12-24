@@ -1,0 +1,10 @@
+{
+  "kind": "native",
+  "templateKey": "quote",
+  "card": {
+    "role": "quote",
+    "title": "张三",
+    "body": "引用的名言内容，一句话讲透。"
+  },
+  "fps": 30
+}

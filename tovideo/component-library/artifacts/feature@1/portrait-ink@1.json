@@ -1,0 +1,175 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "feature@1",
+  "kind": "native",
+  "lane": "native",
+  "source": "native/feature.json",
+  "example": "default",
+  "viewportRef": "portrait",
+  "styleRef": "ink@1",
+  "viewport": {
+    "ref": "portrait",
+    "width": 1080,
+    "height": 1920
+  },
+  "fps": 30,
+  "theme": "ink",
+  "sourceHash": "ed83f6736447d609ec91d1c1d5087ca51a99602c6d5ebea12106142848f4635e",
+  "variantHash": "775a5736f642ae670446b68dae59b6c207d5aeae227e26638402e2e32775be10",
+  "bundleHash": "4a08edaff0eb244c73071cc16a2228757c4890804decc3810e68b17434018d9a",
+  "bundleBytesSha256": "4a08edaff0eb244c73071cc16a2228757c4890804decc3810e68b17434018d9a",
+  "compileMs": 2229,
+  "evidenceMs": 2216,
+  "review": {
+    "sourceHash": "ed83f6736447d609ec91d1c1d5087ca51a99602c6d5ebea12106142848f4635e",
+    "variantHash": "775a5736f642ae670446b68dae59b6c207d5aeae227e26638402e2e32775be10",
+    "status": "pass",
+    "checks": [
+      {
+        "code": "AUTOMATED_PASS",
+        "status": "pass",
+        "message": "compile identity verified (Go double-hash cross-check) and automated checks found no capability or lineage issues"
+      }
+    ],
+    "images": {
+      "contact-sheet": "video/library/review/variants/775a5736f642ae670446b68dae59b6c207d5aeae227e26638402e2e32775be10/contact-sheet.png",
+      "key-00": "video/library/review/variants/775a5736f642ae670446b68dae59b6c207d5aeae227e26638402e2e32775be10/key-00.png",
+      "key-01": "video/library/review/variants/775a5736f642ae670446b68dae59b6c207d5aeae227e26638402e2e32775be10/key-01.png",
+      "key-02": "video/library/review/variants/775a5736f642ae670446b68dae59b6c207d5aeae227e26638402e2e32775be10/key-02.png",
+      "motion-strip": "video/library/review/variants/775a5736f642ae670446b68dae59b6c207d5aeae227e26638402e2e32775be10/motion-strip.png"
+    },
+    "imageHashes": {
+      "contact-sheet": "d246ae9b751fa2b129142c9b3f0e1b62347beb32f689821d2c0679d94ed5f458",
+      "key-00": "85d0dc6ef8b61538e1b6cf0d395dc26ff65b93548c76ebac52728b6042904d54",
+      "key-01": "85d0dc6ef8b61538e1b6cf0d395dc26ff65b93548c76ebac52728b6042904d54",
+      "key-02": "85d0dc6ef8b61538e1b6cf0d395dc26ff65b93548c76ebac52728b6042904d54",
+      "motion-strip": "1f87346201b4da3640cdf0a1d5ff80fc55e3306ab27c46adc4d422219609510b"
+    },
+    "evidenceDigest": "bd5ea5d69788e9904606cd9e6e721d61d23ca07a22096a6277b92144f4afdcac",
+    "createdAt": "2026-12-05T23:29:09.6396169+08:00"
+  },
+  "snapshot": {
+    "effects": null,
+    "elements": [
+      {
+        "color": "#FAF6EF",
+        "endFrame": 89,
+        "h": 1920,
+        "id": "tpl_feature_01_bg",
+        "role": "background",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 1080,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      {
+        "color": "#1F1B16",
+        "endFrame": 89,
+        "fontSize": 64,
+        "h": 84,
+        "id": "tpl_feature_01_title",
+        "role": "title",
+        "startFrame": 0,
+        "text": "特性标题",
+        "type": "text",
+        "w": 888,
+        "x": 96,
+        "y": 866,
+        "z": 10
+      },
+      {
+        "color": "#6B6459",
+        "endFrame": 89,
+        "fontSize": 40,
+        "h": 60,
+        "id": "tpl_feature_01_body",
+        "role": "body",
+        "startFrame": 0,
+        "text": "特性正文说明文字，讲清楚这个特性为什么重要。",
+        "type": "text",
+        "w": 888,
+        "x": 96,
+        "y": 998,
+        "z": 10
+      }
+    ],
+    "meta": {
+      "durationSec": 3,
+      "fps": 30,
+      "height": 1920,
+      "width": 1080
+    },
+    "schemaVersion": 1,
+    "script": "",
+    "words": null
+  },
+  "sidecar": {
+    "manifestVersion": "1",
+    "artifactKind": "go-ir",
+    "sourceHash": "ed83f6736447d609ec91d1c1d5087ca51a99602c6d5ebea12106142848f4635e",
+    "variantHash": "775a5736f642ae670446b68dae59b6c207d5aeae227e26638402e2e32775be10",
+    "bundleHash": "4a08edaff0eb244c73071cc16a2228757c4890804decc3810e68b17434018d9a",
+    "bundleBytesSha256": "4a08edaff0eb244c73071cc16a2228757c4890804decc3810e68b17434018d9a",
+    "viewport": {
+      "width": 1080,
+      "height": 1920
+    },
+    "fps": 30,
+    "theme": "ink"
+  },
+  "golden": {
+    "status": "rendered",
+    "evidence": [
+      {
+        "name": "contact-sheet",
+        "path": "reports/component-library/feature@1/portrait-ink@1.contact-sheet.png",
+        "sha256": "d246ae9b751fa2b129142c9b3f0e1b62347beb32f689821d2c0679d94ed5f458",
+        "bytes": 157894,
+        "width": 3240,
+        "height": 1920
+      },
+      {
+        "name": "key-00",
+        "path": "reports/component-library/feature@1/portrait-ink@1.key-00.png",
+        "sha256": "85d0dc6ef8b61538e1b6cf0d395dc26ff65b93548c76ebac52728b6042904d54",
+        "bytes": 35055,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/feature@1/portrait-ink@1.key-01.png",
+        "sha256": "85d0dc6ef8b61538e1b6cf0d395dc26ff65b93548c76ebac52728b6042904d54",
+        "bytes": 35055,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/feature@1/portrait-ink@1.key-02.png",
+        "sha256": "85d0dc6ef8b61538e1b6cf0d395dc26ff65b93548c76ebac52728b6042904d54",
+        "bytes": 35055,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/feature@1/portrait-ink@1.motion-strip.png",
+        "sha256": "1f87346201b4da3640cdf0a1d5ff80fc55e3306ab27c46adc4d422219609510b",
+        "bytes": 27815,
+        "width": 2188,
+        "height": 480
+      }
+    ],
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": null,
+      "nearBlank": false,
+      "meanFrameDelta": 0,
+      "motionObserved": "static"
+    },
+    "policy": " the Go host's own review evidence (GoReviewer): contact sheet, motion strip and key frames, produced through the capture bridge"
+  }
+}

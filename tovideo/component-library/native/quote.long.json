@@ -1,0 +1,10 @@
+{
+  "kind": "native",
+  "templateKey": "quote",
+  "card": {
+    "role": "quote",
+    "title": "交付审计小组 · 2026 年 12 月",
+    "body": "长引言要在一屏读完：每个变体的证据都可复算，评审未完成就如实标注 pending，绝不拿通过率冒充验收。"
+  },
+  "fps": 30
+}

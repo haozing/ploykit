@@ -1,0 +1,4 @@
+# Local operator config (may contain database credentials)
+/factory.yaml
+# Locally built binary from `go build -o factory ./cmd/factory`
+/factory

@@ -1,0 +1,41 @@
+{
+  "name": "hyperframes-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Video Artifact -> HyperFrames HTML project adapter.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "demo:complex": "tsx examples/render-complex.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "gsap": "3.13.0",
+    "pngjs": "^7.0.0",
+    "semantic-node-compiler": "file:../node-compiler",
+    "video-composer": "file:../video-composer"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "hyperframes": "^0.9.72",
+    "tsx": "4.19.2",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "section-title@3",
+  "kind": "node",
+  "inputs": {
+    "title": "章节标题也会很长：例如把一整段过渡语压缩进一行时，标题组件必须仍然稳住版式",
+    "kicker": "SECTION 02 · 长文本压力样例"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

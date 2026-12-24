@@ -1,0 +1,230 @@
+# verify — the PR/push gate.
+# Four parallel jobs: root Go module (unit + PostgreSQL integration) / API contract drift /
+# example standalone module / frontend npm workspaces.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Root Go module: build + vet + test (including the internal/arch architecture boundary tests).
+  # Unit run keeps -p 2: renderx watchdog occasionally hits a 30s timeout under full parallelism (CPU contention flake).
+  # Integration run is serial (-p 1) against a PostgreSQL service, mirroring `make test-db`.
+  go:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: pk
+          POSTGRES_PASSWORD: pk
+          POSTGRES_DB: pk
+        ports:
+          - 5437:5432
+        options: >-
+          --health-cmd "pg_isready -U pk -d pk"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go build ./...
+      - run: go vet ./...
+      # Pure unit run — -short drops timing-sensitive waits (renderx corpse
+      # exit) that starve on shared runners; the DB job below runs them full.
+      # On failure, surface the failing tests as annotations (logs otherwise need admin auth).
+      - run: |
+          go test -p 2 -short ./... > /tmp/unit.log 2>&1 || {
+            grep -E '^(--- FAIL|    --- FAIL|FAIL)|未重建|重建失败|renderx\(dev\)' /tmp/unit.log | sed 's/^/::error::/' | sort -u | head -40
+            cat /tmp/unit.log
+            exit 1
+          }
+      # DB integration run — serial only: parallel packages racing on the shared database
+      # (concurrent schema migration) is what kept this job red when the env was job-wide.
+      - run: |
+          go test -p 1 -count=1 ./... > /tmp/integ.log 2>&1 || {
+            grep -E '^(--- FAIL|    --- FAIL|FAIL)|未重建|重建失败|renderx\(dev\)' /tmp/integ.log | sed 's/^/::error::/' | sort -u | head -40
+            cat /tmp/integ.log
+            exit 1
+          }
+        env:
+          TEST_DATABASE_URL: postgres://pk:pk@localhost:5437/pk?sslmode=disable
+      # Production-fidelity lanes (testing-strategy.md L3): cold-boot e2e (real app binary against a database it
+      # creates itself on the same postgres service) AND the SSR prerender gate (real renderx engine + real bundle
+      # — the 2026-10-19 escape where a sandbox-unsafe shim call passed every other gate and killed prerender).
+      # The example module is separate — step-level working-directory + TEST_DATABASE_URL.
+      - run: go test ./internal/fidelity/ -count=1 -v
+        working-directory: example
+        env:
+          TEST_DATABASE_URL: postgres://pk:pk@localhost:5437/pk?sslmode=disable
+
+  # API contract drift: docs/openapi.yaml ↔ route registration (pure Python standard library, zero dependencies).
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - run: python tools/check_api.py
+      - run: python tools/check_docs_language.py
+
+  # Factory standalone Go module (outside the framework: no ploykit imports, own go.mod/go.sum).
+  # The PostgreSQL service runs the DB-gated store/service tests via FACTORY_DATABASE_URL.
+  factory:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: factory
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: factory
+          POSTGRES_PASSWORD: factory
+          POSTGRES_DB: factory
+        ports:
+          - 5438:5432
+        options: >-
+          --health-cmd "pg_isready -U factory -d factory"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: factory/go.mod
+          cache: true
+          cache-dependency-path: factory/go.sum
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test ./...
+        env:
+          FACTORY_DATABASE_URL: postgres://factory:factory@localhost:5438/factory?sslmode=disable
+
+  # Example standalone Go module (go.mod replace points to ../, buildable from the repo root).
+  # Two build shapes are compiled on purpose:
+  #   - default (untagged): render/stub.go — the product must build without chromedp;
+  #   - -tags capx: render_pipeline.go/snapshot.go — the ONLY shape that can render, and the
+  #     only one that type-checks platform/capx usage. Without this step a capx-only compile
+  #     error is invisible until someone builds a release image (ADR 0017 build shape).
+  # Tests run in the default shape only: the capx lanes need Chrome/ffmpeg/DB and self-skip
+  # via their own gates, so invoking them here would just add runtime without coverage.
+  example:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: example
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: true
+          cache-dependency-path: example/go.sum
+      - run: go build ./...
+      - run: go build -tags capx ./...
+      - run: go vet -tags capx ./internal/video/...
+      - run: go test ./...
+
+  # Frontend: npm workspaces monorepo (packages/client, runtime, ui + example/web).
+  # A single npm install at the repo root installs everything; the postinstall sync bridge works as usual on Linux (dev-environment.md).
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Contract freshness gate: packages/client/src/types.ts must match docs/openapi.yaml
+      # byte-for-byte (openapi-typescript --check). Runs before the build so a drifted
+      # generated file fails fast with the generator's own diff message.
+      - run: npm run verify:types -w @ploykit/client
+      - run: npm run build
+      # Production-fidelity tarball lane (testing-strategy.md L2; lands with this batch): npm pack → scratch
+      # install → integrity/import probe, exercising the dist of all four workspaces built by the step above.
+      - run: node tools/tarball-smoke.mjs
+      - run: npm run test:tools
+      - run: npm test --workspaces --if-present
+      - run: npm run check:web
+
+  # Site template fresh-site gate: generate a site from templates/site using the
+  # local --local links, vendor the framework checkout into the Docker build
+  # context, build the real image, start PostgreSQL + app + Caddy (internal TLS
+  # CI profile), and run tools/site-smoke.sh through HTTPS/HTTP2: health,
+  # robots/sitemap, login with CSRF rotation, asset upload, content
+  # ingest->publish->SSR, site_verification_meta with a stale If-None-Match
+  # returning 200, and an app container recreate proving the uploads volume
+  # persists the uploaded asset.
+  site-template:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # Template drift gate before generating: embedded templates and the
+      # generator's rendered output must match templates/site byte-for-byte.
+      - run: go test -short ./cmd/ploykit/... ./versions/
+      - run: go run ./cmd/ploykit new-site /tmp/site --local --brief tools/fixtures/site.yaml
+      - run: npm ci
+      - run: npm run build
+      # Published-dependency contract gate (P1-08): template @ploykit/* imports
+      # must resolve in the packed workspace artifacts, versions/manifests lock,
+      # and non-local new-site must pin those ranges without local overrides.
+      - run: node tools/check-template-release.mjs --offline
+      # --local generated sites carry host-absolute file: @ploykit deps and a
+      # go.mod replace; neither resolves inside a Docker build context. Vendor
+      # the checkout into /tmp/site/local/framework and rewrite both files to
+      # relative paths.
+      - run: bash tools/prepare-local-site.sh /tmp/site
+      - name: Build generated site on the host (web + Go)
+        run: |
+          cd /tmp/site/web
+          npm install
+          npm run build
+          cd /tmp/site
+          go build ./...
+      - name: Start the stack (real image + Postgres + Caddy, internal TLS)
+        working-directory: /tmp/site
+        run: |
+          set -o pipefail
+          SITE_UP_CI=1 ./scripts/site-up.sh --email admin@example.com | tee /tmp/site-up.log
+          password=$(awk '/^[[:space:]]*Password:/ { print $2 }' /tmp/site-up.log | tail -n 1 | tr -d '\r')
+          if [ -z "$password" ]; then
+            echo "::error::site-up did not print an admin password (see log above)"
+            exit 1
+          fi
+          echo "::add-mask::$password"
+          echo "ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Smoke test through Caddy (HTTPS/HTTP2 + upload persistence + content + ETag)
+        run: |
+          BASE_URL=https://localhost ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+          SMOKE_RECREATE_CMD="cd /tmp/site && docker compose -f deploy/docker-compose.yml --env-file .env up -d --force-recreate --no-deps --wait app" \
+            bash tools/site-smoke.sh
+      - name: Tear down the stack
+        if: always()
+        run: |
+          if [ -f /tmp/site/deploy/docker-compose.yml ] && [ -f /tmp/site/.env ]; then
+            (cd /tmp/site && docker compose -f deploy/docker-compose.yml --env-file .env down -v) || true
+          fi

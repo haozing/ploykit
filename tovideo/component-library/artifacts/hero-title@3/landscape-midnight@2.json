@@ -1,0 +1,611 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "hero-title@3",
+  "kind": "node",
+  "source": "nodes/hero-title/source.json",
+  "example": "default",
+  "viewportRef": "landscape",
+  "styleRef": "midnight@2",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "fps": 30,
+  "consumerProfile": "reference-svg-v9@1",
+  "sourceHash": "51a53df00b0d30378076252d6d4dbb439b986784e3a022901bb68a909f7c5770",
+  "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+  "variantHash": "cd7eced7216cf0c05f61a51bc758ba659a0f0a498533cf131e6e8d933a2edd13",
+  "bundleHash": "ea637d220723514c4b98addc97d3e3bbd4cb555c84216984d6b79d4769491382",
+  "bundleBytesSha256": "72116eb9a03822d66bf593f486b9f237baea2d97d97b25ba65b43a4f254ad560",
+  "events": {
+    "complete": {
+      "start": 0,
+      "end": 90
+    },
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  },
+  "compileMs": 4972,
+  "manifest": {
+    "manifestVersion": "1",
+    "consumerProfile": "reference-svg-v9@1",
+    "artifactProtocol": "9",
+    "manifestKey": "video/library/nodes/ea637d220723514c4b98addc97d3e3bbd4cb555c84216984d6b79d4769491382.manifest.json",
+    "bundleKey": "video/library/nodes/ea637d220723514c4b98addc97d3e3bbd4cb555c84216984d6b79d4769491382.bundle.json",
+    "bundleHash": "ea637d220723514c4b98addc97d3e3bbd4cb555c84216984d6b79d4769491382",
+    "bundleBytesSha256": "72116eb9a03822d66bf593f486b9f237baea2d97d97b25ba65b43a4f254ad560",
+    "nodeId": "hero-title-51a53df0",
+    "background": "transparent",
+    "viewport": {
+      "height": 1080,
+      "width": 1920
+    },
+    "frameRate": {
+      "numerator": 30,
+      "denominator": 1
+    },
+    "frameCount": 90,
+    "requirements": [
+      "svg-path",
+      "text",
+      "text-metrics",
+      "affine-transform"
+    ],
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ],
+    "anchors": [
+      "bottom",
+      "center",
+      "left",
+      "right",
+      "top"
+    ],
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 90
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    }
+  },
+  "bundle": {
+    "artifact": {
+      "assets": [],
+      "boundary": {
+        "anchors": {
+          "bottom": {
+            "x": 960,
+            "y": 1080
+          },
+          "center": {
+            "x": 960,
+            "y": 540
+          },
+          "left": {
+            "x": 0,
+            "y": 540
+          },
+          "right": {
+            "x": 1920,
+            "y": 540
+          },
+          "top": {
+            "x": 960,
+            "y": 0
+          }
+        },
+        "bounds": {
+          "height": 1080,
+          "width": 1920,
+          "x": 0,
+          "y": 0
+        },
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "svg-path",
+            "text",
+            "text-metrics",
+            "affine-transform"
+          ]
+        },
+        "events": {
+          "complete": {
+            "end": 90,
+            "start": 0
+          },
+          "enter": {
+            "end": 12,
+            "start": 0
+          }
+        },
+        "frameDomain": {
+          "frameCount": 90,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          }
+        }
+      },
+      "diagnostics": [],
+      "motion": {
+        "frameCount": 90,
+        "tracks": [
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "frame.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title.scaleX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title.scaleY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title-underline.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title-underline.scaleX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0.6
+              },
+              {
+                "frame": 6,
+                "value": 1.08
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title-underline.scaleY"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "subtitle.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": -48
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "subtitle.translateX"
+          }
+        ]
+      },
+      "nodeId": "hero-title-51a53df0",
+      "protocolVersion": "9",
+      "provenance": {
+        "algorithmSetVersion": "studio-default@4",
+        "assetSnapshotHash": "sha256:917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+        "contextHash": "7d80192738d9eda01053dcb11cdd547135144f79e94ee376990028b856c22b3f",
+        "intentSpecVersion": "5",
+        "layoutVersion": "flow-overlay@v2",
+        "measurement": {
+          "fontFingerprint": "df770a1317d66893ffd9c21904b54c99ff2ec224095b87088546eed30ef61258",
+          "id": "resvg-measurement",
+          "version": "1"
+        },
+        "nodeDefinitionVersions": {
+          "hero-title": "3"
+        },
+        "shapeDefinitionVersions": {},
+        "styleVersion": "dark-studio@v1"
+      },
+      "requirements": [
+        "svg-path",
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "scene": {
+        "bounds": {
+          "height": 950,
+          "width": 1790,
+          "x": 65,
+          "y": 65
+        },
+        "elements": [
+          {
+            "content": {
+              "closed": true,
+              "length": 4530,
+              "points": [
+                {
+                  "x": 65,
+                  "y": 65
+                },
+                {
+                  "x": 1855,
+                  "y": 65
+                },
+                {
+                  "x": 1855,
+                  "y": 1015
+                },
+                {
+                  "x": 65,
+                  "y": 1015
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 950,
+              "width": 1790,
+              "x": 65,
+              "y": 65
+            },
+            "id": "frame",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "align": "center",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 96,
+              "lineHeight": 1.2,
+              "lines": [
+                {
+                  "text": "Agent 创作",
+                  "width": 463
+                }
+              ],
+              "text": "Agent 创作",
+              "type": "text"
+            },
+            "frame": {
+              "height": 124,
+              "width": 1672,
+              "x": 124,
+              "y": 292
+            },
+            "id": "title",
+            "kind": "text",
+            "role": "title",
+            "style": {
+              "align": "center",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 96,
+              "lineHeight": 1.2,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 535.0633622291849,
+              "points": [
+                {
+                  "x": 692.48,
+                  "y": 414
+                },
+                {
+                  "x": 1227.52,
+                  "y": 409
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 5,
+              "width": 535.04,
+              "x": 692.48,
+              "y": 409
+            },
+            "id": "title-underline",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "center",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "组件化视频管线",
+                  "width": 332
+                }
+              ],
+              "text": "组件化视频管线",
+              "type": "text"
+            },
+            "frame": {
+              "height": 119,
+              "width": 1672,
+              "x": 124,
+              "y": 432
+            },
+            "id": "subtitle",
+            "kind": "text",
+            "role": "label",
+            "style": {
+              "align": "center",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 48,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          }
+        ],
+        "instances": [],
+        "motionEnvelope": {
+          "height": 950,
+          "width": 1805.7600000000002,
+          "x": 57.11999999999989,
+          "y": 65
+        },
+        "obstacles": [],
+        "relations": [],
+        "style": {
+          "background": "#0f172a",
+          "motionTexture": "stable",
+          "seed": 42,
+          "stroke": "clean",
+          "texture": "none"
+        },
+        "viewport": {
+          "height": 1080,
+          "width": 1920
+        }
+      },
+      "temporal": {
+        "frameCount": 90,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        },
+        "instants": {},
+        "windows": {
+          "complete": {
+            "end": 90,
+            "start": 0
+          },
+          "motion.frame-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.subtitle-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.title-in": {
+            "end": 12,
+            "start": 0
+          }
+        }
+      }
+    },
+    "children": []
+  },
+  "assets": {
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ]
+  },
+  "review": {
+    "reviewVersion": "1",
+    "status": "ok",
+    "artifactKind": "node-bundle",
+    "consumerProfile": "reference-svg-v9@1",
+    "sourceHash": "51a53df00b0d30378076252d6d4dbb439b986784e3a022901bb68a909f7c5770",
+    "variantHash": "cd7eced7216cf0c05f61a51bc758ba659a0f0a498533cf131e6e8d933a2edd13",
+    "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+    "definitionRef": "hero-title@3",
+    "nodeId": "hero-title-51a53df0",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "fps": 30,
+    "degraded": [],
+    "frameCount": 90,
+    "bundleHash": "ea637d220723514c4b98addc97d3e3bbd4cb555c84216984d6b79d4769491382",
+    "bundleBytesSha256": "72116eb9a03822d66bf593f486b9f237baea2d97d97b25ba65b43a4f254ad560",
+    "manifestKey": "video/library/nodes/ea637d220723514c4b98addc97d3e3bbd4cb555c84216984d6b79d4769491382.manifest.json",
+    "bundleKey": "video/library/nodes/ea637d220723514c4b98addc97d3e3bbd4cb555c84216984d6b79d4769491382.bundle.json",
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 90
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    },
+    "background": "transparent"
+  },
+  "golden": {
+    "status": "rendered",
+    "frame": 45,
+    "framesRendered": 5,
+    "evidence": [
+      {
+        "name": "key-00",
+        "path": "reports/component-library/hero-title@3/landscape-midnight@2.key-00.png",
+        "sha256": "c708e4e46dfd8592529f71da77835b08f33df8b38819f27433fa26bfa02761a7",
+        "bytes": 10497,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/hero-title@3/landscape-midnight@2.key-01.png",
+        "sha256": "b90bfd48ef0a090c2111ed71c21e2aa2e56612d424dfd6e21010508890846dc7",
+        "bytes": 32902,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/hero-title@3/landscape-midnight@2.key-02.png",
+        "sha256": "b90bfd48ef0a090c2111ed71c21e2aa2e56612d424dfd6e21010508890846dc7",
+        "bytes": 32902,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/hero-title@3/landscape-midnight@2.motion-strip.png",
+        "sha256": "0d2da27ec68ffa98b0c7e861a5238c5db9a73657a46aa3656c1dc0d9651887fa",
+        "bytes": 13223,
+        "width": 2416,
+        "height": 270
+      }
+    ],
+    "renderMs": 3622,
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": 0.8227,
+      "nearBlank": false,
+      "meanFrameDelta": 14.4,
+      "motionObserved": "animated"
+    }
+  }
+}

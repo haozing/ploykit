@@ -1,0 +1,132 @@
+{
+  "title": "Free scenes on the beat grid",
+  "fps": 30,
+  "width": 1280,
+  "height": 540,
+  "beatsPerScene": 2,
+  "tempos": [
+    {
+      "bpm": 120,
+      "beats": 8,
+      "framesPerBeat": 15,
+      "framesPerScene": 30,
+      "totalFrames": 120,
+      "scenes": [
+        {
+          "name": "stage-characters",
+          "assetHash": "7fd0a00c78e686bace5e331f8d178ba0d1a2453986a83e6a6342232a3bc9bea9",
+          "beat": 0,
+          "bar": 0,
+          "beatInBar": 0,
+          "frameCount": 30
+        },
+        {
+          "name": "stage-typography",
+          "assetHash": "a4b29bb971d125d24456e205f91fbef6e2c875398dc0c0b1d48eb6013ffb5cc3",
+          "beat": 2,
+          "bar": 0,
+          "beatInBar": 2,
+          "frameCount": 30
+        },
+        {
+          "name": "stage-full",
+          "assetHash": "322ba5ae7a293783284851b27538c5ed8d5edaffe9d5999ac0739c7dc4221c71",
+          "beat": 4,
+          "bar": 1,
+          "beatInBar": 0,
+          "frameCount": 30
+        },
+        {
+          "name": "stage-coverage",
+          "assetHash": "b38f45c635340542b3abceee56da93ea619b3c4e6ea762be4347fd37bd9d0400",
+          "beat": 6,
+          "bar": 1,
+          "beatInBar": 2,
+          "frameCount": 30
+        }
+      ]
+    },
+    {
+      "bpm": 150,
+      "beats": 8,
+      "framesPerBeat": 12,
+      "framesPerScene": 24,
+      "totalFrames": 96,
+      "scenes": [
+        {
+          "name": "stage-characters",
+          "assetHash": "7fd0a00c78e686bace5e331f8d178ba0d1a2453986a83e6a6342232a3bc9bea9",
+          "beat": 0,
+          "bar": 0,
+          "beatInBar": 0,
+          "frameCount": 24
+        },
+        {
+          "name": "stage-typography",
+          "assetHash": "a4b29bb971d125d24456e205f91fbef6e2c875398dc0c0b1d48eb6013ffb5cc3",
+          "beat": 2,
+          "bar": 0,
+          "beatInBar": 2,
+          "frameCount": 24
+        },
+        {
+          "name": "stage-full",
+          "assetHash": "322ba5ae7a293783284851b27538c5ed8d5edaffe9d5999ac0739c7dc4221c71",
+          "beat": 4,
+          "bar": 1,
+          "beatInBar": 0,
+          "frameCount": 24
+        },
+        {
+          "name": "stage-coverage",
+          "assetHash": "b38f45c635340542b3abceee56da93ea619b3c4e6ea762be4347fd37bd9d0400",
+          "beat": 6,
+          "bar": 1,
+          "beatInBar": 2,
+          "frameCount": 24
+        }
+      ]
+    },
+    {
+      "bpm": 90,
+      "beats": 8,
+      "framesPerBeat": 20,
+      "framesPerScene": 40,
+      "totalFrames": 160,
+      "scenes": [
+        {
+          "name": "stage-characters",
+          "assetHash": "7fd0a00c78e686bace5e331f8d178ba0d1a2453986a83e6a6342232a3bc9bea9",
+          "beat": 0,
+          "bar": 0,
+          "beatInBar": 0,
+          "frameCount": 40
+        },
+        {
+          "name": "stage-typography",
+          "assetHash": "a4b29bb971d125d24456e205f91fbef6e2c875398dc0c0b1d48eb6013ffb5cc3",
+          "beat": 2,
+          "bar": 0,
+          "beatInBar": 2,
+          "frameCount": 40
+        },
+        {
+          "name": "stage-full",
+          "assetHash": "322ba5ae7a293783284851b27538c5ed8d5edaffe9d5999ac0739c7dc4221c71",
+          "beat": 4,
+          "bar": 1,
+          "beatInBar": 0,
+          "frameCount": 40
+        },
+        {
+          "name": "stage-coverage",
+          "assetHash": "b38f45c635340542b3abceee56da93ea619b3c4e6ea762be4347fd37bd9d0400",
+          "beat": 6,
+          "bar": 1,
+          "beatInBar": 2,
+          "frameCount": 40
+        }
+      ]
+    }
+  ]
+}

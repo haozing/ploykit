@@ -1,0 +1,283 @@
+{
+  "artifact": {
+    "assets": [],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 90,
+          "y": 60
+        },
+        "center": {
+          "x": 90,
+          "y": 30
+        },
+        "left": {
+          "x": 0,
+          "y": 30
+        },
+        "right": {
+          "x": 180,
+          "y": 30
+        },
+        "top": {
+          "x": 90,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 60,
+        "width": 180,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "rect",
+          "text",
+          "text-metrics"
+        ]
+      },
+      "events": {
+        "complete": {
+          "end": 120,
+          "start": 120
+        },
+        "enter": {
+          "end": 120,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 120,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [],
+    "motion": {
+      "frameCount": 120,
+      "tracks": [
+        {
+          "after": "hold",
+          "before": "hold",
+          "easing": "linear",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 0.35
+            },
+            {
+              "frame": 8,
+              "value": 0.9
+            },
+            {
+              "frame": 15,
+              "value": 0.35
+            },
+            {
+              "frame": 23,
+              "value": 0.9
+            },
+            {
+              "frame": 30,
+              "value": 0.35
+            },
+            {
+              "frame": 38,
+              "value": 0.9
+            },
+            {
+              "frame": 45,
+              "value": 0.35
+            },
+            {
+              "frame": 53,
+              "value": 0.9
+            },
+            {
+              "frame": 60,
+              "value": 0.35
+            },
+            {
+              "frame": 68,
+              "value": 0.9
+            },
+            {
+              "frame": 75,
+              "value": 0.35
+            },
+            {
+              "frame": 83,
+              "value": 0.9
+            },
+            {
+              "frame": 90,
+              "value": 0.35
+            },
+            {
+              "frame": 98,
+              "value": 0.9
+            },
+            {
+              "frame": 105,
+              "value": 0.35
+            },
+            {
+              "frame": 113,
+              "value": 0.9
+            },
+            {
+              "frame": 119,
+              "value": 0.35
+            }
+          ],
+          "target": "dot.opacity"
+        }
+      ]
+    },
+    "nodeId": "live-badge",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "music-visual-pilot@2",
+      "assetSnapshotHash": "917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+      "contextHash": "cc885f4a44281fe1d9f2e63f695104508dd045e54d227391c597ed59a7edc987",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "5eb6bf2c6d5891e32b0db4e38502409c63dd9705efe7fcc84b955386392c4128",
+        "id": "resvg-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "live-badge": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "default@1"
+    },
+    "requirements": [
+      "rect",
+      "text",
+      "text-metrics"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 48,
+        "width": 180,
+        "x": 0,
+        "y": 6
+      },
+      "elements": [
+        {
+          "frame": {
+            "height": 48,
+            "width": 180,
+            "x": 0,
+            "y": 6
+          },
+          "id": "badge",
+          "kind": "rect",
+          "role": "decoration",
+          "style": {
+            "fill": "#dc2626",
+            "radius": 24,
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        },
+        {
+          "frame": {
+            "height": 16,
+            "width": 16,
+            "x": 18,
+            "y": 22
+          },
+          "id": "dot",
+          "kind": "rect",
+          "role": "decoration",
+          "style": {
+            "fill": "#ffffff",
+            "radius": 8,
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        },
+        {
+          "content": {
+            "align": "left",
+            "fontFamily": "Inter, system-ui, sans-serif",
+            "fontSize": 20,
+            "lineHeight": 1.4,
+            "lines": [
+              {
+                "text": "LIVE",
+                "width": 42
+              }
+            ],
+            "text": "LIVE",
+            "type": "text"
+          },
+          "frame": {
+            "height": 40,
+            "width": 120,
+            "x": 46,
+            "y": 10
+          },
+          "id": "label",
+          "kind": "text",
+          "role": "title",
+          "style": {
+            "align": "left",
+            "fill": "#ffffff",
+            "fontFamily": "Inter, system-ui, sans-serif",
+            "fontSize": 20,
+            "lineHeight": 1.4,
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        }
+      ],
+      "instances": [],
+      "motionEnvelope": {
+        "height": 48,
+        "width": 180,
+        "x": 0,
+        "y": 6
+      },
+      "obstacles": [],
+      "relations": [],
+      "style": {
+        "background": "#ffffff",
+        "motionTexture": "stable",
+        "seed": 42,
+        "stroke": "clean",
+        "texture": "none"
+      },
+      "viewport": {
+        "height": 60,
+        "width": 180
+      }
+    },
+    "temporal": {
+      "frameCount": 120,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {
+        "complete": 120,
+        "event.badge.enter": 0,
+        "event.label.enter": 0
+      },
+      "windows": {
+        "loop": {
+          "end": 120,
+          "start": 0
+        }
+      }
+    }
+  },
+  "children": []
+}

@@ -1,0 +1,32 @@
+# Example ploykit fleet configuration for `ploykit fleet status` and
+# `ploykit fleet upgrade`. Copy to fleet.yaml and edit.
+#
+# Usage:
+#   ploykit fleet status  --config fleet.yaml [--json]
+#   ploykit fleet upgrade --config fleet.yaml [--site <name>]... [--check] [--no-deploy] [--diff]
+#
+# Validation:
+#   - every site needs a unique `name` and at least one of `dir` or `url`;
+#   - unknown fields are rejected;
+#   - relative `dir` paths are resolved against the directory containing this
+#     file;
+#   - `fleet upgrade` requires `dir` (a generated site checkout containing
+#     .ploykit-template.json).
+sites:
+  - name: beadsize
+    dir: /srv/sites/beadsize        # site checkout/generated directory
+    url: https://beadsize.com       # public origin probed at /healthz + /readyz
+    # Optional override for the deploy step (default below; custom values run
+    # through `sh -c` in the site directory):
+    # deploy_cmd: ./scripts/site-up.sh --domain beadsize.com
+
+  - name: example
+    # dir may be relative to this file; url is optional (health probes are
+    # skipped and shown as n/a when url is empty).
+    dir: ../sites/example
+    url: https://example.com
+
+  - name: status-only
+    # Status-only site: no dir means template version/pending checks are n/a;
+    # `fleet upgrade` rejects it because upgrades require dir.
+    url: https://status.example.com

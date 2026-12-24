@@ -1,0 +1,10 @@
+{
+  "kind": "native",
+  "templateKey": "endcard",
+  "card": {
+    "role": "endcard",
+    "title": "谢谢观看",
+    "body": "关注频道"
+  },
+  "fps": 30
+}

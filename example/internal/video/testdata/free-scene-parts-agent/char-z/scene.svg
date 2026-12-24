@@ -1,0 +1,50 @@
+<svg height="458" viewBox="159 61 411 458" width="411" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter height="160%" id="glow-z" width="160%" x="-30%" y="-30%">
+      <feGaussianBlur in="SourceAlpha" result="blur" stdDeviation="7" />
+      <feFlood flood-color="#9fb4ff" flood-opacity="0.85" result="tint" />
+      <feComposite in="tint" in2="blur" operator="in" result="halo" />
+      <feMerge>
+        <feMergeNode in="halo" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <linearGradient id="ink-z" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#f4f1f7" />
+      <stop offset="0.55" stop-color="#dcd8e6" />
+      <stop offset="1" stop-color="#b9b3cb" />
+    </linearGradient>
+    <radialGradient cx="0.5" cy="0.5" id="cheek" r="0.5">
+      <stop stop-color="#ff7fa5" stop-opacity="0.85" />
+      <stop offset="1" stop-color="#ff7fa5" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <g id="char-z">
+    <g transform="translate(268 128)">
+      <path d="M64 292 C 62 318 58 336 48 348" fill="none" stroke="#14181f" stroke-linecap="round" stroke-width="9" />
+      <path d="M138 292 C 140 318 144 336 154 348" fill="none" stroke="#14181f" stroke-linecap="round" stroke-width="9" />
+      <ellipse cx="42" cy="352" fill="#14181f" rx="19" ry="9" />
+      <ellipse cx="162" cy="352" fill="#14181f" rx="19" ry="9" />
+      <path d="M190 50 C 222 32 244 10 256 -18" fill="none" stroke="#14181f" stroke-linecap="round" stroke-width="11" />
+      <circle cx="259" cy="-24" fill="#14181f" r="13" />
+      <g filter="url(#glow-z)">
+        <path d="M14 0 L26 -12 L212 -12 L200 0 Z" fill="#9d97b5" stroke="#14181f" stroke-linejoin="round" stroke-width="4.5" />
+        <path d="M186 0 L200 14 L214 2 L200 -12 Z" fill="#8a84a3" stroke="#14181f" stroke-linejoin="round" stroke-width="4.5" />
+        <path d="M200 14 L200 46 L214 34 L214 2 Z" fill="#8a84a3" stroke="#14181f" stroke-linejoin="round" stroke-width="4.5" />
+        <path d="M14 0 L186 0 Q200 0 200 14 L200 46 Q200 60 186 60 L14 60 Q0 60 0 46 L0 14 Q0 0 14 0 Z" fill="url(#ink-z)" stroke="#14181f" stroke-linejoin="round" stroke-width="5" />
+        <path d="M179.0 73.9 L179.0 73.9 Q186.6 80.5 180.0 88.0 L53.1 233.0 Q46.6 240.5 39.0 233.9 L21.0 218.1 Q13.4 211.5 20.0 204.0 L146.9 59.0 Q153.4 51.5 161.0 58.1 Z" fill="url(#ink-z)" stroke="#14181f" stroke-linejoin="round" stroke-width="5" />
+        <path d="M0 232 L14 220 L200 220 L186 232 Z" fill="#9d97b5" stroke="#14181f" stroke-linejoin="round" stroke-width="4.5" />
+        <path d="M14 232 L186 232 Q200 232 200 246 L200 278 Q200 292 186 292 L14 292 Q0 292 0 278 L0 246 Q0 232 14 232 Z" fill="url(#ink-z)" stroke="#14181f" stroke-linejoin="round" stroke-width="5" />
+        <path d="M18 14 L182 14 M18 232 L182 232" fill="none" stroke="#8a84a3" stroke-dasharray="7 6" stroke-linecap="round" stroke-width="2" />
+        <path d="M68.9 201.2 L150.6 107.9" fill="none" stroke="#8a84a3" stroke-dasharray="7 6" stroke-linecap="round" stroke-width="2" />
+        <path d="M77.2 165.9 Q 69.9 159.5 81.4 159.6" fill="none" stroke="#5a6fd8" stroke-linecap="round" stroke-width="3.6" />
+        <path d="M104.9 134.3 Q 104.5 120.0 116.0 120.1" fill="none" stroke="#5a6fd8" stroke-linecap="round" stroke-width="3.6" />
+        <path d="M96.8 161.8 Q 97.0 153.2 108.2 149.9 Q 122.4 162.2 115.8 169.8 Q 109.1 177.2 96.0 165.8 Z" fill="#1b2430" />
+        <ellipse cx="79.9" cy="184.2" fill="url(#cheek)" rx="14" ry="7" transform="rotate(-48.8 79.9 184.2)" />
+        <ellipse cx="131.2" cy="125.5" fill="url(#cheek)" rx="14" ry="7" transform="rotate(-48.8 131.2 125.5)" />
+      </g>
+      <path d="M4 250 C -20 262 -42 268 -60 264" fill="none" stroke="#14181f" stroke-linecap="round" stroke-width="11" />
+      <circle cx="-66" cy="263" fill="#14181f" r="13" />
+    </g>
+  </g>
+</svg>

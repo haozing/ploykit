@@ -1,0 +1,21 @@
+{
+  "id": "product-step",
+  "recipe": "product",
+  "scene": "step",
+  "main": "tutorial-step",
+  "overlay": null,
+  "bundleHash": "7a11099925c6bbca9903beee66a8b066b412e5920a11dc9ffca45de51bf1adc7",
+  "bundleBytesSha256": "ebcb4b58b15760ead83db5a98b80bdec00bd1461f814e3d3888f9b32a2f31744",
+  "frameCount": 120,
+  "fontFamilies": [
+    "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive"
+  ],
+  "assets": [
+    "settings-sketch.png"
+  ],
+  "refFrames": {
+    "first": 0,
+    "mid": 60,
+    "last": 119
+  }
+}

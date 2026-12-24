@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "fps": 30,
+    "width": 1280,
+    "height": 540,
+    "durationSec": 3.2
+  },
+  "script": "arrangement segment",
+  "beats": {
+    "bpm": 150,
+    "bars": 2,
+    "phaseFrame": 0
+  },
+  "elements": [
+    {
+      "id": "stage-rig",
+      "type": "node",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 540,
+      "node": {
+        "manifestKey": "video/ws-demo/nodes/ffc8f7542268acb047441e18d791965c5b167362882cdf114a950d8e4f9395f1.manifest.json",
+        "bundleKey": "video/ws-demo/nodes/ffc8f7542268acb047441e18d791965c5b167362882cdf114a950d8e4f9395f1.bundle.json",
+        "bundleHash": "ffc8f7542268acb047441e18d791965c5b167362882cdf114a950d8e4f9395f1",
+        "bundleBytesSha256": "51f64d19453d37c622816d7b8a0c39acc84ed6d55e3115b5e5e0eb8b0f35f588",
+        "atBeat": {
+          "bar": 0,
+          "beat": 0
+        },
+        "frameCount": 96,
+        "fps": 30,
+        "viewportW": 1280,
+        "viewportH": 540
+      }
+    },
+    {
+      "id": "equalizer",
+      "type": "node",
+      "x": 480,
+      "y": 380,
+      "w": 320,
+      "h": 160,
+      "node": {
+        "manifestKey": "video/ws-demo/nodes/582d03059470124e78d14062d09ef843004060d98f260596d2517bef2157fef3.manifest.json",
+        "bundleKey": "video/ws-demo/nodes/582d03059470124e78d14062d09ef843004060d98f260596d2517bef2157fef3.bundle.json",
+        "bundleHash": "582d03059470124e78d14062d09ef843004060d98f260596d2517bef2157fef3",
+        "bundleBytesSha256": "e29c8dbb718553aab4af7c8dd62eff5a75600edc4d3e3ad94b5cfb44d568d882",
+        "atBeat": {
+          "bar": 0,
+          "beat": 0
+        },
+        "frameCount": 96,
+        "fps": 30,
+        "viewportW": 320,
+        "viewportH": 160
+      }
+    },
+    {
+      "id": "live-badge",
+      "type": "node",
+      "x": 40,
+      "y": 40,
+      "w": 180,
+      "h": 60,
+      "node": {
+        "manifestKey": "video/ws-demo/nodes/065c96bc0fce274c42a1cbb61a41aa407f16297e229e69f3f7963d7fa8edd019.manifest.json",
+        "bundleKey": "video/ws-demo/nodes/065c96bc0fce274c42a1cbb61a41aa407f16297e229e69f3f7963d7fa8edd019.bundle.json",
+        "bundleHash": "065c96bc0fce274c42a1cbb61a41aa407f16297e229e69f3f7963d7fa8edd019",
+        "bundleBytesSha256": "6f2de0d6946ae9c7e1e0923628a55ff6f1f7891cf3cf71fa8c6502de584edfd6",
+        "atBeat": {
+          "bar": 0,
+          "beat": 0
+        },
+        "frameCount": 96,
+        "fps": 30,
+        "viewportW": 180,
+        "viewportH": 60
+      }
+    },
+    {
+      "id": "char-strong-on",
+      "type": "node",
+      "x": 380,
+      "y": 190,
+      "w": 240,
+      "h": 280,
+      "node": {
+        "manifestKey": "video/ws-demo/nodes/977258ac06012e0e96a2d0f12457345d2ec1dd362b3a61b8e59894d6b445afcd.manifest.json",
+        "bundleKey": "video/ws-demo/nodes/977258ac06012e0e96a2d0f12457345d2ec1dd362b3a61b8e59894d6b445afcd.bundle.json",
+        "bundleHash": "977258ac06012e0e96a2d0f12457345d2ec1dd362b3a61b8e59894d6b445afcd",
+        "bundleBytesSha256": "983da5e3cbbe278248705cba87ec1cf7eec26353deb07a487acf72e66f15ef98",
+        "atBeat": {
+          "bar": 0,
+          "beat": 0
+        },
+        "frameCount": 96,
+        "fps": 30,
+        "viewportW": 240,
+        "viewportH": 280
+      }
+    },
+    {
+      "id": "char-strong-off",
+      "type": "node",
+      "x": 660,
+      "y": 190,
+      "w": 240,
+      "h": 280,
+      "node": {
+        "manifestKey": "video/ws-demo/nodes/d0259ebb3911adce75c23d6a69bbe184f7793bd296aa3c7cf74634e349a3b225.manifest.json",
+        "bundleKey": "video/ws-demo/nodes/d0259ebb3911adce75c23d6a69bbe184f7793bd296aa3c7cf74634e349a3b225.bundle.json",
+        "bundleHash": "d0259ebb3911adce75c23d6a69bbe184f7793bd296aa3c7cf74634e349a3b225",
+        "bundleBytesSha256": "8097bd325b3de9e17eeb8078aa643e4000fcb3cbb6fa6988dff5a83582e1bbfd",
+        "atBeat": {
+          "bar": 0,
+          "beat": 0
+        },
+        "frameCount": 96,
+        "fps": 30,
+        "viewportW": 240,
+        "viewportH": 280
+      }
+    },
+    {
+      "id": "title",
+      "type": "node",
+      "x": 380,
+      "y": 40,
+      "w": 520,
+      "h": 100,
+      "node": {
+        "manifestKey": "video/ws-demo/nodes/198e6dd47a741ab592bd68c0942cc70e543d3007413fa2d32ed0bcecaeb68b1c.manifest.json",
+        "bundleKey": "video/ws-demo/nodes/198e6dd47a741ab592bd68c0942cc70e543d3007413fa2d32ed0bcecaeb68b1c.bundle.json",
+        "bundleHash": "198e6dd47a741ab592bd68c0942cc70e543d3007413fa2d32ed0bcecaeb68b1c",
+        "bundleBytesSha256": "e38c40646eccfbb93ac5422c141a81e48a84c5c9efe1a18b3ed58d26a676b7a1",
+        "atBeat": {
+          "bar": 0,
+          "beat": 2
+        },
+        "frameCount": 48,
+        "fps": 30,
+        "viewportW": 520,
+        "viewportH": 100
+      }
+    }
+  ]
+}

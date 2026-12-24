@@ -1,0 +1,159 @@
+{
+  "artifact": {
+    "assets": [
+      {
+        "assetId": "scene-svg",
+        "hash": "sha256:0ad7d180095a1920c862ff43d19f3c32550c4ac3bec9dc3804e336bc1209eb40",
+        "intrinsicSize": {
+          "height": 1920,
+          "width": 1080
+        },
+        "mimeType": "image/svg+xml"
+      }
+    ],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 540,
+          "y": 1920
+        },
+        "center": {
+          "x": 540,
+          "y": 960
+        },
+        "left": {
+          "x": 0,
+          "y": 960
+        },
+        "right": {
+          "x": 1080,
+          "y": 960
+        },
+        "top": {
+          "x": 540,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 1920,
+        "width": 1080,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "image"
+        ]
+      },
+      "events": {
+        "enter": {
+          "end": 0,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 900,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [],
+    "motion": {
+      "frameCount": 900,
+      "tracks": []
+    },
+    "nodeId": "film01-stage",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "studio-default@4",
+      "assetSnapshotHash": "4652848b0ae1e5a64d944bbc4c54f4ad07d0fdf57936f4177e23ad4d03269354",
+      "contextHash": "2f1b528d0b3259bd771bd196c9feefd9664673368a99a0f9ff36656e8586ae92",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "fake-font-metrics-v1",
+        "id": "fake-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "freeform": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "default@1"
+    },
+    "requirements": [
+      "image"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 1920,
+        "width": 1080,
+        "x": 0,
+        "y": 0
+      },
+      "elements": [
+        {
+          "content": {
+            "assetId": "scene-svg",
+            "fit": "contain",
+            "intrinsic": {
+              "height": 1920,
+              "width": 1080
+            },
+            "type": "image"
+          },
+          "frame": {
+            "height": 1920,
+            "width": 1080,
+            "x": 0,
+            "y": 0
+          },
+          "id": "scene",
+          "kind": "image",
+          "role": "data",
+          "style": {}
+        }
+      ],
+      "instances": [],
+      "motionEnvelope": {
+        "height": 1920,
+        "width": 1080,
+        "x": 0,
+        "y": 0
+      },
+      "obstacles": [],
+      "relations": [],
+      "style": {
+        "background": "#ffffff",
+        "motionTexture": "stable",
+        "seed": 0,
+        "stroke": "clean",
+        "texture": "none"
+      },
+      "viewport": {
+        "height": 1920,
+        "width": 1080
+      }
+    },
+    "temporal": {
+      "frameCount": 900,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {
+        "event.scene.enter": 0
+      },
+      "windows": {
+        "complete": {
+          "end": 900,
+          "start": 0
+        }
+      }
+    }
+  },
+  "children": []
+}

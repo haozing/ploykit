@@ -1,0 +1,411 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 540" width="1280" height="540">
+  <title>Stage full: a single freely drawn MV frame</title>
+  <desc>Background with two blurred light beams and a floor reflection, a desk with a laptop chat window, three cartoon characters and a title built from stacked text layers. A stand-in for one freely drawn frame. Uses linear and radial gradients, gaussian blur, glow filters, dashed strokes, rotated text and free bezier paths.</desc>
+  <defs>
+
+    <linearGradient id="g-sky" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#241f3f"/>
+      <stop offset="0.55" stop-color="#4a3f5c"/>
+      <stop offset="1" stop-color="#7b6470"/>
+    </linearGradient>
+    <radialGradient id="g-warm" cx="0.72" cy="0.42" r="0.5">
+      <stop offset="0" stop-color="#f4c98a" stop-opacity="0.55"/>
+      <stop offset="0.5" stop-color="#d99a7a" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#d99a7a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="g-beam-a" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3d6" stop-opacity="0.85"/>
+      <stop offset="0.6" stop-color="#ffe2b0" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#ffd79a" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="g-beam-b" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cfe6ff" stop-opacity="0.75"/>
+      <stop offset="0.6" stop-color="#a9c8f5" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#9fbef0" stop-opacity="0.04"/>
+    </linearGradient>
+    <radialGradient id="g-floor" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff1c9" stop-opacity="0.8"/>
+      <stop offset="0.45" stop-color="#f6c98e" stop-opacity="0.3"/>
+      <stop offset="1" stop-color="#e8a878" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-floor-cool" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#bfe0ff" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#9fc4f2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="g-ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8f7fa8"/>
+      <stop offset="1" stop-color="#c79aa0"/>
+    </linearGradient>
+    <filter id="g-blur-beam" x="-40%" y="-20%" width="180%" height="140%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <filter id="g-blur-soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <filter id="g-blur-far" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+  
+
+    <linearGradient id="m-desk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f1ede6"/>
+      <stop offset="1" stop-color="#d9d3c8"/>
+    </linearGradient>
+    <linearGradient id="m-screen" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#fbfaf7"/>
+      <stop offset="1" stop-color="#ece8e0"/>
+    </linearGradient>
+    <filter id="m-blur" x="-30%" y="-80%" width="160%" height="260%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+
+
+    <linearGradient id="c-ink-z" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f1f7"/>
+      <stop offset="0.55" stop-color="#dcd8e6"/>
+      <stop offset="1" stop-color="#b9b3cb"/>
+    </linearGradient>
+    <linearGradient id="c-ink-k" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a405e"/>
+      <stop offset="0.6" stop-color="#262b42"/>
+      <stop offset="1" stop-color="#171a2b"/>
+    </linearGradient>
+    <linearGradient id="c-ink-c" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd98a"/>
+      <stop offset="0.6" stop-color="#f7b34e"/>
+      <stop offset="1" stop-color="#e08a2b"/>
+    </linearGradient>
+    <radialGradient id="c-cheek" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff7fa5" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ff7fa5" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="c-gloss-cream" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f6efe0" stop-opacity="0.35"/>
+      <stop offset="0.5" stop-color="#f6efe0" stop-opacity="1"/>
+      <stop offset="1" stop-color="#f6efe0" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="c-leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8fe08a"/>
+      <stop offset="1" stop-color="#3aa86a"/>
+    </linearGradient>
+    <filter id="c-glow-z" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/>
+      <feFlood flood-color="#9fb4ff" flood-opacity="0.85" result="tint"/>
+      <feComposite in="tint" in2="blur" operator="in" result="halo"/>
+      <feMerge>
+        <feMergeNode in="halo"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="c-glow-k" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/>
+      <feFlood flood-color="#5fd6c8" flood-opacity="0.8" result="tint"/>
+      <feComposite in="tint" in2="blur" operator="in" result="halo"/>
+      <feMerge>
+        <feMergeNode in="halo"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="c-glow-c" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/>
+      <feFlood flood-color="#ffb36b" flood-opacity="0.85" result="tint"/>
+      <feComposite in="tint" in2="blur" operator="in" result="halo"/>
+      <feMerge>
+        <feMergeNode in="halo"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="c-shadow" x="-30%" y="-80%" width="160%" height="260%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+  
+
+    <linearGradient id="t-title-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff8e2"/>
+      <stop offset="0.5" stop-color="#ffd98a"/>
+      <stop offset="1" stop-color="#f08a4b"/>
+    </linearGradient>
+    <linearGradient id="t-sub-fill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#cfe6ff"/>
+      <stop offset="1" stop-color="#b9a6f5"/>
+    </linearGradient>
+    <linearGradient id="t-bg" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#1d1a33"/>
+      <stop offset="1" stop-color="#4a3350"/>
+    </linearGradient>
+    <linearGradient id="t-underline" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f74b92" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#f74b92"/>
+      <stop offset="1" stop-color="#f74b92" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="t-spot" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffe6b0" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ffe6b0" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="t-drop" x="-20%" y="-40%" width="140%" height="180%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000000" flood-opacity="0.6"/>
+    </filter>
+    <filter id="t-glow-text" x="-30%" y="-60%" width="160%" height="220%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="9" result="soft"/>
+      <feFlood flood-color="#ff8fb0" flood-opacity="0.75" result="tint"/>
+      <feComposite in="tint" in2="soft" operator="in" result="halo"/>
+      <feMerge>
+        <feMergeNode in="halo"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="t-blur-spot" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="30"/>
+    </filter>
+  
+  </defs>
+
+  <!-- ============ background: sky, beams, ground, floor reflection ============ -->
+  <rect x="0" y="0" width="1280" height="540" fill="url(#g-sky)"/>
+  <rect x="0" y="0" width="1280" height="540" fill="url(#g-warm)"/>
+
+  <g id="g-beams">
+    <polygon points="430,-40 560,-40 790,520 220,520" fill="url(#g-beam-a)" filter="url(#g-blur-beam)"/>
+    <polygon points="820,-40 930,-40 1150,520 660,520" fill="url(#g-beam-b)" filter="url(#g-blur-beam)"/>
+    <ellipse cx="890" cy="250" rx="120" ry="120" fill="#fff6dc" opacity="0.35" filter="url(#g-blur-far)"/>
+  </g>
+
+  <rect x="0" y="430" width="1280" height="110" fill="url(#g-ground)"/>
+
+  <g id="g-floor-reflection">
+    <ellipse cx="500" cy="488" rx="370" ry="92" fill="url(#g-floor)" filter="url(#g-blur-soft)"/>
+    <ellipse cx="905" cy="492" rx="340" ry="88" fill="url(#g-floor-cool)" filter="url(#g-blur-soft)"/>
+    <ellipse cx="505" cy="470" rx="150" ry="22" fill="#fff6dc" opacity="0.55" filter="url(#g-blur-soft)"/>
+    <ellipse cx="905" cy="474" rx="130" ry="20" fill="#eaf4ff" opacity="0.45" filter="url(#g-blur-soft)"/>
+  </g>
+
+  <!-- ============ midground: desk, laptop with a chat window ============ -->
+  <g id="midground">
+    <ellipse cx="624" cy="470" rx="320" ry="16" fill="#000000" opacity="0.22" filter="url(#m-blur)"/>
+    <path d="M318 424 L930 424 Q942 424 942 436 L942 456 Q942 468 930 468 L318 468 Q306 468 306 456 L306 436 Q306 424 318 424 Z" fill="url(#m-desk)" stroke="#14181f" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M306 444 L942 444 L942 456 Q942 468 930 468 L318 468 Q306 468 306 456 Z" fill="#b9b2a8"/>
+    <path d="M352 468 L374 468 L370 520 L356 520 Z" fill="#2a2436" stroke="#14181f" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M874 468 L896 468 L892 520 L878 520 Z" fill="#2a2436" stroke="#14181f" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- laptop lid: a thick rounded outline, then the screen -->
+    <path d="M470 196 L782 196 Q800 196 800 214 L800 400 Q800 418 782 418 L470 418 Q452 418 452 400 L452 214 Q452 196 470 196 Z" fill="#112352" stroke="#0b1730" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M478 214 L774 214 Q780 214 780 220 L780 400 Q780 406 774 406 L478 406 Q472 406 472 400 L472 220 Q472 214 478 214 Z" fill="url(#m-screen)"/>
+    <path d="M472 214 L780 214 L780 242 L472 242 Z" fill="#d7e6ee"/>
+    <path d="M472 242 L780 242" stroke="#9fb3c2" stroke-width="1.5"/>
+    <circle cx="490" cy="228" r="9" fill="#2a6fd6" stroke="#1b2430" stroke-width="2"/>
+    <circle cx="490" cy="228" r="3.5" fill="#f4f1ea"/>
+    <text x="508" y="234" font-family="KaiTi, STKaiti, serif" font-size="15" font-weight="700" fill="#1b2430" letter-spacing="2">WORLD</text>
+    <circle cx="766" cy="228" r="4" fill="#39b87a"/>
+    <!-- chat bubbles -->
+    <path d="M500 258 L636 258 Q654 258 654 276 Q654 294 636 294 L522 294 L508 306 L512 294 L500 294 Q482 294 482 276 Q482 258 500 258 Z" fill="#f4f1ea" stroke="#1b2430" stroke-width="2.5" stroke-linejoin="round"/>
+    <text x="498" y="282" font-family="KaiTi, STKaiti, serif" font-size="15" font-weight="700" fill="#1b2430">hello? is anyone there?</text>
+    <path d="M674 310 L760 310 Q776 310 776 324 Q776 338 760 338 L676 338 L664 348 L668 338 L674 338 Q660 338 660 324 Q660 310 674 310 Z" fill="#f74b92"/>
+    <text x="718" y="330" font-family="KaiTi, STKaiti, serif" font-size="15" font-weight="700" text-anchor="middle" fill="#ffffff">hi! i am here.</text>
+    <path d="M500 350 L586 350 Q602 350 602 364 Q602 378 586 378 L500 378 Q484 378 484 364 Q484 350 500 350 Z" fill="#f4f1ea" stroke="#1b2430" stroke-width="2.5" stroke-linejoin="round"/>
+    <text x="498" y="372" font-family="KaiTi, STKaiti, serif" font-size="15" font-weight="700" fill="#1b2430">who are you?</text>
+    <path d="M484 384 L768 384 L768 402 L484 402 Z" fill="#f4f1ea" stroke="#1b2430" stroke-width="2"/>
+    <circle cx="754" cy="393" r="8" fill="#f74b92"/>
+    <path d="M750 388 L761 393 L750 399 Z" fill="#ffffff"/>
+
+    <!-- laptop base -->
+    <path d="M428 418 L824 418 Q836 418 832 430 L826 448 Q824 456 812 456 L440 456 Q428 456 426 448 L420 430 Q416 418 428 418 Z" fill="#e4e1da" stroke="#14181f" stroke-width="4" stroke-linejoin="round"/>
+  </g>
+
+  <g id="keys">
+    <rect x="464.0" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="483.5" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="503.0" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="522.5" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="542.0" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="561.5" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="581.0" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="600.5" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="620.0" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="639.5" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="659.0" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="678.5" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="698.0" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="717.5" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="737.0" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="756.5" y="424.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="464.0" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="483.5" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="503.0" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="522.5" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="542.0" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="561.5" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="581.0" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="600.5" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="620.0" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="639.5" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="659.0" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="678.5" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="698.0" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="717.5" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="737.0" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="756.5" y="433.5" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="464.0" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="483.5" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="503.0" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="522.5" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="542.0" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="561.5" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="581.0" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="600.5" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="620.0" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="639.5" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="659.0" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="678.5" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="698.0" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="717.5" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="737.0" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+    <rect x="756.5" y="443.0" width="16" height="6" rx="1.8" fill="#f7f5f0" stroke="#8b8f99" stroke-width="0.8"/>
+  </g>
+
+  <!-- ============ the three characters ============ -->
+
+
+
+
+
+
+  <!-- ===================== character 1: the Z block (standing, waving with the right arm) ===================== -->
+  <!-- Three equal rounded bars. Geometry was computed, not eyeballed: the slanted bar joins the top bar's right end to the bottom bar's left end. -->
+  <g id="c-char-z">
+    <g transform="translate(40 208) scale(0.78)">
+      <!-- legs -->
+      <path d="M64 292 C 62 318 58 336 48 348" fill="none" stroke="#14181f" stroke-width="9" stroke-linecap="round"/>
+      <path d="M138 292 C 140 318 144 336 154 348" fill="none" stroke="#14181f" stroke-width="9" stroke-linecap="round"/>
+      <ellipse cx="42" cy="352" rx="19" ry="9" fill="#14181f"/>
+      <ellipse cx="162" cy="352" rx="19" ry="9" fill="#14181f"/>
+      <!-- back arm, waving up to the right -->
+      <path d="M190 50 C 222 32 244 10 256 -18" fill="none" stroke="#14181f" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="259" cy="-24" r="13" fill="#14181f"/>
+
+      <g filter="url(#c-glow-z)">
+        <!-- 3D thickness faces (behind the front faces) -->
+        <path d="M14 0 L26 -12 L212 -12 L200 0 Z" fill="#9d97b5" stroke="#14181f" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M186 0 L200 14 L214 2 L200 -12 Z" fill="#8a84a3" stroke="#14181f" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M200 14 L200 46 L214 34 L214 2 Z" fill="#8a84a3" stroke="#14181f" stroke-width="4.5" stroke-linejoin="round"/>
+        <!-- top bar -->
+        <path d="M14 0 L186 0 Q200 0 200 14 L200 46 Q200 60 186 60 L14 60 Q0 60 0 46 L0 14 Q0 0 14 0 Z" fill="url(#c-ink-z)" stroke="#14181f" stroke-width="5" stroke-linejoin="round"/>
+        <!-- slanted bar -->
+        <path d="M179.0 73.9 L179.0 73.9 Q186.6 80.5 180.0 88.0 L53.1 233.0 Q46.6 240.5 39.0 233.9 L21.0 218.1 Q13.4 211.5 20.0 204.0 L146.9 59.0 Q153.4 51.5 161.0 58.1 Z" fill="url(#c-ink-z)" stroke="#14181f" stroke-width="5" stroke-linejoin="round"/>
+        <!-- bottom bar: thickness faces then front -->
+        <path d="M0 232 L14 220 L200 220 L186 232 Z" fill="#9d97b5" stroke="#14181f" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M14 232 L186 232 Q200 232 200 246 L200 278 Q200 292 186 292 L14 292 Q0 292 0 278 L0 246 Q0 232 14 232 Z" fill="url(#c-ink-z)" stroke="#14181f" stroke-width="5" stroke-linejoin="round"/>
+        <!-- stitch lines inside each bar -->
+        <path d="M18 14 L182 14 M18 232 L182 232" fill="none" stroke="#8a84a3" stroke-width="2" stroke-linecap="round" stroke-dasharray="7 6"/>
+        <path d="M68.9 201.2 L150.6 107.9" fill="none" stroke="#8a84a3" stroke-width="2" stroke-linecap="round" stroke-dasharray="7 6"/>
+        <!-- face, laid out along the slanted bar -->
+        <path d="M77.2 165.9 Q 69.9 159.5 81.4 159.6" fill="none" stroke="#5a6fd8" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M104.9 134.3 Q 104.5 120.0 116.0 120.1" fill="none" stroke="#5a6fd8" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M96.8 161.8 Q 97.0 153.2 108.2 149.9 Q 122.4 162.2 115.8 169.8 Q 109.1 177.2 96.0 165.8 Z" fill="#1b2430"/>
+        <ellipse cx="79.9" cy="184.2" rx="14" ry="7" fill="url(#c-cheek)" transform="rotate(-48.8 79.9 184.2)"/>
+        <ellipse cx="131.2" cy="125.5" rx="14" ry="7" fill="url(#c-cheek)" transform="rotate(-48.8 131.2 125.5)"/>
+      </g>
+
+      <!-- front arm, resting forward -->
+      <path d="M4 250 C -20 262 -42 268 -60 264" fill="none" stroke="#14181f" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="-66" cy="263" r="13" fill="#14181f"/>
+    </g>
+  </g>
+
+  <!-- ===================== character 2: the terminal block (standing, arms spread) ===================== -->
+  <g id="c-char-k">
+    <g transform="translate(290 318) scale(0.72)">
+      <!-- legs -->
+      <path d="M58 168 C 54 190 46 204 36 212" fill="none" stroke="#14181f" stroke-width="9" stroke-linecap="round"/>
+      <path d="M112 168 C 116 190 124 204 134 212" fill="none" stroke="#14181f" stroke-width="9" stroke-linecap="round"/>
+      <ellipse cx="32" cy="216" rx="19" ry="9" fill="#14181f"/>
+      <ellipse cx="138" cy="216" rx="19" ry="9" fill="#14181f"/>
+      <!-- arms, spread wide -->
+      <path d="M4 130 C -26 136 -56 134 -82 124" fill="none" stroke="#14181f" stroke-width="11" stroke-linecap="round"/>
+      <path d="M166 130 C 196 136 226 134 252 124" fill="none" stroke="#14181f" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="-88" cy="122" r="13" fill="#14181f"/>
+      <circle cx="258" cy="122" r="13" fill="#14181f"/>
+
+      <g filter="url(#c-glow-k)">
+        <!-- body: a rounded square with a top thickness face -->
+        <path d="M34 -14 L136 -14 Q160 -14 170 0 L170 0 L0 0 L0 0 Q10 -14 34 -14 Z" fill="#15182a" stroke="#14181f" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M34 0 L136 0 Q170 0 170 34 L170 136 Q170 170 136 170 L34 170 Q0 170 0 136 L0 34 Q0 0 34 0 Z" fill="url(#c-ink-k)" stroke="#14181f" stroke-width="5" stroke-linejoin="round"/>
+        <!-- cream gloss band along the top -->
+        <path d="M26 9 L144 9 Q154 9 154 19 L154 19 Q154 29 144 29 L26 29 Q16 29 16 19 L16 19 Q16 9 26 9 Z" fill="url(#c-gloss-cream)"/>
+        <!-- terminal prompt -->
+        <path d="M34 46 L50 58 L34 70" fill="none" stroke="#5fd6c8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M60 70 L80 70" fill="none" stroke="#5fd6c8" stroke-width="5" stroke-linecap="round"/>
+        <!-- face -->
+        <path d="M48 100 Q58 88 68 100" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+        <path d="M102 100 Q112 88 122 100" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+        <path d="M70 112 Q85 104 100 112 Q100 134 85 134 Q70 134 70 112 Z" fill="#ffffff"/>
+        <path d="M78 126 Q85 120 92 126 Q92 133 85 133 Q78 133 78 126 Z" fill="#f27a9a"/>
+        <ellipse cx="40" cy="114" rx="14" ry="7" fill="url(#c-cheek)"/>
+        <ellipse cx="130" cy="114" rx="14" ry="7" fill="url(#c-cheek)"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- ===================== character 3: the little capsule (sitting, hand on chin) ===================== -->
+  <g id="c-char-c">
+    <g transform="translate(1000 300) rotate(-6) scale(0.84)">
+      <!-- back leg and the arm on the ground (behind the body) -->
+      <path d="M88 188 C 92 204 102 212 118 212" fill="none" stroke="#14181f" stroke-width="9" stroke-linecap="round"/>
+      <ellipse cx="124" cy="214" rx="19" ry="9" fill="#14181f"/>
+      <path d="M124 150 C 150 160 166 180 170 200" fill="none" stroke="#14181f" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="172" cy="206" r="13" fill="#14181f"/>
+      <!-- sprout on the head -->
+      <path d="M65 0 C 66 -14 72 -24 82 -30" fill="none" stroke="#1f6b4a" stroke-width="4" stroke-linecap="round"/>
+      <path d="M82 -30 Q 96 -44 110 -34 Q 104 -18 82 -30 Z" fill="url(#c-leaf)" stroke="#1f6b4a" stroke-width="3" stroke-linejoin="round"/>
+
+      <g filter="url(#c-glow-c)">
+        <!-- body: a capsule -->
+        <path d="M58 0 L72 0 Q130 0 130 58 L130 132 Q130 190 72 190 L58 190 Q0 190 0 132 L0 58 Q0 0 58 0 Z" fill="url(#c-ink-c)" stroke="#14181f" stroke-width="5" stroke-linejoin="round"/>
+        <!-- a soft highlight stripe on the left -->
+        <path d="M18 52 Q22 24 46 16" fill="none" stroke="#fff3cf" stroke-width="7" stroke-linecap="round" opacity="0.7"/>
+        <!-- face, looking up a little -->
+        <path d="M38 78 Q46 68 54 78" fill="none" stroke="#1b2430" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M78 78 Q86 68 94 78" fill="none" stroke="#1b2430" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M60 96 Q66 90 72 96 Q72 108 66 108 Q60 108 60 96 Z" fill="#1b2430"/>
+        <ellipse cx="30" cy="98" rx="13" ry="7" fill="url(#c-cheek)"/>
+        <ellipse cx="100" cy="98" rx="13" ry="7" fill="url(#c-cheek)"/>
+      </g>
+
+      <!-- front leg and the arm propping the chin (in front of the body) -->
+      <path d="M44 188 C 40 204 30 212 14 212" fill="none" stroke="#14181f" stroke-width="9" stroke-linecap="round"/>
+      <ellipse cx="8" cy="214" rx="19" ry="9" fill="#14181f"/>
+      <path d="M8 120 C -18 110 -20 80 -6 62" fill="none" stroke="#14181f" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="-2" cy="58" r="13" fill="#14181f"/>
+    </g>
+  </g>
+
+  <!-- ============ title ============ -->
+
+
+
+
+
+  <!-- Title: the SAME glyphs drawn four times, bottom layer first. -->
+  <g id="t-title" transform="translate(640 96) scale(0.60) translate(-640 -232) rotate(-3.5 640 232)" font-family="KaiTi, STKaiti, serif" font-size="150" font-weight="700" text-anchor="middle">
+    <!-- layer 1: a soft cast shadow, offset down and to the right -->
+    <text x="650" y="256" fill="#000000" opacity="0.55" filter="url(#t-blur-spot)">下一站，世界</text>
+    <!-- layer 2: a wide dark outer outline -->
+    <text x="640" y="240" fill="none" stroke="#14181f" stroke-width="18" stroke-linejoin="round">下一站，世界</text>
+    <!-- layer 3: a thin bright inner outline -->
+    <text x="640" y="240" fill="none" stroke="#fff3d6" stroke-width="8" stroke-linejoin="round">下一站，世界</text>
+    <!-- layer 4: the gradient face -->
+    <text x="640" y="240" fill="url(#t-title-fill)">下一站，世界</text>
+  </g>
+
+  <!-- Subtitle: small, letter-spaced by hand, tilted the other way. -->
+  <g id="t-subtitle" transform="translate(640 168) scale(0.52) translate(-640 -352) rotate(2.5 640 352)" filter="url(#t-drop)">
+    <text x="640" y="360" font-family="KaiTi, STKaiti, serif" font-size="40" text-anchor="middle" fill="#14181f" stroke="#14181f" stroke-width="5" stroke-linejoin="round" letter-spacing="6">hello? is anyone there?</text>
+    <text x="640" y="360" font-family="KaiTi, STKaiti, serif" font-size="40" text-anchor="middle" fill="url(#t-sub-fill)" letter-spacing="6">hello? is anyone there?</text>
+  </g>
+
+
+
+
+  <!-- Tiny caption in the corner, the kind of credit line a title card carries. -->
+
+
+</svg>

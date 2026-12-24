@@ -1,0 +1,67 @@
+# factory.yaml sample — copy to factory.yaml and edit.
+#
+# Credentials:
+#   FACTORY_DATABASE_URL       PostgreSQL DSN (preferred; overrides database_url below)
+#   GSC_SERVICE_ACCOUNT_JSON   path to the Google service account JSON key file
+# database_url below is also supported, but it can contain a plaintext password:
+# factory.yaml is git-ignored — never commit or share it, only share this example.
+
+# Optional: database_url: postgres://user:password@localhost:5432/factory
+
+defaults:
+  timezone: UTC
+  days: 28          # default sync/opportunity window
+  window_days: 28   # analysis window for opportunities
+  row_limit: 25000  # Search Analytics row limit per request (1..25000)
+  chunk_days: 7     # date range chunk size while syncing
+  dimensions: []    # optional Search Analytics dimensions: country, device
+  snapshot:
+    limit: 200
+    concurrency: 4
+    timeout_seconds: 15
+    max_bytes: 2097152            # per HTML page body
+    max_sitemaps: 200             # sitemap files fetched per crawl
+    max_sitemap_bytes: 20971520   # per sitemap body (wire and decompressed)
+    user_agent: "ploykit-factory/0.1 (+https://github.com/haozing/ploykit/tree/main/factory)"
+    # allow_private disables the crawler's private/loopback/link-local IP guard.
+    # Keep false unless every configured site is on an internal network.
+    allow_private: false
+    # allow_empty permits a complete 0-page crawl to replace a non-empty snapshot.
+    allow_empty: false
+  thresholds:
+    striking_min_position: 8
+    striking_max_position: 20
+    striking_min_impressions: 50
+    low_ctr_min_impressions: 50
+    low_ctr_tolerance: 0
+    cannibal_min_pages: 2
+    cannibal_min_impressions: 1
+    gap_min_impressions: 10
+    decay_drop_pct: 30
+    decay_min_impressions: 50
+    top: 50
+    # ctr_bands:  # optional override of the expected-CTR-by-position curve
+    #   - {max_position: 1, expected_ctr: 0.28}
+    #   - {max_position: 3, expected_ctr: 0.15}
+    #   - {max_position: 5, expected_ctr: 0.10}
+    #   - {max_position: 7, expected_ctr: 0.07}
+    #   - {max_position: 10, expected_ctr: 0.05}
+    #   - {max_position: 20, expected_ctr: 0.03}
+    #   - {max_position: 1000000000, expected_ctr: 0.01}
+
+sites:
+  - key: beadsize
+    domain: beadsize.com
+    # property defaults to sc-domain:<domain> when omitted.
+    property: sc-domain:beadsize.com
+    timezone: America/New_York
+    # base_url defaults to https://<domain>; sitemap_url defaults to <base_url>/sitemap.xml.
+    dimensions: [country, device]
+
+  - key: example
+    domain: example.com
+    # property: sc-domain:example.com
+
+mcp:
+  server_name: ploykit-factory
+  server_version: 0.1.0

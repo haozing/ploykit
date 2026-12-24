@@ -1,0 +1,16 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "bar-chart@2",
+  "kind": "node",
+  "inputs": {
+    "values": [12, 24, 18, 30, 22, 38, 27, 45, 33, 52, 40, 60],
+    "labels": ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"],
+    "showValues": true
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

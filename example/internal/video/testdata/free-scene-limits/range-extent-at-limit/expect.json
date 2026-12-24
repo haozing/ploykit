@@ -1,0 +1,8 @@
+{
+  "name": "range-extent-at-limit",
+  "job": "render",
+  "note": "viewBox exactly 1000000 x 421875: the extent limit itself",
+  "assetHash": "e6b0eb5ab559ce4fffdf177e4bf24d921dec8848e3b2b01876fdf61148079789",
+  "bundleHash": "6efc3018e3ddc5adee13397aa14136c5fc094cb78954a6c92f95bcacb0847ce2",
+  "frameCount": 2
+}

@@ -1,0 +1,15 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "sparkline@1",
+  "kind": "node",
+  "inputs": {
+    "values": [3, 8, 5, 12, 7, 15, 11, 18, 14, 22, 17, 26, 21, 30, 24, 33, 27, 36, 29, 40, 32, 44, 35, 48, 38, 51, 41, 55, 44, 58, 47, 62, 50, 65, 53, 68, 56, 71, 58, 74, 60, 77, 62, 80, 64, 83, 66, 86],
+    "color": "accent"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

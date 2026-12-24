@@ -1,0 +1,45 @@
+{
+  "specVersion": "5",
+  "nodeId": "row-fill-split",
+  "layout": {
+    "mode": "flow",
+    "direction": "row",
+    "gap": 20,
+    "padding": 24,
+    "align": "stretch",
+    "justify": "start"
+  },
+  "children": [
+    {
+      "id": "col-a",
+      "type": "rect",
+      "fill": "accent",
+      "size": { "width": "fill", "height": 160 },
+      "radius": 14,
+      "role": "data"
+    },
+    {
+      "id": "col-b",
+      "type": "rect",
+      "fill": "surface",
+      "stroke": "accent",
+      "strokeWidth": 2,
+      "size": { "width": "fill", "height": 160 },
+      "radius": 14,
+      "role": "data"
+    },
+    {
+      "id": "col-c",
+      "type": "rect",
+      "fill": "#dcfce7",
+      "stroke": "#2f9e44",
+      "size": { "width": "fill", "height": 160 },
+      "radius": 14,
+      "role": "data"
+    }
+  ],
+  "motions": [
+    { "id": "columns-in", "preset": "fade-in", "target": ["col-a", "col-b", "col-c"] }
+  ],
+  "timeline": { "end": 30 }
+}

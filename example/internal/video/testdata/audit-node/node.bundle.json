@@ -1,0 +1,379 @@
+{
+  "artifact": {
+    "assets": [],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 120,
+          "y": 220
+        },
+        "center": {
+          "x": 120,
+          "y": 110
+        },
+        "left": {
+          "x": 0,
+          "y": 110
+        },
+        "right": {
+          "x": 240,
+          "y": 110
+        },
+        "top": {
+          "x": 120,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 220,
+        "width": 240,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "svg-path"
+        ]
+      },
+      "events": {
+        "complete": {
+          "end": 60,
+          "start": 0
+        },
+        "enter": {
+          "end": 0,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 60,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [],
+    "motion": {
+      "frameCount": 60,
+      "tracks": []
+    },
+    "nodeId": "char-probe",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "studio-default@4",
+      "assetSnapshotHash": "917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+      "contextHash": "d5472a813622c6d100d80825169f0704a04dc0cd0c9b21761f4a3f04da922808",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "fake-font-metrics-v1",
+        "id": "fake-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "char-probe": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "default@1"
+    },
+    "requirements": [
+      "svg-path"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 182,
+        "width": 224,
+        "x": 8,
+        "y": 30
+      },
+      "elements": [
+        {
+          "content": {
+            "closed": true,
+            "length": 460,
+            "points": [
+              {
+                "x": 40,
+                "y": 30
+              },
+              {
+                "x": 200,
+                "y": 30
+              },
+              {
+                "x": 200,
+                "y": 170
+              },
+              {
+                "x": 40,
+                "y": 170
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 140,
+            "width": 160,
+            "x": 40,
+            "y": 30
+          },
+          "id": "body",
+          "kind": "path",
+          "role": "data",
+          "style": {
+            "fill": "#4a90e2",
+            "stroke": "#1f2937",
+            "strokeWidth": 4
+          }
+        },
+        {
+          "content": {
+            "closed": false,
+            "length": 43.86342439892262,
+            "points": [
+              {
+                "x": 40,
+                "y": 90
+              },
+              {
+                "x": 8,
+                "y": 120
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 30,
+            "width": 32,
+            "x": 8,
+            "y": 90
+          },
+          "id": "arm-l",
+          "kind": "path",
+          "role": "data",
+          "style": {
+            "fill": "#f5f7fa",
+            "stroke": "#1f2937",
+            "strokeWidth": 6
+          }
+        },
+        {
+          "content": {
+            "closed": false,
+            "length": 43.86342439892262,
+            "points": [
+              {
+                "x": 200,
+                "y": 90
+              },
+              {
+                "x": 232,
+                "y": 120
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 30,
+            "width": 32,
+            "x": 200,
+            "y": 90
+          },
+          "id": "arm-r",
+          "kind": "path",
+          "role": "data",
+          "style": {
+            "fill": "#f5f7fa",
+            "stroke": "#1f2937",
+            "strokeWidth": 6
+          }
+        },
+        {
+          "content": {
+            "closed": false,
+            "length": 42,
+            "points": [
+              {
+                "x": 90,
+                "y": 170
+              },
+              {
+                "x": 90,
+                "y": 212
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 42,
+            "width": 1,
+            "x": 90,
+            "y": 170
+          },
+          "id": "leg-l",
+          "kind": "path",
+          "role": "data",
+          "style": {
+            "fill": "#f5f7fa",
+            "stroke": "#1f2937",
+            "strokeWidth": 6
+          }
+        },
+        {
+          "content": {
+            "closed": false,
+            "length": 42,
+            "points": [
+              {
+                "x": 150,
+                "y": 170
+              },
+              {
+                "x": 150,
+                "y": 212
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 42,
+            "width": 1,
+            "x": 150,
+            "y": 170
+          },
+          "id": "leg-r",
+          "kind": "path",
+          "role": "data",
+          "style": {
+            "fill": "#f5f7fa",
+            "stroke": "#1f2937",
+            "strokeWidth": 6
+          }
+        },
+        {
+          "content": {
+            "closed": true,
+            "length": 40,
+            "points": [
+              {
+                "x": 90,
+                "y": 80
+              },
+              {
+                "x": 102,
+                "y": 80
+              },
+              {
+                "x": 102,
+                "y": 96
+              },
+              {
+                "x": 90,
+                "y": 96
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 16,
+            "width": 12,
+            "x": 90,
+            "y": 80
+          },
+          "id": "eye-l",
+          "kind": "path",
+          "role": "data",
+          "style": {
+            "fill": "#111111",
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        },
+        {
+          "content": {
+            "closed": true,
+            "length": 40,
+            "points": [
+              {
+                "x": 138,
+                "y": 80
+              },
+              {
+                "x": 150,
+                "y": 80
+              },
+              {
+                "x": 150,
+                "y": 96
+              },
+              {
+                "x": 138,
+                "y": 96
+              }
+            ],
+            "type": "path"
+          },
+          "frame": {
+            "height": 16,
+            "width": 12,
+            "x": 138,
+            "y": 80
+          },
+          "id": "eye-r",
+          "kind": "path",
+          "role": "data",
+          "style": {
+            "fill": "#111111",
+            "stroke": "#52606d",
+            "strokeWidth": 1
+          }
+        }
+      ],
+      "instances": [],
+      "motionEnvelope": {
+        "height": 182,
+        "width": 224,
+        "x": 8,
+        "y": 30
+      },
+      "obstacles": [],
+      "relations": [],
+      "style": {
+        "background": "#ffffff",
+        "motionTexture": "stable",
+        "seed": 42,
+        "stroke": "clean",
+        "texture": "none"
+      },
+      "viewport": {
+        "height": 220,
+        "width": 240
+      }
+    },
+    "temporal": {
+      "frameCount": 60,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {
+        "event.arm-l.enter": 0,
+        "event.arm-r.enter": 0,
+        "event.body.enter": 0,
+        "event.eye-l.enter": 0,
+        "event.eye-r.enter": 0,
+        "event.leg-l.enter": 0,
+        "event.leg-r.enter": 0
+      },
+      "windows": {
+        "complete": {
+          "end": 60,
+          "start": 0
+        }
+      }
+    }
+  },
+  "children": []
+}

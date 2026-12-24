@@ -1,0 +1,13 @@
+# CI / local Caddyfile: HTTPS with Caddy's internal CA (self-signed) so smoke
+# checks can still assert HTTP/2 via `curl -kI --http2 https://localhost/`.
+#
+# Selected by deploy/docker-compose.yml when CADDYFILE=./Caddyfile.ci;
+# scripts/site-up.sh sets this automatically in SITE_UP_CI=1 mode.
+
+{$SITE_DOMAIN:localhost} {
+	tls internal
+	reverse_proxy app:8030 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+	}
+}

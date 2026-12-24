@@ -1,0 +1,29 @@
+{
+  "name": "ploykit",
+  "version": "0.3.0",
+  "private": true,
+  "description": "ploykit 仓库根（npm workspaces）：packages/* 框架前端包 + example/web 产品前端。Go 模块同名与此无关，永不发布。",
+  "workspaces": [
+    "packages/client",
+    "packages/runtime",
+    "packages/hooks",
+    "packages/ui",
+    "packages/vite",
+    "example/web"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "smoke:tarball": "node tools/tarball-smoke.mjs",
+    "check:ai-crawl": "node tools/check-ai-crawl.mjs",
+    "check:template-release": "node tools/check-template-release.mjs",
+    "test:tools": "node --test tools/check-ai-crawl.test.mjs tools/check-template-release.test.mjs",
+    "dev:web": "npm run dev -w myproduct-web",
+    "check:web": "npm run check -w myproduct-web",
+    "build:web": "npm run build && npm run build -w myproduct-web",
+    "video:install": "npm --prefix tovideo install",
+    "video:build": "npm --prefix tovideo run build",
+    "video:test": "npm --prefix tovideo test",
+    "video:verify": "npm --prefix tovideo run verify:boundaries && npm --prefix tovideo run verify:host-isolation"
+  }
+}

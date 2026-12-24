@@ -1,0 +1,39 @@
+{
+  "specVersion": "5",
+  "nodeId": "intro-connect",
+  "children": [
+    {
+      "id": "box-a",
+      "type": "rect",
+      "fill": "accent",
+      "size": { "width": 220, "height": 120 },
+      "radius": 12,
+      "role": "data"
+    },
+    {
+      "id": "box-b",
+      "type": "rect",
+      "fill": "surface",
+      "stroke": "stroke",
+      "strokeWidth": 2,
+      "size": { "width": 220, "height": 120 },
+      "radius": 12,
+      "role": "data"
+    }
+  ],
+  "relations": [
+    {
+      "id": "link",
+      "type": "connect",
+      "from": { "ref": "box-a" },
+      "to": { "ref": "box-b" },
+      "stroke": "stroke",
+      "strokeWidth": 2
+    }
+  ],
+  "motions": [
+    { "id": "boxes-in", "preset": "fade-in", "target": ["box-a", "box-b"] },
+    { "id": "link-draw", "preset": "draw", "target": "link", "after": ["box-a.enter.end", "box-b.enter.end"] }
+  ],
+  "timeline": { "end": 48 }
+}

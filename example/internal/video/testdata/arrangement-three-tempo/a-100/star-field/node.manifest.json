@@ -1,0 +1,42 @@
+{
+  "manifestVersion": "1",
+  "consumerProfile": "reference-svg-v9@1",
+  "artifactProtocol": "9",
+  "manifestKey": "video/ws-demo/nodes/e210cc5c7537c344fb2fd778e08e53f4847efde164ce80c9dd04ca8716a7e437.manifest.json",
+  "bundleKey": "video/ws-demo/nodes/e210cc5c7537c344fb2fd778e08e53f4847efde164ce80c9dd04ca8716a7e437.bundle.json",
+  "bundleHash": "e210cc5c7537c344fb2fd778e08e53f4847efde164ce80c9dd04ca8716a7e437",
+  "bundleBytesSha256": "06793d7ce081341432c25be8d31e3a0f4e70310a06a56f3e1efe65a1f4f51518",
+  "nodeId": "star-field",
+  "background": "transparent",
+  "viewport": {
+    "height": 300,
+    "width": 960
+  },
+  "frameRate": {
+    "numerator": 30,
+    "denominator": 1
+  },
+  "frameCount": 144,
+  "requirements": [
+    "rect"
+  ],
+  "assets": [],
+  "fontFamilies": [],
+  "anchors": [
+    "bottom",
+    "center",
+    "left",
+    "right",
+    "top"
+  ],
+  "events": {
+    "complete": {
+      "start": 144,
+      "end": 144
+    },
+    "enter": {
+      "start": 0,
+      "end": 144
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "frames-18000",
+  "job": "host-rules",
+  "note": "exactly 18000 frames = 600 s at 30 fps: the duration limit itself, accepted",
+  "assetHash": "c074552ebe3e6a1856973fea94807e0c08270fbc3f544358da4e7d07433e1d3c",
+  "bundleHash": "dc7a19cce9b048160d8f89198ed42bca32bd9792c08eb368ab4815a88d5ea57b",
+  "frameCount": 18000,
+  "refusedAtGate": 0
+}

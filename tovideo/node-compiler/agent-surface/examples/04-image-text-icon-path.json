@@ -1,0 +1,37 @@
+{
+  "specVersion": "5",
+  "nodeId": "media-mix",
+  "children": [
+    {
+      "id": "shot",
+      "type": "image",
+      "asset": "chart.png",
+      "fit": "contain",
+      "size": { "width": 360, "height": 200 },
+      "role": "data"
+    },
+    {
+      "id": "shot-caption",
+      "type": "text",
+      "text": "季度数据",
+      "textStyle": "caption",
+      "role": "label"
+    },
+    {
+      "id": "icon",
+      "type": "path",
+      "points": [
+        { "x": 820, "y": 40 },
+        { "x": 860, "y": 80 },
+        { "x": 820, "y": 120 }
+      ],
+      "stroke": "accent",
+      "strokeWidth": 3,
+      "role": "decoration"
+    }
+  ],
+  "motions": [
+    { "id": "media-in", "preset": "fade-in", "target": ["shot", "shot-caption", "icon"] }
+  ],
+  "timeline": { "end": 36 }
+}

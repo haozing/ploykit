@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 540" width="1280" height="540">
+  <title>Stage typography: a big outlined title built from stacked text layers</title>
+  <desc>The title is four text elements on top of each other sharing one position: a soft shadow, a wide dark outline, a bright inner outline and a gradient-filled face. A smaller rotated subtitle sits underneath. Built without textPath, href, style attributes or a style block.</desc>
+  <defs>
+    <linearGradient id="title-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff8e2"/>
+      <stop offset="0.5" stop-color="#ffd98a"/>
+      <stop offset="1" stop-color="#f08a4b"/>
+    </linearGradient>
+    <linearGradient id="sub-fill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#cfe6ff"/>
+      <stop offset="1" stop-color="#b9a6f5"/>
+    </linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#1d1a33"/>
+      <stop offset="1" stop-color="#4a3350"/>
+    </linearGradient>
+    <linearGradient id="underline" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f74b92" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#f74b92"/>
+      <stop offset="1" stop-color="#f74b92" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="spot" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffe6b0" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ffe6b0" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="drop" x="-20%" y="-40%" width="140%" height="180%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000000" flood-opacity="0.6"/>
+    </filter>
+    <filter id="glow-text" x="-30%" y="-60%" width="160%" height="220%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="9" result="soft"/>
+      <feFlood flood-color="#ff8fb0" flood-opacity="0.75" result="tint"/>
+      <feComposite in="tint" in2="soft" operator="in" result="halo"/>
+      <feMerge>
+        <feMergeNode in="halo"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="blur-spot" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="30"/>
+    </filter>
+  </defs>
+
+  <rect x="0" y="0" width="1280" height="540" fill="url(#bg)"/>
+  <ellipse cx="640" cy="230" rx="460" ry="210" fill="url(#spot)" filter="url(#blur-spot)"/>
+
+  <!-- Title: the SAME glyphs drawn four times, bottom layer first. -->
+  <g id="title" transform="rotate(-3.5 640 232)" font-family="KaiTi, STKaiti, serif" font-size="150" font-weight="700" text-anchor="middle">
+    <!-- layer 1: a soft cast shadow, offset down and to the right -->
+    <text x="650" y="256" fill="#000000" opacity="0.55" filter="url(#blur-spot)">下一站，世界</text>
+    <!-- layer 2: a wide dark outer outline -->
+    <text x="640" y="240" fill="none" stroke="#14181f" stroke-width="18" stroke-linejoin="round">下一站，世界</text>
+    <!-- layer 3: a thin bright inner outline -->
+    <text x="640" y="240" fill="none" stroke="#fff3d6" stroke-width="8" stroke-linejoin="round">下一站，世界</text>
+    <!-- layer 4: the gradient face -->
+    <text x="640" y="240" fill="url(#title-fill)">下一站，世界</text>
+  </g>
+
+  <!-- Subtitle: small, letter-spaced by hand, tilted the other way. -->
+  <g id="subtitle" transform="rotate(2.5 640 352)" filter="url(#drop)">
+    <text x="640" y="360" font-family="KaiTi, STKaiti, serif" font-size="40" text-anchor="middle" fill="#14181f" stroke="#14181f" stroke-width="5" stroke-linejoin="round" letter-spacing="6">hello? is anyone there?</text>
+    <text x="640" y="360" font-family="KaiTi, STKaiti, serif" font-size="40" text-anchor="middle" fill="url(#sub-fill)" letter-spacing="6">hello? is anyone there?</text>
+  </g>
+
+  <rect x="440" y="392" width="400" height="5" rx="2.5" fill="url(#underline)"/>
+
+  <!-- Tiny caption in the corner, the kind of credit line a title card carries. -->
+  <text x="1180" y="496" font-family="KaiTi, STKaiti, serif" font-size="20" text-anchor="end" fill="#f6ebe0" opacity="0.7" letter-spacing="2">world · 01</text>
+</svg>

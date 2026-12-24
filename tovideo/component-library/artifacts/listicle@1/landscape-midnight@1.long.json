@@ -1,0 +1,328 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "listicle@1",
+  "kind": "native",
+  "lane": "native",
+  "source": "native/listicle.long.json",
+  "example": "long-text",
+  "viewportRef": "landscape",
+  "styleRef": "midnight@1",
+  "viewport": {
+    "ref": "landscape",
+    "width": 1920,
+    "height": 1080
+  },
+  "fps": 30,
+  "theme": "midnight",
+  "sourceHash": "400efa3c536d74025200485075637df5d71cd86b03ca38021e267fb95a449e58",
+  "variantHash": "5262313b10aff85e8c19bee2e72f180d4d01c380ef6b04666ac8fed5b3c14f91",
+  "bundleHash": "b07b947e3858c6763225cf2c7c0ce4b2eb58c3e49d98ecc4e321540470125252",
+  "bundleBytesSha256": "b07b947e3858c6763225cf2c7c0ce4b2eb58c3e49d98ecc4e321540470125252",
+  "compileMs": 2423,
+  "evidenceMs": 2409,
+  "review": {
+    "sourceHash": "400efa3c536d74025200485075637df5d71cd86b03ca38021e267fb95a449e58",
+    "variantHash": "5262313b10aff85e8c19bee2e72f180d4d01c380ef6b04666ac8fed5b3c14f91",
+    "status": "pass",
+    "checks": [
+      {
+        "code": "AUTOMATED_PASS",
+        "status": "pass",
+        "message": "compile identity verified (Go double-hash cross-check) and automated checks found no capability or lineage issues"
+      }
+    ],
+    "images": {
+      "contact-sheet": "video/library/review/variants/5262313b10aff85e8c19bee2e72f180d4d01c380ef6b04666ac8fed5b3c14f91/contact-sheet.png",
+      "key-00": "video/library/review/variants/5262313b10aff85e8c19bee2e72f180d4d01c380ef6b04666ac8fed5b3c14f91/key-00.png",
+      "key-01": "video/library/review/variants/5262313b10aff85e8c19bee2e72f180d4d01c380ef6b04666ac8fed5b3c14f91/key-01.png",
+      "key-02": "video/library/review/variants/5262313b10aff85e8c19bee2e72f180d4d01c380ef6b04666ac8fed5b3c14f91/key-02.png",
+      "motion-strip": "video/library/review/variants/5262313b10aff85e8c19bee2e72f180d4d01c380ef6b04666ac8fed5b3c14f91/motion-strip.png"
+    },
+    "imageHashes": {
+      "contact-sheet": "6baf5a819792a3b1124d948fdd6d92e28069261cfe6d5cffb80ff7e965080dd0",
+      "key-00": "f252faf2f55beecf047fba9a666350f36b1c8cd450ad88042a46ffb4c064b2c4",
+      "key-01": "f252faf2f55beecf047fba9a666350f36b1c8cd450ad88042a46ffb4c064b2c4",
+      "key-02": "f252faf2f55beecf047fba9a666350f36b1c8cd450ad88042a46ffb4c064b2c4",
+      "motion-strip": "2ae5c11bc524e1754b98dc918b317e8928549dfc2b396b3cbd148cd73c5219db"
+    },
+    "evidenceDigest": "ad4fe9cae1e9762a6ba8453592c1065d7d28f71a8212c60e8230d30fab16ba72",
+    "createdAt": "2026-12-05T23:29:06.0448949+08:00"
+  },
+  "snapshot": {
+    "effects": null,
+    "elements": [
+      {
+        "color": "#0E1A2B",
+        "endFrame": 89,
+        "h": 1080,
+        "id": "tpl_listicle_01_bg",
+        "role": "background",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 1920,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      {
+        "color": "#3EC1D3",
+        "endFrame": 89,
+        "fontSize": 96,
+        "h": 116,
+        "id": "tpl_listicle_01_num",
+        "role": "data",
+        "startFrame": 0,
+        "text": "01",
+        "type": "text",
+        "w": 240,
+        "x": 96,
+        "y": 96,
+        "z": 20
+      },
+      {
+        "color": "#F5F8FC",
+        "endFrame": 89,
+        "fontSize": 64,
+        "h": 84,
+        "id": "tpl_listicle_01_title",
+        "role": "title",
+        "startFrame": 0,
+        "text": "清单标题也可以很长：组件库交付矩阵的五个要点",
+        "type": "text",
+        "w": 1478,
+        "x": 346,
+        "y": 112,
+        "z": 10
+      },
+      {
+        "color": "#8FA3BC",
+        "endFrame": 89,
+        "h": 4,
+        "id": "tpl_listicle_01_divider",
+        "role": "decoration",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 1728,
+        "x": 96,
+        "y": 219.2,
+        "z": 10
+      },
+      {
+        "color": "#3EC1D3",
+        "endFrame": 89,
+        "h": 10,
+        "id": "tpl_listicle_01_dash_1",
+        "role": "accent",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 56,
+        "x": 96,
+        "y": 266,
+        "z": 20
+      },
+      {
+        "color": "#F5F8FC",
+        "endFrame": 89,
+        "fontSize": 30,
+        "h": 42,
+        "id": "tpl_listicle_01_item_1",
+        "role": "body",
+        "startFrame": 0,
+        "text": "每个条目都携带完整的 definitionRef 与输入契约",
+        "type": "text",
+        "w": 1638,
+        "x": 186,
+        "y": 242,
+        "z": 10
+      },
+      {
+        "color": "#3EC1D3",
+        "endFrame": 89,
+        "h": 10,
+        "id": "tpl_listicle_01_dash_2",
+        "role": "accent",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 56,
+        "x": 96,
+        "y": 350,
+        "z": 20
+      },
+      {
+        "color": "#F5F8FC",
+        "endFrame": 89,
+        "fontSize": 30,
+        "h": 42,
+        "id": "tpl_listicle_01_item_2",
+        "role": "body",
+        "startFrame": 0,
+        "text": "双比例双风格在编译期展开成可复算的变体矩阵",
+        "type": "text",
+        "w": 1638,
+        "x": 186,
+        "y": 328,
+        "z": 10
+      },
+      {
+        "color": "#3EC1D3",
+        "endFrame": 89,
+        "h": 10,
+        "id": "tpl_listicle_01_dash_3",
+        "role": "accent",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 56,
+        "x": 96,
+        "y": 434,
+        "z": 20
+      },
+      {
+        "color": "#F5F8FC",
+        "endFrame": 89,
+        "fontSize": 30,
+        "h": 42,
+        "id": "tpl_listicle_01_item_3",
+        "role": "body",
+        "startFrame": 0,
+        "text": "每个变体的哈希清单与机器产物随库持久化交付",
+        "type": "text",
+        "w": 1638,
+        "x": 186,
+        "y": 412,
+        "z": 10
+      },
+      {
+        "color": "#3EC1D3",
+        "endFrame": 89,
+        "h": 10,
+        "id": "tpl_listicle_01_dash_4",
+        "role": "accent",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 56,
+        "x": 96,
+        "y": 518,
+        "z": 20
+      },
+      {
+        "color": "#F5F8FC",
+        "endFrame": 89,
+        "fontSize": 30,
+        "h": 42,
+        "id": "tpl_listicle_01_item_4",
+        "role": "body",
+        "startFrame": 0,
+        "text": "关键帧视觉证据在本地生成，等待人工评审结论",
+        "type": "text",
+        "w": 1638,
+        "x": 186,
+        "y": 496,
+        "z": 10
+      },
+      {
+        "color": "#3EC1D3",
+        "endFrame": 89,
+        "h": 10,
+        "id": "tpl_listicle_01_dash_5",
+        "role": "accent",
+        "startFrame": 0,
+        "type": "shape",
+        "w": 56,
+        "x": 96,
+        "y": 604,
+        "z": 20
+      },
+      {
+        "color": "#F5F8FC",
+        "endFrame": 89,
+        "fontSize": 30,
+        "h": 42,
+        "id": "tpl_listicle_01_item_5",
+        "role": "body",
+        "startFrame": 0,
+        "text": "原生模板走 Go 车道，由模板目录的真实存在性背书",
+        "type": "text",
+        "w": 1638,
+        "x": 186,
+        "y": 580,
+        "z": 10
+      }
+    ],
+    "meta": {
+      "durationSec": 3,
+      "fps": 30,
+      "height": 1080,
+      "width": 1920
+    },
+    "schemaVersion": 1,
+    "script": "",
+    "words": null
+  },
+  "sidecar": {
+    "manifestVersion": "1",
+    "artifactKind": "go-ir",
+    "sourceHash": "400efa3c536d74025200485075637df5d71cd86b03ca38021e267fb95a449e58",
+    "variantHash": "5262313b10aff85e8c19bee2e72f180d4d01c380ef6b04666ac8fed5b3c14f91",
+    "bundleHash": "b07b947e3858c6763225cf2c7c0ce4b2eb58c3e49d98ecc4e321540470125252",
+    "bundleBytesSha256": "b07b947e3858c6763225cf2c7c0ce4b2eb58c3e49d98ecc4e321540470125252",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "fps": 30,
+    "theme": "midnight"
+  },
+  "golden": {
+    "status": "rendered",
+    "evidence": [
+      {
+        "name": "contact-sheet",
+        "path": "reports/component-library/listicle@1/landscape-midnight@1.long.contact-sheet.png",
+        "sha256": "6baf5a819792a3b1124d948fdd6d92e28069261cfe6d5cffb80ff7e965080dd0",
+        "bytes": 258272,
+        "width": 5760,
+        "height": 1080
+      },
+      {
+        "name": "key-00",
+        "path": "reports/component-library/listicle@1/landscape-midnight@1.long.key-00.png",
+        "sha256": "f252faf2f55beecf047fba9a666350f36b1c8cd450ad88042a46ffb4c064b2c4",
+        "bytes": 124720,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/listicle@1/landscape-midnight@1.long.key-01.png",
+        "sha256": "f252faf2f55beecf047fba9a666350f36b1c8cd450ad88042a46ffb4c064b2c4",
+        "bytes": 124720,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/listicle@1/landscape-midnight@1.long.key-02.png",
+        "sha256": "f252faf2f55beecf047fba9a666350f36b1c8cd450ad88042a46ffb4c064b2c4",
+        "bytes": 124720,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/listicle@1/landscape-midnight@1.long.motion-strip.png",
+        "sha256": "2ae5c11bc524e1754b98dc918b317e8928549dfc2b396b3cbd148cd73c5219db",
+        "bytes": 48840,
+        "width": 3868,
+        "height": 270
+      }
+    ],
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": null,
+      "nearBlank": false,
+      "meanFrameDelta": 0,
+      "motionObserved": "static"
+    },
+    "policy": " the Go host's own review evidence (GoReviewer): contact sheet, motion strip and key frames, produced through the capture bridge"
+  }
+}

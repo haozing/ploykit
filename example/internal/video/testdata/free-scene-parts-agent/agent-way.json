@@ -1,0 +1,67 @@
+{
+  "title": "Parts made the agent's way: measured with measure_scene, cropped by its suggestion",
+  "madeBy": "reports/free-scene-parts/agent-way.mts over the real MCP protocol (measure_scene -> viewBox -> freeze_scene)",
+  "fps": 30,
+  "bpm": 120,
+  "beats": 8,
+  "totalFrames": 120,
+  "parts": [
+    {
+      "name": "char-c",
+      "motion": "flash",
+      "assetHash": "8d7feaf186557a86b97746e94d07e91a9237cef8a2e4c700b0ee32138439e234",
+      "viewport": {
+        "width": 234,
+        "height": 284
+      },
+      "viewBox": "883 206 234 284",
+      "ink": {
+        "x": 889,
+        "y": 212,
+        "width": 222,
+        "height": 272
+      },
+      "pad": 0,
+      "reliable": true,
+      "maxBlur": 7
+    },
+    {
+      "name": "char-k",
+      "motion": "none",
+      "assetHash": "4db441f46ddc3310e57d523fecb0bbda0519920caba7bfb5d1ef888d1359a4c9",
+      "viewport": {
+        "width": 384,
+        "height": 272
+      },
+      "viewBox": "478 209 384 272",
+      "ink": {
+        "x": 484,
+        "y": 215,
+        "width": 372,
+        "height": 260
+      },
+      "pad": 0,
+      "reliable": true,
+      "maxBlur": 7
+    },
+    {
+      "name": "char-z",
+      "motion": "bounce-strong",
+      "assetHash": "f4174117a04ecea6bdf936f719ec7528333498fb9ad637ba52fe3f3c975171d0",
+      "viewport": {
+        "width": 411,
+        "height": 458
+      },
+      "viewBox": "159 61 411 458",
+      "ink": {
+        "x": 189,
+        "y": 91,
+        "width": 351,
+        "height": 398
+      },
+      "pad": 24,
+      "reliable": true,
+      "maxBlur": 7
+    }
+  ]
+}

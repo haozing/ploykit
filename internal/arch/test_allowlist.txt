@@ -1,0 +1,7 @@
+# Test-only cross-domain imports (integration fixtures that intentionally assemble
+# more than one domain). Exact package pair; production edges belong in allowlist.txt
+# and every entry must still match a test-only edge (freshness is enforced).
+admin/adapters/http -> identity/adapters/pgrepo # admin impersonation integration test creates sessions via identity pgrepo
+billing/adapters/sim -> audit # billing sim pipeline integration test asserts emitted audit records
+billing/adapters/sim -> settings # billing sim pipeline integration test seeds settings used by the pipeline
+workspace/domain -> identity/domain # rules parity test pins email/slug validation against identity/domain

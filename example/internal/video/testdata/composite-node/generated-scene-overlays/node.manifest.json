@@ -1,0 +1,54 @@
+{
+  "manifestVersion": "1",
+  "consumerProfile": "reference-svg-v9@1",
+  "artifactProtocol": "9",
+  "manifestKey": "video/ws-demo/nodes/0e7af3c31e29372bb09c093d50c2b9b0cc1d38cd6250d7a42c19ac0d2faf0d49.manifest.json",
+  "bundleKey": "video/ws-demo/nodes/0e7af3c31e29372bb09c093d50c2b9b0cc1d38cd6250d7a42c19ac0d2faf0d49.bundle.json",
+  "bundleHash": "0e7af3c31e29372bb09c093d50c2b9b0cc1d38cd6250d7a42c19ac0d2faf0d49",
+  "bundleBytesSha256": "dccc99df84c2766d3cf56d901407923fa4d8ce48334ef319c37e852b9c511c69",
+  "nodeId": "generated-scene-overlays",
+  "background": "page",
+  "viewport": {
+    "height": 540,
+    "width": 960
+  },
+  "frameRate": {
+    "numerator": 30,
+    "denominator": 1
+  },
+  "frameCount": 120,
+  "requirements": [
+    "rough-path",
+    "stroke-draw",
+    "line-boil",
+    "image",
+    "affine-transform",
+    "svg-path",
+    "text",
+    "text-metrics",
+    "ellipse"
+  ],
+  "assets": [
+    {
+      "assetId": "mv-hero.png",
+      "mimeType": "image/png",
+      "hash": "sha256:88cea0cb953f08cf16d78f6abfaadca704e08b4da9634aac29e276e069f26cc3"
+    }
+  ],
+  "fontFamilies": [
+    "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive"
+  ],
+  "anchors": [
+    "bottom",
+    "center",
+    "left",
+    "right",
+    "top"
+  ],
+  "events": {
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  }
+}

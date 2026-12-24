@@ -1,0 +1,53 @@
+{
+  "name": "@ploykit/client",
+  "version": "0.8.1",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./ws": {
+      "development": "./src/ws.ts",
+      "types": "./dist/ws.d.ts",
+      "default": "./dist/ws.js"
+    },
+    "./api": {
+      "development": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "default": "./dist/api.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "description": "API + WebSocket client: CSRF/workspace-aware request layer and wsx realtime client (zero react dependency). Ships ESM (extensionless relative imports require a bundler such as vite/esbuild); the exports development condition points at source for monorepo development (vite dev / tsc customConditions / vitest).",
+  "keywords": [
+    "ploykit",
+    "api-client",
+    "websocket"
+  ],
+  "license": "ISC",
+  "scripts": {
+    "gen:types": "openapi-typescript ../../docs/openapi.yaml -o src/types.ts --no-default-non-nullable",
+    "build": "tsc -p tsconfig.json && node ../../tools/fix-esm-extensions.mjs dist",
+    "test": "vitest run",
+    "verify:types": "openapi-typescript ../../docs/openapi.yaml -o src/types.ts --check --no-default-non-nullable",
+    "prepublishOnly": "npm run build"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haozing/ploykit.git",
+    "directory": "packages/client"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "specVersion": "5",
+  "nodeId": "invalid-free-layout",
+  "layout": { "mode": "free" },
+  "children": [
+    {
+      "id": "no-frame",
+      "type": "rect",
+      "fill": "accent"
+    },
+    {
+      "id": "with-size",
+      "type": "rect",
+      "fill": "surface",
+      "size": { "width": 100, "height": 100 },
+      "frame": { "x": 10, "y": 10, "width": 100, "height": 100 }
+    },
+    {
+      "id": "with-place",
+      "type": "text",
+      "text": "hi",
+      "place": { "at": "center" },
+      "frame": { "x": 0, "y": 0, "width": 100, "height": 40 }
+    }
+  ]
+}

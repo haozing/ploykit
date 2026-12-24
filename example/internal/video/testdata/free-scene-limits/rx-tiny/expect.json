@@ -1,0 +1,8 @@
+{
+  "name": "rx-tiny",
+  "job": "render",
+  "note": "a radius of 1e-7 is NOT 0: rounding it to 0 removed a hairline (found by the value scan)",
+  "assetHash": "1b8da03e4ef3e77e1e2a07e30382bdc1a9393de82ef426c463f848af0584ded4",
+  "bundleHash": "9f68e77fdae8d9cb7c6803eff4d3f321b611ad17135aba83e2354a993ad80afc",
+  "frameCount": 2
+}

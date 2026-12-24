@@ -1,0 +1,22 @@
+{
+  "declarationHash": "e2523b78664f12ec5dbc51f30ef27e2ac830065c061b0b010a738c0fe9d2a3b1",
+  "artifactHash": "f7f908cd309e8b158aa57e1befd6db028b98c48b6d3b25c7835bca3206445722",
+  "viewport": {
+    "width": 640,
+    "height": 160
+  },
+  "frameCount": 30,
+  "label": "E2E OK",
+  "chip": {
+    "x": 40,
+    "y": 44,
+    "width": 200,
+    "height": 72
+  },
+  "rule": {
+    "x": 40,
+    "y": 120,
+    "width": 560,
+    "height": 3
+  }
+}

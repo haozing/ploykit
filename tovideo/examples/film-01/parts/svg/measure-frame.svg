@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="1080" height="1920">
+  <title>The measure frame: four corner marks</title>
+  <desc>Act II of film 01: the frame that closes in on a part to measure where it paints. Only the four corners are drawn, so whatever is inside stays visible. The corners glow, like a viewfinder.</desc>
+  <defs>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10" result="b"/>
+      <feFlood flood-color="#ffd98a" flood-opacity="0.9"/>
+      <feComposite in2="b" operator="in" result="halo"/>
+      <feMerge><feMergeNode in="halo"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <!-- the viewfinder: four L-shaped corners around the main band -->
+  <g fill="none" stroke="#ffe7b0" stroke-width="10" stroke-linecap="round" filter="url(#glow)">
+    <path d="M70 560 L70 480 L150 480"/>
+    <path d="M930 480 L1010 480 L1010 560"/>
+    <path d="M70 1300 L70 1380 L150 1380"/>
+    <path d="M930 1380 L1010 1380 L1010 1300"/>
+  </g>
+  <!-- ticks along the top and left edges, like a ruler -->
+  <g stroke="#ffe7b0" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round">
+    <path d="M190 480 L190 500"/><path d="M310 480 L310 500"/><path d="M430 480 L430 500"/><path d="M550 480 L550 500"/><path d="M670 480 L670 500"/><path d="M790 480 L790 500"/><path d="M890 480 L890 500"/>
+    <path d="M70 640 L90 640"/><path d="M70 780 L90 780"/><path d="M70 920 L90 920"/><path d="M70 1060 L90 1060"/><path d="M70 1200 L90 1200"/>
+  </g>
+</svg>

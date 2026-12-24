@@ -1,0 +1,96 @@
+{
+  "intent": {
+    "specVersion": "5",
+    "nodeId": "authoring-review-demo",
+    "style": "default",
+    "motionMood": "normal",
+    "children": [
+      {
+        "id": "kicker",
+        "type": "text",
+        "text": "AUTHORING REVIEW",
+        "textStyle": "label",
+        "fill": "#1f4fbf",
+        "role": "label"
+      },
+      {
+        "id": "title",
+        "type": "text",
+        "text": "整体画面成立吗？",
+        "textStyle": "title",
+        "role": "title"
+      },
+      {
+        "id": "row",
+        "type": "group",
+        "layout": { "direction": "row", "gap": 90 },
+        "children": [
+          {
+            "id": "card-a",
+            "type": "rect",
+            "fill": "#eef1f5",
+            "stroke": "#cbd2d9",
+            "size": { "width": 380, "height": 220 },
+            "radius": 16,
+            "role": "data"
+          },
+          {
+            "id": "label-a",
+            "type": "text",
+            "text": "先看整体：画面是否成立，节奏是否清楚。",
+            "textStyle": "body",
+            "place": { "within": "card-a", "at": "top-left", "inset": 20 },
+            "role": "label"
+          },
+          {
+            "id": "card-b",
+            "type": "rect",
+            "fill": "#dcfce7",
+            "stroke": "#2f9e44",
+            "size": { "width": 380, "height": 220 },
+            "radius": 16,
+            "role": "data"
+          },
+          {
+            "id": "label-b",
+            "type": "text",
+            "text": "再看细节：只给整体判断，不逐像素比较。",
+            "textStyle": "body",
+            "place": { "within": "card-b", "at": "top-left", "inset": 20 },
+            "role": "label"
+          }
+        ]
+      }
+    ],
+    "relations": [
+      {
+        "id": "flow",
+        "type": "connect",
+        "from": { "ref": "card-a", "anchor": "auto" },
+        "to": { "ref": "card-b", "anchor": "auto" },
+        "render": { "strokePattern": "dashed", "markerEnd": "arrow" },
+        "label": { "text": "衔接", "align": "center", "side": "auto" }
+      }
+    ],
+    "motions": [
+      { "id": "kicker-enter", "preset": "fade-in", "target": "kicker" },
+      { "id": "title-enter", "preset": "fade-in", "target": "title" },
+      { "id": "cards-enter", "preset": "fade-in", "target": ["card-a", "card-b"] },
+      { "id": "labels-enter", "preset": "fade-in", "target": ["label-a", "label-b"] },
+      {
+        "id": "flow-draw",
+        "preset": "draw",
+        "target": "flow",
+        "after": ["card-a.enter.end", "card-b.enter.end"]
+      }
+    ],
+    "timeline": { "end": 90 }
+  },
+  "context": {
+    "viewport": { "width": 960, "height": 540 },
+    "frameRate": { "numerator": 30, "denominator": 1 },
+    "styleRef": { "name": "default", "version": "1" },
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42
+  }
+}

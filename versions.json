@@ -1,0 +1,11 @@
+{
+  "template": "0.1.9",
+  "goModule": "v0.42.4",
+  "npm": {
+    "@ploykit/client": "^0.8.1",
+    "@ploykit/hooks": "^0.11.0",
+    "@ploykit/runtime": "^0.12.0",
+    "@ploykit/ui": "^2.16.0",
+    "@ploykit/vite": "^0.1.0"
+  }
+}

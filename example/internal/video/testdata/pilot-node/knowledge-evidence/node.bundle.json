@@ -1,0 +1,1628 @@
+{
+  "artifact": {
+    "assets": [],
+    "boundary": {
+      "anchors": {
+        "bottom": {
+          "x": 480,
+          "y": 540
+        },
+        "center": {
+          "x": 480,
+          "y": 270
+        },
+        "left": {
+          "x": 0,
+          "y": 270
+        },
+        "right": {
+          "x": 960,
+          "y": 270
+        },
+        "top": {
+          "x": 480,
+          "y": 0
+        }
+      },
+      "bounds": {
+        "height": 540,
+        "width": 960,
+        "x": 0,
+        "y": 0
+      },
+      "capabilities": {
+        "optional": [],
+        "required": [
+          "rough-path",
+          "stroke-draw",
+          "line-boil",
+          "svg-path",
+          "text",
+          "text-metrics",
+          "affine-transform"
+        ]
+      },
+      "events": {
+        "enter": {
+          "end": 12,
+          "start": 0
+        }
+      },
+      "frameDomain": {
+        "frameCount": 120,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        }
+      }
+    },
+    "diagnostics": [],
+    "motion": {
+      "frameCount": 120,
+      "tracks": []
+    },
+    "nodeId": "knowledge-evidence",
+    "protocolVersion": "9",
+    "provenance": {
+      "algorithmSetVersion": "studio-default@4",
+      "assetSnapshotHash": "917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+      "contextHash": "8c45540ef1cd50877305e860932c8b4b9277f64a81ef95aff45491e38bf603d6",
+      "intentSpecVersion": "5",
+      "layoutVersion": "flow-overlay@v2",
+      "measurement": {
+        "fontFingerprint": "5eb6bf2c6d5891e32b0db4e38502409c63dd9705efe7fcc84b955386392c4128",
+        "id": "resvg-measurement",
+        "version": "1"
+      },
+      "nodeDefinitionVersions": {
+        "freeform": "1"
+      },
+      "shapeDefinitionVersions": {},
+      "styleVersion": "hand-drawn-zh@v1"
+    },
+    "requirements": [
+      "rough-path",
+      "stroke-draw",
+      "line-boil",
+      "svg-path",
+      "text",
+      "text-metrics",
+      "affine-transform"
+    ],
+    "scene": {
+      "bounds": {
+        "height": 540,
+        "width": 960,
+        "x": 0,
+        "y": 0
+      },
+      "elements": [],
+      "instances": [
+        {
+          "boundary": {
+            "anchors": {
+              "bottom": {
+                "x": 480,
+                "y": 540
+              },
+              "center": {
+                "x": 480,
+                "y": 270
+              },
+              "left": {
+                "x": 0,
+                "y": 270
+              },
+              "right": {
+                "x": 960,
+                "y": 270
+              },
+              "top": {
+                "x": 480,
+                "y": 0
+              }
+            },
+            "bounds": {
+              "height": 540,
+              "width": 960,
+              "x": 0,
+              "y": 0
+            },
+            "capabilities": {
+              "optional": [],
+              "required": [
+                "rough-path",
+                "stroke-draw",
+                "line-boil",
+                "svg-path",
+                "text",
+                "text-metrics",
+                "affine-transform"
+              ]
+            },
+            "events": {
+              "complete": {
+                "end": 120,
+                "start": 0
+              },
+              "enter": {
+                "end": 12,
+                "start": 0
+              }
+            },
+            "frameDomain": {
+              "frameCount": 120,
+              "frameRate": {
+                "denominator": 1,
+                "numerator": 30
+              }
+            }
+          },
+          "boundaryHash": "7dcd2e5e4da62fa3440025d8711cc7982d26c8c3789dfe93f2cfdbf220980c8c",
+          "definition": {
+            "name": "claim-evidence",
+            "version": "2"
+          },
+          "frame": {
+            "height": 540,
+            "width": 960,
+            "x": 0,
+            "y": 0
+          },
+          "frameOffset": 0,
+          "id": "evidence-component"
+        }
+      ],
+      "motionEnvelope": {
+        "height": 540,
+        "width": 960,
+        "x": 0,
+        "y": 0
+      },
+      "obstacles": [],
+      "relations": [],
+      "style": {
+        "background": "#fffdf5",
+        "lineBoil": {
+          "algorithm": "boil-polyline@v1",
+          "amplitude": 1.2,
+          "cadence": 3
+        },
+        "motionTexture": "line-boil",
+        "roughPath": {
+          "amplitude": 2.5,
+          "segments": 10
+        },
+        "seed": 42,
+        "stroke": "rough",
+        "texture": "paper"
+      },
+      "viewport": {
+        "height": 540,
+        "width": 960
+      }
+    },
+    "temporal": {
+      "frameCount": 120,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 30
+      },
+      "instants": {
+        "instance.evidence-component.complete.end": 120,
+        "instance.evidence-component.complete.start": 0,
+        "instance.evidence-component.enter.end": 12,
+        "instance.evidence-component.enter.start": 0
+      },
+      "windows": {}
+    }
+  },
+  "children": [
+    {
+      "artifact": {
+        "assets": [],
+        "boundary": {
+          "anchors": {
+            "bottom": {
+              "x": 480,
+              "y": 540
+            },
+            "center": {
+              "x": 480,
+              "y": 270
+            },
+            "left": {
+              "x": 0,
+              "y": 270
+            },
+            "right": {
+              "x": 960,
+              "y": 270
+            },
+            "top": {
+              "x": 480,
+              "y": 0
+            }
+          },
+          "bounds": {
+            "height": 540,
+            "width": 960,
+            "x": 0,
+            "y": 0
+          },
+          "capabilities": {
+            "optional": [],
+            "required": [
+              "rough-path",
+              "stroke-draw",
+              "line-boil",
+              "svg-path",
+              "text",
+              "text-metrics",
+              "affine-transform"
+            ]
+          },
+          "events": {
+            "complete": {
+              "end": 120,
+              "start": 0
+            },
+            "enter": {
+              "end": 12,
+              "start": 0
+            }
+          },
+          "frameDomain": {
+            "frameCount": 120,
+            "frameRate": {
+              "denominator": 1,
+              "numerator": 30
+            }
+          }
+        },
+        "diagnostics": [],
+        "motion": {
+          "frameCount": 120,
+          "tracks": [
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "plate.opacity"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "panel.opacity"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0.6
+                },
+                {
+                  "frame": 6,
+                  "value": 1.08
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "panel.scaleX"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0.6
+                },
+                {
+                  "frame": 6,
+                  "value": 1.08
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "panel.scaleY"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "claim.opacity"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": -48
+                },
+                {
+                  "frame": 12,
+                  "value": 0
+                }
+              ],
+              "target": "claim.translateX"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "check-1.opacity"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 12
+                },
+                {
+                  "frame": 12,
+                  "value": 0
+                }
+              ],
+              "target": "check-1.translateY"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "evidence-1.opacity"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 12
+                },
+                {
+                  "frame": 12,
+                  "value": 0
+                }
+              ],
+              "target": "evidence-1.translateY"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "check-2.opacity"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 12
+                },
+                {
+                  "frame": 12,
+                  "value": 0
+                }
+              ],
+              "target": "check-2.translateY"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "evidence-2.opacity"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 12
+                },
+                {
+                  "frame": 12,
+                  "value": 0
+                }
+              ],
+              "target": "evidence-2.translateY"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "check-3.opacity"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 12
+                },
+                {
+                  "frame": 12,
+                  "value": 0
+                }
+              ],
+              "target": "check-3.translateY"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "evidence-3.opacity"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 12
+                },
+                {
+                  "frame": 12,
+                  "value": 0
+                }
+              ],
+              "target": "evidence-3.translateY"
+            },
+            {
+              "after": "hold",
+              "before": "hold",
+              "easing": "linear",
+              "keys": [
+                {
+                  "frame": 0,
+                  "value": 0
+                },
+                {
+                  "frame": 12,
+                  "value": 1
+                }
+              ],
+              "target": "source.opacity"
+            }
+          ]
+        },
+        "nodeId": "evidence-component",
+        "protocolVersion": "9",
+        "provenance": {
+          "algorithmSetVersion": "studio-default@4",
+          "assetSnapshotHash": "917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+          "contextHash": "dee26779e12fd5e4c630bff2725688da9c6ebf1e33e4ecf2d6b57df11cc1f9a2",
+          "intentSpecVersion": "5",
+          "layoutVersion": "flow-overlay@v2",
+          "measurement": {
+            "fontFingerprint": "5eb6bf2c6d5891e32b0db4e38502409c63dd9705efe7fcc84b955386392c4128",
+            "id": "resvg-measurement",
+            "version": "1"
+          },
+          "nodeDefinitionVersions": {
+            "claim-evidence": "2"
+          },
+          "shapeDefinitionVersions": {},
+          "styleVersion": "hand-drawn-zh@v1"
+        },
+        "requirements": [
+          "rough-path",
+          "stroke-draw",
+          "line-boil",
+          "svg-path",
+          "text",
+          "text-metrics",
+          "affine-transform"
+        ],
+        "scene": {
+          "bounds": {
+            "height": 445.67843946185894,
+            "width": 817.1419788454659,
+            "x": 73,
+            "y": 47.50559859909117
+          },
+          "elements": [
+            {
+              "content": {
+                "closed": true,
+                "length": 2044.6025846080508,
+                "points": [
+                  {
+                    "x": 82,
+                    "y": 59
+                  },
+                  {
+                    "x": 162.60000000000002,
+                    "y": 59.504285000497475
+                  },
+                  {
+                    "x": 243.20000000000002,
+                    "y": 57.70407961541787
+                  },
+                  {
+                    "x": 323.79999999999995,
+                    "y": 59.26333665242419
+                  },
+                  {
+                    "x": 404.40000000000003,
+                    "y": 59.7452685048338
+                  },
+                  {
+                    "x": 485,
+                    "y": 59.948197809048
+                  },
+                  {
+                    "x": 565.5999999999999,
+                    "y": 60.128976992331445
+                  },
+                  {
+                    "x": 646.1999999999999,
+                    "y": 59.328235655324534
+                  },
+                  {
+                    "x": 726.8000000000001,
+                    "y": 58.90751823061146
+                  },
+                  {
+                    "x": 807.4,
+                    "y": 56.71623969078064
+                  },
+                  {
+                    "x": 888,
+                    "y": 59
+                  },
+                  {
+                    "x": 890.1419788454659,
+                    "y": 102.2
+                  },
+                  {
+                    "x": 888.3600741818082,
+                    "y": 145.4
+                  },
+                  {
+                    "x": 887.5105450216215,
+                    "y": 188.6
+                  },
+                  {
+                    "x": 887.4003436272033,
+                    "y": 231.8
+                  },
+                  {
+                    "x": 887.9474436370656,
+                    "y": 275
+                  },
+                  {
+                    "x": 889.447327445494,
+                    "y": 318.2
+                  },
+                  {
+                    "x": 888.2787698246539,
+                    "y": 361.4
+                  },
+                  {
+                    "x": 888.9749158413615,
+                    "y": 404.6
+                  },
+                  {
+                    "x": 887.732281123288,
+                    "y": 447.8
+                  },
+                  {
+                    "x": 888,
+                    "y": 491
+                  },
+                  {
+                    "x": 807.4,
+                    "y": 490.80229360051453
+                  },
+                  {
+                    "x": 726.8,
+                    "y": 490.1621562431101
+                  },
+                  {
+                    "x": 646.2,
+                    "y": 493.1840380609501
+                  },
+                  {
+                    "x": 565.5999999999999,
+                    "y": 491.5264644382987
+                  },
+                  {
+                    "x": 485,
+                    "y": 488.603758800542
+                  },
+                  {
+                    "x": 404.40000000000003,
+                    "y": 491.43052413733676
+                  },
+                  {
+                    "x": 323.80000000000007,
+                    "y": 488.7065680292435
+                  },
+                  {
+                    "x": 243.19999999999993,
+                    "y": 491.5554453819059
+                  },
+                  {
+                    "x": 162.60000000000002,
+                    "y": 489.2198593567591
+                  },
+                  {
+                    "x": 82,
+                    "y": 491
+                  }
+                ],
+                "type": "path"
+              },
+              "frame": {
+                "height": 436.4677983701695,
+                "width": 808.1419788454659,
+                "x": 82,
+                "y": 56.71623969078064
+              },
+              "id": "plate",
+              "kind": "path",
+              "role": "data",
+              "style": {
+                "fill": "#6b6b6b",
+                "stroke": "#1f1f1f",
+                "strokeWidth": 1
+              }
+            },
+            {
+              "content": {
+                "closed": true,
+                "length": 2045.10818003125,
+                "points": [
+                  {
+                    "x": 73,
+                    "y": 50
+                  },
+                  {
+                    "x": 153.60000000000002,
+                    "y": 50.618593947729096
+                  },
+                  {
+                    "x": 234.20000000000002,
+                    "y": 47.50559859909117
+                  },
+                  {
+                    "x": 314.79999999999995,
+                    "y": 50.27121637831442
+                  },
+                  {
+                    "x": 395.40000000000003,
+                    "y": 51.877536532701924
+                  },
+                  {
+                    "x": 476,
+                    "y": 47.75902037974447
+                  },
+                  {
+                    "x": 556.5999999999999,
+                    "y": 49.90793043514714
+                  },
+                  {
+                    "x": 637.1999999999999,
+                    "y": 49.63911952567287
+                  },
+                  {
+                    "x": 717.8000000000001,
+                    "y": 50.3263885632623
+                  },
+                  {
+                    "x": 798.4,
+                    "y": 49.918119771173224
+                  },
+                  {
+                    "x": 879,
+                    "y": 50
+                  },
+                  {
+                    "x": 879.4092203499749,
+                    "y": 93.2
+                  },
+                  {
+                    "x": 878.1203616908751,
+                    "y": 136.4
+                  },
+                  {
+                    "x": 877.6421345814597,
+                    "y": 179.6
+                  },
+                  {
+                    "x": 880.4801436464768,
+                    "y": 222.8
+                  },
+                  {
+                    "x": 877.7277525593527,
+                    "y": 266
+                  },
+                  {
+                    "x": 880.1914536787663,
+                    "y": 309.2
+                  },
+                  {
+                    "x": 879.2481723332312,
+                    "y": 352.4
+                  },
+                  {
+                    "x": 879.4830254823901,
+                    "y": 395.6
+                  },
+                  {
+                    "x": 880.3317748706322,
+                    "y": 438.8
+                  },
+                  {
+                    "x": 879,
+                    "y": 482
+                  },
+                  {
+                    "x": 798.4,
+                    "y": 484.15083052869886
+                  },
+                  {
+                    "x": 717.8,
+                    "y": 480.40940144262277
+                  },
+                  {
+                    "x": 637.2,
+                    "y": 482.71927470737137
+                  },
+                  {
+                    "x": 556.5999999999999,
+                    "y": 483.81682026945055
+                  },
+                  {
+                    "x": 476,
+                    "y": 479.92323757428676
+                  },
+                  {
+                    "x": 395.40000000000003,
+                    "y": 483.36850940878503
+                  },
+                  {
+                    "x": 314.80000000000007,
+                    "y": 481.26308936439455
+                  },
+                  {
+                    "x": 234.19999999999993,
+                    "y": 483.9832920655608
+                  },
+                  {
+                    "x": 153.60000000000002,
+                    "y": 479.8769983036909
+                  },
+                  {
+                    "x": 73,
+                    "y": 482
+                  }
+                ],
+                "type": "path"
+              },
+              "frame": {
+                "height": 436.6452319296077,
+                "width": 807.4801436464768,
+                "x": 73,
+                "y": 47.50559859909117
+              },
+              "id": "panel",
+              "kind": "path",
+              "role": "data",
+              "style": {
+                "fill": "#fffdf5",
+                "stroke": "#1f1f1f",
+                "strokeWidth": 3
+              }
+            },
+            {
+              "content": {
+                "align": "left",
+                "fontFamily": "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive",
+                "fontSize": 34,
+                "lineHeight": 1.3,
+                "lines": [
+                  {
+                    "text": "约束不等于丑。",
+                    "width": 214
+                  }
+                ],
+                "text": "约束不等于丑。",
+                "type": "text"
+              },
+              "frame": {
+                "height": 78,
+                "width": 746,
+                "x": 103,
+                "y": 80
+              },
+              "id": "claim",
+              "kind": "text",
+              "role": "title",
+              "style": {
+                "align": "left",
+                "fill": "#1f1f1f",
+                "fontFamily": "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive",
+                "fontSize": 34,
+                "lineHeight": 1.3,
+                "stroke": "#1f1f1f",
+                "strokeWidth": 1
+              }
+            },
+            {
+              "content": {
+                "closed": false,
+                "length": 242.83177721608587,
+                "points": [
+                  {
+                    "x": 103,
+                    "y": 162
+                  },
+                  {
+                    "x": 127.23560132851529,
+                    "y": 163.75388037517502
+                  },
+                  {
+                    "x": 151.41050003027115,
+                    "y": 161.83525183140407
+                  },
+                  {
+                    "x": 175.63352727223662,
+                    "y": 162.82839997031544
+                  },
+                  {
+                    "x": 199.7869272743895,
+                    "y": 159.60910010056506
+                  },
+                  {
+                    "x": 223.99958825416635,
+                    "y": 159.97508937706385
+                  },
+                  {
+                    "x": 248.179797993176,
+                    "y": 158.37777858714844
+                  },
+                  {
+                    "x": 272.36033584109015,
+                    "y": 156.80031838595653
+                  },
+                  {
+                    "x": 296.6162089687921,
+                    "y": 159.78064261191983
+                  },
+                  {
+                    "x": 320.77804585037046,
+                    "y": 157.0717739474122
+                  },
+                  {
+                    "x": 345,
+                    "y": 158
+                  }
+                ],
+                "type": "path"
+              },
+              "frame": {
+                "height": 6.9535619892184855,
+                "width": 242,
+                "x": 103,
+                "y": 156.80031838595653
+              },
+              "id": "claim-underline",
+              "kind": "path",
+              "role": "data",
+              "style": {
+                "fill": "#fffdf5",
+                "stroke": "#e8590c",
+                "strokeWidth": 1.5
+              }
+            },
+            {
+              "content": {
+                "closed": false,
+                "length": 60.87527518351503,
+                "points": [
+                  {
+                    "x": 103,
+                    "y": 221
+                  },
+                  {
+                    "x": 103.10093099027873,
+                    "y": 222.79930175729095
+                  },
+                  {
+                    "x": 105.31251988764852,
+                    "y": 223.0156100842636
+                  },
+                  {
+                    "x": 104.61009164042771,
+                    "y": 225.4174312696792
+                  },
+                  {
+                    "x": 106.88060372639447,
+                    "y": 225.58954720520416
+                  },
+                  {
+                    "x": 107.68139569833875,
+                    "y": 226.86395322624594
+                  },
+                  {
+                    "x": 109.74658864047379,
+                    "y": 227.19005851964465
+                  },
+                  {
+                    "x": 110.34906239919364,
+                    "y": 228.61320320060477
+                  },
+                  {
+                    "x": 112.09010519348085,
+                    "y": 229.18242110488936
+                  },
+                  {
+                    "x": 111.98994678668677,
+                    "y": 231.13253990998493
+                  },
+                  {
+                    "x": 112,
+                    "y": 233
+                  },
+                  {
+                    "x": 114.71001628614462,
+                    "y": 230.37281911624626
+                  },
+                  {
+                    "x": 115.88049109629162,
+                    "y": 227.12019950786848
+                  },
+                  {
+                    "x": 114.43289317804582,
+                    "y": 222.8039878535811
+                  },
+                  {
+                    "x": 119.09895156503272,
+                    "y": 220.97144907329454
+                  },
+                  {
+                    "x": 116.72557355664202,
+                    "y": 216.27913925738582
+                  },
+                  {
+                    "x": 120.35613454260792,
+                    "y": 214.02592965793448
+                  },
+                  {
+                    "x": 123.0727058982555,
+                    "y": 211.4014117711663
+                  },
+                  {
+                    "x": 124.38935887890034,
+                    "y": 208.20817704455325
+                  },
+                  {
+                    "x": 123.39600192246303,
+                    "y": 204.0765007810006
+                  },
+                  {
+                    "x": 125,
+                    "y": 201
+                  }
+                ],
+                "type": "path"
+              },
+              "frame": {
+                "height": 32,
+                "width": 22,
+                "x": 103,
+                "y": 201
+              },
+              "id": "check-1",
+              "kind": "path",
+              "role": "data",
+              "style": {
+                "fill": "#fffdf5",
+                "stroke": "#e8590c",
+                "strokeWidth": 6
+              }
+            },
+            {
+              "content": {
+                "align": "left",
+                "fontFamily": "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive",
+                "fontSize": 26,
+                "lineHeight": 1.45,
+                "lines": [
+                  {
+                    "text": "曲线可以烤进关键帧",
+                    "width": 228
+                  }
+                ],
+                "text": "曲线可以烤进关键帧",
+                "type": "text"
+              },
+              "frame": {
+                "height": 55,
+                "width": 710,
+                "x": 139,
+                "y": 180
+              },
+              "id": "evidence-1",
+              "kind": "text",
+              "role": "data",
+              "style": {
+                "align": "left",
+                "fill": "#1f1f1f",
+                "fontFamily": "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive",
+                "fontSize": 26,
+                "lineHeight": 1.45,
+                "stroke": "#1f1f1f",
+                "strokeWidth": 1
+              }
+            },
+            {
+              "content": {
+                "closed": false,
+                "length": 57.27768477213631,
+                "points": [
+                  {
+                    "x": 103,
+                    "y": 297
+                  },
+                  {
+                    "x": 104.62151755355299,
+                    "y": 297.65886183483525
+                  },
+                  {
+                    "x": 103.34524423927068,
+                    "y": 300.49106682054696
+                  },
+                  {
+                    "x": 106.70094537902624,
+                    "y": 299.84929096573035
+                  },
+                  {
+                    "x": 108.44535184316337,
+                    "y": 300.4159861176275
+                  },
+                  {
+                    "x": 108.33264887332916,
+                    "y": 302.3755133450031
+                  },
+                  {
+                    "x": 109.73470660075546,
+                    "y": 303.1989700494334
+                  },
+                  {
+                    "x": 110.87431337423622,
+                    "y": 304.2192649693228
+                  },
+                  {
+                    "x": 110.36459926124662,
+                    "y": 306.47655055406506
+                  },
+                  {
+                    "x": 112.31740708313882,
+                    "y": 306.8869446876459
+                  },
+                  {
+                    "x": 112,
+                    "y": 309
+                  },
+                  {
+                    "x": 112.44650455821849,
+                    "y": 305.45326747677626
+                  },
+                  {
+                    "x": 112.96402554751025,
+                    "y": 301.9353853786761
+                  },
+                  {
+                    "x": 114.39785834146099,
+                    "y": 298.7897549512185
+                  },
+                  {
+                    "x": 115.61099617624869,
+                    "y": 295.554467196601
+                  },
+                  {
+                    "x": 117.67014191079345,
+                    "y": 292.6628701512598
+                  },
+                  {
+                    "x": 119.72030219066866,
+                    "y": 289.7676227649592
+                  },
+                  {
+                    "x": 121.3675096976578,
+                    "y": 286.7086758146735
+                  },
+                  {
+                    "x": 122.54586970331319,
+                    "y": 283.45925956697096
+                  },
+                  {
+                    "x": 122.38094184811422,
+                    "y": 279.6641326257964
+                  },
+                  {
+                    "x": 125,
+                    "y": 277
+                  }
+                ],
+                "type": "path"
+              },
+              "frame": {
+                "height": 32,
+                "width": 22,
+                "x": 103,
+                "y": 277
+              },
+              "id": "check-2",
+              "kind": "path",
+              "role": "data",
+              "style": {
+                "fill": "#fffdf5",
+                "stroke": "#e8590c",
+                "strokeWidth": 6
+              }
+            },
+            {
+              "content": {
+                "align": "left",
+                "fontFamily": "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive",
+                "fontSize": 26,
+                "lineHeight": 1.45,
+                "lines": [
+                  {
+                    "text": "皮肤是预造资产",
+                    "width": 176
+                  }
+                ],
+                "text": "皮肤是预造资产",
+                "type": "text"
+              },
+              "frame": {
+                "height": 55,
+                "width": 710,
+                "x": 139,
+                "y": 256
+              },
+              "id": "evidence-2",
+              "kind": "text",
+              "role": "data",
+              "style": {
+                "align": "left",
+                "fill": "#1f1f1f",
+                "fontFamily": "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive",
+                "fontSize": 26,
+                "lineHeight": 1.45,
+                "stroke": "#1f1f1f",
+                "strokeWidth": 1
+              }
+            },
+            {
+              "content": {
+                "closed": false,
+                "length": 64.00646103844748,
+                "points": [
+                  {
+                    "x": 103,
+                    "y": 373
+                  },
+                  {
+                    "x": 105.49175374917687,
+                    "y": 373.00618468811734
+                  },
+                  {
+                    "x": 103.0761213965714,
+                    "y": 376.69290895257143
+                  },
+                  {
+                    "x": 104.94692807812244,
+                    "y": 377.1648039414082
+                  },
+                  {
+                    "x": 104.69560634661465,
+                    "y": 379.228295240039
+                  },
+                  {
+                    "x": 107.89800637587905,
+                    "y": 378.7014952180907
+                  },
+                  {
+                    "x": 107.57610084358603,
+                    "y": 380.81792436731047
+                  },
+                  {
+                    "x": 109.4889565847814,
+                    "y": 381.2582825614139
+                  },
+                  {
+                    "x": 108.88656369112432,
+                    "y": 383.5850772316568
+                  },
+                  {
+                    "x": 111.37724004909396,
+                    "y": 383.59206996317954
+                  },
+                  {
+                    "x": 112,
+                    "y": 385
+                  },
+                  {
+                    "x": 112.5920773164865,
+                    "y": 381.51240640982263
+                  },
+                  {
+                    "x": 116.15450779899263,
+                    "y": 379.2315187933408
+                  },
+                  {
+                    "x": 114.37229784102225,
+                    "y": 374.77937099791524
+                  },
+                  {
+                    "x": 116.6501416777458,
+                    "y": 371.97662005658424
+                  },
+                  {
+                    "x": 119.93309142345765,
+                    "y": 369.58219339077965
+                  },
+                  {
+                    "x": 119.85385214376011,
+                    "y": 365.82187743340256
+                  },
+                  {
+                    "x": 120.78298107761127,
+                    "y": 362.4712110627796
+                  },
+                  {
+                    "x": 122.30004360977298,
+                    "y": 359.35939271647027
+                  },
+                  {
+                    "x": 125.84532527243785,
+                    "y": 357.07153839192785
+                  },
+                  {
+                    "x": 125,
+                    "y": 353
+                  }
+                ],
+                "type": "path"
+              },
+              "frame": {
+                "height": 32,
+                "width": 22.845325272437847,
+                "x": 103,
+                "y": 353
+              },
+              "id": "check-3",
+              "kind": "path",
+              "role": "data",
+              "style": {
+                "fill": "#fffdf5",
+                "stroke": "#e8590c",
+                "strokeWidth": 6
+              }
+            },
+            {
+              "content": {
+                "align": "left",
+                "fontFamily": "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive",
+                "fontSize": 26,
+                "lineHeight": 1.45,
+                "lines": [
+                  {
+                    "text": "排版有明确层级",
+                    "width": 180
+                  }
+                ],
+                "text": "排版有明确层级",
+                "type": "text"
+              },
+              "frame": {
+                "height": 55,
+                "width": 710,
+                "x": 139,
+                "y": 332
+              },
+              "id": "evidence-3",
+              "kind": "text",
+              "role": "data",
+              "style": {
+                "align": "left",
+                "fill": "#1f1f1f",
+                "fontFamily": "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive",
+                "fontSize": 26,
+                "lineHeight": 1.45,
+                "stroke": "#1f1f1f",
+                "strokeWidth": 1
+              }
+            },
+            {
+              "content": {
+                "closed": false,
+                "length": 146.16671275294433,
+                "points": [
+                  {
+                    "x": 103,
+                    "y": 399
+                  },
+                  {
+                    "x": 117.53141498982417,
+                    "y": 401.0775867622521
+                  },
+                  {
+                    "x": 131.98922943159766,
+                    "y": 397.8191337908298
+                  },
+                  {
+                    "x": 146.49853741742194,
+                    "y": 398.29396276309024
+                  },
+                  {
+                    "x": 160.99149465671783,
+                    "y": 397.58336261204306
+                  },
+                  {
+                    "x": 175.51688072799539,
+                    "y": 399.2238527796655
+                  },
+                  {
+                    "x": 189.98152671762767,
+                    "y": 396.46068702800534
+                  },
+                  {
+                    "x": 204.47333748291334,
+                    "y": 395.66696751121697
+                  },
+                  {
+                    "x": 219.00506289519058,
+                    "y": 397.7670599013163
+                  },
+                  {
+                    "x": 233.51868255958357,
+                    "y": 398.55448556980866
+                  },
+                  {
+                    "x": 248,
+                    "y": 397
+                  }
+                ],
+                "type": "path"
+              },
+              "frame": {
+                "height": 5.410619251035143,
+                "width": 145,
+                "x": 103,
+                "y": 395.66696751121697
+              },
+              "id": "source-rule",
+              "kind": "path",
+              "role": "data",
+              "style": {
+                "fill": "#fffdf5",
+                "stroke": "#6b6b6b",
+                "strokeWidth": 1.5
+              }
+            },
+            {
+              "content": {
+                "align": "left",
+                "fontFamily": "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive",
+                "fontSize": 18,
+                "lineHeight": 1.4,
+                "lines": [
+                  {
+                    "text": "— 组件体系试点",
+                    "width": 134
+                  }
+                ],
+                "text": "— 组件体系试点",
+                "type": "text"
+              },
+              "frame": {
+                "height": 43,
+                "width": 746,
+                "x": 103,
+                "y": 409
+              },
+              "id": "source",
+              "kind": "text",
+              "role": "label",
+              "style": {
+                "align": "left",
+                "fill": "#6b6b6b",
+                "fontFamily": "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive",
+                "fontSize": 18,
+                "lineHeight": 1.4,
+                "stroke": "#1f1f1f",
+                "strokeWidth": 1
+              }
+            }
+          ],
+          "instances": [],
+          "motionEnvelope": {
+            "height": 471.5768504839764,
+            "width": 872.078555138195,
+            "x": 40.700794254140874,
+            "y": 30.039789321906852
+          },
+          "obstacles": [],
+          "relations": [],
+          "style": {
+            "background": "#fffdf5",
+            "lineBoil": {
+              "algorithm": "boil-polyline@v1",
+              "amplitude": 1.2,
+              "cadence": 3
+            },
+            "motionTexture": "line-boil",
+            "roughPath": {
+              "amplitude": 2.5,
+              "segments": 10
+            },
+            "seed": 2069570636,
+            "stroke": "rough",
+            "texture": "paper"
+          },
+          "viewport": {
+            "height": 540,
+            "width": 960
+          }
+        },
+        "temporal": {
+          "frameCount": 120,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          },
+          "instants": {
+            "event.claim-underline.enter": 0,
+            "event.source-rule.enter": 0
+          },
+          "windows": {
+            "complete": {
+              "end": 120,
+              "start": 0
+            },
+            "motion.claim-in": {
+              "end": 12,
+              "start": 0
+            },
+            "motion.panel-in": {
+              "end": 12,
+              "start": 0
+            },
+            "motion.plate-in": {
+              "end": 12,
+              "start": 0
+            },
+            "motion.rows-in": {
+              "end": 12,
+              "start": 0
+            },
+            "motion.source-in": {
+              "end": 12,
+              "start": 0
+            }
+          }
+        }
+      },
+      "children": []
+    }
+  ]
+}

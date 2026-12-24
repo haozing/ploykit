@@ -1,0 +1,34 @@
+{
+  "specVersion": "5",
+  "nodeId": "hero-message",
+  "layout": { "mode": "overlay" },
+  "children": [
+    {
+      "id": "panel",
+      "type": "rect",
+      "size": "large",
+      "place": { "at": "center" },
+      "role": "decoration"
+    },
+    {
+      "id": "message",
+      "type": "text",
+      "text": "让复杂想法一眼看懂",
+      "textStyle": "title",
+      "place": { "within": "panel", "at": "center" },
+      "role": "title"
+    }
+  ],
+  "motions": [
+    { "id": "panel-in", "preset": "fade-in", "target": "panel" },
+    {
+      "id": "message-in",
+      "preset": "flash-in",
+      "target": "message",
+      "after": ["panel.enter.end"],
+      "minFrames": 30
+    }
+  ],
+  "style": "yellow-hand-drawn",
+  "timeline": { "end": 90 }
+}

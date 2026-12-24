@@ -1,0 +1,19 @@
+{
+  "id": "product-result",
+  "recipe": "product",
+  "scene": "result",
+  "main": "result-panel",
+  "overlay": null,
+  "bundleHash": "c06946118d677002b6e4600d1762c1f5ed63f4d4b7e6fdd6fcf1f33bf3a64318",
+  "bundleBytesSha256": "9244de0ccdde6755ef1e292a40f1bb3868b6d88ea91dd828b407a0294109dc37",
+  "frameCount": 90,
+  "fontFamilies": [
+    "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive"
+  ],
+  "assets": [],
+  "refFrames": {
+    "first": 0,
+    "mid": 45,
+    "last": 89
+  }
+}

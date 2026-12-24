@@ -1,0 +1,8 @@
+{
+  "name": "host-frames-over-limit",
+  "job": "host-rules",
+  "note": "breaks a host rule on purpose: ir.go: a scene is at most 600 seconds",
+  "assetHash": "sha256:c074552ebe3e6a1856973fea94807e0c08270fbc3f544358da4e7d07433e1d3c",
+  "bundleHash": "3256c6479920cec7b57d3df7e225870e5995c3b776315c09d8297d42f11cc5ef",
+  "refusedAtGate": 3
+}

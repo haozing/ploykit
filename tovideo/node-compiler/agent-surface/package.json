@@ -1,0 +1,20 @@
+{
+  "name": "semantic-node-compiler-agent-surface",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent-facing surface for semantic-node-compiler v2: JSON Schema, diagnostics catalog, runnable examples, verifier and a minimal MCP stdio server.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "verify": "node verify.mjs",
+    "verify:schema": "node verify.mjs --schema-only",
+    "mcp": "node mcp/server.mjs",
+    "mcp:selftest": "node mcp/selftest.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "ajv": "^8.17.1"
+  }
+}

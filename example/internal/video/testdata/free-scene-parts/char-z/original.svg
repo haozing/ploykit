@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="183 85 363 410" width="363" height="410">
+  <defs>
+<filter id="glow-z" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/>
+      <feFlood flood-color="#9fb4ff" flood-opacity="0.85" result="tint"/>
+      <feComposite in="tint" in2="blur" operator="in" result="halo"/>
+      <feMerge>
+        <feMergeNode in="halo"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+<linearGradient id="ink-z" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f1f7"/>
+      <stop offset="0.55" stop-color="#dcd8e6"/>
+      <stop offset="1" stop-color="#b9b3cb"/>
+    </linearGradient>
+<radialGradient id="cheek" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff7fa5" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ff7fa5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+<g id="char-z">
+    <g transform="translate(268 128)">
+      <!-- legs -->
+      <path d="M64 292 C 62 318 58 336 48 348" fill="none" stroke="#14181f" stroke-width="9" stroke-linecap="round"/>
+      <path d="M138 292 C 140 318 144 336 154 348" fill="none" stroke="#14181f" stroke-width="9" stroke-linecap="round"/>
+      <ellipse cx="42" cy="352" rx="19" ry="9" fill="#14181f"/>
+      <ellipse cx="162" cy="352" rx="19" ry="9" fill="#14181f"/>
+      <!-- back arm, waving up to the right -->
+      <path d="M190 50 C 222 32 244 10 256 -18" fill="none" stroke="#14181f" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="259" cy="-24" r="13" fill="#14181f"/>
+
+      <g filter="url(#glow-z)">
+        <!-- 3D thickness faces (behind the front faces) -->
+        <path d="M14 0 L26 -12 L212 -12 L200 0 Z" fill="#9d97b5" stroke="#14181f" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M186 0 L200 14 L214 2 L200 -12 Z" fill="#8a84a3" stroke="#14181f" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M200 14 L200 46 L214 34 L214 2 Z" fill="#8a84a3" stroke="#14181f" stroke-width="4.5" stroke-linejoin="round"/>
+        <!-- top bar -->
+        <path d="M14 0 L186 0 Q200 0 200 14 L200 46 Q200 60 186 60 L14 60 Q0 60 0 46 L0 14 Q0 0 14 0 Z" fill="url(#ink-z)" stroke="#14181f" stroke-width="5" stroke-linejoin="round"/>
+        <!-- slanted bar -->
+        <path d="M179.0 73.9 L179.0 73.9 Q186.6 80.5 180.0 88.0 L53.1 233.0 Q46.6 240.5 39.0 233.9 L21.0 218.1 Q13.4 211.5 20.0 204.0 L146.9 59.0 Q153.4 51.5 161.0 58.1 Z" fill="url(#ink-z)" stroke="#14181f" stroke-width="5" stroke-linejoin="round"/>
+        <!-- bottom bar: thickness faces then front -->
+        <path d="M0 232 L14 220 L200 220 L186 232 Z" fill="#9d97b5" stroke="#14181f" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M14 232 L186 232 Q200 232 200 246 L200 278 Q200 292 186 292 L14 292 Q0 292 0 278 L0 246 Q0 232 14 232 Z" fill="url(#ink-z)" stroke="#14181f" stroke-width="5" stroke-linejoin="round"/>
+        <!-- stitch lines inside each bar -->
+        <path d="M18 14 L182 14 M18 232 L182 232" fill="none" stroke="#8a84a3" stroke-width="2" stroke-linecap="round" stroke-dasharray="7 6"/>
+        <path d="M68.9 201.2 L150.6 107.9" fill="none" stroke="#8a84a3" stroke-width="2" stroke-linecap="round" stroke-dasharray="7 6"/>
+        <!-- face, laid out along the slanted bar -->
+        <path d="M77.2 165.9 Q 69.9 159.5 81.4 159.6" fill="none" stroke="#5a6fd8" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M104.9 134.3 Q 104.5 120.0 116.0 120.1" fill="none" stroke="#5a6fd8" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M96.8 161.8 Q 97.0 153.2 108.2 149.9 Q 122.4 162.2 115.8 169.8 Q 109.1 177.2 96.0 165.8 Z" fill="#1b2430"/>
+        <ellipse cx="79.9" cy="184.2" rx="14" ry="7" fill="url(#cheek)" transform="rotate(-48.8 79.9 184.2)"/>
+        <ellipse cx="131.2" cy="125.5" rx="14" ry="7" fill="url(#cheek)" transform="rotate(-48.8 131.2 125.5)"/>
+      </g>
+
+      <!-- front arm, resting forward -->
+      <path d="M4 250 C -20 262 -42 268 -60 264" fill="none" stroke="#14181f" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="-66" cy="263" r="13" fill="#14181f"/>
+    </g>
+  </g>
+</svg>

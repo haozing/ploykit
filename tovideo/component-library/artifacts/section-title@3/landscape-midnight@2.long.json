@@ -1,0 +1,543 @@
+{
+  "artifactSchema": "component-library-artifact@1",
+  "definitionRef": "section-title@3",
+  "kind": "node",
+  "source": "nodes/section-title/source.json",
+  "example": "long-text",
+  "viewportRef": "landscape",
+  "styleRef": "midnight@2",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "fps": 30,
+  "consumerProfile": "reference-svg-v9@1",
+  "sourceHash": "b27672894b5b44700bbe225297a086b0875a3d49eb10273764b8b66bd03a1f55",
+  "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+  "variantHash": "ecb67791da25d1b8ccb7f494ad56c9b752666a50c1c63734b7dfe709980c692d",
+  "bundleHash": "b81f366644a23949f9be6726746f2eb6f72cd9f4c50420995b7edefbb4fdb37c",
+  "bundleBytesSha256": "d37139942b4973533d1a1256a54e427f4f4868164c6a923a9ae4a6252668e623",
+  "events": {
+    "complete": {
+      "start": 0,
+      "end": 60
+    },
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  },
+  "compileMs": 17480,
+  "manifest": {
+    "manifestVersion": "1",
+    "consumerProfile": "reference-svg-v9@1",
+    "artifactProtocol": "9",
+    "manifestKey": "video/library/nodes/b81f366644a23949f9be6726746f2eb6f72cd9f4c50420995b7edefbb4fdb37c.manifest.json",
+    "bundleKey": "video/library/nodes/b81f366644a23949f9be6726746f2eb6f72cd9f4c50420995b7edefbb4fdb37c.bundle.json",
+    "bundleHash": "b81f366644a23949f9be6726746f2eb6f72cd9f4c50420995b7edefbb4fdb37c",
+    "bundleBytesSha256": "d37139942b4973533d1a1256a54e427f4f4868164c6a923a9ae4a6252668e623",
+    "nodeId": "section-title-b2767289",
+    "background": "transparent",
+    "viewport": {
+      "height": 1080,
+      "width": 1920
+    },
+    "frameRate": {
+      "numerator": 30,
+      "denominator": 1
+    },
+    "frameCount": 60,
+    "requirements": [
+      "svg-path",
+      "text",
+      "text-metrics",
+      "affine-transform"
+    ],
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ],
+    "anchors": [
+      "bottom",
+      "center",
+      "left",
+      "right",
+      "top"
+    ],
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 60
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    }
+  },
+  "bundle": {
+    "artifact": {
+      "assets": [],
+      "boundary": {
+        "anchors": {
+          "bottom": {
+            "x": 960,
+            "y": 1080
+          },
+          "center": {
+            "x": 960,
+            "y": 540
+          },
+          "left": {
+            "x": 0,
+            "y": 540
+          },
+          "right": {
+            "x": 1920,
+            "y": 540
+          },
+          "top": {
+            "x": 960,
+            "y": 0
+          }
+        },
+        "bounds": {
+          "height": 1080,
+          "width": 1920,
+          "x": 0,
+          "y": 0
+        },
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "svg-path",
+            "text",
+            "text-metrics",
+            "affine-transform"
+          ]
+        },
+        "events": {
+          "complete": {
+            "end": 60,
+            "start": 0
+          },
+          "enter": {
+            "end": 12,
+            "start": 0
+          }
+        },
+        "frameDomain": {
+          "frameCount": 60,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 30
+          }
+        }
+      },
+      "diagnostics": [],
+      "motion": {
+        "frameCount": 60,
+        "tracks": [
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "tick.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "kicker.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": -48
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "title.translateX"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": 0
+              },
+              {
+                "frame": 12,
+                "value": 1
+              }
+            ],
+            "target": "title-underline.opacity"
+          },
+          {
+            "after": "hold",
+            "before": "hold",
+            "easing": "linear",
+            "keys": [
+              {
+                "frame": 0,
+                "value": -48
+              },
+              {
+                "frame": 12,
+                "value": 0
+              }
+            ],
+            "target": "title-underline.translateX"
+          }
+        ]
+      },
+      "nodeId": "section-title-b2767289",
+      "protocolVersion": "9",
+      "provenance": {
+        "algorithmSetVersion": "studio-default@4",
+        "assetSnapshotHash": "sha256:917c9dd6b3827ebd1df91cc3f8dad532f64102cafd796a2ff59b41f2c0630d30",
+        "contextHash": "7d80192738d9eda01053dcb11cdd547135144f79e94ee376990028b856c22b3f",
+        "intentSpecVersion": "5",
+        "layoutVersion": "flow-overlay@v2",
+        "measurement": {
+          "fontFingerprint": "df770a1317d66893ffd9c21904b54c99ff2ec224095b87088546eed30ef61258",
+          "id": "resvg-measurement",
+          "version": "1"
+        },
+        "nodeDefinitionVersions": {
+          "section-title": "3"
+        },
+        "shapeDefinitionVersions": {},
+        "styleVersion": "dark-studio@v1"
+      },
+      "requirements": [
+        "svg-path",
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "scene": {
+        "bounds": {
+          "height": 355,
+          "width": 1728,
+          "x": 73,
+          "y": 117
+        },
+        "elements": [
+          {
+            "content": {
+              "closed": false,
+              "length": 253.01778593608788,
+              "points": [
+                {
+                  "x": 76,
+                  "y": 215
+                },
+                {
+                  "x": 73,
+                  "y": 468
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 253,
+              "width": 3,
+              "x": 73,
+              "y": 215
+            },
+            "id": "tick",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 4
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 32,
+              "lineHeight": 1.4,
+              "lines": [
+                {
+                  "text": "SECTION 02 · 长文本压力样例",
+                  "width": 412
+                }
+              ],
+              "text": "SECTION 02 · 长文本压力样例",
+              "type": "text"
+            },
+            "frame": {
+              "height": 86,
+              "width": 1682,
+              "x": 119,
+              "y": 117
+            },
+            "id": "kicker",
+            "kind": "text",
+            "role": "label",
+            "style": {
+              "align": "left",
+              "fill": "#38bdf8",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 32,
+              "lineHeight": 1.4,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "align": "left",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 64,
+              "lineHeight": 1.3,
+              "lines": [
+                {
+                  "text": "章节标题也会很长：例如把一整段过渡语压缩进一行时，标",
+                  "width": 1660
+                },
+                {
+                  "text": "题组件必须仍然稳住版式",
+                  "width": 700
+                }
+              ],
+              "text": "章节标题也会很长：例如把一整段过渡语压缩进一行时，标题组件必须仍然稳住版式",
+              "type": "text"
+            },
+            "frame": {
+              "height": 259,
+              "width": 1682,
+              "x": 119,
+              "y": 213
+            },
+            "id": "title",
+            "kind": "text",
+            "role": "title",
+            "style": {
+              "align": "left",
+              "fill": "#f8fafc",
+              "fontFamily": "Inter, system-ui, sans-serif",
+              "fontSize": 64,
+              "lineHeight": 1.3,
+              "stroke": "#f8fafc",
+              "strokeWidth": 1
+            }
+          },
+          {
+            "content": {
+              "closed": false,
+              "length": 414.0193232205473,
+              "points": [
+                {
+                  "x": 119,
+                  "y": 384
+                },
+                {
+                  "x": 533,
+                  "y": 380
+                }
+              ],
+              "type": "path"
+            },
+            "frame": {
+              "height": 4,
+              "width": 414,
+              "x": 119,
+              "y": 380
+            },
+            "id": "title-underline",
+            "kind": "path",
+            "role": "data",
+            "style": {
+              "fill": "#1e293b",
+              "stroke": "#38bdf8",
+              "strokeWidth": 1
+            }
+          }
+        ],
+        "instances": [],
+        "motionEnvelope": {
+          "height": 355,
+          "width": 1730,
+          "x": 71,
+          "y": 117
+        },
+        "obstacles": [],
+        "relations": [],
+        "style": {
+          "background": "#0f172a",
+          "motionTexture": "stable",
+          "seed": 42,
+          "stroke": "clean",
+          "texture": "none"
+        },
+        "viewport": {
+          "height": 1080,
+          "width": 1920
+        }
+      },
+      "temporal": {
+        "frameCount": 60,
+        "frameRate": {
+          "denominator": 1,
+          "numerator": 30
+        },
+        "instants": {},
+        "windows": {
+          "complete": {
+            "end": 60,
+            "start": 0
+          },
+          "motion.kicker-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.tick-in": {
+            "end": 12,
+            "start": 0
+          },
+          "motion.title-in": {
+            "end": 12,
+            "start": 0
+          }
+        }
+      }
+    },
+    "children": []
+  },
+  "assets": {
+    "assets": [],
+    "fontFamilies": [
+      "Inter, system-ui, sans-serif"
+    ]
+  },
+  "review": {
+    "reviewVersion": "1",
+    "status": "ok",
+    "artifactKind": "node-bundle",
+    "consumerProfile": "reference-svg-v9@1",
+    "sourceHash": "b27672894b5b44700bbe225297a086b0875a3d49eb10273764b8b66bd03a1f55",
+    "variantHash": "ecb67791da25d1b8ccb7f494ad56c9b752666a50c1c63734b7dfe709980c692d",
+    "styleHash": "eddefdc2e70d9daa04d06375fac0d81400d4d6b82ab944dc5d9d0e3820583c60",
+    "definitionRef": "section-title@3",
+    "nodeId": "section-title-b2767289",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "fps": 30,
+    "degraded": [],
+    "frameCount": 60,
+    "bundleHash": "b81f366644a23949f9be6726746f2eb6f72cd9f4c50420995b7edefbb4fdb37c",
+    "bundleBytesSha256": "d37139942b4973533d1a1256a54e427f4f4868164c6a923a9ae4a6252668e623",
+    "manifestKey": "video/library/nodes/b81f366644a23949f9be6726746f2eb6f72cd9f4c50420995b7edefbb4fdb37c.manifest.json",
+    "bundleKey": "video/library/nodes/b81f366644a23949f9be6726746f2eb6f72cd9f4c50420995b7edefbb4fdb37c.bundle.json",
+    "events": {
+      "complete": {
+        "start": 0,
+        "end": 60
+      },
+      "enter": {
+        "start": 0,
+        "end": 12
+      }
+    },
+    "background": "transparent"
+  },
+  "golden": {
+    "status": "rendered",
+    "frame": 30,
+    "framesRendered": 5,
+    "evidence": [
+      {
+        "name": "key-00",
+        "path": "reports/component-library/section-title@3/landscape-midnight@2.long.key-00.png",
+        "sha256": "c708e4e46dfd8592529f71da77835b08f33df8b38819f27433fa26bfa02761a7",
+        "bytes": 10497,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-01",
+        "path": "reports/component-library/section-title@3/landscape-midnight@2.long.key-01.png",
+        "sha256": "7964b588f3ad600b83ab71affebf3f6de74cccd1ee5cc022f123d96d087a14a1",
+        "bytes": 64354,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "key-02",
+        "path": "reports/component-library/section-title@3/landscape-midnight@2.long.key-02.png",
+        "sha256": "7964b588f3ad600b83ab71affebf3f6de74cccd1ee5cc022f123d96d087a14a1",
+        "bytes": 64354,
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "name": "motion-strip",
+        "path": "reports/component-library/section-title@3/landscape-midnight@2.long.motion-strip.png",
+        "sha256": "e502923e92c577d9069a6cefab43671c327d5427bf81692af4edf96e4ab3c74c",
+        "bytes": 22661,
+        "width": 2416,
+        "height": 270
+      }
+    ],
+    "renderMs": 4355,
+    "pixelChecks": {
+      "blankKeyframe": "pass",
+      "inkCoverage": 0.0219,
+      "nearBlank": false,
+      "meanFrameDelta": 3.16,
+      "motionObserved": "animated"
+    }
+  }
+}

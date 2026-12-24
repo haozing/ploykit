@@ -1,0 +1,9 @@
+{
+  "name": "frames-10001",
+  "job": "host-rules",
+  "note": "10001 frames (333 s at 30 fps): the host takes it",
+  "assetHash": "c074552ebe3e6a1856973fea94807e0c08270fbc3f544358da4e7d07433e1d3c",
+  "bundleHash": "fd6d6e3d8eb8abf7505244d5163e5c0d00e0e36053c7c411955ae5ac222514be",
+  "frameCount": 10001,
+  "refusedAtGate": 0
+}

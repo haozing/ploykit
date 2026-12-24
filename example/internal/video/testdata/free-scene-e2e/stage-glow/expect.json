@@ -1,0 +1,15 @@
+{
+  "name": "stage-glow",
+  "assetHash": "0779a17263d704cd08d1e1e75469bbccc991d374084771db930b3445a146efd3",
+  "bundleHash": "1b84bd29277b6b1bf289520c5281246e2dd4d3cb5da398948de1999bbe2ae8ad",
+  "bundleBytesSha256": "f1e80c3361620d980e4aa936dbe6834d74ba16204b51df414da2b4c441cc5c31",
+  "elements": 48,
+  "paths": 0,
+  "hasText": false,
+  "warnings": [],
+  "frameCount": 30,
+  "viewport": {
+    "width": 1280,
+    "height": 540
+  }
+}

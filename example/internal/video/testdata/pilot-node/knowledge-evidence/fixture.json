@@ -1,0 +1,19 @@
+{
+  "id": "knowledge-evidence",
+  "recipe": "knowledge",
+  "scene": "evidence",
+  "main": "claim-evidence",
+  "overlay": null,
+  "bundleHash": "78179c7210adce557b1a74d404d1af7557e8247fecfc0eb8cdf77011360c67b1",
+  "bundleBytesSha256": "89daf033799d8c9c50f20fbca1c63a9b377e1f2826a26daa2d0925ede5829282",
+  "frameCount": 120,
+  "fontFamilies": [
+    "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive"
+  ],
+  "assets": [],
+  "refFrames": {
+    "first": 0,
+    "mid": 60,
+    "last": 119
+  }
+}

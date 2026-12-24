@@ -1,0 +1,8 @@
+{
+  "name": "rx-zero",
+  "job": "render",
+  "note": "a radius of exactly 0 is not rendered (SVG: a radius <= 0 draws nothing)",
+  "assetHash": "3df64c486ac24333c50044ac9ed0fb17ce52911d0ea418c08f46c09bf7e7c201",
+  "bundleHash": "4115e624a76d7af244b6b1afb1d606de5356c9cc04e35255390934d858d121f9",
+  "frameCount": 2
+}

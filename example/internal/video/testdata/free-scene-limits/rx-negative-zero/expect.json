@@ -1,0 +1,8 @@
+{
+  "name": "rx-negative-zero",
+  "job": "render",
+  "note": "a radius of -0: folds to 0, which draws nothing — resvg draws a circle here (its deviation)",
+  "assetHash": "3df64c486ac24333c50044ac9ed0fb17ce52911d0ea418c08f46c09bf7e7c201",
+  "bundleHash": "446bc8cd3f01981842c5ca48aed080bc7f411bc14f7baf0dcbf608bd8d57909a",
+  "frameCount": 2
+}

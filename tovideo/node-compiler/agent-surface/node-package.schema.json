@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://semantic-node-compiler.local/agent-surface/node-package.schema.json",
+  "title": "NodePackageManifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifestVersion",
+    "consumerProfile",
+    "artifactProtocol",
+    "manifestKey",
+    "bundleKey",
+    "bundleHash",
+    "bundleBytesSha256",
+    "nodeId",
+    "background",
+    "viewport",
+    "frameRate",
+    "frameCount",
+    "requirements",
+    "assets",
+    "fontFamilies",
+    "anchors",
+    "events"
+  ],
+  "properties": {
+    "manifestVersion": { "const": "1" },
+    "consumerProfile": { "const": "reference-svg-v9@1" },
+    "artifactProtocol": { "const": "9" },
+    "manifestKey": { "type": "string", "pattern": "^video/[a-z0-9][a-z0-9_-]*/nodes/[0-9a-f]{64}\\.manifest\\.json$" },
+    "bundleKey": { "type": "string", "pattern": "^video/[a-z0-9][a-z0-9_-]*/nodes/[0-9a-f]{64}\\.bundle\\.json$" },
+    "bundleHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "bundleBytesSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "nodeId": { "type": "string", "minLength": 1 },
+    "background": {
+      "type": "string",
+      "enum": ["page", "transparent"],
+      "description": "Who paints the node's page background (artifact.scene.style.background). 'page': the node is a whole-page scene; the consumer paints its scene.style.background as an opaque full-viewport rect. 'transparent': the node is a layer on the host canvas; the consumer never paints its own page background. Required — an explicit declaration, never inferred from placement."
+    },
+    "viewport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "number", "exclusiveMinimum": 0 },
+        "height": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "frameRate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["numerator", "denominator"],
+      "properties": {
+        "numerator": { "type": "integer", "minimum": 1 },
+        "denominator": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "frameCount": { "type": "integer", "minimum": 1 },
+    "requirements": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["assetId", "mimeType", "hash"],
+        "properties": {
+          "assetId": { "type": "string", "minLength": 1 },
+          "mimeType": { "type": "string", "minLength": 1 },
+          "hash": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "fontFamilies": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "anchors": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "events": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["start", "end"],
+        "properties": {
+          "start": { "type": "integer", "minimum": 0 },
+          "end": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

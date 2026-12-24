@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="885 206 232 284" width="232" height="284">
+  <defs>
+<linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8fe08a"/>
+      <stop offset="1" stop-color="#3aa86a"/>
+    </linearGradient>
+<filter id="glow-c" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/>
+      <feFlood flood-color="#ffb36b" flood-opacity="0.85" result="tint"/>
+      <feComposite in="tint" in2="blur" operator="in" result="halo"/>
+      <feMerge>
+        <feMergeNode in="halo"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+<linearGradient id="ink-c" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd98a"/>
+      <stop offset="0.6" stop-color="#f7b34e"/>
+      <stop offset="1" stop-color="#e08a2b"/>
+    </linearGradient>
+<radialGradient id="cheek" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff7fa5" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ff7fa5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+<g id="char-c">
+    <g transform="translate(905 262) rotate(-6)">
+      <!-- back leg and the arm on the ground (behind the body) -->
+      <path d="M88 188 C 92 204 102 212 118 212" fill="none" stroke="#14181f" stroke-width="9" stroke-linecap="round"/>
+      <ellipse cx="124" cy="214" rx="19" ry="9" fill="#14181f"/>
+      <path d="M124 150 C 150 160 166 180 170 200" fill="none" stroke="#14181f" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="172" cy="206" r="13" fill="#14181f"/>
+      <!-- sprout on the head -->
+      <path d="M65 0 C 66 -14 72 -24 82 -30" fill="none" stroke="#1f6b4a" stroke-width="4" stroke-linecap="round"/>
+      <path d="M82 -30 Q 96 -44 110 -34 Q 104 -18 82 -30 Z" fill="url(#leaf)" stroke="#1f6b4a" stroke-width="3" stroke-linejoin="round"/>
+
+      <g filter="url(#glow-c)">
+        <!-- body: a capsule -->
+        <path d="M58 0 L72 0 Q130 0 130 58 L130 132 Q130 190 72 190 L58 190 Q0 190 0 132 L0 58 Q0 0 58 0 Z" fill="url(#ink-c)" stroke="#14181f" stroke-width="5" stroke-linejoin="round"/>
+        <!-- a soft highlight stripe on the left -->
+        <path d="M18 52 Q22 24 46 16" fill="none" stroke="#fff3cf" stroke-width="7" stroke-linecap="round" opacity="0.7"/>
+        <!-- face, looking up a little -->
+        <path d="M38 78 Q46 68 54 78" fill="none" stroke="#1b2430" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M78 78 Q86 68 94 78" fill="none" stroke="#1b2430" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M60 96 Q66 90 72 96 Q72 108 66 108 Q60 108 60 96 Z" fill="#1b2430"/>
+        <ellipse cx="30" cy="98" rx="13" ry="7" fill="url(#cheek)"/>
+        <ellipse cx="100" cy="98" rx="13" ry="7" fill="url(#cheek)"/>
+      </g>
+
+      <!-- front leg and the arm propping the chin (in front of the body) -->
+      <path d="M44 188 C 40 204 30 212 14 212" fill="none" stroke="#14181f" stroke-width="9" stroke-linecap="round"/>
+      <ellipse cx="8" cy="214" rx="19" ry="9" fill="#14181f"/>
+      <path d="M8 120 C -18 110 -20 80 -6 62" fill="none" stroke="#14181f" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="-2" cy="58" r="13" fill="#14181f"/>
+    </g>
+  </g>
+</svg>

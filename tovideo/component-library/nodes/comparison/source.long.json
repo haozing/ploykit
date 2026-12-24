@@ -1,0 +1,25 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "comparison@3",
+  "kind": "node",
+  "inputs": {
+    "leftTitle": "手写逐帧像素渲染管线",
+    "rightTitle": "语义组件化编排管线",
+    "leftPoints": [
+      "每一帧的位置与样式都要逐个手调，改动牵一发动全身",
+      "没有统一的输入契约，素材复用靠复制粘贴",
+      "多比例适配等于把整条时间线重做一遍"
+    ],
+    "rightPoints": [
+      "语义输入加注册表模板，编译器确定性产出",
+      "变体身份由哈希锁定，可复算、可回滚",
+      "双比例双风格在编译期展开，宿主只做投影"
+    ]
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}

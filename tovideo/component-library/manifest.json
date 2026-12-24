@@ -1,0 +1,575 @@
+{
+  "libraryVersion": "1.0.0",
+  "description": "首批 20 个有源码、变体和视觉证据的精品组件（remediation plan Task 19）。每个条目的 definitionRef 是已注册 Definition（explainer-pack / free-scene 车道）；plan 清单与现有 Definition 名的差异在 mapping 注明——组件库不虚构不存在的 Definition。",
+  "strictTotality": true,
+  "styles": [
+    {
+      "ref": "ink@1",
+      "file": "styles/ink@1.json"
+    },
+    {
+      "ref": "midnight@1",
+      "file": "styles/midnight@1.json"
+    },
+    {
+      "ref": "ink@2",
+      "file": "styles/ink@2.json"
+    },
+    {
+      "ref": "midnight@2",
+      "file": "styles/midnight@2.json"
+    }
+  ],
+  "viewports": [
+    {
+      "ref": "portrait",
+      "width": 1080,
+      "height": 1920
+    },
+    {
+      "ref": "landscape",
+      "width": 1920,
+      "height": 1080
+    }
+  ],
+  "components": [
+    {
+      "definitionRef": "cover@1",
+      "kind": "native",
+      "source": "native/cover.json",
+      "templateKey": "cover",
+      "mapping": "plan 1 cover → Go 原生模板 cover（template.BuiltinLayoutDefinitions 包装）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "listicle@1",
+      "kind": "native",
+      "source": "native/listicle.json",
+      "templateKey": "listicle",
+      "mapping": "plan 2 listicle → 原生模板 listicle",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "feature@1",
+      "kind": "native",
+      "source": "native/feature.json",
+      "templateKey": "feature",
+      "mapping": "plan 3 feature → 原生模板 feature",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "chart@1",
+      "kind": "native",
+      "source": "native/chart.json",
+      "templateKey": "chart",
+      "mapping": "原生 chart 卡自身条目（P1-11 修复：chart 卡与 bar-chart@2 node 定义是两个组件——card 走 native 车道，数据图表 node 定义走编译器默认集）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "bar-chart@2",
+      "kind": "node",
+      "source": "nodes/bar-chart/source.json",
+      "mapping": "plan 5 chart → 编译器默认集 bar-chart@2（真身，默认 registry 自带；P1-11 修复：原声明 kind=native 却指向 nodes/bar-chart/source.json，被 native 契约分支跳过真实编译——现回归 node 车道，全矩阵真实编译）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "rect",
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "quote@1",
+      "kind": "native",
+      "source": "native/quote.json",
+      "templateKey": "quote",
+      "mapping": "plan 4 quote → 原生模板 quote",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "endcard@1",
+      "kind": "native",
+      "source": "native/endcard.json",
+      "templateKey": "endcard",
+      "mapping": "plan 6 endcard → 原生模板 endcard",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1",
+        "midnight@1"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics"
+      ],
+      "publicEvents": [],
+      "examples": [
+        "default"
+      ]
+    },
+    {
+      "definitionRef": "hero-title@3",
+      "kind": "node",
+      "source": "nodes/hero-title/source.json",
+      "mapping": "plan 7 hero-title → explainer-pack hero-title@3（注册表现版本；source 与 manifest 同步钉住）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter",
+        "complete"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "section-title@3",
+      "kind": "node",
+      "source": "nodes/section-title/source.json",
+      "mapping": "plan 8 section-title → explainer-pack section-title@3（注册表现版本；source 与 manifest 同步钉住）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "question-hook@2",
+      "kind": "node",
+      "source": "nodes/question-hook/source.json",
+      "mapping": "plan 9 question-hook → explainer-pack question-hook@2（注册表现版本；source 与 manifest 同步钉住）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter",
+        "complete"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "concept-card@2",
+      "kind": "node",
+      "source": "nodes/concept-card/source.json",
+      "mapping": "plan 10 concept-card → explainer-pack concept-card@2（注册表现版本；source 与 manifest 同步钉住）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "claim-evidence@2",
+      "kind": "node",
+      "source": "nodes/claim-evidence/source.json",
+      "mapping": "plan 11 claim-evidence → explainer-pack claim-evidence@2（注册表现版本；source 与 manifest 同步钉住）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "comparison@3",
+      "kind": "node",
+      "source": "nodes/comparison/source.json",
+      "mapping": "plan 12 comparison-split → explainer-pack comparison@3（注册表现版本；source 与 manifest 同步钉住）（最近邻：分栏对比）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "sparkline@1",
+      "kind": "node",
+      "source": "nodes/sparkline/source.json",
+      "mapping": "plan 14 sparkline → 编译器默认集 sparkline@1（真身，默认 registry 自带；source 与 manifest 同步钉住）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "metric-card@7",
+      "kind": "node",
+      "source": "nodes/metric-card/source.json",
+      "mapping": "plan 14 sparkline → explainer-pack metric-card@7（注册表现版本；source 与 manifest 同步钉住）（最近邻：数字/迷你图卡片）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "flow-diagram@3",
+      "kind": "node",
+      "source": "nodes/flow-diagram/source.json",
+      "mapping": "plan 15 flow-node → explainer-pack flow-diagram@3（注册表现版本；source 与 manifest 同步钉住）（最近邻：流程节点图）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "numbered-steps@2",
+      "kind": "node",
+      "source": "nodes/numbered-steps/source.json",
+      "mapping": "plan 16 protocol-node → explainer-pack numbered-steps@2（注册表现版本；source 与 manifest 同步钉住）（最近邻：步骤/协议序列）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "key-message@4",
+      "kind": "node",
+      "source": "nodes/key-message/source.json",
+      "mapping": "plan 17 capability-card → explainer-pack key-message@4（注册表现版本；source 与 manifest 同步钉住）（最近邻：能力/要点卡片）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@2",
+        "midnight@2"
+      ],
+      "capabilities": [
+        "text",
+        "text-metrics",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default",
+        "long-text"
+      ]
+    },
+    {
+      "definitionRef": "character@1",
+      "kind": "free-scene",
+      "source": "free-scene/character/source.json",
+      "mapping": "plan 18 character → free-scene 角色素材冻结（冻结车道按 viewBox 宽容比 fail-closed，逐比例供源：source.json=portrait、source.landscape.json=landscape）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1"
+      ],
+      "capabilities": [
+        "text",
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default"
+      ]
+    },
+    {
+      "definitionRef": "stage@1",
+      "kind": "free-scene",
+      "source": "free-scene/stage/source.json",
+      "mapping": "plan 19 stage → free-scene 舞台素材冻结（逐比例供源：source.json=portrait、source.landscape.json=landscape）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1"
+      ],
+      "capabilities": [
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default"
+      ]
+    },
+    {
+      "definitionRef": "beat-indicator@1",
+      "kind": "free-scene",
+      "source": "free-scene/beat-indicator/source.json",
+      "mapping": "plan 20 beat-indicator → free-scene 拍点素材冻结（逐比例供源：source.json=portrait、source.landscape.json=landscape）",
+      "viewports": [
+        "portrait",
+        "landscape"
+      ],
+      "styles": [
+        "ink@1"
+      ],
+      "capabilities": [
+        "affine-transform"
+      ],
+      "publicEvents": [
+        "enter"
+      ],
+      "examples": [
+        "default"
+      ]
+    }
+  ],
+  "scope": {
+    "planBaselineComponents": 20,
+    "approvedExtensions": [
+      {
+        "ref": "chart@1",
+        "decision": "approved",
+        "decidedAt": "2026-12-05",
+        "decidedBy": "project owner",
+        "basis": "chart 卡是原生模板的六个内置角色之一（cover/listicle/feature/chart/quote/endcard），随原生车道交付并带完整证据；整改计划的 20 条清单没有把它单列，但条目本身已按与其它条目相同的门槛验收。批准为范围扩展：库规模记为 20 基线 + 1 已批扩展 = 21，基线数字不回改。"
+      }
+    ]
+  },
+  "styleMappingNote": "库内风格 ink/midnight 是宿主侧 StyleProfile；tovideo 编译期映射 StyleProfile.Node：ink→editorial-clean@v1、midnight→dark-studio@v1（编译器注册表真名）。ink@1/midnight@1（typography.scale 1.0）供原生卡与自由视觉条目使用；ink@2/midnight@2 是同一外观加 typography.scale 2.0（1080p 字阶），供 node 条目使用——原生模板的基准字号本就是 1080×1920 画布尺寸，node Style 的基准字阶是 540p 设计网格尺寸"
+}

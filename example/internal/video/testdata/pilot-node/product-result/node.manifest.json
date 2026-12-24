@@ -1,0 +1,47 @@
+{
+  "manifestVersion": "1",
+  "consumerProfile": "reference-svg-v9@1",
+  "artifactProtocol": "9",
+  "manifestKey": "video/ws-demo/nodes/c06946118d677002b6e4600d1762c1f5ed63f4d4b7e6fdd6fcf1f33bf3a64318.manifest.json",
+  "bundleKey": "video/ws-demo/nodes/c06946118d677002b6e4600d1762c1f5ed63f4d4b7e6fdd6fcf1f33bf3a64318.bundle.json",
+  "bundleHash": "c06946118d677002b6e4600d1762c1f5ed63f4d4b7e6fdd6fcf1f33bf3a64318",
+  "bundleBytesSha256": "9244de0ccdde6755ef1e292a40f1bb3868b6d88ea91dd828b407a0294109dc37",
+  "nodeId": "product-result",
+  "background": "page",
+  "viewport": {
+    "height": 540,
+    "width": 960
+  },
+  "frameRate": {
+    "numerator": 30,
+    "denominator": 1
+  },
+  "frameCount": 90,
+  "requirements": [
+    "rough-path",
+    "stroke-draw",
+    "line-boil",
+    "svg-path",
+    "ellipse",
+    "text",
+    "text-metrics",
+    "affine-transform"
+  ],
+  "assets": [],
+  "fontFamilies": [
+    "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive"
+  ],
+  "anchors": [
+    "bottom",
+    "center",
+    "left",
+    "right",
+    "top"
+  ],
+  "events": {
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "case_id": "VS-C09",
+  "ir_file": "ir/c09.degraded.json",
+  "status": "ok",
+  "frames_want": 1500,
+  "frames_got": 1500,
+  "geometry_want": "1920x1080@30",
+  "geometry_got": "1920x1080@30",
+  "duration_want_sec": 50,
+  "duration_got_sec": 50,
+  "ftyp": true,
+  "samples": [
+    {
+      "at_sec": 0,
+      "file": "D:\\code\\ploykit\\example\\internal\\video\\testdata\\l3-full\\VS-C09\\frame-000.0.png",
+      "non_empty": true,
+      "solid_color": false,
+      "distinct_vs_first": true,
+      "color_stddev": 0
+    },
+    {
+      "at_sec": 25,
+      "file": "D:\\code\\ploykit\\example\\internal\\video\\testdata\\l3-full\\VS-C09\\frame-025.0.png",
+      "non_empty": true,
+      "solid_color": false,
+      "distinct_vs_first": true,
+      "color_stddev": 0
+    },
+    {
+      "at_sec": 49.8,
+      "file": "D:\\code\\ploykit\\example\\internal\\video\\testdata\\l3-full\\VS-C09\\frame-049.8.png",
+      "non_empty": true,
+      "solid_color": false,
+      "distinct_vs_first": true,
+      "color_stddev": 0
+    }
+  ],
+  "decode_verify": {
+    "stderr_empty": true
+  },
+  "size_bytes": 213162,
+  "artifact": "D:\\code\\ploykit\\example\\internal\\video\\testdata\\l3-full\\VS-C09\\output.mp4",
+  "render_ms": 131150,
+  "encode_ms": 131316,
+  "total_ms": 132574,
+  "images_served": 3,
+  "packets_per_sec": 30,
+  "assertions": {
+    "codec": "h264",
+    "duration_formula_sec": 50,
+    "duration_frames_formula": 1500,
+    "html_bytes": 450391,
+    "render_ms_per_frame": 87.43333333333334,
+    "samples_distinct": true,
+    "size_bytes": 213162,
+    "stddev@0.0": 54.5094839024125,
+    "stddev@25.0": 57.262851752324494,
+    "stddev@49.8": 56.071114540924256,
+    "validate": "ok"
+  }
+}

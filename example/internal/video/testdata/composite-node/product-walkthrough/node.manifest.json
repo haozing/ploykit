@@ -1,0 +1,54 @@
+{
+  "manifestVersion": "1",
+  "consumerProfile": "reference-svg-v9@1",
+  "artifactProtocol": "9",
+  "manifestKey": "video/ws-demo/nodes/a337356d62b3778aec9a3c8c84dc292011777dc9c3483f197e3a26f129890ade.manifest.json",
+  "bundleKey": "video/ws-demo/nodes/a337356d62b3778aec9a3c8c84dc292011777dc9c3483f197e3a26f129890ade.bundle.json",
+  "bundleHash": "a337356d62b3778aec9a3c8c84dc292011777dc9c3483f197e3a26f129890ade",
+  "bundleBytesSha256": "3211ec6a9536785273f2feaa0265b799cdf434cb414fec52b3473570b539b324",
+  "nodeId": "product-walkthrough",
+  "background": "page",
+  "viewport": {
+    "height": 540,
+    "width": 960
+  },
+  "frameRate": {
+    "numerator": 30,
+    "denominator": 1
+  },
+  "frameCount": 120,
+  "requirements": [
+    "rough-path",
+    "stroke-draw",
+    "line-boil",
+    "text",
+    "text-metrics",
+    "svg-path",
+    "ellipse",
+    "image",
+    "affine-transform"
+  ],
+  "assets": [
+    {
+      "assetId": "settings-sketch.png",
+      "mimeType": "image/png",
+      "hash": "sha256:373a2ddc032ce5deea168aa3bc26a5aa25e3574e0a4931c75149a58e5794525b"
+    }
+  ],
+  "fontFamilies": [
+    "\"KaiTi\", \"楷体\", \"STKaiti\", \"Segoe Print\", \"Comic Sans MS\", cursive"
+  ],
+  "anchors": [
+    "bottom",
+    "center",
+    "left",
+    "right",
+    "top"
+  ],
+  "events": {
+    "enter": {
+      "start": 0,
+      "end": 12
+    }
+  }
+}

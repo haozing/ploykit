@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: node ${{ matrix.node }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      # `engines.node` is >=22, but the compiler must stay loadable on Node 20.
+      # npm only warns unless engine-strict is enabled; no .npmrc sets it.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build dist
+        run: npm run build
+
+      - name: Typecheck (src, tests, examples, scripts)
+        run: npm run typecheck
+
+      - name: Unit and integration tests
+        run: npm test
+
+      # Conformance against the published entry points, not src/.
+      - name: Verify dist entry points
+        run: npx tsx scripts/verify-dist.ts
+
+      - name: Install agent surface
+        run: npm --prefix agent-surface ci
+
+      - name: Verify agent surface (schema + examples)
+        run: node agent-surface/verify.mjs
+
+      - name: MCP self test
+        run: node agent-surface/mcp/selftest.mjs
+
+  determinism:
+    name: determinism (ubuntu / node 22)    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # Make the non-C locales present at the OS level too, so the run does not
+      # rely on ICU alone to parse the LANG identifiers.
+      - name: Generate tr_TR and zh_CN locales
+        run: |
+          if ! command -v locale-gen >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y locales
+          fi
+          sudo locale-gen tr_TR.UTF-8 zh_CN.UTF-8
+          locale -a | grep -E '^(tr_TR|zh_CN)' || true
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build dist
+        run: npm run build
+
+      # Spawns 9 cold processes: TZ {UTC, America/New_York, Asia/Shanghai}
+      # x LANG {C, tr_TR.UTF-8, zh_CN.UTF-8}. Compares the SHA-256 of the
+      # canonical serialized artifact and bundle bytes; fails on any mismatch.
+      # --require-locale-variation prevents a silent "same locale 9 times" run.
+      - name: Cross TZ / LANG deterministic bytes
+        run: npx tsx scripts/determinism-matrix.ts --matrix --require-locale-variation
+
+  render:
+    name: render determinism (ubuntu / node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install compiler dependencies
+        run: npm ci
+
+      - name: Build dist
+        run: npm run build
+
+      - name: Install renderer dependencies
+        run: npm --prefix renderer ci
+
+      - name: Renderer typecheck
+        run: npm --prefix renderer run typecheck
+
+      - name: Renderer real measurement self-check
+        run: npm --prefix renderer run measure:check
+
+      # Two independent 90-frame renders must produce identical raw RGBA hashes.
+      # No ffmpeg/video step here: PNG/MP4 bytes are not the determinism basis.
+      - name: Render determinism check
+        run: npm --prefix renderer run check -- --artifact examples/out/artifact.json --out renderer/out/ci-check

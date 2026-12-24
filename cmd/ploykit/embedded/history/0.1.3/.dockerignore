@@ -1,0 +1,12 @@
+# Keep the Docker build context to the files the site image needs.
+.git
+.env
+**/node_modules
+web/dist
+cmd/app/frontend/*
+!cmd/app/frontend/.placeholder
+app
+app.exe
+renderx-cache
+uploads
+*.log

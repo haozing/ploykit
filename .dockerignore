@@ -1,0 +1,12 @@
+.git
+.zcode
+.audit-parts
+**/node_modules
+**/dist
+packages/*/node_modules
+tovideo
+docs
+*.exe
+*.exe~
+*.log
+example/ck*.txt

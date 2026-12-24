@@ -1,0 +1,43 @@
+{
+  "manifestVersion": "1",
+  "consumerProfile": "reference-svg-v9@1",
+  "artifactProtocol": "9",
+  "manifestKey": "video/ws-demo/nodes/d61584f42bc4819d9880693292bbbddbc58ba6f9cc4a97cad6e55e9216d6de7a.manifest.json",
+  "bundleKey": "video/ws-demo/nodes/d61584f42bc4819d9880693292bbbddbc58ba6f9cc4a97cad6e55e9216d6de7a.bundle.json",
+  "bundleHash": "d61584f42bc4819d9880693292bbbddbc58ba6f9cc4a97cad6e55e9216d6de7a",
+  "bundleBytesSha256": "4ee28feb18da6ecc30a8f73b278c961c9eade07159a44754670a2476694e3c56",
+  "nodeId": "equalizer",
+  "background": "transparent",
+  "viewport": {
+    "height": 160,
+    "width": 320
+  },
+  "frameRate": {
+    "numerator": 30,
+    "denominator": 1
+  },
+  "frameCount": 120,
+  "requirements": [
+    "rect",
+    "affine-transform"
+  ],
+  "assets": [],
+  "fontFamilies": [],
+  "anchors": [
+    "bottom",
+    "center",
+    "left",
+    "right",
+    "top"
+  ],
+  "events": {
+    "complete": {
+      "start": 120,
+      "end": 120
+    },
+    "enter": {
+      "start": 0,
+      "end": 120
+    }
+  }
+}

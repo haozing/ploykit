@@ -1,0 +1,20 @@
+{
+  "workspaceId": "library",
+  "definitionRef": "claim-evidence@2",
+  "kind": "node",
+  "inputs": {
+    "claim": "组件库让同题材解说视频的出片速度提升一个数量级",
+    "evidence": [
+      "二十个组件各自携带双比例、双风格、默认与长文本四类已编译变体",
+      "每个变体的哈希清单与机器评审记录随库交付、可离线复算",
+      "原生模板与编译器车道共享同一套变体身份与评审门语义"
+    ],
+    "source": "交付审计 2026-12-04 · P1-11 修复记录"
+  },
+  "context": {
+    "algorithmSetVersion": "studio-default@4",
+    "seed": 42,
+    "assets": {},
+    "measurements": {}
+  }
+}
