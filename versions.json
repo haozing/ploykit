@@ -1,6 +1,6 @@
 {
   "template": "0.1.9",
-  "goModule": "v0.42.4",
+  "goModule": "v0.42.5",
   "npm": {
     "@ploykit/client": "^0.8.1",
     "@ploykit/hooks": "^0.11.0",

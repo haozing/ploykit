@@ -10,7 +10,7 @@ openapi: 3.1.0
 info:
   title: ploykit API
   # Contract version follows the framework release: kept in sync with versions.json goModule (without the v prefix), checked by check_api.py.
-  version: 0.42.4
+  version: 0.42.5
   description: |
     HTTP contract for the ploykit framework + example product application.
 

@@ -424,6 +424,13 @@ func (inst *engineInstance) handle(req instanceReq) bool {
 			// MaxStackSize. The instance is healthy; the tree is just too
 			// deep for the current budget.
 			err = fmt.Errorf("%w（提示：组件树递归深度超过逻辑栈预算（MaxStackSize=%d 字节）——精简组件树，或上调 PoolOptions.MaxStackSize（上限 %d）；实例未受损）", err, inst.maxStackSize, MaxLogicalStackSize)
+		case strings.Contains(err.Error(), "out of memory"):
+			// QuickJS's malloc failed (linear-memory cap or MemoryLimit). The
+			// runtime can be left pinned at the cap (live heap still holds the
+			// allocation that failed) so later renders on it fail too — retire
+			// instead of serving failures from a poisoned instance.
+			err = fmt.Errorf("%w（提示：QuickJS 堆触及内存上限——实例将废弃重建）", err)
+			retire = true
 		case strings.Contains(err.Error(), "host callback panic"),
 			strings.Contains(err.Error(), "JSValue slot allocation failed"):
 			// A recovered Go panic inside a host callback (C cleanup was
@@ -639,7 +646,7 @@ func renderCallJS(pageID, location, propsJSON string) string {
 	loc, _ := json.Marshal(location)
 	props, _ := json.Marshal(propsJSON)
 	return fmt.Sprintf(
-		"(function(){var r=__ploykit_render__(%s, %s, %s);return typeof r==='string'?r:JSON.stringify(r);})()",
+		"(function(){globalThis.__ploykit_directives__=[];var r=__ploykit_render__(%s, %s, %s);return typeof r==='string'?r:JSON.stringify(r);})()",
 		page, loc, props)
 }
 

@@ -9,6 +9,28 @@ vX.Y.Z tags but NOT locked together — a tag whose diff touches no `packages/` 
 npm entirely (the npm packages stay at the last release that changed them; each version's
 entry below says whether it is Go-only). Consumers pin each side independently.
 
+## [0.42.5] — 2026-12-25
+
+Go-only patch release. Fixes the renderx memory exhaustion that made every
+public page answer 500 with "out of memory" on zhanoo.com (2026-12-25).
+
+### Fixed
+- renderx pooled QuickJS instances leaked one head-directive payload per render
+  into `globalThis.__ploykit_directives__`: the engine prelude pushes into that
+  global array and the real runtime keeps its own per-render array and forwards
+  to the previous host, so nothing ever cleared it. A crawler wave (~22k cold
+  renders, ~11k per instance) grew the heap to the wasm module's 128 MiB
+  linear-memory cap; QuickJS then threw `out of memory` and — because the
+  instance was reused — every later render failed too. `renderCallJS` now
+  resets the global array at the start of each render, matching the documented
+  per-render contract.
+- An `out of memory` render error now retires the QuickJS instance instead of
+  returning it to the pool. The runtime can stay pinned at the cap (its live
+  heap still holds the failed allocation), so reusing it kept failing; the pool
+  replaces it with a fresh instance.
+
+No npm package or template version changes; Go module version `v0.42.5`.
+
 ## [0.41.5] — 2026-12-23
 
 Go-only patch release. renderx resilience work from the zhanoo.com "slow in
